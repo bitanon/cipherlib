@@ -25,21 +25,21 @@ primitives it is built on, and that is its only runtime dependency.
   the same library works everywhere Dart does: the VM, Flutter (Android, iOS,
   Windows, macOS, Linux), and the web (dart2js and dart2wasm).
 - **Authenticated by default**: AES-GCM, AES-CCM, and a Poly1305 variant of
-  every stream cipher, each with a constant-time tag check that rejects
+  ChaCha20, XChaCha20, Salsa20, and XSalsa20, each with a constant-time tag check that rejects
   tampered messages.
 - **Broad AES coverage**: ten modes, from ECB and CBC to GCM, CCM, and XTS.
 - **One-shot or streaming**: encrypt a buffer in a single call, or pipe a
   `Stream<List<int>>` through any cipher as a `StreamTransformer`.
 - **Post-quantum ready**: ML-KEM-512/768/1024 (FIPS 203) for
   quantum-resistant key exchange.
-- **Fast**: consistently outruns `PointyCastle` and `cryptography`, see in the
-  [benchmarks](#benchmarks) below.
+- **Fast**: outruns `PointyCastle` and `cryptography` in nearly every
+  benchmark, see the [benchmarks](#benchmarks) below.
 
 ## Install
 
 ```yaml
 dependencies:
-  cipherlib: ^0.7.1
+  cipherlib: ^0.7.2
 ```
 
 or run `dart pub add cipherlib`. A single import exposes every algorithm:
@@ -117,7 +117,7 @@ AES supports 10 modes:
 - `PCBC` - Propagating Cipher Block Chaining
 - `XTS` - XEX Tweakable Block Cipher with Ciphertext Stealing
 
-Blowfish and Twofish support 2 modes:
+Blowfish and Twofish support 3 modes:
 
 - `ECB` - Electronic Codebook
 - `CBC` - Cipher Block Chaining
