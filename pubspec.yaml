@@ -2,6 +2,7 @@ name: cipherlib
 description: Pure-Dart symmetric ciphers (AES modes, ChaCha20, XChaCha20,
   Salsa20, XSalsa20), their Poly1305 AEAD variants, and ML-KEM post-quantum
   key encapsulation (FIPS 203).
+homepage: https://bitanon.dev/cipherlib/
 repository: https://github.com/bitanon/cipherlib
 version: 0.7.2
 
