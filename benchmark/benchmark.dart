@@ -453,7 +453,7 @@ String pqcHeader(int op) =>
     const ['Key Generation', 'Encapsulation', 'Decapsulation'][op];
 
 void dumpHeaders() {
-  dump("## Benchmarks");
+  dump("## 🚀 Benchmarks");
   dump('');
   dump("### Libraries");
   dump('');

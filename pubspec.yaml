@@ -20,12 +20,17 @@ platforms:
 dependencies:
   hashlib: ^2.4.2
 
+# Ranges span the newest release usable on the 2.19 SDK floor up to the
+# current major, so CI on 2.19 still resolves and a new major can't land
+# unannounced (a new `lints` major would trip `--fatal-infos`).
+# pqcrypto has no 2.19-compatible release; CI removes it there and its
+# tests carry the `stable-only` tag.
 dev_dependencies:
-  lints: any
-  test: any
-  cryptography: any
-  pointycastle: any
-  pqcrypto: any
+  lints: ">=2.0.0 <7.0.0"
+  test: ">=1.23.0 <2.0.0"
+  cryptography: ">=2.5.0 <3.0.0"
+  pointycastle: ">=3.7.3 <5.0.0"
+  pqcrypto: ^0.4.5
 
 funding:
   - https://paypal.me/bitan0n

@@ -24,7 +24,9 @@ jobs:
 
   test:
     needs: version
-    uses: ./.github/workflows/release-test.yml
+    uses: ./.github/workflows/test.yml
+    with:
+      release: true
 
   publish:
     if: github.repository == 'bitanon/cipherlib'
@@ -50,8 +52,10 @@ jobs:
     if: github.repository == 'bitanon/cipherlib'
     needs: publish
     permissions:
-      contents: write
+      contents: write # Required to create the GitHub release
     runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ github.ref_name }} # Placeholder to be populated in steps
     steps:
       - uses: actions/checkout@v7
 

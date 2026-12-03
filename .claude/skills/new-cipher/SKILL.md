@@ -1,12 +1,12 @@
 ---
-name: add-cipher
-description: Scaffold a new cipher algorithm, AES mode, or AEAD variant end-to-end in cipherlib house style — implementation, barrel wiring, canonical test file with KAT placeholders, integration parity, benchmark, README row, and CHANGELOG entry. Use whenever adding any new algorithm to this package.
+name: new-cipher
+description: Add a cipher, AES mode or AEAD variant to cipherlib end to end: implementation, barrel wiring, KAT-first tests, parity, benchmark, README, CHANGELOG. Use for any new algorithm, even when cipherlib is not named.
 ---
 
 # Add a new cipher to cipherlib
 
-Follow every step in order. The quality bar is AGENTS.md §5 "New algorithm";
-this skill is the procedure that satisfies it. Do not skip the KAT step — a
+Follow every step in order; together they are the definition of done for a
+new algorithm (AGENTS.md §5). Do not skip the KAT step — a
 new algorithm without spec-sourced vectors must not be merged (AGENTS.md §0).
 
 ## Step 0 — Gather inputs (ask the maintainer if any is missing)
@@ -209,28 +209,23 @@ If neither library supports it, note that in the summary and skip.
 
 ## Step 5 — Benchmark
 
-Create `benchmark/<name>.dart` modeled on `benchmark/chacha20.dart`:
-`CipherlibBenchmark extends SyncBenchmark` (+ `PointyCastleBenchmark` /
-`CryptographyBenchmark` where competitors exist), deterministic inputs
-(`List.filled(size, 0x3f)`), standalone `main()` over sizes
-`[1 << 20, 1 << 10, 1 << 5]`. Register it in the map inside
-`benchmark/benchmark.dart`. Do NOT regenerate `BENCHMARK.md` unless on the
-reference M3 Pro machine — use the `benchmark` skill for that.
+Follow the `add-benchmark` skill: `benchmark/<name>.dart` plus its group in
+`benchmark/benchmark.dart`. Do NOT regenerate `BENCHMARK.md`.
 
 ## Step 6 — Docs
 
-- README "Features" table: add the row with class + top-level function names
-  (only symbols that actually exist — grep first) and the Source column
-  (`RFC-8439`-style).
-- `CHANGELOG.md`: bullet under the unreleased/top section, `# X.Y.Z` H1 style,
-  emoji prefix matching neighbors.
+- README: add a row to the matching table under `## 🧬 Supported
+  algorithms`, with class + top-level function names (only symbols that
+  actually exist — grep first) and the Source column (`RFC-8439`-style).
+- `CHANGELOG.md`: a bullet under `# _next_` (create it if missing), emoji
+  prefix matching neighbors. Never create a `# X.Y.Z` heading or touch the
+  `pubspec.yaml` version.
 - Example file in `example/` if the API shape is new (model:
   `example/chacha20_example.dart`).
 
 ## Step 7 — Gate
 
-Run the `verify` skill (or manually: `dart format --set-exit-if-changed .`,
-`dart analyze --fatal-infos`, `dart test -p vm`, integration suite). All
-green, KATs included, before declaring done. In the summary, list which KAT
-source was used and which checklist items (AGENTS.md §5) were satisfied or
+Run the `preflight` skill, including its KAT and coverage gates. All green
+before declaring done. In the summary, list which KAT
+source was used and which steps of this skill were satisfied or
 intentionally skipped.

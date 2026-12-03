@@ -1,12 +1,22 @@
-# cipherlib
+<h1 align="center">cipherlib</h1>
 
-[![package version](https://img.shields.io/pub/v/cipherlib?label=pub)](https://pub.dev/packages/cipherlib)
-[![dart support](https://img.shields.io/badge/dart-%3E%3D%202.19.0-0175C2?logo=dart&logoColor=white)](https://dart.dev/guides/whats-new)
-[![likes](https://img.shields.io/pub/likes/cipherlib?logo=dart)](https://pub.dev/packages/cipherlib/score)
-[![pub points](https://img.shields.io/pub/points/cipherlib?logo=dart&color=teal)](https://pub.dev/packages/cipherlib/score)
-[![codecov](https://codecov.io/gh/bitanon/cipherlib/graph/badge.svg?token=ISIYJ8MNI0)](https://codecov.io/gh/bitanon/cipherlib)
-[![Test](https://github.com/bitanon/cipherlib/actions/workflows/test.yml/badge.svg)](https://github.com/bitanon/cipherlib/actions/workflows/test.yml)
-[![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/bitanon/cipherlib)
+<p align="center">
+  <b>Fast, pure-Dart ciphers, authenticated encryption, and post-quantum key exchange.</b>
+</p>
+
+<p align="center">
+  AES(10 modes) &middot; Blowfish &middot; Twofish &middot; ChaCha20 &middot; XChaCha20 &middot; Salsa20 &middot; XSalsa20 &middot; Poly1305-AEAD &middot; AES-GCM &middot; AES-CCM &middot; ML-KEM &middot; XOR
+</p>
+
+<p align="center">
+  <a href="https://pub.dev/packages/cipherlib"><img src="https://img.shields.io/pub/v/cipherlib?label=pub" alt="package version"></a>
+  <a href="https://dart.dev/guides/whats-new"><img src="https://img.shields.io/badge/dart-%3E%3D%202.19.0-0175C2?logo=dart&amp;logoColor=white" alt="dart support"></a>
+  <a href="https://pub.dev/packages/cipherlib/score"><img src="https://img.shields.io/pub/likes/cipherlib?logo=dart" alt="likes"></a>
+  <a href="https://pub.dev/packages/cipherlib/score"><img src="https://img.shields.io/pub/points/cipherlib?logo=dart&amp;color=teal" alt="pub points"></a>
+  <a href="https://codecov.io/gh/bitanon/cipherlib"><img src="https://codecov.io/gh/bitanon/cipherlib/graph/badge.svg?token=ISIYJ8MNI0" alt="codecov"></a>
+  <a href="https://github.com/bitanon/cipherlib/actions/workflows/test.yml"><img src="https://github.com/bitanon/cipherlib/actions/workflows/test.yml/badge.svg" alt="Test"></a>
+  <a href="https://deepwiki.com/bitanon/cipherlib"><img src="https://deepwiki.com/badge.svg" alt="Ask DeepWiki"></a>
+</p>
 
 A pure-Dart cryptography library: modern stream ciphers, authenticated
 encryption, a full AES mode set, and post-quantum cryptography with no
@@ -14,28 +24,29 @@ native bindings and a single dependency.
 
 `cipherlib` is the top layer of a three-package family:
 
-[![convertlib](https://img.shields.io/badge/convertlib-informational?style=for-the-badge&logo=dart)](https://pub.dev/packages/convertlib) &rarr; [![hashlib](https://img.shields.io/badge/hashlib-blue?style=for-the-badge&logo=dart)](https://pub.dev/packages/hashlib) &rarr; [![cipherlib](https://img.shields.io/badge/cipherlib-success?style=for-the-badge&logo=dart)](https://pub.dev/packages/cipherlib)
+<p align="center">
+  <a href="https://pub.dev/packages/convertlib"><img src="https://img.shields.io/badge/convertlib-informational?style=for-the-badge&amp;logo=dart" alt="convertlib"></a>
+  &rarr;
+  <a href="https://pub.dev/packages/hashlib"><img src="https://img.shields.io/badge/hashlib-blue?style=for-the-badge&amp;logo=dart" alt="hashlib"></a>
+  &rarr;
+  <a href="https://pub.dev/packages/cipherlib"><img src="https://img.shields.io/badge/cipherlib-success?style=for-the-badge&amp;logo=dart" alt="cipherlib"></a>
+</p>
 
 It reuses `hashlib` for the SHA-3/SHAKE, Poly1305, and secure-random
 primitives it is built on, and that is its only runtime dependency.
 
-## Highlights
+## ✨ Highlights
 
-- **Runs on every platform**: pure Dart with no native code or FFI, so
-  the same library works everywhere Dart does: the VM, Flutter (Android, iOS,
-  Windows, macOS, Linux), and the web (dart2js and dart2wasm).
-- **Authenticated by default**: AES-GCM, AES-CCM, and a Poly1305 variant of
-  ChaCha20, XChaCha20, Salsa20, and XSalsa20, each with a constant-time tag check that rejects
-  tampered messages.
-- **Broad AES coverage**: ten modes, from ECB and CBC to GCM, CCM, and XTS.
-- **One-shot or streaming**: encrypt a buffer in a single call, or pipe a
-  `Stream<List<int>>` through any cipher as a `StreamTransformer`.
-- **Post-quantum ready**: ML-KEM-512/768/1024 (FIPS 203) for
-  quantum-resistant key exchange.
-- **Fast**: outruns `PointyCastle` and `cryptography` in nearly every
-  benchmark, see the [benchmarks](#benchmarks) below.
+|     | Feature                      | What you get                                                                                                                                                                      |
+| :-: | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 🌍  | **Runs on every platform**   | Pure Dart with no native code or FFI, so the same library works everywhere Dart does: the VM, Flutter (Android, iOS, Windows, macOS, Linux), and the web (dart2js and dart2wasm). |
+| 🛡️  | **Authenticated by default** | AES-GCM, AES-CCM, and a Poly1305 variant of ChaCha20, XChaCha20, Salsa20, and XSalsa20, each with a constant-time tag check that rejects tampered messages.                       |
+| 🧱  | **Broad AES coverage**       | Ten modes, from ECB and CBC to GCM, CCM, and XTS.                                                                                                                                 |
+| 🌊  | **One-shot or streaming**    | Encrypt a buffer in a single call, or pipe a `Stream<List<int>>` through any cipher as a `StreamTransformer`.                                                                     |
+| ⚛️  | **Post-quantum ready**       | ML-KEM-512/768/1024 (FIPS 203) for quantum-resistant key exchange.                                                                                                                |
+| ⚡  | **Fast**                     | Outruns `PointyCastle` and `cryptography` in nearly every benchmark, see the [benchmarks](#-benchmarks) below.                                                                    |
 
-## Install
+## 📦 Install
 
 ```yaml
 dependencies:
@@ -59,7 +70,7 @@ import 'package:cipherlib/random.dart'; // randomBytes
 Full API reference:
 [cipherlib library](https://pub.dev/documentation/cipherlib/latest/cipherlib/cipherlib-library.html).
 
-## Quickstart
+## ⚡ Quickstart
 
 AES-256-GCM is the recommended default for most applications: it encrypts and
 authenticates in one step, and decryption fails loudly if the ciphertext or
@@ -94,9 +105,9 @@ void main() {
 Every snippet in this README is also a runnable program in the
 [example](https://github.com/bitanon/cipherlib/tree/main/example) folder.
 
-## Supported algorithms
+## 🧬 Supported algorithms
 
-### Block ciphers
+### 🧱 Block ciphers
 
 | Algorithm | Public class and methods |    Source     |
 | --------- | ------------------------ | :-----------: |
@@ -123,7 +134,7 @@ Blowfish and Twofish support 3 modes:
 - `CBC` - Cipher Block Chaining
 - `CTR` - Counter
 
-### Stream ciphers
+### 🌊 Stream ciphers
 
 | Algorithm | Public class and methods |    Source    |
 | --------- | ------------------------ | :----------: |
@@ -133,7 +144,7 @@ Blowfish and Twofish support 3 modes:
 | Salsa20   | `Salsa20`, `salsa20`     | Snuffle-2005 |
 | XSalsa20  | `XSalsa20`, `xsalsa20`   |  libsodium   |
 
-### Authenticated encryption (AEAD)
+### 🛡️ Authenticated encryption (AEAD)
 
 | Algorithm          | Public class and methods                 |    Source    |
 | ------------------ | ---------------------------------------- | :----------: |
@@ -144,7 +155,7 @@ Blowfish and Twofish support 3 modes:
 
 AES adds authenticated encryption through its `GCM` and `CCM` modes.
 
-### Post-Quantum Cryptography
+### ⚛️ Post-Quantum Cryptography
 
 | Algorithm | Public class and methods |    Source     |
 | --------- | ------------------------ | :-----------: |
@@ -154,7 +165,7 @@ AES adds authenticated encryption through its `GCM` and `CCM` modes.
 generation, encapsulation, and decapsulation, with optional deterministic key
 generation from a 64-byte seed.
 
-## Security notes
+## 🔐 Security notes
 
 - **Never reuse a `(key, nonce)` pair.** For the stream ciphers and for
   AES-CTR/GCM/CCM, encrypting two messages under the same key and nonce
@@ -170,7 +181,7 @@ generation from a 64-byte seed.
   guarantee constant-time execution. Consider the deployment environment before
   using ML-KEM in side-channel-sensitive settings.
 
-## Recipes
+## 🍳 Recipes
 
 ### ChaCha20-Poly1305
 
@@ -385,7 +396,7 @@ deterministic but unrelated secret, so the two sides simply fail to agree.
 
 <!-- file: BENCHMARK.md -->
 
-## Benchmarks
+## 🚀 Benchmarks
 
 ### Libraries
 
@@ -1230,7 +1241,9 @@ deterministic but unrelated secret, so the two sides simply fail to agree.
 >
 > Dart SDK version: 3.12.2 (stable) (Tue Jun 9 01:11:39 2026 -0700) on "macos_arm64"
 
-## License
+<!-- end BENCHMARK.md -->
+
+## 📄 License
 
 BSD 3-Clause License. See the [LICENSE](LICENSE) file for details. Issues and
 contributions are welcome at
