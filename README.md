@@ -18,6 +18,10 @@
   <a href="https://deepwiki.com/bitanon/cipherlib"><img src="https://deepwiki.com/badge.svg" alt="Ask DeepWiki"></a>
 </p>
 
+<p align="center">
+  Docs, guides, benchmarks and API reference: <a href="https://bitanon.dev/cipherlib/"><b>bitanon.dev/cipherlib</b></a>
+</p>
+
 A pure-Dart cryptography library: modern stream ciphers, authenticated
 encryption, a full AES mode set, and post-quantum cryptography with no
 native bindings and a single dependency.
