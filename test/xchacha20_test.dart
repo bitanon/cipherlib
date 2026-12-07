@@ -8,46 +8,31 @@ import 'package:cipherlib/codecs.dart';
 import 'package:cipherlib/random.dart';
 import 'package:test/test.dart';
 
+import 'utils.dart';
+
 import 'fixtures/xchacha20_vectors.dart';
 
 void main() {
-  group('validation', () {
+  group('XChaCha20 parameters', () {
     test('name', () {
       expect(XChaCha20(Uint8List(32)).name, "XChaCha20");
     });
+
     test('accepts empty message', () {
       final key = randomNumbers(32);
       expect(xchacha20([], key), equals([]));
     });
-    test('The key should be either 16 or 32 bytes', () {
-      for (int i = 0; i < 100; ++i) {
-        void cb() => xchacha20([1], Uint8List(i));
-        if (i == 16 || i == 32) {
-          expect(() => cb(), returnsNormally, reason: 'length: $i');
-        } else {
-          expect(cb, throwsArgumentError, reason: 'length: $i');
-        }
-      }
-    });
-    test('The nonce should be 24, 28, 32 bytes', () {
-      var key = Uint8List(32);
-      for (int i = 0; i < 100; ++i) {
-        void cb() => xchacha20([1], key, nonce: Uint8List(i));
-        if (i == 24 || i == 28 || i == 32) {
-          expect(() => cb(), returnsNormally, reason: 'length: $i');
-        } else {
-          expect(cb, throwsArgumentError, reason: 'length: $i');
-        }
-      }
-    });
+
     test('subkey is same as internal key', () {
       var x = XChaCha20(Uint8List(32));
       expect(x.subkey, equals(x.internal.key));
     });
+
     test('subnonce is same as internal iv', () {
       var x = XChaCha20(Uint8List(32));
       expect(x.subnonce, equals(x.internal.iv));
     });
+
     test('If counter is not provided, default one is used (24 byte nonce)', () {
       final key = Uint8List(32);
       final nonce = List.filled(24, 1);
@@ -56,6 +41,7 @@ void main() {
       expect(algo.subnonce,
           equals([1, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1]));
     });
+
     test('Counter is set correctly when provided  (24 byte nonce)', () {
       final key = Uint8List(32);
       final nonce = List.filled(24, 1);
@@ -65,6 +51,7 @@ void main() {
       expect(algo.subnonce,
           equals([2, 2, 2, 2, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1]));
     });
+
     test('If counter is not provided, default one is used (28 byte nonce)', () {
       final key = Uint8List(32);
       final nonce = List.filled(28, 1);
@@ -73,6 +60,7 @@ void main() {
       expect(algo.subnonce,
           equals([1, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]));
     });
+
     test('Counter is set correctly when provided  (28 byte nonce)', () {
       final key = Uint8List(32);
       final nonce = List.filled(28, 1);
@@ -82,11 +70,7 @@ void main() {
       expect(algo.subnonce,
           equals([2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]));
     });
-    test('Counter is not expected with 32-byte nonce', () {
-      final key = Uint8List(32);
-      final c = Nonce64.zero();
-      expect(() => XChaCha20(key, Uint8List(32), c), throwsArgumentError);
-    });
+
     test('random nonce is used if nonce is null, ', () {
       var key = randomNumbers(32);
       var text = randomBytes(100);
@@ -96,27 +80,9 @@ void main() {
       var out2 = xchacha20(out, key);
       expect(out2, isNot(equals(out)));
     });
-    test('reset iv', () {
-      var x = XChaCha20(Uint8List(32));
-      var xkey = [...x.key];
-      var xnonce = [...x.iv];
-      var key = [...x.subkey];
-      var iv = [...x.subnonce];
-      x.resetIV();
-      expect(xkey, equals(x.key));
-      expect(xnonce, isNot(equals(x.iv)));
-      expect(key, isNot(equals(x.subkey)));
-      expect(iv, isNot(equals(x.subnonce)));
-    });
-    test('constructor should not mutate caller key buffer', () {
-      final original = Uint8List.fromList(List.generate(32, (i) => i));
-      final key = Uint8List.fromList(original);
-      XChaCha20(key, Uint8List(24));
-      expect(key, equals(original));
-    });
   });
 
-  group('known inputs', () {
+  group('XChaCha20 known answers', () {
     test('HChaCha20 subkey', () {
       final key = fromHex(
         '000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f',
@@ -241,7 +207,7 @@ void main() {
 
     // https://github.com/golang/crypto/blob/master/chacha20poly1305/chacha20poly1305_vectors_test.go
     test('golang-crypto test vectors for XChaCha20', () {
-      for (final item in xchacha20_vectors) {
+      for (final item in xchacha20Vectors) {
         final inp = fromHex(item['plain']!);
         final key = fromHex(item['key']!);
         final iv = fromHex(item['nonce']!);
@@ -252,7 +218,20 @@ void main() {
     });
   });
 
-  group('stream support', () {
+  group('XChaCha20 paths agree', () {
+    test('reset iv', () {
+      var x = XChaCha20(Uint8List(32));
+      var xkey = [...x.key];
+      var xnonce = [...x.iv];
+      var key = [...x.subkey];
+      var iv = [...x.subnonce];
+      x.resetIV();
+      expect(xkey, equals(x.key));
+      expect(xnonce, isNot(equals(x.iv)));
+      expect(key, isNot(equals(x.subkey)));
+      expect(iv, isNot(equals(x.subnonce)));
+    });
+
     test('bind output matches convert output across uneven chunks', () async {
       final key = fromHex(
         '808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f',
@@ -335,6 +314,51 @@ void main() {
           ),
         ),
       );
+    });
+
+    test(
+        'input types agree: XChaCha20(Uint8List(32), Uint8List(24)).convert(b)',
+        () {
+      expectInputTypesAgree(
+          (b) => XChaCha20(Uint8List(32), Uint8List(24)).convert(b));
+    });
+  });
+
+  group('XChaCha20 rejection', () {
+    test('The key should be either 16 or 32 bytes', () {
+      for (int i = 0; i < 100; ++i) {
+        void cb() => xchacha20([1], Uint8List(i));
+        if (i == 16 || i == 32) {
+          expect(() => cb(), returnsNormally, reason: 'length: $i');
+        } else {
+          expect(cb, throwsArgumentError, reason: 'length: $i');
+        }
+      }
+    });
+
+    test('The nonce should be 24, 28, 32 bytes', () {
+      var key = Uint8List(32);
+      for (int i = 0; i < 100; ++i) {
+        void cb() => xchacha20([1], key, nonce: Uint8List(i));
+        if (i == 24 || i == 28 || i == 32) {
+          expect(() => cb(), returnsNormally, reason: 'length: $i');
+        } else {
+          expect(cb, throwsArgumentError, reason: 'length: $i');
+        }
+      }
+    });
+
+    test('Counter is not expected with 32-byte nonce', () {
+      final key = Uint8List(32);
+      final c = Nonce64.zero();
+      expect(() => XChaCha20(key, Uint8List(32), c), throwsArgumentError);
+    });
+
+    test('constructor should not mutate caller key buffer', () {
+      final original = Uint8List.fromList(List.generate(32, (i) => i));
+      final key = Uint8List.fromList(original);
+      XChaCha20(key, Uint8List(24));
+      expect(key, equals(original));
     });
   });
 }

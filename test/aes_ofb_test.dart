@@ -8,42 +8,36 @@ import 'package:cipherlib/random.dart';
 import 'package:cipherlib/codecs.dart';
 import 'package:test/test.dart';
 
+import 'utils.dart';
+
 void main() {
-  group('validation', () {
-    final key = Uint8List(32);
-    final iv = Uint8List(16);
-    final input = Uint8List(64);
+  final key = Uint8List(32);
+  final iv = Uint8List(16);
+  final input = Uint8List(64);
+  group('AES-OFB parameters', () {
     test("name is correct", () {
       expect(AES(key).ofb(iv).name, "AES/OFB/NoPadding");
     });
+
     test("accepts null IV", () {
       expect(() => AESInOFBMode(key).encrypt(input), returnsNormally);
     });
+
     test("encryptor and decryptor is the same", () {
       var aes = AES(key).ofb(iv);
       expect(aes.encryptor, isNot(equals(aes.decryptor)));
     });
+
     test("encryptor name is correct", () {
       expect(AES(key).ofb(iv).encryptor.name, "AES#encrypt/OFB/NoPadding");
     });
+
     test("decryptor name is correct", () {
       expect(AES(key).ofb(iv).decryptor.name, "AES#decrypt/OFB/NoPadding");
     });
-    test('reset iv', () {
-      var iv = randomBytes(16);
-      var key = randomBytes(24);
-      var aes = AES(key).ofb(iv);
-      for (int j = 0; j < 100; j++) {
-        aes.resetIV();
-        var inp = randomBytes(j);
-        var cipher = aes.encrypt(inp);
-        var plain = aes.decrypt(cipher);
-        expect(toHex(plain), equals(toHex(inp)), reason: '[size: $j]');
-      }
-    });
   });
 
-  group('NIST SP 800-38A', () {
+  group('AES-OFB known answers: NIST SP 800-38A', () {
     // https://csrc.nist.gov/pubs/sp/800/38/a/final
     group('F4.1 CBC-AES128.Encrypt', () {
       var key = fromHex('2b7e151628aed2a6abf7158809cf4f3c');
@@ -122,13 +116,7 @@ void main() {
     });
   });
 
-  test('throws error on invalid salt size', () {
-    var aes = AES(Uint8List(16));
-    expect(() => aes.ofb(Uint8List(15)).encrypt([0]), throwsStateError);
-    expect(() => aes.ofb(Uint8List(8)).decrypt([0]), throwsStateError);
-  });
-
-  group('empty message', () {
+  group('AES-OFB empty message', () {
     var key = fromHex('2b7e151628aed2a6abf7158809cf4f3c');
     var iv = fromHex('000102030405060708090a0b0c0d0e0f');
     var plain = Uint8List(0);
@@ -144,7 +132,7 @@ void main() {
     });
   });
 
-  group('non block', () {
+  group('AES-OFB non block', () {
     var key = fromHex('2b7e151628aed2a6abf7158809cf4f3c');
     var iv = fromHex('000102030405060708090a0b0c0d0e0f');
     var plain = fromHex('6bc1');
@@ -160,7 +148,7 @@ void main() {
     });
   });
 
-  group("Zero IV", () {
+  group('AES-OFB Zero IV', () {
     group('AES128', () {
       var key = 'abcdefghijklmnop'.codeUnits;
       var iv = Uint8List(16);
@@ -208,7 +196,20 @@ void main() {
     });
   });
 
-  group('stream cipher', () {
+  group('AES-OFB paths agree', () {
+    test('reset iv', () {
+      var iv = randomBytes(16);
+      var key = randomBytes(24);
+      var aes = AES(key).ofb(iv);
+      for (int j = 0; j < 100; j++) {
+        aes.resetIV();
+        var inp = randomBytes(j);
+        var cipher = aes.encrypt(inp);
+        var plain = aes.decrypt(cipher);
+        expect(toHex(plain), equals(toHex(inp)), reason: '[size: $j]');
+      }
+    });
+
     test('encryptor bind matches convert for chunked input', () async {
       final key = fromHex('2b7e151628aed2a6abf7158809cf4f3c');
       final iv = fromHex('000102030405060708090a0b0c0d0e0f');
@@ -255,6 +256,20 @@ void main() {
 
       expect(actual, equals(aes.decrypt(cipher)));
       expect(actual, equals(plain));
+    });
+
+    test('input types agree: AES(Uint8List(16)).ofb(Uint8List(16)).encrypt(b)',
+        () {
+      expectInputTypesAgree(
+          (b) => AES(Uint8List(16)).ofb(Uint8List(16)).encrypt(b));
+    });
+  });
+
+  group('AES-OFB rejection', () {
+    test('throws error on invalid salt size', () {
+      var aes = AES(Uint8List(16));
+      expect(() => aes.ofb(Uint8List(15)).encrypt([0]), throwsStateError);
+      expect(() => aes.ofb(Uint8List(8)).decrypt([0]), throwsStateError);
     });
   });
 }

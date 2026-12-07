@@ -8,60 +8,31 @@ import 'package:cipherlib/random.dart';
 import 'package:cipherlib/src/aes.dart';
 import 'package:test/test.dart';
 
+import 'utils.dart';
+
 void main() {
-  group('validation', () {
-    final key = Uint8List(32);
-    final iv = Uint8List(16);
-    final input = Uint8List(64);
+  final key = Uint8List(32);
+  final iv = Uint8List(16);
+  final input = Uint8List(64);
+  group('AES-CFB parameters', () {
     test("name is correct", () {
       expect(AES(key).cfb(iv).name, "AES/CFB/NoPadding");
     });
-    test("sbyte must be between 1 and 16", () {
-      for (int i = -10; i < 20; ++i) {
-        if (i >= 1 && i <= 16) {
-          AES(key).cfb(iv, i);
-        } else {
-          expect(() => AES(key).cfb(iv, i), throwsStateError);
-        }
-      }
-    });
+
     test("accepts null IV", () {
       expect(() => AESInCFBMode(key).encrypt(input), returnsNormally);
     });
-    test("iv must be exactly 16-bytes", () {
-      expect(() => AES(key).cfb(Uint8List(0)), throwsStateError);
-      expect(() => AES(key).cfb(Uint8List(15)), throwsStateError);
-      expect(() => AES(key).cfb(Uint8List(16)), returnsNormally);
-      expect(() => AES(key).cfb(Uint8List(17)), throwsStateError);
-      expect(() => AES(key).cfb(Uint8List(32)), throwsStateError);
-      expect(() => AES(key).cfb(Uint8List(33)), throwsStateError);
-    });
+
     test("encryptor name is correct", () {
       expect(AES(key).cfb(iv).encryptor.name, "AES#encrypt/CFB/NoPadding");
     });
+
     test("decryptor name is correct", () {
       expect(AES(key).cfb(iv).decryptor.name, "AES#decrypt/CFB/NoPadding");
     });
-    test('reset iv', () {
-      var iv = randomBytes(16);
-      var key = randomBytes(24);
-      var aes = AES(key).cfb(iv);
-      for (int j = 0; j < 100; j++) {
-        aes.resetIV();
-        var inp = randomBytes(j);
-        var cipher = aes.encrypt(inp);
-        var plain = aes.decrypt(cipher);
-        expect(toHex(plain), equals(toHex(inp)), reason: '[size: $j]');
-      }
-    });
-    test('throws error on invalid salt size', () {
-      var aes = AES(Uint8List(16));
-      expect(() => aes.cfb(Uint8List(15)).encrypt([0]), throwsStateError);
-      expect(() => aes.cfb(Uint8List(8)).decrypt([0]), throwsStateError);
-    });
   });
 
-  group('NIST SP 800-38A', () {
+  group('AES-CFB known answers: NIST SP 800-38A', () {
     // https://csrc.nist.gov/pubs/sp/800/38/a/final
     group('F3.7 CFB8-AES128.Encrypt', () {
       var key = fromHex('2b7e151628aed2a6abf7158809cf4f3c');
@@ -191,7 +162,7 @@ void main() {
     });
   });
 
-  group('CFB64-AES128', () {
+  group('AES-CFB known answers: CFB64-AES128', () {
     group('single block', () {
       var key = fromHex('2b7e151628aed2a6abf7158809cf4f3c');
       var iv = fromHex('000102030405060708090a0b0c0d0e0f');
@@ -232,7 +203,7 @@ void main() {
     });
   });
 
-  group('empty message', () {
+  group('AES-CFB empty message', () {
     var key = fromHex('2b7e151628aed2a6abf7158809cf4f3c');
     var iv = fromHex('000102030405060708090a0b0c0d0e0f');
     var plain = Uint8List(0);
@@ -248,7 +219,7 @@ void main() {
     });
   });
 
-  group('non block', () {
+  group('AES-CFB non block', () {
     var key = fromHex('2b7e151628aed2a6abf7158809cf4f3c');
     var iv = fromHex('000102030405060708090a0b0c0d0e0f');
     var plain = fromHex(
@@ -268,7 +239,7 @@ void main() {
     });
   });
 
-  group("Zero IV", () {
+  group('AES-CFB Zero IV', () {
     group('AES128', () {
       var key = 'abcdefghijklmnop'.codeUnits;
       var iv = Uint8List(16);
@@ -316,7 +287,20 @@ void main() {
     });
   });
 
-  group('stream cipher', () {
+  group('AES-CFB paths agree', () {
+    test('reset iv', () {
+      var iv = randomBytes(16);
+      var key = randomBytes(24);
+      var aes = AES(key).cfb(iv);
+      for (int j = 0; j < 100; j++) {
+        aes.resetIV();
+        var inp = randomBytes(j);
+        var cipher = aes.encrypt(inp);
+        var plain = aes.decrypt(cipher);
+        expect(toHex(plain), equals(toHex(inp)), reason: '[size: $j]');
+      }
+    });
+
     test('encryptor bind matches convert for chunked input', () async {
       final key = fromHex('2b7e151628aed2a6abf7158809cf4f3c');
       final iv = fromHex('000102030405060708090a0b0c0d0e0f');
@@ -363,6 +347,39 @@ void main() {
 
       expect(actual, equals(aes.decrypt(cipher)));
       expect(actual, equals(plain));
+    });
+
+    test('input types agree: AES(Uint8List(16)).cfb(Uint8List(16)).encrypt(b)',
+        () {
+      expectInputTypesAgree(
+          (b) => AES(Uint8List(16)).cfb(Uint8List(16)).encrypt(b));
+    });
+  });
+
+  group('AES-CFB rejection', () {
+    test("sbyte must be between 1 and 16", () {
+      for (int i = -10; i < 20; ++i) {
+        if (i >= 1 && i <= 16) {
+          AES(key).cfb(iv, i);
+        } else {
+          expect(() => AES(key).cfb(iv, i), throwsStateError);
+        }
+      }
+    });
+
+    test("iv must be exactly 16-bytes", () {
+      expect(() => AES(key).cfb(Uint8List(0)), throwsStateError);
+      expect(() => AES(key).cfb(Uint8List(15)), throwsStateError);
+      expect(() => AES(key).cfb(Uint8List(16)), returnsNormally);
+      expect(() => AES(key).cfb(Uint8List(17)), throwsStateError);
+      expect(() => AES(key).cfb(Uint8List(32)), throwsStateError);
+      expect(() => AES(key).cfb(Uint8List(33)), throwsStateError);
+    });
+
+    test('throws error on invalid salt size', () {
+      var aes = AES(Uint8List(16));
+      expect(() => aes.cfb(Uint8List(15)).encrypt([0]), throwsStateError);
+      expect(() => aes.cfb(Uint8List(8)).decrypt([0]), throwsStateError);
     });
   });
 }

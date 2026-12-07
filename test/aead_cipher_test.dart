@@ -10,7 +10,7 @@ import 'package:cipherlib/random.dart';
 import 'package:test/test.dart';
 
 void main() {
-  group('AEADCipher common behavior', () {
+  group('AEAD AEADCipher common behavior', () {
     test('convert delegates to wrapped cipher conversion', () {
       final key = randomBytes(32);
       final nonce = randomBytes(12);
@@ -41,7 +41,7 @@ void main() {
     });
   });
 
-  group('AEADStreamCipher behavior', () {
+  group('AEAD AEADStreamCipher behavior', () {
     test('bind delegates to wrapped stream cipher', () async {
       final key = randomBytes(32);
       final nonce = randomBytes(12);

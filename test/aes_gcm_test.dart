@@ -39,230 +39,29 @@ class CountingTagReadList extends ListBase<int> {
 }
 
 void main() {
-  group('validation', () {
-    final key = Uint8List(32);
-    final iv = Uint8List(16);
-    final input = Uint8List(64);
+  final key = Uint8List(32);
+  final iv = Uint8List(16);
+  final input = Uint8List(64);
+  group('AES-GCM parameters', () {
     test("name is correct", () {
       expect(AES(key).gcm(iv).name, "AES/GCM/NoPadding");
     });
+
     test("accepts null IV", () {
       expect(() => AESInGCMMode(key).encrypt(input), returnsNormally);
     });
+
     test("encryptor name is correct", () {
       expect(AES(key).gcm(iv).encryptor.name, "AES#encrypt/GCM/NoPadding");
     });
+
     test("decryptor name is correct", () {
       expect(AES(key).gcm(iv).decryptor.name, "AES#decrypt/GCM/NoPadding");
-    });
-    test('reset iv', () {
-      var iv = randomBytes(16);
-      var key = randomBytes(24);
-      var aes = AES(key).gcm(iv);
-      for (int j = 0; j < 100; j++) {
-        aes.resetIV();
-        var inp = randomBytes(j);
-        var cipher = aes.encrypt(inp);
-        var plain = aes.decrypt(cipher);
-        expect(toHex(plain), equals(toHex(inp)), reason: '[size: $j]');
-      }
-    });
-    test("key must be 16, 24, or 32 bytes", () {
-      expect(() => AES(Uint8List(0)).gcm(iv), throwsStateError);
-      expect(() => AES(Uint8List(15)).gcm(iv), throwsStateError);
-      expect(() => AES(Uint8List(16)).gcm(iv), returnsNormally);
-      expect(() => AES(Uint8List(17)).gcm(iv), throwsStateError);
-      expect(() => AES(Uint8List(23)).gcm(iv), throwsStateError);
-      expect(() => AES(Uint8List(24)).gcm(iv), returnsNormally);
-      expect(() => AES(Uint8List(25)).gcm(iv), throwsStateError);
-      expect(() => AES(Uint8List(31)).gcm(iv), throwsStateError);
-      expect(() => AES(Uint8List(32)).gcm(iv), returnsNormally);
-      expect(() => AES(Uint8List(33)).gcm(iv), throwsStateError);
-    });
-    test("tagSize must be between 1 and 16", () {
-      for (int i = -10; i < 20; ++i) {
-        if (i >= 1 && i <= 16) {
-          AES(key).gcm(iv, tagSize: i);
-        } else {
-          expect(
-            () => AES(key).gcm(iv, tagSize: i),
-            throwsStateError,
-          );
-        }
-      }
-    });
-    test("decrypt should read all tag bytes before failing", () {
-      final cipher = AES(key).gcm(iv, tagSize: 16);
-      final valid = cipher.encrypt(Uint8List(0));
-      final tampered = Uint8List.fromList(valid);
-      tampered[0] ^= 1;
-      final wrapped = CountingTagReadList(tampered, 0);
-
-      expect(() => cipher.decrypt(wrapped), throwsStateError);
-      expect(wrapped.tagReads, equals(16));
-    });
-  });
-
-  group('AESInGCMModeCipherCore', () {
-    // NIST SP 800-38D section 6.2: GCM's counter uses inc32, which increments
-    // only the rightmost 32 bits of the counter block modulo 2^32 and leaves
-    // the leading 96 bits untouched.
-    //
-    // Each boundary is checked against a raw AES-ECB encryption of the counter
-    // block that inc32 is required to produce, so this pins the counter value
-    // itself rather than merely that some keystream came out. Regression for
-    // https://github.com/bitanon/cipherlib/issues/28, where `counter[i]++` on a
-    // Uint8List view skipped the modulo-256 truncation under dart2wasm and let
-    // the carry bleed into the next byte, desynchronising the keystream from
-    // the first 32-bit carry (~1 MiB) onward on that platform only.
-    test('counter follows inc32 across every byte-carry boundary', () {
-      // NIST SP 800-38D, Appendix B, Test Case 2 key/IV
-      final key = fromHex('feffe9928665731c6d6a8f9467308308');
-      final iv = fromHex('cafebabefacedbaddecaf888');
-      final ecb = AES.noPadding(key).ecb();
-
-      const boundaries = <String, String>{
-        '000000fe': '000000ff', // no carry
-        '000000ff': '00000100', // carry into byte 14
-        '0000ffff': '00010000', // carry into byte 13
-        '00ffffff': '01000000', // carry into byte 12
-        'ffffffff': '00000000', // wrap around modulo 2^32
-      };
-
-      boundaries.forEach((before, after) {
-        final core = AESInGCMModeCipherCore(key, iv, null, 16)..initialize();
-        core.counter.setRange(12, 16, fromHex(before));
-
-        // encrypting an all-zero block exposes the keystream block verbatim
-        final keystream = core.encrypt(Uint8List(16)).sublist(0, 16);
-
-        final expectedBlock = Uint8List(16);
-        expectedBlock.setRange(0, 12, iv);
-        expectedBlock.setRange(12, 16, fromHex(after));
-
-        expect(
-          toHex(keystream),
-          equals(toHex(ecb.encrypt(expectedBlock))),
-          reason: '[counter: $before -> $after]',
-        );
-        expect(
-          toHex(core.counter.sublist(12)),
-          equals(after),
-          reason: '[counter: $before -> $after]',
-        );
-        expect(
-          toHex(core.counter.sublist(0, 12)),
-          equals(toHex(iv)),
-          reason: 'inc32 must not touch the leading 96 bits',
-        );
-      });
-    });
-    // End-to-end guard at the message size reported in issue #28. Block k of
-    // the ciphertext is keyed by counter k + 2 (the counter starts at 1 and is
-    // incremented before each block), so the first carry out of the low 16 bits
-    // lands on block 65534, at byte offset 1048544 of a 1 MiB message.
-    test('keystream stays aligned past the 1 MiB counter carry', () {
-      final key = fromHex('feffe9928665731c6d6a8f9467308308');
-      final iv = fromHex('cafebabefacedbaddecaf888');
-      final ecb = AES.noPadding(key).ecb();
-
-      final cipher = AES(key).gcm(iv).encrypt(Uint8List(1048576));
-      expect(cipher.length, equals(1048576 + 16));
-
-      for (final k in [65532, 65533, 65534, 65535]) {
-        final counter = k + 2;
-        final block = Uint8List(16);
-        block.setRange(0, 12, iv);
-        block[12] = (counter >>> 24) & 0xFF;
-        block[13] = (counter >>> 16) & 0xFF;
-        block[14] = (counter >>> 8) & 0xFF;
-        block[15] = counter & 0xFF;
-        expect(
-          toHex(cipher.sublist(k * 16, k * 16 + 16)),
-          equals(toHex(ecb.encrypt(block))),
-          reason: '[block: $k, counter: $counter]',
-        );
-      }
-    });
-    test('core counter increment propagates carry to highest byte', () {
-      final core =
-          AESInGCMModeCipherCore(Uint8List(16), Uint8List(12), null, 16);
-      core.initialize();
-      core.counter.setRange(12, 16, const [0xFF, 0xFF, 0xFF, 0xFF]);
-      final out = core.encrypt(Uint8List(16));
-      expect(out.length, equals(32));
-    });
-    test('core encryptStream matches encrypt', () async {
-      final key = randomBytes(32);
-      final iv = randomBytes(12);
-      final aad = randomBytes(9);
-      final plain = randomBytes(73);
-
-      final oneShot = AESInGCMModeCipherCore(key, iv, aad, 16)..initialize();
-      final expected = oneShot.encrypt(plain);
-
-      final streaming = AESInGCMModeCipherCore(key, iv, aad, 16)..initialize();
-      final actual = await streaming
-          .encryptStream(Stream<List<int>>.fromIterable([
-            plain.sublist(0, 5),
-            plain.sublist(5, 18),
-            plain.sublist(18, 44),
-            plain.sublist(44),
-          ]))
-          .expand((x) => x)
-          .toList();
-
-      expect(actual, equals(expected));
-    });
-    test('core decryptStream matches decrypt', () async {
-      final key = randomBytes(32);
-      final iv = randomBytes(12);
-      final aad = randomBytes(11);
-      final plain = randomBytes(77);
-
-      final encCore = AESInGCMModeCipherCore(key, iv, aad, 16)..initialize();
-      final cipher = encCore.encrypt(plain);
-
-      final oneShot = AESInGCMModeCipherCore(key, iv, aad, 16)..initialize();
-      final expected = oneShot.decrypt(cipher);
-
-      final streaming = AESInGCMModeCipherCore(key, iv, aad, 16)..initialize();
-      final actual = await streaming
-          .decryptStream(Stream<List<int>>.fromIterable([
-            cipher.sublist(0, 3),
-            cipher.sublist(3, 19),
-            cipher.sublist(19, 52),
-            cipher.sublist(52),
-          ]))
-          .expand((x) => x)
-          .toList();
-
-      expect(actual, equals(expected));
-    });
-    test('core decryptStream fails on invalid tag', () async {
-      final key = randomBytes(16);
-      final iv = randomBytes(12);
-      final plain = randomBytes(33);
-
-      final encCore = AESInGCMModeCipherCore(key, iv, null, 16)..initialize();
-      final cipher = encCore.encrypt(plain);
-      cipher[cipher.length - 1] ^= 1;
-
-      final streaming = AESInGCMModeCipherCore(key, iv, null, 16)..initialize();
-      expect(
-        streaming
-            .decryptStream(Stream<List<int>>.fromIterable([
-              cipher.sublist(0, 7),
-              cipher.sublist(7),
-            ]))
-            .drain<void>(),
-        throwsStateError,
-      );
     });
   });
 
   // https://csrc.nist.rip/groups/ST/toolkit/BCM/documents/proposedmodes/gcm/gcm-spec.pdf
-  group("NIST examples", () {
+  group('AES-GCM known answers: NIST examples', () {
     group('AES-128/GCM', () {
       group('Test case 1', () {
         var key = fromHex('00000000000000000000000000000000');
@@ -793,7 +592,165 @@ void main() {
     });
   });
 
-  group('different tag length', () {
+  group('AES-GCM AESInGCMModeCipherCore', () {
+    // NIST SP 800-38D section 6.2: GCM's counter uses inc32, which increments
+    // only the rightmost 32 bits of the counter block modulo 2^32 and leaves
+    // the leading 96 bits untouched.
+    //
+    // Each boundary is checked against a raw AES-ECB encryption of the counter
+    // block that inc32 is required to produce, so this pins the counter value
+    // itself rather than merely that some keystream came out. Regression for
+    // https://github.com/bitanon/cipherlib/issues/28, where `counter[i]++` on a
+    // Uint8List view skipped the modulo-256 truncation under dart2wasm and let
+    // the carry bleed into the next byte, desynchronising the keystream from
+    // the first 32-bit carry (~1 MiB) onward on that platform only.
+    test('counter follows inc32 across every byte-carry boundary', () {
+      // NIST SP 800-38D, Appendix B, Test Case 2 key/IV
+      final key = fromHex('feffe9928665731c6d6a8f9467308308');
+      final iv = fromHex('cafebabefacedbaddecaf888');
+      final ecb = AES.noPadding(key).ecb();
+
+      const boundaries = <String, String>{
+        '000000fe': '000000ff', // no carry
+        '000000ff': '00000100', // carry into byte 14
+        '0000ffff': '00010000', // carry into byte 13
+        '00ffffff': '01000000', // carry into byte 12
+        'ffffffff': '00000000', // wrap around modulo 2^32
+      };
+
+      boundaries.forEach((before, after) {
+        final core = AESInGCMModeCipherCore(key, iv, null, 16)..initialize();
+        core.counter.setRange(12, 16, fromHex(before));
+
+        // encrypting an all-zero block exposes the keystream block verbatim
+        final keystream = core.encrypt(Uint8List(16)).sublist(0, 16);
+
+        final expectedBlock = Uint8List(16);
+        expectedBlock.setRange(0, 12, iv);
+        expectedBlock.setRange(12, 16, fromHex(after));
+
+        expect(
+          toHex(keystream),
+          equals(toHex(ecb.encrypt(expectedBlock))),
+          reason: '[counter: $before -> $after]',
+        );
+        expect(
+          toHex(core.counter.sublist(12)),
+          equals(after),
+          reason: '[counter: $before -> $after]',
+        );
+        expect(
+          toHex(core.counter.sublist(0, 12)),
+          equals(toHex(iv)),
+          reason: 'inc32 must not touch the leading 96 bits',
+        );
+      });
+    });
+    // End-to-end guard at the message size reported in issue #28. Block k of
+    // the ciphertext is keyed by counter k + 2 (the counter starts at 1 and is
+    // incremented before each block), so the first carry out of the low 16 bits
+    // lands on block 65534, at byte offset 1048544 of a 1 MiB message.
+    test('keystream stays aligned past the 1 MiB counter carry', () {
+      final key = fromHex('feffe9928665731c6d6a8f9467308308');
+      final iv = fromHex('cafebabefacedbaddecaf888');
+      final ecb = AES.noPadding(key).ecb();
+
+      final cipher = AES(key).gcm(iv).encrypt(Uint8List(1048576));
+      expect(cipher.length, equals(1048576 + 16));
+
+      for (final k in [65532, 65533, 65534, 65535]) {
+        final counter = k + 2;
+        final block = Uint8List(16);
+        block.setRange(0, 12, iv);
+        block[12] = (counter >>> 24) & 0xFF;
+        block[13] = (counter >>> 16) & 0xFF;
+        block[14] = (counter >>> 8) & 0xFF;
+        block[15] = counter & 0xFF;
+        expect(
+          toHex(cipher.sublist(k * 16, k * 16 + 16)),
+          equals(toHex(ecb.encrypt(block))),
+          reason: '[block: $k, counter: $counter]',
+        );
+      }
+    });
+    test('core counter increment propagates carry to highest byte', () {
+      final core =
+          AESInGCMModeCipherCore(Uint8List(16), Uint8List(12), null, 16);
+      core.initialize();
+      core.counter.setRange(12, 16, const [0xFF, 0xFF, 0xFF, 0xFF]);
+      final out = core.encrypt(Uint8List(16));
+      expect(out.length, equals(32));
+    });
+    test('core encryptStream matches encrypt', () async {
+      final key = randomBytes(32);
+      final iv = randomBytes(12);
+      final aad = randomBytes(9);
+      final plain = randomBytes(73);
+
+      final oneShot = AESInGCMModeCipherCore(key, iv, aad, 16)..initialize();
+      final expected = oneShot.encrypt(plain);
+
+      final streaming = AESInGCMModeCipherCore(key, iv, aad, 16)..initialize();
+      final actual = await streaming
+          .encryptStream(Stream<List<int>>.fromIterable([
+            plain.sublist(0, 5),
+            plain.sublist(5, 18),
+            plain.sublist(18, 44),
+            plain.sublist(44),
+          ]))
+          .expand((x) => x)
+          .toList();
+
+      expect(actual, equals(expected));
+    });
+    test('core decryptStream matches decrypt', () async {
+      final key = randomBytes(32);
+      final iv = randomBytes(12);
+      final aad = randomBytes(11);
+      final plain = randomBytes(77);
+
+      final encCore = AESInGCMModeCipherCore(key, iv, aad, 16)..initialize();
+      final cipher = encCore.encrypt(plain);
+
+      final oneShot = AESInGCMModeCipherCore(key, iv, aad, 16)..initialize();
+      final expected = oneShot.decrypt(cipher);
+
+      final streaming = AESInGCMModeCipherCore(key, iv, aad, 16)..initialize();
+      final actual = await streaming
+          .decryptStream(Stream<List<int>>.fromIterable([
+            cipher.sublist(0, 3),
+            cipher.sublist(3, 19),
+            cipher.sublist(19, 52),
+            cipher.sublist(52),
+          ]))
+          .expand((x) => x)
+          .toList();
+
+      expect(actual, equals(expected));
+    });
+    test('core decryptStream fails on invalid tag', () async {
+      final key = randomBytes(16);
+      final iv = randomBytes(12);
+      final plain = randomBytes(33);
+
+      final encCore = AESInGCMModeCipherCore(key, iv, null, 16)..initialize();
+      final cipher = encCore.encrypt(plain);
+      cipher[cipher.length - 1] ^= 1;
+
+      final streaming = AESInGCMModeCipherCore(key, iv, null, 16)..initialize();
+      expect(
+        streaming
+            .decryptStream(Stream<List<int>>.fromIterable([
+              cipher.sublist(0, 7),
+              cipher.sublist(7),
+            ]))
+            .drain<void>(),
+        throwsStateError,
+      );
+    });
+  });
+
+  group('AES-GCM different tag length', () {
     group('with invalid tag length', () {
       var key = fromHex('00000000000000000000000000000000');
       var iv = fromHex('000000000000000000000000');
@@ -883,27 +840,7 @@ void main() {
     });
   });
 
-  test('throws error when decrypting from partial ciphertext', () {
-    var key = fromHex(
-      '00000000000000000000000000000000'
-      '00000000000000000000000000000000',
-    );
-    var iv = fromHex(
-      '000000000000000000000000',
-    );
-    var cipher = fromHex(
-      'cea7403d4d606b6e074ec5d3baf39d18'
-      'd0d1c8a799996bf0265b98b5d48ab919',
-    );
-    var aes = AES(key).gcm(iv);
-    aes.decrypt(cipher.take(32).toList());
-    expect(() => aes.decrypt(cipher.take(25).toList()), throwsStateError);
-    expect(() => aes.decrypt(cipher.take(16).toList()), throwsStateError);
-    expect(() => aes.decrypt(cipher.take(4).toList()), throwsStateError);
-    expect(() => aes.decrypt([]), throwsStateError);
-  });
-
-  group("96-bit nonce", () {
+  group('AES-GCM 96-bit nonce', () {
     group('AES-128', () {
       var key = 'abcdefghijklmnop'.codeUnits;
       var iv = 'lka9JLKasljk'.codeUnits;
@@ -960,7 +897,7 @@ void main() {
     });
   });
 
-  group("160-bit nonce", () {
+  group('AES-GCM 160-bit nonce', () {
     group('AES-128', () {
       var key = 'abcdefghijklmnop'.codeUnits;
       var iv = 'lka9JLKasljk1234kppe'.codeUnits;
@@ -1017,7 +954,7 @@ void main() {
     });
   });
 
-  group("64-bit nonce", () {
+  group('AES-GCM 64-bit nonce', () {
     group('AES-128', () {
       var key = 'abcdefghijklmnop'.codeUnits;
       var iv = 'lka9JLKa'.codeUnits;
@@ -1074,7 +1011,56 @@ void main() {
     });
   });
 
-  group('stream cipher', () {
+  // NIST GCM test case 3, with list values outside 0..255. Each value is read
+  // as its low byte, as in the final partial block and every other cipher;
+  // whole blocks used to shift the raw values into their 32-bit words.
+  group('AES-GCM List<int> values outside 0..255 (0x100)', () {
+    final key = fromHex('feffe9928665731c6d6a8f9467308308');
+    final iv = fromHex('cafebabefacedbaddecaf888');
+    final plain = fromHex(
+      'd9313225f88406e5a55909c5aff5269a'
+      '86a7a9531534f7da2e4c303d8a318a72'
+      '1c3c0c95956809532fcf0e2449a6b525'
+      'b16aedf5aa0de657ba637b391aafd255',
+    );
+    final cipher = fromHex(
+      '42831ec2217774244b7221b784d0d49c'
+      'e3aa212f2c02a4e035c17e2329aca12e'
+      '21d514b25466931c7d8f6a5aac84aa05'
+      '1ba30b396a0aac973d58e091473f5985'
+      '4d5c2af327cd64a62cf35abd2ba6fab4',
+    );
+    List<int> widen(List<int> bytes) => [
+          for (int i = 0; i < bytes.length; i++)
+            bytes[i] + (i.isOdd ? 0x100 : 0) - (i % 3 == 0 ? 0x200 : 0),
+        ];
+    test('encrypt', () {
+      final actual = AES(key).gcm(iv).encrypt(widen(plain));
+      expect(toHex(actual), equals(toHex(cipher)));
+    });
+    test('decrypt', () {
+      // the tag is compared as given, so only the ciphertext is widened
+      final body = cipher.length - 16;
+      final input = widen(cipher.sublist(0, body)) + cipher.sublist(body);
+      final actual = AES(key).gcm(iv).decrypt(input);
+      expect(toHex(actual), equals(toHex(plain)));
+    });
+  });
+
+  group('AES-GCM paths agree', () {
+    test('reset iv', () {
+      var iv = randomBytes(16);
+      var key = randomBytes(24);
+      var aes = AES(key).gcm(iv);
+      for (int j = 0; j < 100; j++) {
+        aes.resetIV();
+        var inp = randomBytes(j);
+        var cipher = aes.encrypt(inp);
+        var plain = aes.decrypt(cipher);
+        expect(toHex(plain), equals(toHex(inp)), reason: '[size: $j]');
+      }
+    });
+
     test('encryptor bind matches convert with chunked input', () async {
       final key = fromHex('2b7e151628aed2a6abf7158809cf4f3c');
       final iv = fromHex('000102030405060708090a0b0c0d0e0f');
@@ -1159,39 +1145,62 @@ void main() {
     });
   });
 
-  // NIST GCM test case 3, with list values outside 0..255. Each value is read
-  // as its low byte, as in the final partial block and every other cipher;
-  // whole blocks used to shift the raw values into their 32-bit words.
-  group('List<int> values outside 0..255 (0x100)', () {
-    final key = fromHex('feffe9928665731c6d6a8f9467308308');
-    final iv = fromHex('cafebabefacedbaddecaf888');
-    final plain = fromHex(
-      'd9313225f88406e5a55909c5aff5269a'
-      '86a7a9531534f7da2e4c303d8a318a72'
-      '1c3c0c95956809532fcf0e2449a6b525'
-      'b16aedf5aa0de657ba637b391aafd255',
-    );
-    final cipher = fromHex(
-      '42831ec2217774244b7221b784d0d49c'
-      'e3aa212f2c02a4e035c17e2329aca12e'
-      '21d514b25466931c7d8f6a5aac84aa05'
-      '1ba30b396a0aac973d58e091473f5985'
-      '4d5c2af327cd64a62cf35abd2ba6fab4',
-    );
-    List<int> widen(List<int> bytes) => [
-          for (int i = 0; i < bytes.length; i++)
-            bytes[i] + (i.isOdd ? 0x100 : 0) - (i % 3 == 0 ? 0x200 : 0),
-        ];
-    test('encrypt', () {
-      final actual = AES(key).gcm(iv).encrypt(widen(plain));
-      expect(toHex(actual), equals(toHex(cipher)));
+  group('AES-GCM rejection', () {
+    test("key must be 16, 24, or 32 bytes", () {
+      expect(() => AES(Uint8List(0)).gcm(iv), throwsStateError);
+      expect(() => AES(Uint8List(15)).gcm(iv), throwsStateError);
+      expect(() => AES(Uint8List(16)).gcm(iv), returnsNormally);
+      expect(() => AES(Uint8List(17)).gcm(iv), throwsStateError);
+      expect(() => AES(Uint8List(23)).gcm(iv), throwsStateError);
+      expect(() => AES(Uint8List(24)).gcm(iv), returnsNormally);
+      expect(() => AES(Uint8List(25)).gcm(iv), throwsStateError);
+      expect(() => AES(Uint8List(31)).gcm(iv), throwsStateError);
+      expect(() => AES(Uint8List(32)).gcm(iv), returnsNormally);
+      expect(() => AES(Uint8List(33)).gcm(iv), throwsStateError);
     });
-    test('decrypt', () {
-      // the tag is compared as given, so only the ciphertext is widened
-      final body = cipher.length - 16;
-      final input = widen(cipher.sublist(0, body)) + cipher.sublist(body);
-      final actual = AES(key).gcm(iv).decrypt(input);
-      expect(toHex(actual), equals(toHex(plain)));
+
+    test("tagSize must be between 1 and 16", () {
+      for (int i = -10; i < 20; ++i) {
+        if (i >= 1 && i <= 16) {
+          AES(key).gcm(iv, tagSize: i);
+        } else {
+          expect(
+            () => AES(key).gcm(iv, tagSize: i),
+            throwsStateError,
+          );
+        }
+      }
+    });
+
+    test("decrypt should read all tag bytes before failing", () {
+      final cipher = AES(key).gcm(iv, tagSize: 16);
+      final valid = cipher.encrypt(Uint8List(0));
+      final tampered = Uint8List.fromList(valid);
+      tampered[0] ^= 1;
+      final wrapped = CountingTagReadList(tampered, 0);
+
+      expect(() => cipher.decrypt(wrapped), throwsStateError);
+      expect(wrapped.tagReads, equals(16));
+    });
+
+    test('throws error when decrypting from partial ciphertext', () {
+      var key = fromHex(
+        '00000000000000000000000000000000'
+        '00000000000000000000000000000000',
+      );
+      var iv = fromHex(
+        '000000000000000000000000',
+      );
+      var cipher = fromHex(
+        'cea7403d4d606b6e074ec5d3baf39d18'
+        'd0d1c8a799996bf0265b98b5d48ab919',
+      );
+      var aes = AES(key).gcm(iv);
+      aes.decrypt(cipher.take(32).toList());
+      expect(() => aes.decrypt(cipher.take(25).toList()), throwsStateError);
+      expect(() => aes.decrypt(cipher.take(16).toList()), throwsStateError);
+      expect(() => aes.decrypt(cipher.take(4).toList()), throwsStateError);
+      expect(() => aes.decrypt([]), throwsStateError);
     });
   });
 }

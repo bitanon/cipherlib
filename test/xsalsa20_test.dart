@@ -8,49 +8,29 @@ import 'package:cipherlib/codecs.dart';
 import 'package:cipherlib/random.dart';
 import 'package:test/test.dart';
 
+import 'utils.dart';
+
 void main() {
-  group('validation', () {
+  group('XSalsa20 parameters', () {
     test('name', () {
       expect(XSalsa20(Uint8List(32)).name, "XSalsa20");
     });
+
     test('accepts empty message', () {
       final key = randomNumbers(32);
       expect(xsalsa20([], key), equals([]));
     });
-    test('The key should be either 16 or 32 bytes', () {
-      for (int i = 0; i < 100; ++i) {
-        void cb() => xsalsa20([1], Uint8List(i));
-        if (i == 16 || i == 32) {
-          expect(() => cb(), returnsNormally, reason: 'length: $i');
-        } else {
-          expect(cb, throwsArgumentError, reason: 'length: $i');
-        }
-      }
-    });
-    test('Counter is not expected with 32-byte nonce', () {
-      final key = Uint8List(32);
-      final c = Nonce64.zero();
-      expect(() => XSalsa20(key, Uint8List(32), c), throwsArgumentError);
-    });
-    test('The nonce should be either 24 or 32 bytes', () {
-      var key = Uint8List(32);
-      for (int i = 0; i < 100; ++i) {
-        void cb() => xsalsa20([1], key, nonce: Uint8List(i));
-        if (i == 24 || i == 32) {
-          expect(() => cb(), returnsNormally, reason: 'length: $i');
-        } else {
-          expect(cb, throwsArgumentError, reason: 'length: $i');
-        }
-      }
-    });
+
     test('subkey is same as internal key', () {
       var x = XSalsa20(Uint8List(32));
       expect(x.subkey, equals(x.internal.key));
     });
+
     test('subnonce is same as internal iv', () {
       var x = XSalsa20(Uint8List(32));
       expect(x.subnonce, equals(x.internal.iv));
     });
+
     test('If counter is not provided, default one is used', () {
       final key = Uint8List(32);
       final nonce = List.filled(24, 1);
@@ -59,6 +39,7 @@ void main() {
       expect(algo.subnonce,
           equals([1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0]));
     });
+
     test('Counter is set correctly when provided', () {
       final key = Uint8List(32);
       final nonce = List.filled(24, 1);
@@ -68,6 +49,7 @@ void main() {
       expect(algo.subnonce,
           equals([1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2, 2]));
     });
+
     test('random nonce is used if nonce is null', () {
       var key = randomNumbers(32);
       var text = randomBytes(100);
@@ -77,28 +59,9 @@ void main() {
       var out2 = xsalsa20(out, key);
       expect(out2, isNot(equals(out)));
     });
-    test('reset iv', () {
-      var x = XSalsa20(Uint8List(32));
-      var key = [...x.subkey];
-      var iv = [...x.subnonce];
-      var xkey = [...x.key];
-      var xnonce = [...x.iv];
-      x.resetIV();
-      expect(xkey, equals(x.key));
-      expect(xnonce, isNot(equals(x.iv)));
-      expect(key, isNot(equals(x.subkey)));
-      expect(iv, isNot(equals(x.subnonce)));
-    });
-    test('constructor should not mutate caller key buffer', () {
-      final original = Uint8List.fromList(List.generate(32, (i) => i));
-      final key = Uint8List.fromList(original);
-      XSalsa20(key, Uint8List(24));
-      expect(key, equals(original));
-    });
   });
 
-  // https://github.com/golang/crypto/blob/master/salsa20/salsa20_test.go
-  group('known inputs', () {
+  group('XSalsa20 known answers', () {
     group('Test 1', () {
       final key = 'this is 32-byte key for xsalsa20'.codeUnits;
       final iv = '24-byte nonce for xsalsa'.codeUnits;
@@ -177,7 +140,20 @@ void main() {
     });
   });
 
-  group('stream support', () {
+  group('XSalsa20 paths agree', () {
+    test('reset iv', () {
+      var x = XSalsa20(Uint8List(32));
+      var key = [...x.subkey];
+      var iv = [...x.subnonce];
+      var xkey = [...x.key];
+      var xnonce = [...x.iv];
+      x.resetIV();
+      expect(xkey, equals(x.key));
+      expect(xnonce, isNot(equals(x.iv)));
+      expect(key, isNot(equals(x.subkey)));
+      expect(iv, isNot(equals(x.subnonce)));
+    });
+
     test('bind output matches convert output across uneven chunks', () async {
       final key = fromHex(
         '808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f',
@@ -254,6 +230,50 @@ void main() {
           ),
         ),
       );
+    });
+
+    test('input types agree: XSalsa20(Uint8List(32), Uint8List(24)).convert(b)',
+        () {
+      expectInputTypesAgree(
+          (b) => XSalsa20(Uint8List(32), Uint8List(24)).convert(b));
+    });
+  });
+
+  group('XSalsa20 rejection', () {
+    test('The key should be either 16 or 32 bytes', () {
+      for (int i = 0; i < 100; ++i) {
+        void cb() => xsalsa20([1], Uint8List(i));
+        if (i == 16 || i == 32) {
+          expect(() => cb(), returnsNormally, reason: 'length: $i');
+        } else {
+          expect(cb, throwsArgumentError, reason: 'length: $i');
+        }
+      }
+    });
+
+    test('Counter is not expected with 32-byte nonce', () {
+      final key = Uint8List(32);
+      final c = Nonce64.zero();
+      expect(() => XSalsa20(key, Uint8List(32), c), throwsArgumentError);
+    });
+
+    test('The nonce should be either 24 or 32 bytes', () {
+      var key = Uint8List(32);
+      for (int i = 0; i < 100; ++i) {
+        void cb() => xsalsa20([1], key, nonce: Uint8List(i));
+        if (i == 24 || i == 32) {
+          expect(() => cb(), returnsNormally, reason: 'length: $i');
+        } else {
+          expect(cb, throwsArgumentError, reason: 'length: $i');
+        }
+      }
+    });
+
+    test('constructor should not mutate caller key buffer', () {
+      final original = Uint8List.fromList(List.generate(32, (i) => i));
+      final key = Uint8List.fromList(original);
+      XSalsa20(key, Uint8List(24));
+      expect(key, equals(original));
     });
   });
 }

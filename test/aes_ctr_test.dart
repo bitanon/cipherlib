@@ -8,73 +8,67 @@ import 'package:cipherlib/codecs.dart';
 import 'package:cipherlib/random.dart';
 import 'package:test/test.dart';
 
+import 'utils.dart';
+
 void main() {
-  group('validation', () {
-    final key = Uint8List(32);
-    final iv = Uint8List(16);
-    final input = Uint8List(64);
+  final key = Uint8List(32);
+  final iv = Uint8List(16);
+  final input = Uint8List(64);
+  group('AES-CTR parameters', () {
     test("name is correct", () {
       expect(AES(key).ctr(iv).name, "AES/CTR/NoPadding");
     });
+
     test("accepts null IV", () {
       expect(() => AESInCTRMode(key).encrypt(input), returnsNormally);
     });
+
     test("encryptor and decryptor is the same", () {
       var aes = AES(key).ctr(iv);
       expect(aes.encryptor, aes.decryptor);
     });
+
     test("encryptor name is correct", () {
       expect(AES(key).ctr(iv).encryptor.name, "AES#cipher/CTR/NoPadding");
     });
+
     test("decryptor name is correct", () {
       expect(AES(key).ctr(iv).decryptor.name, "AES#cipher/CTR/NoPadding");
     });
-    test('throws error on invalid salt size', () {
-      var aes = AES(Uint8List(16));
-      expect(() => aes.ctr(Uint8List(15)).encrypt([0]), throwsStateError);
-      expect(() => aes.ctr(Uint8List(17)).encrypt([0]), throwsStateError);
-      expect(() => aes.ctr(Uint8List(8)).decrypt([0]), throwsStateError);
-    });
-    test('throws error on invalid counter bits', () {
-      expect(() => AESInCTRMode(key, iv, 0), throwsStateError);
-      expect(() => AESInCTRMode(key, iv, 129), throwsStateError);
-    });
+
     test('iv constructor accepts null nonce and counter', () {
       final out = AESInCTRMode.iv(key).encrypt(const [1, 2, 3, 4]);
       expect(out.length, equals(4));
     });
-    test('reset iv', () {
-      var iv = randomBytes(16);
-      var key = randomBytes(24);
-      var aes = AES(key).ctr(iv);
-      for (int j = 0; j < 100; j++) {
-        aes.resetIV();
-        var inp = randomBytes(j);
-        var cipher = aes.encrypt(inp);
-        var plain = aes.decrypt(cipher);
-        expect(toHex(plain), equals(toHex(inp)), reason: '[size: $j]');
-      }
-    });
-  });
 
-  group('empty message', () {
-    var key = fromHex('2b7e151628aed2a6abf7158809cf4f3c');
-    var iv = fromHex('000102030405060708090a0b0c0d0e0f');
-    var plain = Uint8List(0);
-    var cipher = Uint8List(0);
-    var aes = AES(key).ctr(iv);
-    test('encrypt', () {
-      var actual = aes.encrypt(plain);
-      expect(toHex(actual), equals(toHex(cipher)));
+    test('counter carry paths for 33, 65, and 97 bits', () {
+      final key = Uint8List(16);
+      final message = Uint8List(32);
+
+      final iv33 = fromHex('000000000000000000000000ffffffff');
+      final aes33 = AESInCTRMode(key, iv33, 33);
+      expect(aes33.decrypt(aes33.encrypt(message)), equals(message));
+
+      final iv65 = fromHex('0000000000000000ffffffffffffffff');
+      final aes65 = AESInCTRMode(key, iv65, 65);
+      expect(aes65.decrypt(aes65.encrypt(message)), equals(message));
+
+      final iv97 = fromHex('00000000ffffffffffffffffffffffff');
+      final aes97 = AESInCTRMode(key, iv97, 97);
+      expect(aes97.decrypt(aes97.encrypt(message)), equals(message));
     });
-    test('decrypt', () {
-      var reverse = aes.decrypt(cipher);
-      expect(toHex(reverse), equals(toHex(plain)));
+
+    test('counter merge path for 32-bit counter', () {
+      final key = Uint8List(16);
+      final iv = fromHex('000000000000000000000000ffffffff');
+      final aes = AESInCTRMode(key, iv, 32);
+      final msg = Uint8List(32);
+      expect(aes.decrypt(aes.encrypt(msg)), equals(msg));
     });
   });
 
   // https://csrc.nist.gov/pubs/sp/800/38/a/final
-  group('NIST SP 800-38A', () {
+  group('AES-CTR known answers: NIST SP 800-38A', () {
     group('F5.1 CTR-AES128.Encrypt', () {
       var key = fromHex('2b7e151628aed2a6abf7158809cf4f3c');
       var iv = fromHex('f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff');
@@ -155,7 +149,23 @@ void main() {
     });
   });
 
-  group('non block', () {
+  group('AES-CTR empty message', () {
+    var key = fromHex('2b7e151628aed2a6abf7158809cf4f3c');
+    var iv = fromHex('000102030405060708090a0b0c0d0e0f');
+    var plain = Uint8List(0);
+    var cipher = Uint8List(0);
+    var aes = AES(key).ctr(iv);
+    test('encrypt', () {
+      var actual = aes.encrypt(plain);
+      expect(toHex(actual), equals(toHex(cipher)));
+    });
+    test('decrypt', () {
+      var reverse = aes.decrypt(cipher);
+      expect(toHex(reverse), equals(toHex(plain)));
+    });
+  });
+
+  group('AES-CTR non block', () {
     var key = fromHex('2b7e151628aed2a6abf7158809cf4f3c');
     var iv = fromHex('000102030405060708090a0b0c0d0e0f');
     var plain = fromHex('6bc1');
@@ -171,7 +181,7 @@ void main() {
     });
   });
 
-  group("PKCS#7 padding", () {
+  group('AES-CTR PKCS#7 padding', () {
     group('AES128', () {
       var key = 'abcdefghijklmnop'.codeUnits;
       var iv = 'lka9JLKasljkdPsd'.codeUnits;
@@ -222,32 +232,20 @@ void main() {
     });
   });
 
-  test('counter carry paths for 33, 65, and 97 bits', () {
-    final key = Uint8List(16);
-    final message = Uint8List(32);
+  group('AES-CTR paths agree', () {
+    test('reset iv', () {
+      var iv = randomBytes(16);
+      var key = randomBytes(24);
+      var aes = AES(key).ctr(iv);
+      for (int j = 0; j < 100; j++) {
+        aes.resetIV();
+        var inp = randomBytes(j);
+        var cipher = aes.encrypt(inp);
+        var plain = aes.decrypt(cipher);
+        expect(toHex(plain), equals(toHex(inp)), reason: '[size: $j]');
+      }
+    });
 
-    final iv33 = fromHex('000000000000000000000000ffffffff');
-    final aes33 = AESInCTRMode(key, iv33, 33);
-    expect(aes33.decrypt(aes33.encrypt(message)), equals(message));
-
-    final iv65 = fromHex('0000000000000000ffffffffffffffff');
-    final aes65 = AESInCTRMode(key, iv65, 65);
-    expect(aes65.decrypt(aes65.encrypt(message)), equals(message));
-
-    final iv97 = fromHex('00000000ffffffffffffffffffffffff');
-    final aes97 = AESInCTRMode(key, iv97, 97);
-    expect(aes97.decrypt(aes97.encrypt(message)), equals(message));
-  });
-
-  test('counter merge path for 32-bit counter', () {
-    final key = Uint8List(16);
-    final iv = fromHex('000000000000000000000000ffffffff');
-    final aes = AESInCTRMode(key, iv, 32);
-    final msg = Uint8List(32);
-    expect(aes.decrypt(aes.encrypt(msg)), equals(msg));
-  });
-
-  group('stream', () {
     test('bind matches convert with chunked input', () async {
       final key = fromHex('2b7e151628aed2a6abf7158809cf4f3c');
       final iv = fromHex('000102030405060708090a0b0c0d0e0f');
@@ -301,6 +299,26 @@ void main() {
 
       expect(actual, equals(aes.decrypt(cipher)));
       expect(actual, equals(plain));
+    });
+
+    test('input types agree: AES(Uint8List(16)).ctr(Uint8List(16)).encrypt(b)',
+        () {
+      expectInputTypesAgree(
+          (b) => AES(Uint8List(16)).ctr(Uint8List(16)).encrypt(b));
+    });
+  });
+
+  group('AES-CTR rejection', () {
+    test('throws error on invalid salt size', () {
+      var aes = AES(Uint8List(16));
+      expect(() => aes.ctr(Uint8List(15)).encrypt([0]), throwsStateError);
+      expect(() => aes.ctr(Uint8List(17)).encrypt([0]), throwsStateError);
+      expect(() => aes.ctr(Uint8List(8)).decrypt([0]), throwsStateError);
+    });
+
+    test('throws error on invalid counter bits', () {
+      expect(() => AESInCTRMode(key, iv, 0), throwsStateError);
+      expect(() => AESInCTRMode(key, iv, 129), throwsStateError);
     });
   });
 }

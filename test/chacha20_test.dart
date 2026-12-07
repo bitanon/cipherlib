@@ -8,48 +8,27 @@ import 'package:cipherlib/codecs.dart';
 import 'package:cipherlib/random.dart';
 import 'package:test/test.dart';
 
+import 'utils.dart';
+
 void main() {
-  group('validation', () {
+  group('ChaCha20 parameters', () {
     test('name', () {
       expect(ChaCha20(Uint8List(32)).name, "ChaCha20");
     });
+
     test('accepts empty message', () {
       var key = randomNumbers(32);
       var nonce = randomBytes(12);
       expect(chacha20([], key, nonce: nonce), equals([]));
     });
-    test('The key should be either 16 or 32 bytes', () {
-      for (int i = 0; i < 100; ++i) {
-        void cb() => chacha20([1], Uint8List(i));
-        if (i == 16 || i == 32) {
-          expect(() => cb(), returnsNormally, reason: 'length: $i');
-        } else {
-          expect(cb, throwsArgumentError, reason: 'length: $i');
-        }
-      }
-    });
-    test('The nonce should be either 8, 12 or 16 bytes', () {
-      var key = Uint8List(32);
-      for (int i = 0; i < 100; ++i) {
-        void cb() => chacha20([1], key, nonce: Uint8List(i));
-        if (i == 8 || i == 12 || i == 16) {
-          expect(() => cb(), returnsNormally, reason: 'length: $i');
-        } else {
-          expect(cb, throwsArgumentError, reason: 'length: $i');
-        }
-      }
-    });
-    test('Counter is not expected with 16-byte nonce', () {
-      final key = Uint8List(32);
-      final c = Nonce64.zero();
-      expect(() => ChaCha20(key, Uint8List(16), c), throwsArgumentError);
-    });
+
     test('Default counter is used when not provided with 12-byte nonce', () {
       final key = Uint8List(32);
       final nonce = List.filled(12, 1);
       final algo = ChaCha20(key, nonce);
       expect(algo.iv, equals([1, 0, 0, 0, ...nonce]));
     });
+
     test('Counter is set correctly when provided with 12-byte nonce', () {
       final key = Uint8List(32);
       final nonce = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1];
@@ -57,12 +36,14 @@ void main() {
       final algo = ChaCha20(key, nonce, counter);
       expect(algo.iv, equals([2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]));
     });
+
     test('Default counter is used when not provided with 8-byte nonce', () {
       final key = Uint8List(32);
       final nonce = [1, 1, 1, 1, 1, 1, 1, 1];
       final algo = ChaCha20(key, nonce);
       expect(algo.iv, equals([1, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1]));
     });
+
     test('Counter is set correctly when provided with 8-byte nonce', () {
       final key = Uint8List(32);
       final nonce = [1, 1, 1, 1, 1, 1, 1, 1];
@@ -70,6 +51,7 @@ void main() {
       final algo = ChaCha20(key, nonce, counter);
       expect(algo.iv, equals([2, 2, 2, 2, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1]));
     });
+
     test('random nonce is used if nonce is null, ', () {
       var key = randomNumbers(32);
       var text = randomBytes(100);
@@ -81,7 +63,7 @@ void main() {
     });
   });
 
-  group('known inputs', () {
+  group('ChaCha20 known answers', () {
     // https://www.rfc-editor.org/rfc/rfc8439.txt (Section 2.3.2)
     test('RFC 8439 block-function keystream vector', () {
       final key = fromHex(
@@ -152,7 +134,7 @@ void main() {
     });
   });
 
-  group('correctness', () {
+  group('ChaCha20 round trip', () {
     test('8-byte nonce: encryption <-> decryption (convert)', () {
       var key = randomNumbers(32);
       var nonce = randomBytes(8);
@@ -221,7 +203,7 @@ void main() {
     });
   });
 
-  group('stream support', () {
+  group('ChaCha20 paths agree', () {
     test('bind output matches convert output across uneven chunks', () async {
       final key = fromHex(
         '808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f',
@@ -298,6 +280,43 @@ void main() {
           ),
         ),
       );
+    });
+
+    test('input types agree: ChaCha20(Uint8List(32), Uint8List(12)).convert(b)',
+        () {
+      expectInputTypesAgree(
+          (b) => ChaCha20(Uint8List(32), Uint8List(12)).convert(b));
+    });
+  });
+
+  group('ChaCha20 rejection', () {
+    test('The key should be either 16 or 32 bytes', () {
+      for (int i = 0; i < 100; ++i) {
+        void cb() => chacha20([1], Uint8List(i));
+        if (i == 16 || i == 32) {
+          expect(() => cb(), returnsNormally, reason: 'length: $i');
+        } else {
+          expect(cb, throwsArgumentError, reason: 'length: $i');
+        }
+      }
+    });
+
+    test('The nonce should be either 8, 12 or 16 bytes', () {
+      var key = Uint8List(32);
+      for (int i = 0; i < 100; ++i) {
+        void cb() => chacha20([1], key, nonce: Uint8List(i));
+        if (i == 8 || i == 12 || i == 16) {
+          expect(() => cb(), returnsNormally, reason: 'length: $i');
+        } else {
+          expect(cb, throwsArgumentError, reason: 'length: $i');
+        }
+      }
+    });
+
+    test('Counter is not expected with 16-byte nonce', () {
+      final key = Uint8List(32);
+      final c = Nonce64.zero();
+      expect(() => ChaCha20(key, Uint8List(16), c), throwsArgumentError);
     });
   });
 }

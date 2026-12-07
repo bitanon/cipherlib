@@ -9,7 +9,7 @@ import 'package:cipherlib/random.dart';
 import 'package:test/test.dart';
 
 void main() {
-  group('known inputs', () {
+  group('ChaCha20-Poly1305 known answers', () {
     group('RFC 8439', () {
       var key = fromHex(
         "808182838485868788898a8b8c8d8e8f"
@@ -61,7 +61,7 @@ void main() {
     });
   });
 
-  group('correctness', () {
+  group('ChaCha20-Poly1305 round trip', () {
     test('sign and verify', () {
       for (int i = 0; i < 100; ++i) {
         final key = randomBytes(32);
@@ -89,7 +89,7 @@ void main() {
     });
   });
 
-  group('critical inputs', () {
+  group('ChaCha20-Poly1305 critical inputs', () {
     test('decrypt with invalid mac', () {
       var key = fromHex(
         "808182838485868788898a8b8c8d8e8f"

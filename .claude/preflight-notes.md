@@ -13,9 +13,9 @@ two disagree.
 | integration | `cd test_integration && dart pub get && dart run main.dart`, then `dart run tool/check_integration_api.dart` | always |
 | example | `dart run example/cipherlib_example.dart` | always |
 
-The cross-cutting tests (`cipher_test`, `compare_test`, `correctness_test`,
-`nonce_test`, `padding_test`) exercise shared paths; that is why the full
-suite runs. The AES-GCM counter bug of 0.7.2 showed up only on wasm (a store
+The cross-cutting tests (`test/core/`, `test/compare/`, `test/regression/`
+and `padding_test`) exercise shared paths; that is why the full suite
+runs. The AES-GCM counter bug of 0.7.2 showed up only on wasm (a store
 through a typed-data view that did not truncate; see CHANGELOG 0.7.2).
 
 ## KAT gate

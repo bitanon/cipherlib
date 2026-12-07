@@ -8,68 +8,52 @@ import 'package:cipherlib/codecs.dart';
 import 'package:cipherlib/random.dart';
 import 'package:test/test.dart';
 
+import 'utils.dart';
+
 void main() {
   final key = Uint8List(32);
   final iv = Uint8List(16);
   final input = Uint8List(64);
-  test("name is correct", () {
-    expect(AES.noPadding(key).pcbc(iv).name, "AES/PCBC/NoPadding");
-    expect(AES.ansi(key).pcbc(iv).name, "AES/PCBC/ANSI");
-    expect(AES.byte(key).pcbc(iv).name, "AES/PCBC/Byte");
-    expect(AES.pkcs7(key).pcbc(iv).name, "AES/PCBC/PKCS7");
-  });
-  test("padding is correct", () {
-    expect(AES.noPadding(key).pcbc(iv).padding, Padding.none);
-    expect(AES.ansi(key).pcbc(iv).padding, Padding.ansi);
-    expect(AES.byte(key).pcbc(iv).padding, Padding.byte);
-    expect(AES.pkcs7(key).pcbc(iv).padding, Padding.pkcs7);
-  });
-  test("accepts null IV", () {
-    expect(() => AESInPCBCMode(key).encrypt(input), returnsNormally);
-  });
-  test("encryptor name is correct", () {
-    expect(AES.noPadding(key).pcbc(iv).encryptor.name,
-        "AES#encrypt/PCBC/NoPadding");
-    expect(AES.ansi(key).pcbc(iv).encryptor.name, "AES#encrypt/PCBC/ANSI");
-    expect(AES.byte(key).pcbc(iv).encryptor.name, "AES#encrypt/PCBC/Byte");
-    expect(AES.pkcs7(key).pcbc(iv).encryptor.name, "AES#encrypt/PCBC/PKCS7");
-  });
-  test("decryptor name is correct", () {
-    expect(AES.noPadding(key).pcbc(iv).decryptor.name,
-        "AES#decrypt/PCBC/NoPadding");
-    expect(AES.ansi(key).pcbc(iv).decryptor.name, "AES#decrypt/PCBC/ANSI");
-    expect(AES.byte(key).pcbc(iv).decryptor.name, "AES#decrypt/PCBC/Byte");
-    expect(AES.pkcs7(key).pcbc(iv).decryptor.name, "AES#decrypt/PCBC/PKCS7");
-  });
-  test('throws error on invalid input size', () {
-    var aes = AES.noPadding(Uint8List(16)).pcbc(Uint8List(16));
-    expect(() => aes.encrypt(Uint8List(10)), throwsStateError);
-    expect(() => aes.decrypt(Uint8List(10)), throwsStateError);
-    expect(() => aes.encrypt(Uint8List(17)), throwsStateError);
-    expect(() => aes.decrypt(Uint8List(17)), throwsStateError);
-  });
-  test('throws error on invalid salt size', () {
-    var aes = AES(Uint8List(16));
-    expect(() => aes.pcbc(Uint8List(15)).encrypt([0]), throwsStateError);
-    expect(() => aes.pcbc(Uint8List(8)).decrypt([0]), throwsStateError);
-    expect(aes.pcbc(Uint8List(16)).encrypt([]).length, 16);
-  });
-  test('no padding returns exact block length', () {
-    final plain = Uint8List.fromList(List<int>.generate(16, (i) => i));
-    final out = AES.noPadding(key).pcbc(iv).encrypt(plain);
-    expect(out.length, equals(16));
-  });
-  test('reset iv', () {
-    var iv = randomBytes(16);
-    var key = randomBytes(24);
-    var aes = AES(key).pcbc(iv);
-    for (int j = 0; j < 100; j++) {
-      aes.resetIV();
-      var inp = randomBytes(j);
-      var cipher = aes.encrypt(inp);
-      var plain = aes.decrypt(cipher);
-      expect(toHex(plain), equals(toHex(inp)), reason: '[size: $j]');
-    }
+  group('AES-PCBC parameters', () {
+    test("name is correct", () {
+      expect(AES.noPadding(key).pcbc(iv).name, "AES/PCBC/NoPadding");
+      expect(AES.ansi(key).pcbc(iv).name, "AES/PCBC/ANSI");
+      expect(AES.byte(key).pcbc(iv).name, "AES/PCBC/Byte");
+      expect(AES.pkcs7(key).pcbc(iv).name, "AES/PCBC/PKCS7");
+    });
+
+    test("padding is correct", () {
+      expect(AES.noPadding(key).pcbc(iv).padding, Padding.none);
+      expect(AES.ansi(key).pcbc(iv).padding, Padding.ansi);
+      expect(AES.byte(key).pcbc(iv).padding, Padding.byte);
+      expect(AES.pkcs7(key).pcbc(iv).padding, Padding.pkcs7);
+    });
+
+    test("accepts null IV", () {
+      expect(() => AESInPCBCMode(key).encrypt(input), returnsNormally);
+    });
+
+    test("encryptor name is correct", () {
+      expect(AES.noPadding(key).pcbc(iv).encryptor.name,
+          "AES#encrypt/PCBC/NoPadding");
+      expect(AES.ansi(key).pcbc(iv).encryptor.name, "AES#encrypt/PCBC/ANSI");
+      expect(AES.byte(key).pcbc(iv).encryptor.name, "AES#encrypt/PCBC/Byte");
+      expect(AES.pkcs7(key).pcbc(iv).encryptor.name, "AES#encrypt/PCBC/PKCS7");
+    });
+
+    test("decryptor name is correct", () {
+      expect(AES.noPadding(key).pcbc(iv).decryptor.name,
+          "AES#decrypt/PCBC/NoPadding");
+      expect(AES.ansi(key).pcbc(iv).decryptor.name, "AES#decrypt/PCBC/ANSI");
+      expect(AES.byte(key).pcbc(iv).decryptor.name, "AES#decrypt/PCBC/Byte");
+      expect(AES.pkcs7(key).pcbc(iv).decryptor.name, "AES#decrypt/PCBC/PKCS7");
+    });
+
+    test('no padding returns exact block length', () {
+      final plain = Uint8List.fromList(List<int>.generate(16, (i) => i));
+      final out = AES.noPadding(key).pcbc(iv).encrypt(plain);
+      expect(out.length, equals(16));
+    });
   });
 
   // No published standard vectors exist for PCBC. These expected values come
@@ -79,7 +63,7 @@ void main() {
   //   C_i = E_K(P_i ^ P_(i-1) ^ C_(i-1)),  P_0 ^ C_0 = IV
   // Key, IV and plaintext are from NIST SP 800-38A, Appendix F.2. The first
   // block must equal the CBC first block of F.2.1/F.2.3/F.2.5.
-  group('known inputs (independent reference)', () {
+  group('AES-PCBC known answers: known inputs (independent reference)', () {
     final iv = fromHex('000102030405060708090a0b0c0d0e0f');
     final plain = fromHex(
       '6bc1bee22e409f96e93d7e117393172a'
@@ -143,7 +127,20 @@ void main() {
     });
   });
 
-  group('stream cipher', () {
+  group('AES-PCBC paths agree', () {
+    test('reset iv', () {
+      var iv = randomBytes(16);
+      var key = randomBytes(24);
+      var aes = AES(key).pcbc(iv);
+      for (int j = 0; j < 100; j++) {
+        aes.resetIV();
+        var inp = randomBytes(j);
+        var cipher = aes.encrypt(inp);
+        var plain = aes.decrypt(cipher);
+        expect(toHex(plain), equals(toHex(inp)), reason: '[size: $j]');
+      }
+    });
+
     test('encryptor bind matches convert with chunked input', () async {
       final key = fromHex('2b7e151628aed2a6abf7158809cf4f3c');
       final iv = fromHex('000102030405060708090a0b0c0d0e0f');
@@ -219,6 +216,29 @@ void main() {
             .drain<void>(),
         throwsStateError,
       );
+    });
+
+    test('input types agree: AES(Uint8List(16)).pcbc(Uint8List(16)).encrypt(b)',
+        () {
+      expectInputTypesAgree(
+          (b) => AES(Uint8List(16)).pcbc(Uint8List(16)).encrypt(b));
+    });
+  });
+
+  group('AES-PCBC rejection', () {
+    test('throws error on invalid input size', () {
+      var aes = AES.noPadding(Uint8List(16)).pcbc(Uint8List(16));
+      expect(() => aes.encrypt(Uint8List(10)), throwsStateError);
+      expect(() => aes.decrypt(Uint8List(10)), throwsStateError);
+      expect(() => aes.encrypt(Uint8List(17)), throwsStateError);
+      expect(() => aes.decrypt(Uint8List(17)), throwsStateError);
+    });
+
+    test('throws error on invalid salt size', () {
+      var aes = AES(Uint8List(16));
+      expect(() => aes.pcbc(Uint8List(15)).encrypt([0]), throwsStateError);
+      expect(() => aes.pcbc(Uint8List(8)).decrypt([0]), throwsStateError);
+      expect(aes.pcbc(Uint8List(16)).encrypt([]).length, 16);
     });
   });
 }

@@ -8,14 +8,15 @@ import 'package:cipherlib/codecs.dart';
 import 'package:cipherlib/random.dart';
 import 'package:test/test.dart';
 
+import 'utils.dart';
+
 import 'fixtures/blowfish_vectors.dart';
 
 void main() {
-  group('validation', () {
-    final key = Uint8List(16);
-    final iv = Uint8List(8);
-    final input = Uint8List(64);
-
+  final key = Uint8List(16);
+  final iv = Uint8List(8);
+  final input = Uint8List(64);
+  group('Blowfish parameters', () {
     test("name is correct", () {
       expect(Blowfish.noPadding(key).ecb().name, "Blowfish/ECB/NoPadding");
       expect(Blowfish.ansi(key).ecb().name, "Blowfish/ECB/ANSI");
@@ -43,44 +44,6 @@ void main() {
       expect(Blowfish.pkcs7(key).ecb().padding, Padding.pkcs7);
     });
 
-    test('key must be between 1 and 56 bytes', () {
-      for (int i = 0; i < 100; ++i) {
-        final k = Uint8List(i);
-        if (i >= 1 && i <= 56) {
-          expect(() => Blowfish(k).ecb().encrypt(input), returnsNormally,
-              reason: 'length: $i');
-          expect(() => Blowfish(k).cbc(iv).encrypt(input), returnsNormally,
-              reason: 'length: $i');
-          expect(() => Blowfish(k).ctr(iv).encrypt(input), returnsNormally,
-              reason: 'length: $i');
-        } else {
-          expect(() => Blowfish(k).ecb(), throwsStateError,
-              reason: 'length: $i');
-          expect(() => Blowfish(k).cbc(iv), throwsStateError,
-              reason: 'length: $i');
-          expect(() => Blowfish(k).ctr(iv), throwsStateError,
-              reason: 'length: $i');
-        }
-      }
-    });
-
-    test('IV must be exactly 8 bytes', () {
-      for (int i = 0; i < 20; ++i) {
-        final iv = Uint8List(i);
-        if (i == 8) {
-          expect(() => Blowfish(key).cbc(iv), returnsNormally,
-              reason: 'length: $i');
-          expect(() => Blowfish(key).ctr(iv), returnsNormally,
-              reason: 'length: $i');
-        } else {
-          expect(() => Blowfish(key).cbc(iv), throwsStateError,
-              reason: 'length: $i');
-          expect(() => Blowfish(key).ctr(iv), throwsStateError,
-              reason: 'length: $i');
-        }
-      }
-    });
-
     test('random IV is used if not provided', () {
       final a = BlowfishInCBCMode(key);
       final b = BlowfishInCTRMode(key);
@@ -90,47 +53,18 @@ void main() {
       expect(() => b.decrypt(b.encrypt(input)), returnsNormally);
     });
 
-    test('counter bits must be between 1 and 64', () {
-      expect(() => Blowfish(key).ctr(iv, 0), throwsStateError);
-      expect(() => Blowfish(key).ctr(iv, 1), returnsNormally);
-      expect(() => Blowfish(key).ctr(iv, 64), returnsNormally);
-      expect(() => Blowfish(key).ctr(iv, 65), throwsStateError);
-    });
-
-    test('throws error on invalid input size', () {
-      final bf = Blowfish.noPadding(key);
-      expect(() => bf.ecb().encrypt(Uint8List(7)), throwsStateError);
-      expect(() => bf.ecb().decrypt(Uint8List(7)), throwsStateError);
-      expect(() => bf.cbc(iv).encrypt(Uint8List(9)), throwsStateError);
-      expect(() => bf.cbc(iv).decrypt(Uint8List(9)), throwsStateError);
-    });
-
     test('accepts empty message', () {
       expect(Blowfish.noPadding(key).ecb().encrypt([]), isEmpty);
       expect(Blowfish.noPadding(key).cbc(iv).encrypt([]), isEmpty);
       expect(Blowfish(key).ctr(iv).encrypt([]), isEmpty);
     });
-
-    test('reset iv', () {
-      final cbc = Blowfish(key).cbc(Uint8List.fromList(randomBytes(8)));
-      final ctr = Blowfish(key).ctr(Uint8List.fromList(randomBytes(8)));
-      for (int j = 0; j < 20; ++j) {
-        cbc.resetIV();
-        ctr.resetIV();
-        final inp = randomBytes(j);
-        expect(toHex(cbc.decrypt(cbc.encrypt(inp))), equals(toHex(inp)),
-            reason: '[cbc, size: $j]');
-        expect(toHex(ctr.decrypt(ctr.encrypt(inp))), equals(toHex(inp)),
-            reason: '[ctr, size: $j]');
-      }
-    });
   });
 
   // Test vectors by Eric Young, from the Blowfish page by Bruce Schneier:
   // https://www.schneier.com/wp-content/uploads/2015/12/vectors-2.txt
-  group('Eric Young ECB test vectors', () {
+  group('Blowfish known answers: Eric Young ECB test vectors', () {
     test('encrypt and decrypt', () {
-      for (final item in blowfish_ecb_vectors) {
+      for (final item in blowfishEcbVectors) {
         final key = fromHex(item["key"]!);
         final plain = fromHex(item["plain"]!);
         final cipher = fromHex(item["cipher"]!);
@@ -143,10 +77,10 @@ void main() {
     });
   });
 
-  group('Eric Young set_key test vectors', () {
+  group('Blowfish known answers: Eric Young set_key test vectors', () {
     test('variable key lengths of 1 to 24 bytes', () {
-      final plain = fromHex(blowfish_setkey_plain);
-      for (final item in blowfish_setkey_vectors) {
+      final plain = fromHex(blowfishSetkeyPlain);
+      for (final item in blowfishSetkeyVectors) {
         final key = fromHex(item["key"]!);
         final bf = Blowfish.noPadding(key).ecb();
         expect(toHex(bf.encrypt(plain), upper: true), equals(item["cipher"]),
@@ -155,7 +89,7 @@ void main() {
     });
   });
 
-  group('Eric Young chaining mode test vectors', () {
+  group('Blowfish known answers: Eric Young chaining mode test vectors', () {
     // data is zero-padded to the block boundary in the original test
     final key = fromHex('0123456789ABCDEFF0E1D2C3B4A59687');
     final iv = fromHex('FEDCBA9876543210');
@@ -175,7 +109,7 @@ void main() {
     });
   });
 
-  group('correctness', () {
+  group('Blowfish round trip', () {
     test('encrypt <-> decrypt (ECB)', () {
       for (int j = 0; j < 100; ++j) {
         final key = randomBytes((j % 56) + 1);
@@ -205,7 +139,7 @@ void main() {
     });
   });
 
-  group('counter increment', () {
+  group('Blowfish counter increment', () {
     // CTR keystream blocks must match the ECB encryption of counter blocks
     test('carry crosses the 32-bit boundary', () {
       final key = randomBytes(16);
@@ -227,7 +161,21 @@ void main() {
     });
   });
 
-  group('stream support', () {
+  group('Blowfish paths agree', () {
+    test('reset iv', () {
+      final cbc = Blowfish(key).cbc(Uint8List.fromList(randomBytes(8)));
+      final ctr = Blowfish(key).ctr(Uint8List.fromList(randomBytes(8)));
+      for (int j = 0; j < 20; ++j) {
+        cbc.resetIV();
+        ctr.resetIV();
+        final inp = randomBytes(j);
+        expect(toHex(cbc.decrypt(cbc.encrypt(inp))), equals(toHex(inp)),
+            reason: '[cbc, size: $j]');
+        expect(toHex(ctr.decrypt(ctr.encrypt(inp))), equals(toHex(inp)),
+            reason: '[ctr, size: $j]');
+      }
+    });
+
     Stream<List<int>> chunked(List<int> data) async* {
       for (int i = 0; i < data.length; i += 7) {
         yield data.sublist(i, i + 7 > data.length ? data.length : i + 7);
@@ -303,6 +251,68 @@ void main() {
           () => bf.cbc(Uint8List(8)).encryptor.cast(), throwsUnsupportedError);
       expect(
           () => bf.ctr(Uint8List(8)).encryptor.cast(), throwsUnsupportedError);
+    });
+
+    test(
+        'input types agree: Blowfish(Uint8List(16)).cbc(Uint8List(8)).encrypt(b)',
+        () {
+      expectInputTypesAgree(
+          (b) => Blowfish(Uint8List(16)).cbc(Uint8List(8)).encrypt(b));
+    });
+  });
+
+  group('Blowfish rejection', () {
+    test('key must be between 1 and 56 bytes', () {
+      for (int i = 0; i < 100; ++i) {
+        final k = Uint8List(i);
+        if (i >= 1 && i <= 56) {
+          expect(() => Blowfish(k).ecb().encrypt(input), returnsNormally,
+              reason: 'length: $i');
+          expect(() => Blowfish(k).cbc(iv).encrypt(input), returnsNormally,
+              reason: 'length: $i');
+          expect(() => Blowfish(k).ctr(iv).encrypt(input), returnsNormally,
+              reason: 'length: $i');
+        } else {
+          expect(() => Blowfish(k).ecb(), throwsStateError,
+              reason: 'length: $i');
+          expect(() => Blowfish(k).cbc(iv), throwsStateError,
+              reason: 'length: $i');
+          expect(() => Blowfish(k).ctr(iv), throwsStateError,
+              reason: 'length: $i');
+        }
+      }
+    });
+
+    test('IV must be exactly 8 bytes', () {
+      for (int i = 0; i < 20; ++i) {
+        final iv = Uint8List(i);
+        if (i == 8) {
+          expect(() => Blowfish(key).cbc(iv), returnsNormally,
+              reason: 'length: $i');
+          expect(() => Blowfish(key).ctr(iv), returnsNormally,
+              reason: 'length: $i');
+        } else {
+          expect(() => Blowfish(key).cbc(iv), throwsStateError,
+              reason: 'length: $i');
+          expect(() => Blowfish(key).ctr(iv), throwsStateError,
+              reason: 'length: $i');
+        }
+      }
+    });
+
+    test('counter bits must be between 1 and 64', () {
+      expect(() => Blowfish(key).ctr(iv, 0), throwsStateError);
+      expect(() => Blowfish(key).ctr(iv, 1), returnsNormally);
+      expect(() => Blowfish(key).ctr(iv, 64), returnsNormally);
+      expect(() => Blowfish(key).ctr(iv, 65), throwsStateError);
+    });
+
+    test('throws error on invalid input size', () {
+      final bf = Blowfish.noPadding(key);
+      expect(() => bf.ecb().encrypt(Uint8List(7)), throwsStateError);
+      expect(() => bf.ecb().decrypt(Uint8List(7)), throwsStateError);
+      expect(() => bf.cbc(iv).encrypt(Uint8List(9)), throwsStateError);
+      expect(() => bf.cbc(iv).decrypt(Uint8List(9)), throwsStateError);
     });
   });
 }

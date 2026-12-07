@@ -59,12 +59,13 @@ final strcmpVectors = {
 };
 
 void main() {
-  group('validation', () {
+  group('ML-KEM parameters', () {
     test('name', () {
       expect(kem512.name, 'ML-KEM-512');
       expect(kem768.name, 'ML-KEM-768');
       expect(kem1024.name, 'ML-KEM-1024');
     });
+
     test('parameter sizes', () {
       expect([for (final kem in levels) kem.encapsulationKeySize],
           equals([800, 1184, 1568]));
@@ -76,65 +77,7 @@ void main() {
           equals([32, 32, 32]));
       expect([for (final kem in levels) kem.seedSize], equals([64, 64, 64]));
     });
-    test('The seed should be 64 bytes', () {
-      for (int i = 0; i < 100; ++i) {
-        void cb() => kem512.keygen(seed: Uint8List(i));
-        if (i == 64) {
-          expect(() => cb(), returnsNormally, reason: 'length: $i');
-        } else {
-          expect(cb, throwsArgumentError, reason: 'length: $i');
-        }
-      }
-    });
-    test('The d and z seeds should be 32 bytes each', () {
-      final ok = Uint8List(32);
-      expect(() => kem512.$keygen(ok, ok), returnsNormally);
-      expect(() => kem512.$keygen(Uint8List(31), ok), throwsArgumentError);
-      expect(() => kem512.$keygen(Uint8List(33), ok), throwsArgumentError);
-      expect(() => kem512.$keygen(ok, Uint8List(31)), throwsArgumentError);
-      expect(() => kem512.$keygen(ok, Uint8List(33)), throwsArgumentError);
-    });
-    test('The m seed should be 32 bytes', () {
-      final ek = kem512.keygen().encapsulationKey;
-      expect(() => kem512.$encaps(ek, Uint8List(32)), returnsNormally);
-      expect(() => kem512.$encaps(ek, Uint8List(31)), throwsArgumentError);
-      expect(() => kem512.$encaps(ek, Uint8List(33)), throwsArgumentError);
-    });
-    test('encaps rejects wrong encapsulation key lengths', () {
-      for (final kem in levels) {
-        final n = kem.encapsulationKeySize;
-        expect(() => kem.encaps(Uint8List(0)), throwsArgumentError,
-            reason: '${kem.name} length: 0');
-        expect(() => kem.encaps(Uint8List(n - 1)), throwsArgumentError,
-            reason: '${kem.name} length: ${n - 1}');
-        expect(() => kem.encaps(Uint8List(n + 1)), throwsArgumentError,
-            reason: '${kem.name} length: ${n + 1}');
-      }
-    });
-    test('decaps rejects wrong decapsulation key or cipher text lengths', () {
-      for (final kem in levels) {
-        final keys = kem.keygen();
-        final enc = kem.encaps(keys.encapsulationKey);
-        final dk = keys.decapsulationKey;
-        final ct = enc.cipherText;
-        expect(() => kem.decaps(dk, ct), returnsNormally);
-        expect(() => kem.decaps(dk.sublist(1), ct), throwsArgumentError,
-            reason: '${kem.name} short dk');
-        expect(() => kem.decaps(dk, ct.sublist(1)), throwsArgumentError,
-            reason: '${kem.name} short ct');
-        expect(() => kem.decaps(ct, dk), throwsArgumentError,
-            reason: '${kem.name} swapped arguments');
-      }
-    });
-    test('decaps rejects keys and cipher texts across levels', () {
-      final keys = kem768.keygen();
-      final enc = kem768.encaps(keys.encapsulationKey);
-      expect(() => kem512.decaps(keys.decapsulationKey, enc.cipherText),
-          throwsArgumentError);
-      expect(() => kem1024.decaps(keys.decapsulationKey, enc.cipherText),
-          throwsArgumentError);
-      expect(() => kem512.encaps(keys.encapsulationKey), throwsArgumentError);
-    });
+
     test('encaps modulus check (FIPS 203, section 7.2)', () {
       // source: NIST ACVP encapsulationKeyCheck VAL vectors; the failing
       // keys have "noisy linear system values too large". These vectors are
@@ -154,24 +97,14 @@ void main() {
         }
       }
     });
-    test('encaps rejects a coefficient >= q (FIPS 203, section 7.2)', () {
-      // The ACVP encapsulationKeyCheck fail vectors are all over-length, so
-      // none exercise the coefficient modulus check on a correctly sized key.
-      // Corrupt a valid key so its first 12-bit coefficient is 0xFFF (4095,
-      // which is >= q = 3329) to reach that check directly.
-      for (final kem in levels) {
-        final ek = Uint8List.fromList(kem.keygen().encapsulationKey);
-        ek[0] = 0xFF;
-        ek[1] = 0xFF; // coeff0 = (0xFF | (0xFF << 8)) & 0xFFF = 0xFFF
-        expect(() => kem.encaps(ek), throwsArgumentError, reason: kem.name);
-      }
-    });
+
     test('keygen without seed produces random key pairs', () {
       final a = kem512.keygen();
       final b = kem512.keygen();
       expect(a.encapsulationKey, isNot(equals(b.encapsulationKey)));
       expect(a.decapsulationKey, isNot(equals(b.decapsulationKey)));
     });
+
     test('keygen does not modify the seed buffer', () {
       final seed = Uint8List.fromList(List.filled(64, 7));
       kem768.keygen(seed: seed);
@@ -179,7 +112,7 @@ void main() {
     });
   });
 
-  group('known inputs', () {
+  group('ML-KEM known answers', () {
     test('ACVP key generation', () {
       // source: NIST ACVP-Server ML-KEM-keyGen-FIPS203 AFT vectors
       // (see fixtures/mlkem_keygen_vectors.dart)
@@ -245,7 +178,92 @@ void main() {
     });
   });
 
-  group('serialization', () {
+  group('ML-KEM round trip', () {
+    test('rejection sampling continues across any number of XOF blocks', () {
+      // SampleNTT needs more than the usual 3 XOF blocks with probability
+      // ~2^-38 per call (see C2SP/CCTV), which no fixed vector for the final
+      // FIPS 203 exists for; this exercises the block continuation directly.
+      final r = Int16List(256);
+      final junk = Uint8List(168); // 0xFF bytes encode 4095 >= q: rejected
+      junk.fillRange(0, 168, 0xFF);
+      final good = Uint8List(168); // zero bytes encode 0 < q: accepted
+      int ctr = 0;
+      for (int block = 0; block < 5; block++) {
+        ctr = $rejUniform(r, 0, ctr, junk, 168);
+        expect(ctr, 0, reason: '[block: $block]');
+      }
+      ctr = $rejUniform(r, 0, ctr, good, 168);
+      expect(ctr, 112); // 2 coefficients per 3 bytes
+      ctr = $rejUniform(r, 0, ctr, good, 168);
+      expect(ctr, 224);
+      ctr = $rejUniform(r, 0, ctr, good, 168);
+      expect(ctr, 256); // stops at 256 even with input to spare
+    });
+    test('keygen -> encaps -> decaps round trip', () {
+      for (final kem in levels) {
+        for (int j = 0; j < 10; ++j) {
+          final keys = kem.keygen();
+          final enc = kem.encaps(keys.encapsulationKey);
+          final ss = kem.decaps(keys.decapsulationKey, enc.cipherText);
+          expect(ss.isEqual(enc.sharedSecret), isTrue,
+              reason: '${kem.name} [iter: $j]');
+        }
+      }
+    });
+    test('same seed produces identical key pairs', () {
+      for (final kem in levels) {
+        final seed = List.generate(64, (i) => i);
+        final a = kem.keygen(seed: seed);
+        final b = kem.keygen(seed: seed);
+        expect(a.encapsulationKey, equals(b.encapsulationKey),
+            reason: kem.name);
+        expect(a.decapsulationKey, equals(b.decapsulationKey),
+            reason: kem.name);
+      }
+    });
+    test('same (ek, m) produces identical encapsulation', () {
+      final keys = kem768.keygen();
+      final m = List.generate(32, (i) => 32 - i);
+      final a = kem768.$encaps(keys.encapsulationKey, m);
+      final b = kem768.$encaps(keys.encapsulationKey, m);
+      expect(a.cipherText, equals(b.cipherText));
+      expect(a.sharedSecret.isEqual(b.sharedSecret), isTrue);
+    });
+    test('random encapsulations produce different secrets', () {
+      final keys = kem768.keygen();
+      final a = kem768.encaps(keys.encapsulationKey);
+      final b = kem768.encaps(keys.encapsulationKey);
+      expect(a.cipherText, isNot(equals(b.cipherText)));
+      expect(a.sharedSecret.isEqual(b.sharedSecret), isFalse);
+    });
+    test('tampered cipher text is implicitly rejected', () {
+      for (final kem in levels) {
+        final keys = kem.keygen();
+        final enc = kem.encaps(keys.encapsulationKey);
+        for (final at in [0, kem.cipherTextSize >> 1, kem.cipherTextSize - 1]) {
+          final bad = Uint8List.fromList(enc.cipherText);
+          bad[at] ^= 0xFF;
+          late HashDigest ss;
+          expect(() => ss = kem.decaps(keys.decapsulationKey, bad),
+              returnsNormally,
+              reason: '${kem.name} [byte: $at]');
+          expect(ss.isEqual(enc.sharedSecret), isFalse,
+              reason: '${kem.name} [byte: $at]');
+        }
+      }
+    });
+    test('decapsulation with a different key of the same level', () {
+      final alice = kem512.keygen();
+      final mallory = kem512.keygen();
+      final enc = kem512.encaps(alice.encapsulationKey);
+      late HashDigest ss;
+      expect(() => ss = kem512.decaps(mallory.decapsulationKey, enc.cipherText),
+          returnsNormally);
+      expect(ss.isEqual(enc.sharedSecret), isFalse);
+    });
+  });
+
+  group('ML-KEM serialization', () {
     // Circular (mod q) distance between two coefficients.
     int cdist(int a, int b) {
       final d = ((a - b) % 3329 + 3329) % 3329;
@@ -333,88 +351,83 @@ void main() {
     });
   });
 
-  group('correctness', () {
-    test('rejection sampling continues across any number of XOF blocks', () {
-      // SampleNTT needs more than the usual 3 XOF blocks with probability
-      // ~2^-38 per call (see C2SP/CCTV), which no fixed vector for the final
-      // FIPS 203 exists for; this exercises the block continuation directly.
-      final r = Int16List(256);
-      final junk = Uint8List(168); // 0xFF bytes encode 4095 >= q: rejected
-      junk.fillRange(0, 168, 0xFF);
-      final good = Uint8List(168); // zero bytes encode 0 < q: accepted
-      int ctr = 0;
-      for (int block = 0; block < 5; block++) {
-        ctr = $rejUniform(r, 0, ctr, junk, 168);
-        expect(ctr, 0, reason: '[block: $block]');
-      }
-      ctr = $rejUniform(r, 0, ctr, good, 168);
-      expect(ctr, 112); // 2 coefficients per 3 bytes
-      ctr = $rejUniform(r, 0, ctr, good, 168);
-      expect(ctr, 224);
-      ctr = $rejUniform(r, 0, ctr, good, 168);
-      expect(ctr, 256); // stops at 256 even with input to spare
-    });
-    test('keygen -> encaps -> decaps round trip', () {
-      for (final kem in levels) {
-        for (int j = 0; j < 10; ++j) {
-          final keys = kem.keygen();
-          final enc = kem.encaps(keys.encapsulationKey);
-          final ss = kem.decaps(keys.decapsulationKey, enc.cipherText);
-          expect(ss.isEqual(enc.sharedSecret), isTrue,
-              reason: '${kem.name} [iter: $j]');
+  group('ML-KEM rejection', () {
+    test('The seed should be 64 bytes', () {
+      for (int i = 0; i < 100; ++i) {
+        void cb() => kem512.keygen(seed: Uint8List(i));
+        if (i == 64) {
+          expect(() => cb(), returnsNormally, reason: 'length: $i');
+        } else {
+          expect(cb, throwsArgumentError, reason: 'length: $i');
         }
       }
     });
-    test('same seed produces identical key pairs', () {
+
+    test('The d and z seeds should be 32 bytes each', () {
+      final ok = Uint8List(32);
+      expect(() => kem512.$keygen(ok, ok), returnsNormally);
+      expect(() => kem512.$keygen(Uint8List(31), ok), throwsArgumentError);
+      expect(() => kem512.$keygen(Uint8List(33), ok), throwsArgumentError);
+      expect(() => kem512.$keygen(ok, Uint8List(31)), throwsArgumentError);
+      expect(() => kem512.$keygen(ok, Uint8List(33)), throwsArgumentError);
+    });
+
+    test('The m seed should be 32 bytes', () {
+      final ek = kem512.keygen().encapsulationKey;
+      expect(() => kem512.$encaps(ek, Uint8List(32)), returnsNormally);
+      expect(() => kem512.$encaps(ek, Uint8List(31)), throwsArgumentError);
+      expect(() => kem512.$encaps(ek, Uint8List(33)), throwsArgumentError);
+    });
+
+    test('encaps rejects wrong encapsulation key lengths', () {
       for (final kem in levels) {
-        final seed = List.generate(64, (i) => i);
-        final a = kem.keygen(seed: seed);
-        final b = kem.keygen(seed: seed);
-        expect(a.encapsulationKey, equals(b.encapsulationKey),
-            reason: kem.name);
-        expect(a.decapsulationKey, equals(b.decapsulationKey),
-            reason: kem.name);
+        final n = kem.encapsulationKeySize;
+        expect(() => kem.encaps(Uint8List(0)), throwsArgumentError,
+            reason: '${kem.name} length: 0');
+        expect(() => kem.encaps(Uint8List(n - 1)), throwsArgumentError,
+            reason: '${kem.name} length: ${n - 1}');
+        expect(() => kem.encaps(Uint8List(n + 1)), throwsArgumentError,
+            reason: '${kem.name} length: ${n + 1}');
       }
     });
-    test('same (ek, m) produces identical encapsulation', () {
-      final keys = kem768.keygen();
-      final m = List.generate(32, (i) => 32 - i);
-      final a = kem768.$encaps(keys.encapsulationKey, m);
-      final b = kem768.$encaps(keys.encapsulationKey, m);
-      expect(a.cipherText, equals(b.cipherText));
-      expect(a.sharedSecret.isEqual(b.sharedSecret), isTrue);
-    });
-    test('random encapsulations produce different secrets', () {
-      final keys = kem768.keygen();
-      final a = kem768.encaps(keys.encapsulationKey);
-      final b = kem768.encaps(keys.encapsulationKey);
-      expect(a.cipherText, isNot(equals(b.cipherText)));
-      expect(a.sharedSecret.isEqual(b.sharedSecret), isFalse);
-    });
-    test('tampered cipher text is implicitly rejected', () {
+
+    test('decaps rejects wrong decapsulation key or cipher text lengths', () {
       for (final kem in levels) {
         final keys = kem.keygen();
         final enc = kem.encaps(keys.encapsulationKey);
-        for (final at in [0, kem.cipherTextSize >> 1, kem.cipherTextSize - 1]) {
-          final bad = Uint8List.fromList(enc.cipherText);
-          bad[at] ^= 0xFF;
-          late HashDigest ss;
-          expect(() => ss = kem.decaps(keys.decapsulationKey, bad),
-              returnsNormally,
-              reason: '${kem.name} [byte: $at]');
-          expect(ss.isEqual(enc.sharedSecret), isFalse,
-              reason: '${kem.name} [byte: $at]');
-        }
+        final dk = keys.decapsulationKey;
+        final ct = enc.cipherText;
+        expect(() => kem.decaps(dk, ct), returnsNormally);
+        expect(() => kem.decaps(dk.sublist(1), ct), throwsArgumentError,
+            reason: '${kem.name} short dk');
+        expect(() => kem.decaps(dk, ct.sublist(1)), throwsArgumentError,
+            reason: '${kem.name} short ct');
+        expect(() => kem.decaps(ct, dk), throwsArgumentError,
+            reason: '${kem.name} swapped arguments');
       }
     });
-    test('decapsulation with a different key of the same level', () {
-      final alice = kem512.keygen();
-      final mallory = kem512.keygen();
-      final enc = kem512.encaps(alice.encapsulationKey);
-      late HashDigest ss;
-      expect(() => ss = kem512.decaps(mallory.decapsulationKey, enc.cipherText),
-          returnsNormally);
-      expect(ss.isEqual(enc.sharedSecret), isFalse);
+
+    test('decaps rejects keys and cipher texts across levels', () {
+      final keys = kem768.keygen();
+      final enc = kem768.encaps(keys.encapsulationKey);
+      expect(() => kem512.decaps(keys.decapsulationKey, enc.cipherText),
+          throwsArgumentError);
+      expect(() => kem1024.decaps(keys.decapsulationKey, enc.cipherText),
+          throwsArgumentError);
+      expect(() => kem512.encaps(keys.encapsulationKey), throwsArgumentError);
+    });
+
+    test('encaps rejects a coefficient >= q (FIPS 203, section 7.2)', () {
+      // The ACVP encapsulationKeyCheck fail vectors are all over-length, so
+      // none exercise the coefficient modulus check on a correctly sized key.
+      // Corrupt a valid key so its first 12-bit coefficient is 0xFFF (4095,
+      // which is >= q = 3329) to reach that check directly.
+      for (final kem in levels) {
+        final ek = Uint8List.fromList(kem.keygen().encapsulationKey);
+        ek[0] = 0xFF;
+        ek[1] = 0xFF; // coeff0 = (0xFF | (0xFF << 8)) & 0xFFF = 0xFFF
+        expect(() => kem.encaps(ek), throwsArgumentError, reason: kem.name);
+      }
     });
   });
 }

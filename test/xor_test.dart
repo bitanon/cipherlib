@@ -7,21 +7,20 @@ import 'package:cipherlib/cipherlib.dart';
 import 'package:cipherlib/codecs.dart';
 import 'package:test/test.dart';
 
+import 'utils.dart';
+
 void main() {
-  group('validation', () {
+  group('XOR parameters', () {
     test('name', () {
       expect(XOR(Uint8List(1)).name, 'XOR');
     });
-    test('rejects empty key', () {
-      expect(() => xor([], []), throwsArgumentError);
-      expect(() => xor([1], []), throwsArgumentError);
-    });
+
     test('allows empty message', () {
       expect(xor([], [1]), equals(<int>[]));
     });
   });
 
-  group("known inputs", () {
+  group('XOR known answers', () {
     test("all zeros", () {
       final key = Uint8List.fromList([0x00]);
       final plain = Uint8List.fromList([0x00, 0x00]);
@@ -50,7 +49,7 @@ void main() {
     });
   });
 
-  group("critical inputs", () {
+  group('XOR critical inputs', () {
     test("empty key", () {
       final key = Uint8List.fromList([]);
       final plain = Uint8List.fromList([0x00, 0x00]);
@@ -81,7 +80,26 @@ void main() {
     });
   });
 
-  group('stream support', () {
+  group('XOR long messages', () {
+    // m[i] ^ key[i % key.length], the definition of the cipher
+    List<int> expected(List<int> m, List<int> key) => [
+          for (int i = 0; i < m.length; i++)
+            (m[i] ^ key[i % key.length]) & 0xFF,
+        ];
+    final key = [0x13, 0x57, 0x9b, 0xdf, 0x24]; // 5 bytes: a 20-byte period
+    for (final n in [40, 41, 103, 1000]) {
+      test('Uint8List of $n bytes', () {
+        final m = Uint8List.fromList(List.generate(n, (i) => i * 31 + 7));
+        expect(XOR(key).convert(m), equals(expected(m, key)));
+      });
+      test('List<int> of $n bytes, values outside 0..255', () {
+        final m = List.generate(n, (i) => i * 31 + 7 - (i.isOdd ? 0x300 : 0));
+        expect(XOR(key).convert(m), equals(expected(m, key)));
+      });
+    }
+  });
+
+  group('XOR paths agree', () {
     test('bind preserves key position across chunks', () async {
       final cipher = XOR([1, 2, 3]);
       final stream = Stream<List<int>>.fromIterable([
@@ -130,24 +148,16 @@ void main() {
         ),
       );
     });
+
+    test('input types agree: XOR([1, 2, 3]).convert(b)', () {
+      expectInputTypesAgree((b) => XOR([1, 2, 3]).convert(b));
+    });
   });
 
-  group('long messages', () {
-    // m[i] ^ key[i % key.length], the definition of the cipher
-    List<int> expected(List<int> m, List<int> key) => [
-          for (int i = 0; i < m.length; i++)
-            (m[i] ^ key[i % key.length]) & 0xFF,
-        ];
-    final key = [0x13, 0x57, 0x9b, 0xdf, 0x24]; // 5 bytes: a 20-byte period
-    for (final n in [40, 41, 103, 1000]) {
-      test('Uint8List of $n bytes', () {
-        final m = Uint8List.fromList(List.generate(n, (i) => i * 31 + 7));
-        expect(XOR(key).convert(m), equals(expected(m, key)));
-      });
-      test('List<int> of $n bytes, values outside 0..255', () {
-        final m = List.generate(n, (i) => i * 31 + 7 - (i.isOdd ? 0x300 : 0));
-        expect(XOR(key).convert(m), equals(expected(m, key)));
-      });
-    }
+  group('XOR rejection', () {
+    test('rejects empty key', () {
+      expect(() => xor([], []), throwsArgumentError);
+      expect(() => xor([1], []), throwsArgumentError);
+    });
   });
 }

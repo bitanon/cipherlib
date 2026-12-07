@@ -1,6 +1,7 @@
-// ignore_for_file: non_constant_identifier_names
+// Copyright (c) 2026, Sudipto Chandra
+// All rights reserved. Check LICENSE file for details.
 
-final xchacha20_vectors = [
+final xchacha20Vectors = [
   {
     "plain": "000000000000000000000000000000",
     "aad": "",

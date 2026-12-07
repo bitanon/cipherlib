@@ -8,14 +8,15 @@ import 'package:cipherlib/codecs.dart';
 import 'package:cipherlib/random.dart';
 import 'package:test/test.dart';
 
+import 'utils.dart';
+
 import 'fixtures/twofish_vectors.dart';
 
 void main() {
-  group('validation', () {
-    final key = Uint8List(32);
-    final iv = Uint8List(16);
-    final input = Uint8List(64);
-
+  final key = Uint8List(32);
+  final iv = Uint8List(16);
+  final input = Uint8List(64);
+  group('Twofish parameters', () {
     test("name is correct", () {
       expect(Twofish.noPadding(key).ecb().name, "Twofish/ECB/NoPadding");
       expect(Twofish.ansi(key).ecb().name, "Twofish/ECB/ANSI");
@@ -41,44 +42,6 @@ void main() {
       expect(Twofish.pkcs7(key).ecb().padding, Padding.pkcs7);
     });
 
-    test('key must be 16, 24, or 32 bytes', () {
-      for (int i = 0; i < 100; ++i) {
-        final k = Uint8List(i);
-        if (i == 16 || i == 24 || i == 32) {
-          expect(() => Twofish(k).ecb().encrypt(input), returnsNormally,
-              reason: 'length: $i');
-          expect(() => Twofish(k).cbc(iv).encrypt(input), returnsNormally,
-              reason: 'length: $i');
-          expect(() => Twofish(k).ctr(iv).encrypt(input), returnsNormally,
-              reason: 'length: $i');
-        } else {
-          expect(() => Twofish(k).ecb(), throwsStateError,
-              reason: 'length: $i');
-          expect(() => Twofish(k).cbc(iv), throwsStateError,
-              reason: 'length: $i');
-          expect(() => Twofish(k).ctr(iv), throwsStateError,
-              reason: 'length: $i');
-        }
-      }
-    });
-
-    test('IV must be exactly 16 bytes', () {
-      for (int i = 0; i < 20; ++i) {
-        final iv = Uint8List(i);
-        if (i == 16) {
-          expect(() => Twofish(key).cbc(iv), returnsNormally,
-              reason: 'length: $i');
-          expect(() => Twofish(key).ctr(iv), returnsNormally,
-              reason: 'length: $i');
-        } else {
-          expect(() => Twofish(key).cbc(iv), throwsStateError,
-              reason: 'length: $i');
-          expect(() => Twofish(key).ctr(iv), throwsStateError,
-              reason: 'length: $i');
-        }
-      }
-    });
-
     test('random IV is used if not provided', () {
       final a = TwofishInCBCMode(key);
       final b = TwofishInCTRMode(key);
@@ -91,46 +54,17 @@ void main() {
       expect(() => c.decrypt(c.encrypt(input)), returnsNormally);
     });
 
-    test('counter bits must be between 1 and 128', () {
-      expect(() => Twofish(key).ctr(iv, 0), throwsStateError);
-      expect(() => Twofish(key).ctr(iv, 1), returnsNormally);
-      expect(() => Twofish(key).ctr(iv, 128), returnsNormally);
-      expect(() => Twofish(key).ctr(iv, 129), throwsStateError);
-    });
-
-    test('throws error on invalid input size', () {
-      final tf = Twofish.noPadding(key);
-      expect(() => tf.ecb().encrypt(Uint8List(15)), throwsStateError);
-      expect(() => tf.ecb().decrypt(Uint8List(15)), throwsStateError);
-      expect(() => tf.cbc(iv).encrypt(Uint8List(17)), throwsStateError);
-      expect(() => tf.cbc(iv).decrypt(Uint8List(17)), throwsStateError);
-    });
-
     test('accepts empty message', () {
       expect(Twofish.noPadding(key).ecb().encrypt([]), isEmpty);
       expect(Twofish.noPadding(key).cbc(iv).encrypt([]), isEmpty);
       expect(Twofish(key).ctr(iv).encrypt([]), isEmpty);
     });
-
-    test('reset iv', () {
-      final cbc = Twofish(key).cbc(Uint8List.fromList(randomBytes(16)));
-      final ctr = Twofish(key).ctr(Uint8List.fromList(randomBytes(16)));
-      for (int j = 0; j < 20; ++j) {
-        cbc.resetIV();
-        ctr.resetIV();
-        final inp = randomBytes(j);
-        expect(toHex(cbc.decrypt(cbc.encrypt(inp))), equals(toHex(inp)),
-            reason: '[cbc, size: $j]');
-        expect(toHex(ctr.decrypt(ctr.encrypt(inp))), equals(toHex(inp)),
-            reason: '[ctr, size: $j]');
-      }
-    });
   });
 
   // https://www.schneier.com/code/ecb_ival.txt
-  group('Twofish ECB known-answer tables', () {
+  group('Twofish known answers: Twofish ECB known-answer tables', () {
     test('128-bit keys', () {
-      for (final item in twofish_ecb_128_vectors) {
+      for (final item in twofishEcb128Vectors) {
         final tf = Twofish.noPadding(fromHex(item["key"]!)).ecb();
         final plain = fromHex(item["plain"]!);
         final cipher = fromHex(item["cipher"]!);
@@ -141,7 +75,7 @@ void main() {
       }
     });
     test('192-bit keys', () {
-      for (final item in twofish_ecb_192_vectors) {
+      for (final item in twofishEcb192Vectors) {
         final tf = Twofish.noPadding(fromHex(item["key"]!)).ecb();
         final plain = fromHex(item["plain"]!);
         final cipher = fromHex(item["cipher"]!);
@@ -152,7 +86,7 @@ void main() {
       }
     });
     test('256-bit keys', () {
-      for (final item in twofish_ecb_256_vectors) {
+      for (final item in twofishEcb256Vectors) {
         final tf = Twofish.noPadding(fromHex(item["key"]!)).ecb();
         final plain = fromHex(item["plain"]!);
         final cipher = fromHex(item["cipher"]!);
@@ -164,7 +98,7 @@ void main() {
     });
   });
 
-  group('correctness', () {
+  group('Twofish round trip', () {
     test('encrypt <-> decrypt (ECB)', () {
       for (int j = 0; j < 100; ++j) {
         final key = randomBytes([16, 24, 32][j % 3]);
@@ -194,7 +128,7 @@ void main() {
     });
   });
 
-  group('counter increment', () {
+  group('Twofish counter increment', () {
     // CTR keystream blocks must match the ECB encryption of counter blocks
     test('carry crosses the 32, 64, and 96-bit boundaries', () {
       final key = randomBytes(16);
@@ -216,7 +150,21 @@ void main() {
     });
   });
 
-  group('stream support', () {
+  group('Twofish paths agree', () {
+    test('reset iv', () {
+      final cbc = Twofish(key).cbc(Uint8List.fromList(randomBytes(16)));
+      final ctr = Twofish(key).ctr(Uint8List.fromList(randomBytes(16)));
+      for (int j = 0; j < 20; ++j) {
+        cbc.resetIV();
+        ctr.resetIV();
+        final inp = randomBytes(j);
+        expect(toHex(cbc.decrypt(cbc.encrypt(inp))), equals(toHex(inp)),
+            reason: '[cbc, size: $j]');
+        expect(toHex(ctr.decrypt(ctr.encrypt(inp))), equals(toHex(inp)),
+            reason: '[ctr, size: $j]');
+      }
+    });
+
     Stream<List<int>> chunked(List<int> data) async* {
       for (int i = 0; i < data.length; i += 7) {
         yield data.sublist(i, i + 7 > data.length ? data.length : i + 7);
@@ -292,6 +240,68 @@ void main() {
           () => tf.cbc(Uint8List(16)).encryptor.cast(), throwsUnsupportedError);
       expect(
           () => tf.ctr(Uint8List(16)).encryptor.cast(), throwsUnsupportedError);
+    });
+
+    test(
+        'input types agree: Twofish(Uint8List(16)).cbc(Uint8List(16)).encrypt(b)',
+        () {
+      expectInputTypesAgree(
+          (b) => Twofish(Uint8List(16)).cbc(Uint8List(16)).encrypt(b));
+    });
+  });
+
+  group('Twofish rejection', () {
+    test('key must be 16, 24, or 32 bytes', () {
+      for (int i = 0; i < 100; ++i) {
+        final k = Uint8List(i);
+        if (i == 16 || i == 24 || i == 32) {
+          expect(() => Twofish(k).ecb().encrypt(input), returnsNormally,
+              reason: 'length: $i');
+          expect(() => Twofish(k).cbc(iv).encrypt(input), returnsNormally,
+              reason: 'length: $i');
+          expect(() => Twofish(k).ctr(iv).encrypt(input), returnsNormally,
+              reason: 'length: $i');
+        } else {
+          expect(() => Twofish(k).ecb(), throwsStateError,
+              reason: 'length: $i');
+          expect(() => Twofish(k).cbc(iv), throwsStateError,
+              reason: 'length: $i');
+          expect(() => Twofish(k).ctr(iv), throwsStateError,
+              reason: 'length: $i');
+        }
+      }
+    });
+
+    test('IV must be exactly 16 bytes', () {
+      for (int i = 0; i < 20; ++i) {
+        final iv = Uint8List(i);
+        if (i == 16) {
+          expect(() => Twofish(key).cbc(iv), returnsNormally,
+              reason: 'length: $i');
+          expect(() => Twofish(key).ctr(iv), returnsNormally,
+              reason: 'length: $i');
+        } else {
+          expect(() => Twofish(key).cbc(iv), throwsStateError,
+              reason: 'length: $i');
+          expect(() => Twofish(key).ctr(iv), throwsStateError,
+              reason: 'length: $i');
+        }
+      }
+    });
+
+    test('counter bits must be between 1 and 128', () {
+      expect(() => Twofish(key).ctr(iv, 0), throwsStateError);
+      expect(() => Twofish(key).ctr(iv, 1), returnsNormally);
+      expect(() => Twofish(key).ctr(iv, 128), returnsNormally);
+      expect(() => Twofish(key).ctr(iv, 129), throwsStateError);
+    });
+
+    test('throws error on invalid input size', () {
+      final tf = Twofish.noPadding(key);
+      expect(() => tf.ecb().encrypt(Uint8List(15)), throwsStateError);
+      expect(() => tf.ecb().decrypt(Uint8List(15)), throwsStateError);
+      expect(() => tf.cbc(iv).encrypt(Uint8List(17)), throwsStateError);
+      expect(() => tf.cbc(iv).decrypt(Uint8List(17)), throwsStateError);
     });
   });
 }

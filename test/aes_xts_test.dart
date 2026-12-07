@@ -9,43 +9,26 @@ import 'package:cipherlib/codecs.dart';
 import 'package:test/test.dart';
 
 void main() {
-  group('validation', () {
-    final key = Uint8List(32);
-    final iv = Uint8List(16);
-    final input = Uint8List(64);
+  final key = Uint8List(32);
+  final iv = Uint8List(16);
+  final input = Uint8List(64);
+  group('AES-XTS parameters', () {
     test("name is correct", () {
       expect(AES(key).xts(iv).name, "AES/XTS/NoPadding");
     });
+
     test("accepts null IV", () {
       expect(() => AESInXTSMode(key).encrypt(input), returnsNormally);
     });
+
     test("encryptor name is correct", () {
       expect(AES(key).xts(iv).encryptor.name, "AES#encrypt/XTS/NoPadding");
     });
+
     test("decryptor name is correct", () {
       expect(AES(key).xts(iv).decryptor.name, "AES#decrypt/XTS/NoPadding");
     });
-    test("iv must be 16 bytes", () {
-      for (int i = 0; i < 20; ++i) {
-        if (i == 16) {
-          AESInXTSMode(key, Uint8List(i));
-        } else {
-          expect(() => AESInXTSMode(key, Uint8List(i)), throwsStateError);
-        }
-      }
-    });
-    test('reset iv', () {
-      var key = randomBytes(32);
-      var iv = randomBytes(16);
-      var aes = AES(key).xts(iv);
-      for (int j = 16; j < 100; j++) {
-        aes.resetIV();
-        var inp = randomBytes(j);
-        var cipher = aes.encrypt(inp);
-        var plain = aes.decrypt(cipher);
-        expect(toHex(plain), equals(toHex(inp)), reason: '[size: $j]');
-      }
-    });
+
     test('does not allow message size < 16 bytes', () {
       var key = randomBytes(32);
       var iv = randomBytes(16);
@@ -56,17 +39,10 @@ void main() {
         expect(() => aes.decrypt(inp), throwsStateError, reason: '[size: $j]');
       }
     });
-    test('does not allow invalid key sizes', () {
-      for (int x in [16, 24, 33, 49, 65]) {
-        var key = Uint8List(x);
-        var iv = Uint8List(16);
-        expect(() => AES(key).xts(iv), throwsStateError, reason: '[size: $x]');
-      }
-    });
   });
 
   // https://standards.ieee.org/ieee/1619/4205/
-  group('IEEE Standard 1619-2007', () {
+  group('AES-XTS known answers: IEEE Standard 1619-2007', () {
     group('Vector 1', () {
       var key = fromHex(
         '00000000000000000000000000000000'
@@ -714,7 +690,7 @@ void main() {
     // NOTE: Vector 15-19 are faulty. Using python Cryptography output below
   });
 
-  group('Python Cryptography output', () {
+  group('AES-XTS known answers: Python Cryptography output', () {
     // Following test cases are from
     // https://crossbowerbt.github.io/docs/crypto/pdf00086.pdf
     group('Vector 15', () {
@@ -870,7 +846,9 @@ void main() {
   });
 
   // https://csrc.nist.rip/CSRC/media/Projects/Cryptographic-Algorithm-Validation-Program/documents/aes/XTSTestVectors.zip
-  group('NIST XTSTestVectors | AES128 Encrypt with sector value', () {
+  group(
+      'AES-XTS known answers: NIST XTSTestVectors | AES128 Encrypt with sector value',
+      () {
     group('COUNT = 1 | DataUnitLen = 128', () {
       var key = fromHex(
         'a3e40d5bd4b6bbedb2d18c700ad2db2210c81190646d673cbca53f133eab373c',
@@ -1062,7 +1040,9 @@ void main() {
     });
   });
 
-  group('NIST XTSTestVectors | AES128 Encrypt with Tweak value', () {
+  group(
+      'AES-XTS known answers: NIST XTSTestVectors | AES128 Encrypt with Tweak value',
+      () {
     group('COUNT = 1 | DataUnitLen = 128', () {
       var key = fromHex(
         'a1b90cba3f06ac353b2c343876081762090923026e91771815f29dab01932f2f',
@@ -1249,7 +1229,9 @@ void main() {
     });
   });
 
-  group('NIST XTSTestVectors | AES256 Encrypt with Tweak value', () {
+  group(
+      'AES-XTS known answers: NIST XTSTestVectors | AES256 Encrypt with Tweak value',
+      () {
     group('COUNT = 1 | DataUnitLen = 256', () {
       var key = fromHex(
         '1ea661c58d943a0e4801e42f4b0947149e7f9f8e3e68d0c7505210bd311a0e7cd6e13ffdf2418d8d1911c004cda58da3d619b7e2b9141e58318eea392cf41b08',
@@ -1390,7 +1372,20 @@ void main() {
     });
   });
 
-  group('stream cipher', () {
+  group('AES-XTS paths agree', () {
+    test('reset iv', () {
+      var key = randomBytes(32);
+      var iv = randomBytes(16);
+      var aes = AES(key).xts(iv);
+      for (int j = 16; j < 100; j++) {
+        aes.resetIV();
+        var inp = randomBytes(j);
+        var cipher = aes.encrypt(inp);
+        var plain = aes.decrypt(cipher);
+        expect(toHex(plain), equals(toHex(inp)), reason: '[size: $j]');
+      }
+    });
+
     test('bind matches convert for chunked aligned input', () async {
       final key = randomBytes(32);
       final tweak = randomBytes(16);
@@ -1467,6 +1462,26 @@ void main() {
             .drain<void>(),
         throwsStateError,
       );
+    });
+  });
+
+  group('AES-XTS rejection', () {
+    test("iv must be 16 bytes", () {
+      for (int i = 0; i < 20; ++i) {
+        if (i == 16) {
+          AESInXTSMode(key, Uint8List(i));
+        } else {
+          expect(() => AESInXTSMode(key, Uint8List(i)), throwsStateError);
+        }
+      }
+    });
+
+    test('does not allow invalid key sizes', () {
+      for (int x in [16, 24, 33, 49, 65]) {
+        var key = Uint8List(x);
+        var iv = Uint8List(16);
+        expect(() => AES(key).xts(iv), throwsStateError, reason: '[size: $x]');
+      }
     });
   });
 }

@@ -139,35 +139,28 @@ House rules that apply here (from AGENTS.md §3.3, §4):
 ## Step 3 — Canonical test file
 
 Write and run the tests as the `testing` skill describes. Create
-`test/<name>_test.dart` with the license header and this exact group
-skeleton (models: `test/chacha20_test.dart`, `test/xsalsa20_poly1305_test.dart`):
+`test/<name>_test.dart` with the license header and this group skeleton,
+each group named after the cipher (models: `test/chacha20_test.dart`,
+`test/xsalsa20_poly1305_test.dart`):
 
 ```dart
 void main() {
-  group('validation', () {
+  group('<Name> parameters', () {
     test('name', () { /* expect(.name, "<SpecString>") */ });
     test('accepts empty message', () { /* returns empty */ });
-    test('The key should be either 16 or 32 bytes', () {
-      for (int i = 0; i < 100; ++i) {
-        // returnsNormally at valid sizes, throwsArgumentError otherwise,
-        // always with reason: 'length: $i'
-      }
-    });
-    // same sweep for nonce sizes; counter-rejection cases if applicable;
     test('random nonce is used if nonce is null', () { /* two calls differ */ });
     // if derived-key: 'reset iv' test asserting subkey/subnonce/keypair/tag
-    //   all change while key stays; and a
-    // 'constructor should not mutate caller key buffer' test
+    //   all change while key stays
   });
 
-  group('known inputs', () {
+  group('<Name> known answers', () {
     // <KAT source URL + section> as a comment ABOVE each test
     test('<spec name> test vector', () {
       // fromHex inputs, compare with expect(toHex(actual), equals(toHex(expected)))
     });
   });
 
-  group('correctness', () {
+  group('<Name> round trip', () {
     test('encryption <-> decryption (convert)', () {
       for (int j = 0; j < 100; ++j) {
         // random key/nonce via randomBytes/randomNumbers; round-trip;
@@ -178,10 +171,24 @@ void main() {
     // 32-bit and 64-bit boundaries (model: chacha20_test.dart)
   });
 
-  group('stream support', () {
+  group('<Name> paths agree', () {
     test('bind output matches convert output across uneven chunks', () async {});
     test('bind emits independent full chunks', () async {});
     test('cast is unsupported for StreamCipher', () {});
+    test('constructor should not mutate caller key buffer', () {});
+    test('input types agree: <Name>(key, nonce).convert(b)', () {
+      expectInputTypesAgree((b) => <Name>(key, nonce).convert(b));
+    });
+  });
+
+  group('<Name> rejection', () {
+    test('The key should be either 16 or 32 bytes', () {
+      for (int i = 0; i < 100; ++i) {
+        // returnsNormally at valid sizes, throwsArgumentError otherwise,
+        // always with reason: 'length: $i'
+      }
+    });
+    // same sweep for nonce sizes; counter-rejection cases if applicable
   });
 }
 ```
@@ -192,15 +199,17 @@ decrypt-side macs must be asserted **different** (`isNot(equals(...))`);
 `sign` MACs output, `verify` MACs input (AGENTS.md §4.E1).
 
 Bulk vectors (more than ~5): put them in `test/fixtures/<name>_vectors.dart`
-as a `List<Map<String, String>>` with hex-string values, source URL in a
-comment at the top, `// ignore_for_file: non_constant_identifier_names` if the
-variable name needs underscores. Model: `test/fixtures/xchacha20_vectors.dart`.
+as the `testing` skill describes, named in camelCase after the cipher
+(`xchacha20Vectors`). The SDK floor (2.19) has no records, so use a
+`List<Map<String, String>>` with hex-string values, source URL in a comment
+at the top. Model: `test/fixtures/xchacha20_vectors.dart`.
 
 ## Step 4 — Cross-library parity (if applicable)
 
 If `pointycastle` or `cryptography` implements the algorithm:
 
-- Add a comparison to `test/compare_test.dart` (tagged `@Tags(['vm-only'])`),
+- Add a comparison to `test/compare/pointycastle_test.dart` (or the file
+  of the reference package; tagged `@Tags(['vm-only'])`),
   looping over ~100 random sizes.
 
 If neither library supports it, note that in the summary and skip.

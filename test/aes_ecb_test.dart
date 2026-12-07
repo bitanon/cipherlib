@@ -7,25 +7,30 @@ import 'package:cipherlib/cipherlib.dart';
 import 'package:cipherlib/codecs.dart';
 import 'package:test/test.dart';
 
+import 'utils.dart';
+
 void main() {
-  group('validation', () {
-    final key = Uint8List(32);
-    final input = Uint8List(64);
+  final key = Uint8List(32);
+  final input = Uint8List(64);
+  group('AES-ECB parameters', () {
     test("name is correct", () {
       expect(AES.noPadding(key).ecb().name, "AES/ECB/NoPadding");
       expect(AES.ansi(key).ecb().name, "AES/ECB/ANSI");
       expect(AES.byte(key).ecb().name, "AES/ECB/Byte");
       expect(AES.pkcs7(key).ecb().name, "AES/ECB/PKCS7");
     });
+
     test("padding is correct", () {
       expect(AES.noPadding(key).ecb().padding, Padding.none);
       expect(AES.ansi(key).ecb().padding, Padding.ansi);
       expect(AES.byte(key).ecb().padding, Padding.byte);
       expect(AES.pkcs7(key).ecb().padding, Padding.pkcs7);
     });
+
     test("accepts null IV", () {
       expect(() => AESInECBMode(key).encrypt(input), returnsNormally);
     });
+
     test("encryptor name is correct", () {
       expect(
           AES.noPadding(key).ecb().encryptor.name, "AES#encrypt/ECB/NoPadding");
@@ -33,6 +38,7 @@ void main() {
       expect(AES.byte(key).ecb().encryptor.name, "AES#encrypt/ECB/Byte");
       expect(AES.pkcs7(key).ecb().encryptor.name, "AES#encrypt/ECB/PKCS7");
     });
+
     test("decryptor name is correct", () {
       expect(
           AES.noPadding(key).ecb().decryptor.name, "AES#decrypt/ECB/NoPadding");
@@ -40,32 +46,10 @@ void main() {
       expect(AES.byte(key).ecb().decryptor.name, "AES#decrypt/ECB/Byte");
       expect(AES.pkcs7(key).ecb().decryptor.name, "AES#decrypt/ECB/PKCS7");
     });
-    test('throws error on invalid input size', () {
-      var aes = AES.noPadding(Uint8List(16)).ecb();
-      expect(() => aes.encrypt(Uint8List(10)), throwsStateError);
-      expect(() => aes.decrypt(Uint8List(10)), throwsStateError);
-      expect(() => aes.encrypt(Uint8List(17)), throwsStateError);
-      expect(() => aes.decrypt(Uint8List(17)), throwsStateError);
-    });
-
-    test('throws error on invalid key size', () {
-      expect(
-          () => AESInECBMode(Uint8List(15)).encrypt(input), throwsStateError);
-      expect(
-          () => AESInECBMode(Uint8List(17)).encrypt(input), throwsStateError);
-      expect(
-          () => AESInECBMode(Uint8List(23)).encrypt(input), throwsStateError);
-      expect(
-          () => AESInECBMode(Uint8List(25)).encrypt(input), throwsStateError);
-      expect(
-          () => AESInECBMode(Uint8List(31)).encrypt(input), throwsStateError);
-      expect(
-          () => AESInECBMode(Uint8List(33)).encrypt(input), throwsStateError);
-    });
   });
 
   // https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.197-upd1.pdf
-  group("NIST.FIPS.197-upd1 AES128", () {
+  group('AES-ECB known answers: NIST.FIPS.197-upd1 AES128', () {
     var key = fromHex('2b7e151628aed2a6abf7158809cf4f3c');
     var plain = fromHex('3243f6a8885a308d313198a2e0370734');
     var cipher = fromHex('3925841d02dc09fbdc118597196a0b32');
@@ -79,7 +63,8 @@ void main() {
       expect(toHex(reverse), equals(toHex(plain)));
     });
   });
-  group('NIST SP 800-38A', () {
+
+  group('AES-ECB known answers: NIST SP 800-38A', () {
     // https://csrc.nist.gov/pubs/sp/800/38/a/final
     group('F2.1 ECB-AES128', () {
       var key = fromHex('2b7e151628aed2a6abf7158809cf4f3c');
@@ -158,7 +143,7 @@ void main() {
     });
   });
 
-  group('empty message', () {
+  group('AES-ECB empty message', () {
     var key = fromHex('2b7e151628aed2a6abf7158809cf4f3c');
     var plain = Uint8List(0);
     var cipher = Uint8List(0);
@@ -173,7 +158,7 @@ void main() {
     });
   });
 
-  group('non block', () {
+  group('AES-ECB non block', () {
     var key = fromHex('2b7e151628aed2a6abf7158809cf4f3c');
     var plain = fromHex('6bc1');
     var cipher = fromHex('3dd9b756926018faf1fe43ab6545256c');
@@ -188,7 +173,7 @@ void main() {
     });
   });
 
-  group("PKCS#7 padding", () {
+  group('AES-ECB PKCS#7 padding', () {
     group('AES128', () {
       var key = 'abcdefghijklmnop'.codeUnits;
       var plain = 'A not very secret message'.codeUnits;
@@ -236,7 +221,7 @@ void main() {
     });
   });
 
-  group('stream cipher', () {
+  group('AES-ECB paths agree', () {
     test('encryptor bind matches convert with chunked input', () async {
       final key = fromHex('2b7e151628aed2a6abf7158809cf4f3c');
       final plain = fromHex(
@@ -310,6 +295,35 @@ void main() {
             .drain<void>(),
         throwsStateError,
       );
+    });
+
+    test('input types agree: AES(Uint8List(16)).ecb().encrypt(b)', () {
+      expectInputTypesAgree((b) => AES(Uint8List(16)).ecb().encrypt(b));
+    });
+  });
+
+  group('AES-ECB rejection', () {
+    test('throws error on invalid input size', () {
+      var aes = AES.noPadding(Uint8List(16)).ecb();
+      expect(() => aes.encrypt(Uint8List(10)), throwsStateError);
+      expect(() => aes.decrypt(Uint8List(10)), throwsStateError);
+      expect(() => aes.encrypt(Uint8List(17)), throwsStateError);
+      expect(() => aes.decrypt(Uint8List(17)), throwsStateError);
+    });
+
+    test('throws error on invalid key size', () {
+      expect(
+          () => AESInECBMode(Uint8List(15)).encrypt(input), throwsStateError);
+      expect(
+          () => AESInECBMode(Uint8List(17)).encrypt(input), throwsStateError);
+      expect(
+          () => AESInECBMode(Uint8List(23)).encrypt(input), throwsStateError);
+      expect(
+          () => AESInECBMode(Uint8List(25)).encrypt(input), throwsStateError);
+      expect(
+          () => AESInECBMode(Uint8List(31)).encrypt(input), throwsStateError);
+      expect(
+          () => AESInECBMode(Uint8List(33)).encrypt(input), throwsStateError);
     });
   });
 }

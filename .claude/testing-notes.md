@@ -5,14 +5,36 @@ Read with the shared `testing` skill
 or `../agent-skills/skills/testing/SKILL.md`). These notes add only what it
 cannot know, and win where the two disagree.
 
+## Layout
+
+The skill's layout, with these folders:
+
+```text
+test/
+  <cipher>_test.dart   one per cipher, mode or AEAD: parameters, known
+                       answers, round trip, paths agree, rejection
+  padding_test.dart    the padding schemes
+  core/                the bases: cipher.dart, AES core, typed data, chunks
+  compare/             against pointycastle (pointycastle_test.dart;
+                       pointycastle_v4_test.dart is stable-only), and
+                       pqcrypto for ML-KEM
+  regression/          cross-cutting: every cipher's agreement
+                       (correctness), counters (counter_boundary),
+                       out-of-range values (list_values), nonces
+  fixtures/            bulk vectors, <cipher>_vectors.dart: maps of hex
+                       strings, since the 2.19 floor has no records
+  utils.dart           inputTypes, expectInputTypesAgree
+```
+
+- **Groups:** KATs from several sources keep the source in the group name
+  (`'AES-CBC known answers: NIST SP 800-38A'`); a `parameters` group holds
+  names, defaults and accepted sizes.
+
+## Specifics
+
 - **References:** spec KATs (NIST SP 800-38*, RFC 8439, FIPS 197 and 203,
   the reference repositories), fixtures in `test/fixtures/`; the dev
   dependencies `pointycastle`, `cryptography` and `pqcrypto`.
-- **Where tests live:** KATs in the algorithm's test file; differential in
-  `test/compare_test.dart`, `compare_pc4_test.dart` and
-  `compare_pqc_test.dart`; every cipher's agreement in
-  `test/correctness_test.dart`; counters in `counter_boundary_test.dart`;
-  out-of-range values in `list_values_test.dart`.
 - **No KAT, no claim:** a keystream, counter, state layout, tag or padding
   path without a spec KAT is unproven (`AGENTS.md` §0, Stop-1).
 - **Error types and messages** are asserted exactly (`AGENTS.md` §3.5).

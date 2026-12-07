@@ -8,48 +8,27 @@ import 'package:cipherlib/codecs.dart';
 import 'package:cipherlib/random.dart';
 import 'package:test/test.dart';
 
+import 'utils.dart';
+
 void main() {
-  group('validation', () {
+  group('Salsa20 parameters', () {
     test('name', () {
       expect(Salsa20(Uint8List(32)).name, "Salsa20");
     });
+
     test('accepts empty message', () {
       var key = randomNumbers(32);
       var nonce = randomBytes(16);
       expect(salsa20([], key, nonce: nonce), equals([]));
     });
-    test('The key should be either 16 or 32 bytes', () {
-      for (int i = 0; i < 100; ++i) {
-        void cb() => Salsa20(Uint8List(i));
-        if (i == 16 || i == 32) {
-          expect(() => cb(), returnsNormally, reason: 'length: $i');
-        } else {
-          expect(cb, throwsArgumentError, reason: 'length: $i');
-        }
-      }
-    });
-    test('The nonce should be either 8, or 16 bytes', () {
-      var key = Uint8List(32);
-      for (int i = 0; i < 100; ++i) {
-        void cb() => Salsa20(key, Uint8List(i));
-        if (i == 8 || i == 16) {
-          expect(() => cb(), returnsNormally, reason: 'length: $i');
-        } else {
-          expect(cb, throwsArgumentError, reason: 'length: $i');
-        }
-      }
-    });
-    test('Counter is not expected with 16-byte nonce', () {
-      final key = Uint8List(32);
-      final c = Nonce64.zero();
-      expect(() => Salsa20(key, Uint8List(16), c), throwsArgumentError);
-    });
+
     test('If counter is not provided, default counter is used', () {
       final key = Uint8List(32);
       final nonce = [1, 1, 1, 1, 1, 1, 1, 1];
       final algo = Salsa20(key, nonce);
       expect(algo.iv, equals([1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0]));
     });
+
     test('Counter is set correctly when provided with 8-byte nonce', () {
       final key = Uint8List(32);
       final nonce = [1, 1, 1, 1, 1, 1, 1, 1];
@@ -57,6 +36,7 @@ void main() {
       final algo = Salsa20(key, nonce, counter);
       expect(algo.iv, equals([1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2, 2]));
     });
+
     test('random nonce is used if nonce is null, ', () {
       var key = randomNumbers(32);
       var text = randomBytes(100);
@@ -66,9 +46,21 @@ void main() {
       var out2 = salsa20(text, key);
       expect(out2, isNot(equals(out)));
     });
+
+    test('8-byte nonce: encryption <-> decryption (convert)', () {
+      var key = randomNumbers(32);
+      var nonce = randomBytes(8);
+      for (int j = 0; j < 100; ++j) {
+        var text = randomNumbers(j);
+        var plain = Uint8List.fromList(text);
+        var cipher = salsa20(text, key, nonce: nonce);
+        var backwards = salsa20(cipher, key, nonce: nonce);
+        expect(plain, equals(backwards), reason: '[text: $j]');
+      }
+    });
   });
 
-  group('known inputs', () {
+  group('Salsa20 known answers', () {
     test('Specification example (32-bytes key)', () {
       var key = [
         ...List.generate(16, (i) => i + 1),
@@ -184,19 +176,7 @@ void main() {
     });
   });
 
-  test('8-byte nonce: encryption <-> decryption (convert)', () {
-    var key = randomNumbers(32);
-    var nonce = randomBytes(8);
-    for (int j = 0; j < 100; ++j) {
-      var text = randomNumbers(j);
-      var plain = Uint8List.fromList(text);
-      var cipher = salsa20(text, key, nonce: nonce);
-      var backwards = salsa20(cipher, key, nonce: nonce);
-      expect(plain, equals(backwards), reason: '[text: $j]');
-    }
-  });
-
-  group('counter increment', () {
+  group('Salsa20 counter increment', () {
     test('at 32-bit with 8-byte nonce', () {
       var key = randomBytes(32);
       var iv = fromHex('3122331221327845');
@@ -240,7 +220,7 @@ void main() {
     });
   });
 
-  group('stream support', () {
+  group('Salsa20 paths agree', () {
     test('bind output matches convert output across uneven chunks', () async {
       final key = fromHex(
         '0053A6F94C9FF24598EB3E91E4378ADD3083D6297CCF2275C81B6EC11467BA0D',
@@ -316,6 +296,43 @@ void main() {
           ),
         ),
       );
+    });
+
+    test('input types agree: Salsa20(Uint8List(32), Uint8List(8)).convert(b)',
+        () {
+      expectInputTypesAgree(
+          (b) => Salsa20(Uint8List(32), Uint8List(8)).convert(b));
+    });
+  });
+
+  group('Salsa20 rejection', () {
+    test('The key should be either 16 or 32 bytes', () {
+      for (int i = 0; i < 100; ++i) {
+        void cb() => Salsa20(Uint8List(i));
+        if (i == 16 || i == 32) {
+          expect(() => cb(), returnsNormally, reason: 'length: $i');
+        } else {
+          expect(cb, throwsArgumentError, reason: 'length: $i');
+        }
+      }
+    });
+
+    test('The nonce should be either 8, or 16 bytes', () {
+      var key = Uint8List(32);
+      for (int i = 0; i < 100; ++i) {
+        void cb() => Salsa20(key, Uint8List(i));
+        if (i == 8 || i == 16) {
+          expect(() => cb(), returnsNormally, reason: 'length: $i');
+        } else {
+          expect(cb, throwsArgumentError, reason: 'length: $i');
+        }
+      }
+    });
+
+    test('Counter is not expected with 16-byte nonce', () {
+      final key = Uint8List(32);
+      final c = Nonce64.zero();
+      expect(() => Salsa20(key, Uint8List(16), c), throwsArgumentError);
     });
   });
 }

@@ -7,7 +7,7 @@ import 'package:cipherlib/cipherlib.dart';
 import 'package:test/test.dart';
 
 void main() {
-  group('PaddingScheme.none', () {
+  group('Padding PaddingScheme.none', () {
     var block = Uint8List.fromList(List.filled(100, 0xFF));
     test('pad <-> unpad', () {
       for (int s = 0; s < 100; ++s) {
@@ -32,7 +32,7 @@ void main() {
     });
   });
 
-  group('PaddingScheme.zero', () {
+  group('Padding PaddingScheme.zero', () {
     test('pad <-> unpad', () {
       for (int s = 0; s < 100; ++s) {
         for (int i = 0; i < s; ++i) {
@@ -74,7 +74,7 @@ void main() {
     });
   });
 
-  group('PaddingScheme.byte', () {
+  group('Padding PaddingScheme.byte', () {
     test('throws StateError on empty block', () {
       expect(() => Padding.byte.pad(Uint8List(10), 10), throwsStateError);
       expect(() => Padding.byte.pad(Uint8List(0), 10), throwsStateError);
@@ -128,7 +128,7 @@ void main() {
     });
   });
 
-  group('PaddingScheme.ansi', () {
+  group('Padding PaddingScheme.ansi', () {
     test('throws StateError on empty block', () {
       expect(() => Padding.ansi.pad(Uint8List(10), 10), throwsStateError);
       expect(() => Padding.ansi.pad(Uint8List(0), 10), throwsStateError);
@@ -203,7 +203,7 @@ void main() {
     });
   });
 
-  group('PaddingScheme.pkcs7', () {
+  group('Padding PaddingScheme.pkcs7', () {
     test('throws StateError on empty block', () {
       expect(() => Padding.pkcs7.pad(Uint8List(10), 10), throwsStateError);
       expect(() => Padding.pkcs7.pad(Uint8List(0), 10), throwsStateError);
@@ -275,7 +275,7 @@ void main() {
     });
   });
 
-  group('PaddingScheme.pkcs5', () {
+  group('Padding PaddingScheme.pkcs5', () {
     test('throws StateError on invalid block size', () {
       expect(() => Padding.pkcs5.pad(Uint8List(10), 2, 9), throwsStateError);
       expect(() => Padding.pkcs5.pad(Uint8List(10), 2, 7), throwsStateError);

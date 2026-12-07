@@ -46,7 +46,8 @@ Layout:
 - `lib/src/<family>.dart`: barrel (`export ... show X` + one-shot function);
   `lib/src/cipherlib_base.dart` exports every barrel. A new symbol is public
   only after all three steps; keep `show`/export lists alphabetical.
-- `test/` (`fixtures/` for bulk vectors), `test_integration/` (separate
+- `test/` (layout in `.claude/testing-notes.md`; `fixtures/` for bulk
+  vectors), `test_integration/` (separate
   package: a consumer app that calls every public API element),
   `benchmark/` (on [microbench](https://bitanon.dev/microbench/), a dev
   dependency), `example/`, `tool/` (table generators, coverage, README sync).
@@ -261,9 +262,9 @@ mode state and auth failure (`'Message authenticity check failed'`, GCM:
   machines (named in the footer `scripts/benchmark.sh`/`.bat` write); other
   machines measure, never commit.
 - **F6.** `test_integration/` runs only via `dart run main.dart`.
-- **F7.** Cross-cutting tests (`cipher_test`, `compare_test`,
-  `correctness_test`, `nonce_test`, `padding_test`) catch "local" changes:
-  always finish with the full suite.
+- **F7.** Cross-cutting tests (`test/core/`, `test/compare/`,
+  `test/regression/`, `padding_test`) catch "local" changes: always finish
+  with the full suite.
 
 ## 5. Definition of done
 

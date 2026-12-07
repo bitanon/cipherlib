@@ -1,12 +1,13 @@
+// Copyright (c) 2026, Sudipto Chandra
+// All rights reserved. Check LICENSE file for details.
+
 // Official Twofish ECB known-answer tables by Bruce Schneier, et al.
 // Taken from: https://www.schneier.com/code/ecb_ival.txt
 // Each entry is an iteration of the chain described in the file, where the
 // next key and plain text are derived from the previous results.
 
-// ignore_for_file: non_constant_identifier_names
-
 /// ECB table vectors with 128-bit keys (key, plain, cipher)
-final twofish_ecb_128_vectors = [
+final twofishEcb128Vectors = [
   {
     "key": "00000000000000000000000000000000",
     "plain": "00000000000000000000000000000000",
@@ -70,7 +71,7 @@ final twofish_ecb_128_vectors = [
 ];
 
 /// ECB table vectors with 192-bit keys (key, plain, cipher)
-final twofish_ecb_192_vectors = [
+final twofishEcb192Vectors = [
   {
     "key": "000000000000000000000000000000000000000000000000",
     "plain": "00000000000000000000000000000000",
@@ -134,7 +135,7 @@ final twofish_ecb_192_vectors = [
 ];
 
 /// ECB table vectors with 256-bit keys (key, plain, cipher)
-final twofish_ecb_256_vectors = [
+final twofishEcb256Vectors = [
   {
     "key": "0000000000000000000000000000000000000000000000000000000000000000",
     "plain": "00000000000000000000000000000000",

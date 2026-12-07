@@ -1,10 +1,11 @@
+// Copyright (c) 2026, Sudipto Chandra
+// All rights reserved. Check LICENSE file for details.
+
 // Test vectors by Eric Young, taken from the Blowfish page by Bruce Schneier:
 // https://www.schneier.com/wp-content/uploads/2015/12/vectors-2.txt
 
-// ignore_for_file: non_constant_identifier_names
-
 /// ECB test data (key, clear text, cipher text)
-final blowfish_ecb_vectors = [
+final blowfishEcbVectors = [
   {
     "key": "0000000000000000",
     "plain": "0000000000000000",
@@ -178,10 +179,10 @@ final blowfish_ecb_vectors = [
 ];
 
 /// set_key test data: variable length keys with a fixed plain text
-final blowfish_setkey_plain = "FEDCBA9876543210";
+final blowfishSetkeyPlain = "FEDCBA9876543210";
 
 /// set_key test data (key, cipher text) for keys of 1 to 24 bytes
-final blowfish_setkey_vectors = [
+final blowfishSetkeyVectors = [
   {"key": "F0", "cipher": "F9AD597C49DB005E"},
   {"key": "F0E1", "cipher": "E91D21C1D961A6D6"},
   {"key": "F0E1D2", "cipher": "E9C2B70A1BC65CF3"},
