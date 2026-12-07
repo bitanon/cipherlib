@@ -29,6 +29,7 @@ class AESInECBModeEncrypt extends StreamCipher {
   Uint8List convert(List<int> message) {
     int i, j, n, m, pos;
     n = message.length;
+    final input32 = toUint32Words(message);
     m = n + 16 - (n & 15);
 
     final output = Uint8List(m);
@@ -40,22 +41,10 @@ class AESInECBModeEncrypt extends StreamCipher {
 
     // process 16-byte blocks
     for (i = 0; i + 16 <= n; i += 16) {
-      block32[0] = (message[i + 0] ^
-          (message[i + 1] << 8) ^
-          (message[i + 2] << 16) ^
-          (message[i + 3] << 24));
-      block32[1] = ((message[i + 4]) ^
-          (message[i + 5] << 8) ^
-          (message[i + 6] << 16) ^
-          message[i + 7] << 24);
-      block32[2] = (message[i + 8] ^
-          (message[i + 9] << 8) ^
-          (message[i + 10] << 16) ^
-          (message[i + 11] << 24));
-      block32[3] = (message[i + 12] ^
-          (message[i + 13] << 8) ^
-          (message[i + 14] << 16) ^
-          (message[i + 15] << 24));
+      block32[0] = input32[(i >>> 2) + 0];
+      block32[1] = input32[(i >>> 2) + 1];
+      block32[2] = input32[(i >>> 2) + 2];
+      block32[3] = input32[(i >>> 2) + 3];
 
       AESCore.$encryptLE(block32, xkey32);
 
@@ -156,6 +145,7 @@ class AESInECBModeDecrypt extends StreamCipher {
   Uint8List convert(List<int> message) {
     int i, j, n;
     n = message.length;
+    final input32 = toUint32Words(message);
 
     final output = Uint8List(n);
     final block32 = Uint32List(4); // 128-bit
@@ -169,22 +159,10 @@ class AESInECBModeDecrypt extends StreamCipher {
 
     // process 16-byte blocks
     for (i = 0; i + 16 <= n; i += 16) {
-      block32[0] = (message[i + 0] ^
-          (message[i + 1] << 8) ^
-          (message[i + 2] << 16) ^
-          (message[i + 3] << 24));
-      block32[1] = ((message[i + 4]) ^
-          (message[i + 5] << 8) ^
-          (message[i + 6] << 16) ^
-          message[i + 7] << 24);
-      block32[2] = (message[i + 8] ^
-          (message[i + 9] << 8) ^
-          (message[i + 10] << 16) ^
-          (message[i + 11] << 24));
-      block32[3] = (message[i + 12] ^
-          (message[i + 13] << 8) ^
-          (message[i + 14] << 16) ^
-          (message[i + 15] << 24));
+      block32[0] = input32[(i >>> 2) + 0];
+      block32[1] = input32[(i >>> 2) + 1];
+      block32[2] = input32[(i >>> 2) + 2];
+      block32[3] = input32[(i >>> 2) + 3];
 
       AESCore.$decryptLE(block32, xkey32);
 

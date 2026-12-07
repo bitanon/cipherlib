@@ -131,7 +131,7 @@ class ChaCha20 extends StreamCipher with SaltedCipher {
 
   @override
   Uint8List convert(List<int> message) {
-    int i, p, n;
+    int i, j, p, m, n;
     n = message.length;
 
     final iv32 = Uint32List(4);
@@ -146,11 +146,42 @@ class ChaCha20 extends StreamCipher with SaltedCipher {
     iv32[2] = nonce32[2];
     iv32[3] = nonce32[3];
 
-    for (i = 0; i < message.length;) {
+    // Copy the message
+    if (message is Uint8List) {
+      result.setRange(0, n, message);
+    } else {
+      for (i = 0; i < n; ++i) {
+        result[i] = message[i];
+      }
+    }
+
+    // XOR the keystream into it a word at a time
+    final result32 = Uint32List.view(result.buffer, 0, n >>> 2);
+    m = n & ~63;
+    for (i = j = 0; i < m; i += 64, j += 16) {
       _process(state32, key32, iv32);
       _increment(iv32, counterBytes);
-      for (p = 0; p < 64 && i < message.length; ++p, ++i) {
-        result[i] = message[i] ^ state[p];
+      result32[j] ^= state32[0];
+      result32[j + 1] ^= state32[1];
+      result32[j + 2] ^= state32[2];
+      result32[j + 3] ^= state32[3];
+      result32[j + 4] ^= state32[4];
+      result32[j + 5] ^= state32[5];
+      result32[j + 6] ^= state32[6];
+      result32[j + 7] ^= state32[7];
+      result32[j + 8] ^= state32[8];
+      result32[j + 9] ^= state32[9];
+      result32[j + 10] ^= state32[10];
+      result32[j + 11] ^= state32[11];
+      result32[j + 12] ^= state32[12];
+      result32[j + 13] ^= state32[13];
+      result32[j + 14] ^= state32[14];
+      result32[j + 15] ^= state32[15];
+    }
+    if (i < n) {
+      _process(state32, key32, iv32);
+      for (p = 0; i < n; ++p, ++i) {
+        result[i] ^= state[p];
       }
     }
 

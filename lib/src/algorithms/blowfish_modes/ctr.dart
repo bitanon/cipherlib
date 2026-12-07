@@ -8,6 +8,7 @@ import 'package:hashlib/random.dart' show randomBytes;
 
 import '../../core/blowfish.dart';
 import '../../core/cipher.dart';
+import '../../utils/typed_data.dart';
 import '../padding.dart';
 
 int _mask32 = 0xFFFFFFFF;
@@ -81,6 +82,7 @@ class BlowfishInCTRModeCipher extends StreamCipher with SaltedCipher {
     int i, j, n;
     int b0, b1;
     n = message.length;
+    final input32 = toUint32Words(message);
 
     final output = Uint8List(n);
     final block32 = Uint32List(2); // 64-bit
@@ -98,14 +100,8 @@ class BlowfishInCTRModeCipher extends StreamCipher with SaltedCipher {
       _encryptBlock(xkey32, block32, counter32);
       _increment(counter32, counterBits);
 
-      b0 = (message[i + 0] |
-          (message[i + 1] << 8) |
-          (message[i + 2] << 16) |
-          (message[i + 3] << 24));
-      b1 = (message[i + 4] |
-          (message[i + 5] << 8) |
-          (message[i + 6] << 16) |
-          (message[i + 7] << 24));
+      b0 = input32[(i >>> 2) + 0];
+      b1 = input32[(i >>> 2) + 1];
 
       j = i >>> 2;
       output32[j + 0] = block32[0] ^ b0;

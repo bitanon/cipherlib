@@ -1,3 +1,28 @@
+# _next_
+
+Faster ciphers on the VM (AES-GCM 3x, ChaCha20 2.3x, XOR 7x), on hashlib 3.0.0.
+
+- 💥 **Breaking Changes**
+  - The AES (ECB, CBC, PCBC, IGE, CTR, XTS, GCM), Blowfish and Twofish modes
+    read each value of a `List<int>` message as its low byte, as the stream
+    ciphers already did. Values outside `0..255` used to spill into the
+    neighboring bytes, so such messages now give a different output (and
+    GCM tag).
+  - `package:cipherlib/hashlib.dart`, `codecs.dart` and `random.dart`
+    re-export hashlib 3.0.0 and carry its breaking changes: for example,
+    `HashDigest.bigInt()` now defaults to big-endian, and seeded
+    `HashlibRandom` sequences change. See the hashlib 3.0.0 changelog.
+- ⚡ **Performance** (on the VM)
+  - **AES-GCM**: about 3x faster from 1 KB, 1.7x at 32 bytes.
+  - **ChaCha20**, **XChaCha20**, **Salsa20**, **XSalsa20** and their
+    Poly1305 AEADs: ChaCha20 about 2.3x faster, Salsa20 1.85x, the AEADs
+    1.8x.
+  - **XOR**: about 7x faster.
+  - **AES** ECB, CBC, PCBC, IGE and CTR 1.2-1.3x faster, XTS 1.3x;
+    **Blowfish** 1.25x; **Twofish** 1.3x.
+- 📦 **Dependencies**
+  - Bump `hashlib` to `^3.0.0`.
+
 # 0.7.2
 
 - 🐛 Fix **AES-GCM** producing wrong ciphertext on `dart2wasm` for messages of

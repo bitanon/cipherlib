@@ -29,11 +29,14 @@ Uint8List toUint8List<T extends Iterable<int>>(T data) {
       td.offsetInBytes,
       td.lengthInBytes,
     ).sublist(0);
-  } else if (data is List<int>) {
-    return Uint8List.fromList(data);
-  } else {
-    return Uint8List.fromList(data.toList());
   }
+  final list = data is List<int> ? data : data.toList(growable: false);
+  final n = list.length;
+  final out = Uint8List(n);
+  for (int i = 0; i < n; ++i) {
+    out[i] = list[i];
+  }
+  return out;
 }
 
 /// Validates the length of the [key] and throws an [ArgumentError] if it is not
@@ -63,4 +66,26 @@ Uint8List validateLength(String name, List<int> key, Set<int> allowedSizes) {
     throw ArgumentError.value(key, name, 'length must be $text');
   }
   return toUint8List(key);
+}
+
+/// Returns the whole 32-bit little-endian words of [data], reading each
+/// element as its low byte; the last `length % 4` bytes are left out.
+///
+/// A [Uint8List] whose offset is a multiple of 4 is viewed in place; any
+/// other list is copied once.
+@pragma('vm:prefer-inline')
+@pragma('dart2js:tryInline')
+Uint32List toUint32Words(List<int> data) {
+  final n = data.length & ~3;
+  if (data is Uint8List) {
+    if ((data.offsetInBytes & 3) == 0) {
+      return Uint32List.view(data.buffer, data.offsetInBytes, n >>> 2);
+    }
+    return Uint32List.view((Uint8List(n)..setRange(0, n, data)).buffer);
+  }
+  final copy = Uint8List(n);
+  for (int i = 0; i < n; ++i) {
+    copy[i] = data[i];
+  }
+  return Uint32List.view(copy.buffer);
 }

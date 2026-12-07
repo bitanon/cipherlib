@@ -94,7 +94,6 @@ class TwofishInCTRModeCipher extends StreamCipher with SaltedCipher {
   @override
   Uint8List convert(List<int> message) {
     int i, j, n;
-    int b0, b1, b2, b3;
     n = message.length;
 
     final output = Uint8List(n);
@@ -110,40 +109,31 @@ class TwofishInCTRModeCipher extends StreamCipher with SaltedCipher {
     counter32[2] = (iv[8] << 24) | (iv[9] << 16) | (iv[10] << 8) | iv[11];
     counter32[3] = (iv[12] << 24) | (iv[13] << 16) | (iv[14] << 8) | iv[15];
 
+    // Copy the message, then XOR the keystream into it a word at a time.
+    if (message is Uint8List) {
+      output.setRange(0, n, message);
+    } else {
+      for (i = 0; i < n; ++i) {
+        output[i] = message[i];
+      }
+    }
+
     // process every 16-byte block
-    for (i = 0; i + 16 <= n; i += 16) {
+    j = 0;
+    for (i = 0; i + 16 <= n; i += 16, j += 4) {
       _encryptBlock(xkey32, block32, counter32);
       _increment(counter32, counterBits);
-
-      b0 = (message[i + 0] |
-          (message[i + 1] << 8) |
-          (message[i + 2] << 16) |
-          (message[i + 3] << 24));
-      b1 = (message[i + 4] |
-          (message[i + 5] << 8) |
-          (message[i + 6] << 16) |
-          (message[i + 7] << 24));
-      b2 = (message[i + 8] |
-          (message[i + 9] << 8) |
-          (message[i + 10] << 16) |
-          (message[i + 11] << 24));
-      b3 = (message[i + 12] |
-          (message[i + 13] << 8) |
-          (message[i + 14] << 16) |
-          (message[i + 15] << 24));
-
-      j = i >>> 2;
-      output32[j + 0] = block32[0] ^ b0;
-      output32[j + 1] = block32[1] ^ b1;
-      output32[j + 2] = block32[2] ^ b2;
-      output32[j + 3] = block32[3] ^ b3;
+      output32[j] ^= block32[0];
+      output32[j + 1] ^= block32[1];
+      output32[j + 2] ^= block32[2];
+      output32[j + 3] ^= block32[3];
     }
 
     // process remaining bytes
     if (i < n) {
       _encryptBlock(xkey32, block32, counter32);
       for (j = 0; i < n; ++i, ++j) {
-        output[i] = block[j] ^ message[i];
+        output[i] ^= block[j];
       }
     }
 

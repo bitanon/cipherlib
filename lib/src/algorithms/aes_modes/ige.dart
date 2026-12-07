@@ -35,6 +35,7 @@ class AESInIGEModeEncrypt extends StreamCipher with SaltedCipher {
   Uint8List convert(List<int> message) {
     int i, j, n, m, pos;
     n = message.length;
+    final input32 = toUint32Words(message);
     m = n + 16 - (n & 15);
 
     final output = Uint8List(m);
@@ -60,22 +61,10 @@ class AESInIGEModeEncrypt extends StreamCipher with SaltedCipher {
 
     // process 16-byte blocks
     for (i = 0; i + 16 <= n; i += 16) {
-      salt32[4] = (message[i + 0] ^
-          (message[i + 1] << 8) ^
-          (message[i + 2] << 16) ^
-          (message[i + 3] << 24));
-      salt32[5] = ((message[i + 4]) ^
-          (message[i + 5] << 8) ^
-          (message[i + 6] << 16) ^
-          message[i + 7] << 24);
-      salt32[6] = (message[i + 8] ^
-          (message[i + 9] << 8) ^
-          (message[i + 10] << 16) ^
-          (message[i + 11] << 24));
-      salt32[7] = (message[i + 12] ^
-          (message[i + 13] << 8) ^
-          (message[i + 14] << 16) ^
-          (message[i + 15] << 24));
+      salt32[4] = input32[(i >>> 2) + 0];
+      salt32[5] = input32[(i >>> 2) + 1];
+      salt32[6] = input32[(i >>> 2) + 2];
+      salt32[7] = input32[(i >>> 2) + 3];
 
       block32[0] ^= salt32[4];
       block32[1] ^= salt32[5];
@@ -236,6 +225,7 @@ class AESInIGEModeDecrypt extends StreamCipher with SaltedCipher {
   Uint8List convert(List<int> message) {
     int i, j, n;
     n = message.length;
+    final input32 = toUint32Words(message);
 
     final output = Uint8List(n);
     final salt32 = Uint32List(8);
@@ -262,22 +252,10 @@ class AESInIGEModeDecrypt extends StreamCipher with SaltedCipher {
 
     // process 16-byte blocks
     for (i = 0; i + 16 <= n; i += 16) {
-      salt32[4] = (message[i + 0] ^
-          (message[i + 1] << 8) ^
-          (message[i + 2] << 16) ^
-          (message[i + 3] << 24));
-      salt32[5] = ((message[i + 4]) ^
-          (message[i + 5] << 8) ^
-          (message[i + 6] << 16) ^
-          message[i + 7] << 24);
-      salt32[6] = (message[i + 8] ^
-          (message[i + 9] << 8) ^
-          (message[i + 10] << 16) ^
-          (message[i + 11] << 24));
-      salt32[7] = (message[i + 12] ^
-          (message[i + 13] << 8) ^
-          (message[i + 14] << 16) ^
-          (message[i + 15] << 24));
+      salt32[4] = input32[(i >>> 2) + 0];
+      salt32[5] = input32[(i >>> 2) + 1];
+      salt32[6] = input32[(i >>> 2) + 2];
+      salt32[7] = input32[(i >>> 2) + 3];
 
       block32[0] ^= salt32[4];
       block32[1] ^= salt32[5];

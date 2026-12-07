@@ -10,6 +10,16 @@ import '../../core/cipher.dart';
 import '../../utils/typed_data.dart';
 import '../padding.dart';
 
+/// The reduction of the 4 bits shifted out by a 4-bit right shift in GHASH:
+/// `r * x^128 mod P` for each 4-bit `r`, in the top 16 bits of a word.
+/// Same values as `rem_4bit` in OpenSSL's `gcm128.c`.
+const List<int> _rem4bit = <int>[
+  0x00000000, 0x1C200000, 0x38400000, 0x24600000, //
+  0x70800000, 0x6CA00000, 0x48C00000, 0x54E00000,
+  0xE1000000, 0xFD200000, 0xD9400000, 0xC5600000,
+  0x91800000, 0x8DA00000, 0xA9C00000, 0xB5E00000,
+];
+
 /// This implementation is derived from [NIST GCM Specification][spec].
 ///
 /// [spec]: https://csrc.nist.rip/groups/ST/toolkit/BCM/documents/proposedmodes/gcm/gcm-spec.pdf
@@ -32,7 +42,7 @@ class AESInGCMModeCipherCore {
   final block32 = Uint32List(4); // 128-bit
   final first32 = Uint32List(4);
   final counter32 = Uint32List(4);
-  final hcache32 = Uint32List(512); // 16 * 128 bytes
+  final hcache32 = Uint32List(64); // 16 * 16 bytes
 
   late final iv32 = Uint32List.view(iv.buffer);
   late final tag = Uint8List.view(tag32.buffer);
@@ -54,29 +64,111 @@ class AESInGCMModeCipherCore {
 
   /// Returns `(M * H) mod P` in **GF(`2^128`)**,
   /// where `P` = 0xE1000000000000000000000000000
+  ///
+  /// Shoup's 4-bit method: [H] holds `H * n` for every 4-bit `n` as big-endian
+  /// words; [M] holds bytes in order (little-endian words). The nibbles of [M]
+  /// are processed from the last, shifting the product right by 4 bits after
+  /// each one and folding the bits shifted out back in with [_rem4bit].
   @pragma('vm:prefer-inline')
   static void _multiply128(Uint32List M, Uint32List H) {
-    int i, x, b, s;
-    int t0, t1, t2, t3;
-    i = 0;
-    t0 = t1 = t2 = t3 = 0;
-    for (x in M) {
-      for (s = 128; x != 0; x >>>= 8, s -= 32) {
-        for (b = 0x80; b != 0; b >>>= 1, i += 4) {
-          if (x & b != 0) {
-            t0 ^= H[i];
-            t1 ^= H[i + 1];
-            t2 ^= H[i + 2];
-            t3 ^= H[i + 3];
-          }
-        }
-      }
-      i += s;
+    int j, x, n, r;
+    int z0, z1, z2, z3;
+    z0 = z1 = z2 = z3 = 0;
+    for (j = 3; j >= 0; --j) {
+      x = M[j];
+      // byte 3 of the word, low nibble then high nibble, then byte 2, ...
+      r = z3 & 0xF;
+      z3 = (z3 >>> 4) | ((z2 & 0xF) << 28);
+      z2 = (z2 >>> 4) | ((z1 & 0xF) << 28);
+      z1 = (z1 >>> 4) | ((z0 & 0xF) << 28);
+      z0 = (z0 >>> 4) ^ _rem4bit[r];
+      n = (x >>> 22) & 0x3C;
+      z0 ^= H[n];
+      z1 ^= H[n + 1];
+      z2 ^= H[n + 2];
+      z3 ^= H[n + 3];
+
+      r = z3 & 0xF;
+      z3 = (z3 >>> 4) | ((z2 & 0xF) << 28);
+      z2 = (z2 >>> 4) | ((z1 & 0xF) << 28);
+      z1 = (z1 >>> 4) | ((z0 & 0xF) << 28);
+      z0 = (z0 >>> 4) ^ _rem4bit[r];
+      n = (x >>> 26) & 0x3C;
+      z0 ^= H[n];
+      z1 ^= H[n + 1];
+      z2 ^= H[n + 2];
+      z3 ^= H[n + 3];
+
+      r = z3 & 0xF;
+      z3 = (z3 >>> 4) | ((z2 & 0xF) << 28);
+      z2 = (z2 >>> 4) | ((z1 & 0xF) << 28);
+      z1 = (z1 >>> 4) | ((z0 & 0xF) << 28);
+      z0 = (z0 >>> 4) ^ _rem4bit[r];
+      n = (x >>> 14) & 0x3C;
+      z0 ^= H[n];
+      z1 ^= H[n + 1];
+      z2 ^= H[n + 2];
+      z3 ^= H[n + 3];
+
+      r = z3 & 0xF;
+      z3 = (z3 >>> 4) | ((z2 & 0xF) << 28);
+      z2 = (z2 >>> 4) | ((z1 & 0xF) << 28);
+      z1 = (z1 >>> 4) | ((z0 & 0xF) << 28);
+      z0 = (z0 >>> 4) ^ _rem4bit[r];
+      n = (x >>> 18) & 0x3C;
+      z0 ^= H[n];
+      z1 ^= H[n + 1];
+      z2 ^= H[n + 2];
+      z3 ^= H[n + 3];
+
+      r = z3 & 0xF;
+      z3 = (z3 >>> 4) | ((z2 & 0xF) << 28);
+      z2 = (z2 >>> 4) | ((z1 & 0xF) << 28);
+      z1 = (z1 >>> 4) | ((z0 & 0xF) << 28);
+      z0 = (z0 >>> 4) ^ _rem4bit[r];
+      n = (x >>> 6) & 0x3C;
+      z0 ^= H[n];
+      z1 ^= H[n + 1];
+      z2 ^= H[n + 2];
+      z3 ^= H[n + 3];
+
+      r = z3 & 0xF;
+      z3 = (z3 >>> 4) | ((z2 & 0xF) << 28);
+      z2 = (z2 >>> 4) | ((z1 & 0xF) << 28);
+      z1 = (z1 >>> 4) | ((z0 & 0xF) << 28);
+      z0 = (z0 >>> 4) ^ _rem4bit[r];
+      n = (x >>> 10) & 0x3C;
+      z0 ^= H[n];
+      z1 ^= H[n + 1];
+      z2 ^= H[n + 2];
+      z3 ^= H[n + 3];
+
+      r = z3 & 0xF;
+      z3 = (z3 >>> 4) | ((z2 & 0xF) << 28);
+      z2 = (z2 >>> 4) | ((z1 & 0xF) << 28);
+      z1 = (z1 >>> 4) | ((z0 & 0xF) << 28);
+      z0 = (z0 >>> 4) ^ _rem4bit[r];
+      n = (x << 2) & 0x3C;
+      z0 ^= H[n];
+      z1 ^= H[n + 1];
+      z2 ^= H[n + 2];
+      z3 ^= H[n + 3];
+
+      r = z3 & 0xF;
+      z3 = (z3 >>> 4) | ((z2 & 0xF) << 28);
+      z2 = (z2 >>> 4) | ((z1 & 0xF) << 28);
+      z1 = (z1 >>> 4) | ((z0 & 0xF) << 28);
+      z0 = (z0 >>> 4) ^ _rem4bit[r];
+      n = (x >>> 2) & 0x3C;
+      z0 ^= H[n];
+      z1 ^= H[n + 1];
+      z2 ^= H[n + 2];
+      z3 ^= H[n + 3];
     }
-    M[0] = t0;
-    M[1] = t1;
-    M[2] = t2;
-    M[3] = t3;
+    M[0] = AESCore.$swap32(z0);
+    M[1] = AESCore.$swap32(z1);
+    M[2] = AESCore.$swap32(z2);
+    M[3] = AESCore.$swap32(z3);
   }
 
   /// Increment a 32-bit counter in little-endian order
@@ -100,35 +192,34 @@ class AESInGCMModeCipherCore {
   }
 
   void initialize() {
-    int i, j, y, c;
+    int i, j, c, v0, v1, v2, v3;
 
-    // GHASH hash table generation
-    AESCore.$encrypt(hcache32, xkey32);
-    hcache32[0] = AESCore.$swap32(hcache32[0]);
-    hcache32[1] = AESCore.$swap32(hcache32[1]);
-    hcache32[2] = AESCore.$swap32(hcache32[2]);
-    hcache32[3] = AESCore.$swap32(hcache32[3]);
-    for (i = 4; i < 512; i += 4) {
-      // shift right 1-bit over 16 bytes in the table row
-      c = 0;
-      // 0...3 of the current row
-      y = hcache32[i - 4];
-      hcache32[i] = c | ((y >>> 1) & 0x7F7F7F7F) | ((y & 0x00010101) << 15);
-      c = (y >>> 17) & 0x80;
-      // 4...7 of the current row
-      y = hcache32[i - 3];
-      hcache32[i + 1] = c | ((y >>> 1) & 0x7F7F7F7F) | ((y & 0x00010101) << 15);
-      c = (y >>> 17) & 0x80;
-      // 8...11 of the current row
-      y = hcache32[i - 2];
-      hcache32[i + 2] = c | ((y >>> 1) & 0x7F7F7F7F) | ((y & 0x00010101) << 15);
-      c = (y >>> 17) & 0x80;
-      // 12...15 of the current row
-      y = hcache32[i - 1];
-      hcache32[i + 3] = c | ((y >>> 1) & 0x7F7F7F7F) | ((y & 0x00010101) << 15);
-      c = (y >>> 17) & 0x80;
-      // modulus (c is either 0x00 or 0x80).
-      hcache32[i] ^= (-(c >>> 7)) & 0xE1;
+    // GHASH table: H * n for every 4-bit n, as big-endian words. The bits of
+    // n are, from the highest, the coefficients of x^0, x^1, x^2 and x^3.
+    AESCore.$encrypt(block32, xkey32); // H = E(K, 0), big-endian
+    v0 = hcache32[32] = block32[0];
+    v1 = hcache32[33] = block32[1];
+    v2 = hcache32[34] = block32[2];
+    v3 = hcache32[35] = block32[3];
+    for (i = 16; i >= 4; i >>>= 1) {
+      // H * x^k: shift right by one bit, reducing by P
+      c = v3 & 1;
+      v3 = (v3 >>> 1) | ((v2 & 1) << 31);
+      v2 = (v2 >>> 1) | ((v1 & 1) << 31);
+      v1 = (v1 >>> 1) | ((v0 & 1) << 31);
+      v0 = (v0 >>> 1) ^ (0xE1000000 & -c);
+      hcache32[i] = v0;
+      hcache32[i + 1] = v1;
+      hcache32[i + 2] = v2;
+      hcache32[i + 3] = v3;
+    }
+    for (i = 8; i <= 32; i <<= 1) {
+      for (j = 4; j < i; j += 4) {
+        hcache32[i + j] = hcache32[i] ^ hcache32[j];
+        hcache32[i + j + 1] = hcache32[i + 1] ^ hcache32[j + 1];
+        hcache32[i + j + 2] = hcache32[i + 2] ^ hcache32[j + 2];
+        hcache32[i + j + 3] = hcache32[i + 3] ^ hcache32[j + 3];
+      }
     }
 
     // build first counter from initialization vector
@@ -205,47 +296,39 @@ class AESInGCMModeCipherCore {
     final output = Uint8List(n + tagSize);
     final output32 = Uint32List.view(output.buffer);
 
-    for (i = 0; i + 16 <= n; i += 16) {
+    // Copy the message, then encrypt it in place a word at a time.
+    if (message is Uint8List) {
+      output.setRange(0, n, message);
+    } else {
+      for (i = 0; i < n; ++i) {
+        output[i] = message[i];
+      }
+    }
+
+    j = 0;
+    for (i = 0; i + 16 <= n; i += 16, j += 4) {
       _nextBlock();
 
-      x0 = block32[0] ^
-          (message[i + 0]) ^
-          (message[i + 1] << 8) ^
-          (message[i + 2] << 16) ^
-          (message[i + 3] << 24);
-      x1 = block32[1] ^
-          (message[i + 4]) ^
-          (message[i + 5] << 8) ^
-          (message[i + 6] << 16) ^
-          (message[i + 7] << 24);
-      x2 = block32[2] ^
-          (message[i + 8]) ^
-          (message[i + 9] << 8) ^
-          (message[i + 10] << 16) ^
-          (message[i + 11] << 24);
-      x3 = block32[3] ^
-          (message[i + 12]) ^
-          (message[i + 13] << 8) ^
-          (message[i + 14] << 16) ^
-          (message[i + 15] << 24);
+      x0 = block32[0] ^ output32[j];
+      x1 = block32[1] ^ output32[j + 1];
+      x2 = block32[2] ^ output32[j + 2];
+      x3 = block32[3] ^ output32[j + 3];
+      output32[j] = x0;
+      output32[j + 1] = x1;
+      output32[j + 2] = x2;
+      output32[j + 3] = x3;
 
       tag32[0] ^= x0;
       tag32[1] ^= x1;
       tag32[2] ^= x2;
       tag32[3] ^= x3;
       _multiply128(tag32, hcache32);
-
-      j = i >>> 2;
-      output32[j + 0] = x0;
-      output32[j + 1] = x1;
-      output32[j + 2] = x2;
-      output32[j + 3] = x3;
     }
 
     if (i < n) {
       _nextBlock();
       for (j = 0; i + j < n; ++j) {
-        output[i + j] = block[j] ^ message[i + j];
+        output[i + j] ^= block[j];
         tag[j] ^= output[i + j];
       }
       _multiply128(tag32, hcache32);
@@ -318,25 +401,23 @@ class AESInGCMModeCipherCore {
     final output = Uint8List(n);
     final output32 = Uint32List.view(output.buffer);
 
-    for (i = 0; i + 16 <= n; i += 16) {
+    // Copy the ciphertext, then decrypt it in place a word at a time.
+    if (message is Uint8List) {
+      output.setRange(0, n, message);
+    } else {
+      for (i = 0; i < n; ++i) {
+        output[i] = message[i];
+      }
+    }
+
+    j = 0;
+    for (i = 0; i + 16 <= n; i += 16, j += 4) {
       _nextBlock();
 
-      m0 = (message[i + 0]) ^
-          (message[i + 1] << 8) ^
-          (message[i + 2] << 16) ^
-          (message[i + 3] << 24);
-      m1 = (message[i + 4]) ^
-          (message[i + 5] << 8) ^
-          (message[i + 6] << 16) ^
-          (message[i + 7] << 24);
-      m2 = (message[i + 8]) ^
-          (message[i + 9] << 8) ^
-          (message[i + 10] << 16) ^
-          (message[i + 11] << 24);
-      m3 = (message[i + 12]) ^
-          (message[i + 13] << 8) ^
-          (message[i + 14] << 16) ^
-          (message[i + 15] << 24);
+      m0 = output32[j];
+      m1 = output32[j + 1];
+      m2 = output32[j + 2];
+      m3 = output32[j + 3];
 
       tag32[0] ^= m0;
       tag32[1] ^= m1;
@@ -344,8 +425,7 @@ class AESInGCMModeCipherCore {
       tag32[3] ^= m3;
       _multiply128(tag32, hcache32);
 
-      j = i >>> 2;
-      output32[j + 0] = block32[0] ^ m0;
+      output32[j] = block32[0] ^ m0;
       output32[j + 1] = block32[1] ^ m1;
       output32[j + 2] = block32[2] ^ m2;
       output32[j + 3] = block32[3] ^ m3;
@@ -355,8 +435,8 @@ class AESInGCMModeCipherCore {
     if (i < n) {
       _nextBlock();
       for (j = 0; i + j < n; ++j) {
-        output[i + j] = block[j] ^ message[i + j];
-        tag[j] ^= message[i + j];
+        tag[j] ^= output[i + j];
+        output[i + j] ^= block[j];
       }
       _multiply128(tag32, hcache32);
     }

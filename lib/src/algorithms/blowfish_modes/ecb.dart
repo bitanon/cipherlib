@@ -29,6 +29,7 @@ class BlowfishInECBModeEncrypt extends StreamCipher {
   Uint8List convert(List<int> message) {
     int i, j, n, m, pos;
     n = message.length;
+    final input32 = toUint32Words(message);
     m = n + 8 - (n & 7);
 
     final output = Uint8List(m);
@@ -39,14 +40,8 @@ class BlowfishInECBModeEncrypt extends StreamCipher {
 
     // process 8-byte blocks
     for (i = 0; i + 8 <= n; i += 8) {
-      block32[0] = (message[i + 0] ^
-          (message[i + 1] << 8) ^
-          (message[i + 2] << 16) ^
-          (message[i + 3] << 24));
-      block32[1] = ((message[i + 4]) ^
-          (message[i + 5] << 8) ^
-          (message[i + 6] << 16) ^
-          message[i + 7] << 24);
+      block32[0] = input32[(i >>> 2) + 0];
+      block32[1] = input32[(i >>> 2) + 1];
 
       BlowfishCore.$encryptLE(block32, xkey32);
 
@@ -140,6 +135,7 @@ class BlowfishInECBModeDecrypt extends StreamCipher {
   Uint8List convert(List<int> message) {
     int i, j, n;
     n = message.length;
+    final input32 = toUint32Words(message);
 
     final output = Uint8List(n);
     final block32 = Uint32List(2); // 64-bit
@@ -152,14 +148,8 @@ class BlowfishInECBModeDecrypt extends StreamCipher {
 
     // process 8-byte blocks
     for (i = 0; i + 8 <= n; i += 8) {
-      block32[0] = (message[i + 0] ^
-          (message[i + 1] << 8) ^
-          (message[i + 2] << 16) ^
-          (message[i + 3] << 24));
-      block32[1] = ((message[i + 4]) ^
-          (message[i + 5] << 8) ^
-          (message[i + 6] << 16) ^
-          message[i + 7] << 24);
+      block32[0] = input32[(i >>> 2) + 0];
+      block32[1] = input32[(i >>> 2) + 1];
 
       BlowfishCore.$decryptLE(block32, xkey32);
 

@@ -35,6 +35,7 @@ class BlowfishInCBCModeEncrypt extends StreamCipher with SaltedCipher {
   Uint8List convert(List<int> message) {
     int i, j, pos;
     int n = message.length;
+    final input32 = toUint32Words(message);
     int m = n + 8 - (n & 7);
 
     final output = Uint8List(m);
@@ -50,14 +51,8 @@ class BlowfishInCBCModeEncrypt extends StreamCipher with SaltedCipher {
 
     // process 8-byte blocks
     for (i = 0; i + 8 <= n; i += 8) {
-      block32[0] ^= (message[i + 0] ^
-          (message[i + 1] << 8) ^
-          (message[i + 2] << 16) ^
-          (message[i + 3] << 24));
-      block32[1] ^= ((message[i + 4]) ^
-          (message[i + 5] << 8) ^
-          (message[i + 6] << 16) ^
-          message[i + 7] << 24);
+      block32[0] ^= input32[(i >>> 2) + 0];
+      block32[1] ^= input32[(i >>> 2) + 1];
 
       BlowfishCore.$encryptLE(block32, xkey32);
 
@@ -171,6 +166,7 @@ class BlowfishInCBCModeDecrypt extends StreamCipher with SaltedCipher {
     int s0, s1;
     int t0, t1;
     n = message.length;
+    final input32 = toUint32Words(message);
 
     final output = Uint8List(n);
     final block32 = Uint32List(2); // 64-bit
@@ -187,14 +183,8 @@ class BlowfishInCBCModeDecrypt extends StreamCipher with SaltedCipher {
 
     // process 8-byte blocks
     for (i = 0; i + 8 <= n; i += 8) {
-      t0 = block32[0] = (message[i + 0] ^
-          (message[i + 1] << 8) ^
-          (message[i + 2] << 16) ^
-          (message[i + 3] << 24));
-      t1 = block32[1] = ((message[i + 4]) ^
-          (message[i + 5] << 8) ^
-          (message[i + 6] << 16) ^
-          message[i + 7] << 24);
+      t0 = block32[0] = input32[(i >>> 2) + 0];
+      t1 = block32[1] = input32[(i >>> 2) + 1];
 
       BlowfishCore.$decryptLE(block32, xkey32);
 

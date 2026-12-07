@@ -126,6 +126,29 @@ void main() {
       expect(chunks[0], equals([11, 9, 15, 12, 12]));
     });
 
+    for (final kLen in [1, 3, 4, 7, 8]) {
+      test('bind == convert, uneven chunks, $kLen-byte key', () async {
+        final key = List.generate(kLen, (i) => 31 * i + 7);
+        final message = Uint8List.fromList(
+          List.generate(337, (i) => (i * 13) & 0xFF),
+        );
+        final sizes = [1, 2, 3, 5, 17, 40, 64, 100];
+        final chunks = <List<int>>[];
+        for (int i = 0, k = 0; i < message.length; ++k) {
+          final end = i + sizes[k % sizes.length];
+          final stop = end < message.length ? end : message.length;
+          chunks.add(message.sublist(i, stop));
+          i = stop;
+        }
+        final cipher = XOR(key);
+        final streamed = await cipher
+            .bind(Stream<List<int>>.fromIterable(chunks))
+            .expand((c) => c)
+            .toList();
+        expect(streamed, equals(cipher.convert(message)));
+      });
+    }
+
     test('stream transforms byte stream with custom chunk size', () async {
       final cipher = XOR([1, 2, 3]);
       final input = Stream<int>.fromIterable([10, 11, 12, 13, 14]);

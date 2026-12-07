@@ -8,6 +8,7 @@ import 'package:hashlib/random.dart' show randomBytes;
 
 import '../../core/aes.dart';
 import '../../core/cipher.dart';
+import '../../utils/typed_data.dart';
 import '../../utils/nonce.dart';
 import '../padding.dart';
 
@@ -100,6 +101,7 @@ class AESInCTRModeCipher extends StreamCipher with SaltedCipher {
     int i, j, n;
     int b0, b1, b2, b3;
     n = message.length;
+    final input32 = toUint32Words(message);
 
     final output = Uint8List(n);
     final block32 = Uint32List(4); // 128-bit
@@ -120,22 +122,10 @@ class AESInCTRModeCipher extends StreamCipher with SaltedCipher {
       _encryptBlock(xkey32, block32, counter32);
       _increment(counter32, counterBits);
 
-      b0 = (message[i + 0] |
-          (message[i + 1] << 8) |
-          (message[i + 2] << 16) |
-          (message[i + 3] << 24));
-      b1 = (message[i + 4] |
-          (message[i + 5] << 8) |
-          (message[i + 6] << 16) |
-          (message[i + 7] << 24));
-      b2 = (message[i + 8] |
-          (message[i + 9] << 8) |
-          (message[i + 10] << 16) |
-          (message[i + 11] << 24));
-      b3 = (message[i + 12] |
-          (message[i + 13] << 8) |
-          (message[i + 14] << 16) |
-          (message[i + 15] << 24));
+      b0 = input32[(i >>> 2) + 0];
+      b1 = input32[(i >>> 2) + 1];
+      b2 = input32[(i >>> 2) + 2];
+      b3 = input32[(i >>> 2) + 3];
 
       j = i >>> 2;
       output32[j + 0] = block32[0] ^ b0;
