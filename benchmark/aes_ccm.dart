@@ -6,11 +6,12 @@
 import 'dart:typed_data';
 
 import 'package:cipherlib/cipherlib.dart';
+import 'package:microbench/microbench.dart';
 import 'package:pointycastle/block/aes.dart';
 import 'package:pointycastle/block/modes/ccm.dart';
 import 'package:pointycastle/pointycastle.dart' as pc;
 
-import '_base.dart';
+import '_common.dart';
 
 class CipherlibBenchmark extends AsyncBenchmark {
   final Uint8List input;
@@ -24,7 +25,7 @@ class CipherlibBenchmark extends AsyncBenchmark {
         super('cipherlib', size);
 
   @override
-  Future<dynamic> run() async {
+  Future<Object?> run() async {
     final ccm = AES(key).ccm(iv, tagSize: 16);
     final encrypted = ccm.encrypt(input);
     return ccm.decrypt(encrypted);
@@ -43,7 +44,7 @@ class PointyCastleBenchmark extends AsyncBenchmark {
         super('PointyCastle', size);
 
   @override
-  Future<dynamic> run() async {
+  Future<Object?> run() async {
     final params = pc.AEADParameters(
       pc.KeyParameter(key),
       128,
@@ -61,22 +62,12 @@ class PointyCastleBenchmark extends AsyncBenchmark {
   }
 }
 
-void main() async {
-  print('--------- AES/CCM ----------');
-  for (int size in [1 << 20, 1 << 10, 1 << 5]) {
-    print('---- message: ${formatSize(size)} ----');
-    print('[AES-128]');
-    await CipherlibBenchmark(size, 16).measureDiff([
-      PointyCastleBenchmark(size, 16),
-    ]);
-    print('[AES-192]');
-    await CipherlibBenchmark(size, 24).measureDiff([
-      PointyCastleBenchmark(size, 24),
-    ]);
-    print('[AES-256]');
-    await CipherlibBenchmark(size, 32).measureDiff([
-      PointyCastleBenchmark(size, 32),
-    ]);
-    print('');
-  }
-}
+void main(List<String> args) => runMain(args, () async {
+      await measureSizes('AES / CCM', {
+        for (final keySize in [16, 24, 32])
+          'AES-${keySize * 8} / CCM': (size) => [
+                CipherlibBenchmark(size, keySize),
+                PointyCastleBenchmark(size, keySize),
+              ],
+      });
+    });

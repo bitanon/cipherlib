@@ -4,9 +4,10 @@
 import 'dart:typed_data';
 
 import 'package:cipherlib/cipherlib.dart';
+import 'package:microbench/microbench.dart';
 import 'package:pointycastle/pointycastle.dart' as pc;
 
-import '_base.dart';
+import '_common.dart';
 
 class CipherlibBenchmark extends SyncBenchmark {
   final Uint8List input;
@@ -20,7 +21,7 @@ class CipherlibBenchmark extends SyncBenchmark {
         super('cipherlib', size);
 
   @override
-  dynamic run() {
+  Object? run() {
     return Salsa20(key, nonce).convert(input);
   }
 }
@@ -37,7 +38,7 @@ class PointyCastleBenchmark extends SyncBenchmark {
         super('PointyCastle', size);
 
   @override
-  dynamic run() {
+  Object? run() {
     final instance = pc.StreamCipher('Salsa20');
     final parameters = pc.ParametersWithIV(pc.KeyParameter(key), nonce);
     instance.init(true, parameters);
@@ -45,13 +46,11 @@ class PointyCastleBenchmark extends SyncBenchmark {
   }
 }
 
-void main() async {
-  print('--------- Salsa20 ----------');
-  for (int size in [1 << 20, 1 << 10, 1 << 5]) {
-    print('---- message: ${formatSize(size)} ----');
-    await CipherlibBenchmark(size).measureDiff([
-      PointyCastleBenchmark(size),
-    ]);
-    print('');
-  }
-}
+void main(List<String> args) => runMain(args, () async {
+      await measureSizes('Salsa20', {
+        'Salsa20': (size) => [
+              CipherlibBenchmark(size),
+              PointyCastleBenchmark(size),
+            ],
+      });
+    });

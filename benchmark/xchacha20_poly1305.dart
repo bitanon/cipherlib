@@ -1,14 +1,13 @@
 // Copyright (c) 2023, Sudipto Chandra
 // All rights reserved. Check LICENSE file for details.
 
-import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:cipherlib/cipherlib.dart';
+import 'package:cryptography/cryptography.dart' as crypto;
+import 'package:microbench/microbench.dart';
 
-import '_base.dart';
-
-Random random = Random();
+import '_common.dart';
 
 class CipherlibBenchmark extends AsyncBenchmark {
   final Uint8List input;
@@ -18,20 +17,43 @@ class CipherlibBenchmark extends AsyncBenchmark {
   CipherlibBenchmark(int size)
       : input = Uint8List.fromList(List.filled(size, 0x3f)),
         key = Uint8List.fromList(List.filled(32, 0x9f)),
-        nonce = Uint8List.fromList(List.filled(32, 0x2f)),
+        nonce = Uint8List.fromList(List.filled(24, 0x2f)),
         super('cipherlib', size);
 
   @override
-  Future<dynamic> run() async {
-    return XChaCha20(key, nonce).poly1305().sign(input);
+  Future<Object?> run() async {
+    final result = XChaCha20(key, nonce).poly1305().sign(input);
+    return [result.data, result.mac.bytes];
   }
 }
 
-void main() async {
-  print('--------- ChaCha20/Poly1305 ----------');
-  for (int size in [1 << 20, 1 << 10, 1 << 5]) {
-    print('---- message: ${formatSize(size)} ----');
-    await CipherlibBenchmark(size).measureRate();
-    print('');
+class CryptographyBenchmark extends AsyncBenchmark {
+  final Uint8List input;
+  final Uint8List key;
+  final Uint8List nonce;
+
+  CryptographyBenchmark(int size)
+      : input = Uint8List.fromList(List.filled(size, 0x3f)),
+        key = Uint8List.fromList(List.filled(32, 0x9f)),
+        nonce = Uint8List.fromList(List.filled(24, 0x2f)),
+        super('cryptography', size);
+
+  @override
+  Future<Object?> run() async {
+    final box = await crypto.Xchacha20.poly1305Aead().encrypt(
+      input,
+      secretKey: crypto.SecretKeyData(key),
+      nonce: nonce,
+    );
+    return [box.cipherText, box.mac.bytes];
   }
 }
+
+void main(List<String> args) => runMain(args, () async {
+      await measureSizes('XChaCha20 / Poly1305', {
+        'XChaCha20 / Poly1305': (size) => [
+              CipherlibBenchmark(size),
+              CryptographyBenchmark(size),
+            ],
+      });
+    });

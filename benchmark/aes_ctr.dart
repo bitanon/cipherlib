@@ -7,9 +7,10 @@ import 'dart:typed_data';
 
 import 'package:cipherlib/cipherlib.dart';
 import 'package:cryptography/cryptography.dart' as crypto;
+import 'package:microbench/microbench.dart';
 import 'package:pointycastle/pointycastle.dart' as pc;
 
-import '_base.dart';
+import '_common.dart';
 
 class CipherlibBenchmark extends AsyncBenchmark {
   final Uint8List input;
@@ -23,8 +24,8 @@ class CipherlibBenchmark extends AsyncBenchmark {
         super('cipherlib', size);
 
   @override
-  Future<dynamic> run() async {
-    final aes = AES(key).ctr(iv, 40);
+  Future<Object?> run() async {
+    final aes = AES(key).ctr(iv);
     final encrypted = aes.encrypt(input);
     return aes.decrypt(encrypted);
   }
@@ -42,12 +43,9 @@ class PointyCastleBenchmark extends AsyncBenchmark {
         super('PointyCastle', size);
 
   @override
-  Future<dynamic> run() async {
-    final instance = pc.PaddedBlockCipher('AES/CTR/PKCS7');
-    final params = pc.PaddedBlockCipherParameters(
-      pc.ParametersWithIV(pc.KeyParameter(key), iv),
-      null,
-    );
+  Future<Object?> run() async {
+    final instance = pc.StreamCipher('AES/CTR');
+    final params = pc.ParametersWithIV(pc.KeyParameter(key), iv);
 
     // encrypt
     instance.init(true, params);
@@ -71,11 +69,11 @@ class CryptographyBenchmark extends AsyncBenchmark {
         super('cryptography', size);
 
   @override
-  Future<dynamic> run() async {
+  Future<Object?> run() async {
     final instance = crypto.Cryptography.instance.aesCtr(
       macAlgorithm: crypto.MacAlgorithm.empty,
       secretKeyLength: key.length,
-      counterBits: 8,
+      counterBits: 64,
     );
     final encrypted = await instance.encrypt(
       input,
@@ -89,25 +87,13 @@ class CryptographyBenchmark extends AsyncBenchmark {
   }
 }
 
-void main() async {
-  print('--------- AES/CTR ----------');
-  for (int size in [1 << 20, 1 << 10, 1 << 5]) {
-    print('---- message: ${formatSize(size)} ----');
-    print('[AES-128]');
-    await CipherlibBenchmark(size, 16).measureDiff([
-      PointyCastleBenchmark(size, 16),
-      CryptographyBenchmark(size, 16),
-    ]);
-    print('[AES-192]');
-    await CipherlibBenchmark(size, 24).measureDiff([
-      PointyCastleBenchmark(size, 24),
-      CryptographyBenchmark(size, 24),
-    ]);
-    print('[AES-256]');
-    await CipherlibBenchmark(size, 32).measureDiff([
-      PointyCastleBenchmark(size, 32),
-      CryptographyBenchmark(size, 32),
-    ]);
-    print('');
-  }
-}
+void main(List<String> args) => runMain(args, () async {
+      await measureSizes('AES / CTR', {
+        for (final keySize in [16, 24, 32])
+          'AES-${keySize * 8} / CTR': (size) => [
+                CipherlibBenchmark(size, keySize),
+                CryptographyBenchmark(size, keySize),
+                PointyCastleBenchmark(size, keySize),
+              ],
+      });
+    });

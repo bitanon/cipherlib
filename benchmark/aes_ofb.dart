@@ -6,9 +6,10 @@
 import 'dart:typed_data';
 
 import 'package:cipherlib/cipherlib.dart';
+import 'package:microbench/microbench.dart';
 import 'package:pointycastle/pointycastle.dart' as pc;
 
-import '_base.dart';
+import '_common.dart';
 
 class CipherlibBenchmark extends SyncBenchmark {
   final Uint8List input;
@@ -22,8 +23,8 @@ class CipherlibBenchmark extends SyncBenchmark {
         super('cipherlib', size);
 
   @override
-  dynamic run() {
-    final aes = AES.pkcs7(key).ofb64(iv);
+  Object? run() {
+    final aes = AES(key).ofb64(iv);
     final encrypted = aes.encrypt(input);
     return aes.decrypt(encrypted);
   }
@@ -41,39 +42,30 @@ class PointyCastleBenchmark extends SyncBenchmark {
         super('PointyCastle', size);
 
   @override
-  dynamic run() {
-    final instance = pc.PaddedBlockCipher('AES/OFB-64/PKCS7');
-    final params = pc.PaddedBlockCipherParameters(
-      pc.ParametersWithIV(pc.KeyParameter(key), iv),
-      null,
-    );
-
+  Object? run() {
+    final params = pc.ParametersWithIV(pc.KeyParameter(key), iv);
     // encrypt
-    instance.init(true, params);
-    final encrypted = instance.process(input);
-
+    final encrypter = pc.BlockCipher('AES/OFB-64')..init(true, params);
+    final encrypted = Uint8List(input.length);
+    for (int i = 0; i < input.length; i += 8) {
+      encrypter.processBlock(input, i, encrypted, i);
+    }
     // decrypt
-    instance.init(false, params);
-    return instance.process(encrypted);
+    final decrypter = pc.BlockCipher('AES/OFB-64')..init(false, params);
+    final decrypted = Uint8List(encrypted.length);
+    for (int i = 0; i < encrypted.length; i += 8) {
+      decrypter.processBlock(encrypted, i, decrypted, i);
+    }
+    return decrypted;
   }
 }
 
-void main() async {
-  print('--------- AES/OFB ----------');
-  for (int size in [1 << 20, 1 << 10, 1 << 5]) {
-    print('---- message: ${formatSize(size)} ----');
-    print('[AES-128]');
-    await CipherlibBenchmark(size, 16).measureDiff([
-      PointyCastleBenchmark(size, 16),
-    ]);
-    print('[AES-192]');
-    await CipherlibBenchmark(size, 24).measureDiff([
-      PointyCastleBenchmark(size, 24),
-    ]);
-    print('[AES-256]');
-    await CipherlibBenchmark(size, 32).measureDiff([
-      PointyCastleBenchmark(size, 32),
-    ]);
-    print('');
-  }
-}
+void main(List<String> args) => runMain(args, () async {
+      await measureSizes('AES / OFB', {
+        for (final keySize in [16, 24, 32])
+          'AES-${keySize * 8} / OFB': (size) => [
+                CipherlibBenchmark(size, keySize),
+                PointyCastleBenchmark(size, keySize),
+              ],
+      });
+    });

@@ -1,16 +1,14 @@
 // Copyright (c) 2023, Sudipto Chandra
 // All rights reserved. Check LICENSE file for details.
 
-import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:cipherlib/cipherlib.dart';
 import 'package:cryptography/cryptography.dart' as crypto;
+import 'package:microbench/microbench.dart';
 import 'package:pointycastle/pointycastle.dart' as pc;
 
-import '_base.dart';
-
-Random random = Random();
+import '_common.dart';
 
 class CipherlibBenchmark extends AsyncBenchmark {
   final Uint8List input;
@@ -24,8 +22,9 @@ class CipherlibBenchmark extends AsyncBenchmark {
         super('cipherlib', size);
 
   @override
-  Future<dynamic> run() async {
-    return ChaCha20(key, nonce).poly1305().sign(input);
+  Future<Object?> run() async {
+    final result = ChaCha20(key, nonce).poly1305().sign(input);
+    return [result.data, result.mac.bytes];
   }
 }
 
@@ -41,12 +40,13 @@ class CryptographyBenchmark extends AsyncBenchmark {
         super('cryptography', size);
 
   @override
-  Future<dynamic> run() async {
-    return await crypto.Chacha20.poly1305Aead().encrypt(
+  Future<Object?> run() async {
+    final box = await crypto.Chacha20.poly1305Aead().encrypt(
       input,
       secretKey: crypto.SecretKeyData(key),
       nonce: nonce,
     );
+    return [box.cipherText, box.mac.bytes];
   }
 }
 
@@ -62,24 +62,27 @@ class PointyCastleBenchmark extends AsyncBenchmark {
         super('PointyCastle', size);
 
   @override
-  Future<dynamic> run() async {
+  Future<Object?> run() async {
     final instance = pc.AEADCipher('ChaCha20-Poly1305');
     final parameters = pc.ParametersWithIV(pc.KeyParameter(key), nonce);
     instance.init(true, parameters);
-    final output = Uint8List(input.length);
-    instance.processBytes(input, 0, size, output, 0);
-    return output;
+    final output = Uint8List(instance.getOutputSize(input.length));
+    final n = instance.processBytes(input, 0, input.length, output, 0);
+    instance.doFinal(output, n);
+    final tag = output.length - 16;
+    return [
+      Uint8List.sublistView(output, 0, tag),
+      Uint8List.sublistView(output, tag),
+    ];
   }
 }
 
-void main() async {
-  print('--------- ChaCha20/Poly1305 ----------');
-  for (int size in [1 << 20, 1 << 10, 1 << 5]) {
-    print('---- message: ${formatSize(size)} ----');
-    await CipherlibBenchmark(size).measureDiff([
-      CryptographyBenchmark(size),
-      PointyCastleBenchmark(size),
-    ]);
-    print('');
-  }
-}
+void main(List<String> args) => runMain(args, () async {
+      await measureSizes('ChaCha20 / Poly1305', {
+        'ChaCha20 / Poly1305': (size) => [
+              CipherlibBenchmark(size),
+              CryptographyBenchmark(size),
+              PointyCastleBenchmark(size),
+            ],
+      });
+    });

@@ -31,6 +31,7 @@ dev_dependencies:
   cryptography: ">=2.5.0 <3.0.0"
   pointycastle: ">=3.7.3 <5.0.0"
   pqcrypto: ^0.4.5
+  microbench: ">=0.4.0 <0.8.0"
 
 funding:
   - https://paypal.me/bitan0n

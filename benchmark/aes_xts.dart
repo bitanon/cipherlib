@@ -6,8 +6,9 @@
 import 'dart:typed_data';
 
 import 'package:cipherlib/cipherlib.dart';
+import 'package:microbench/microbench.dart';
 
-import '_base.dart';
+import '_common.dart';
 
 class CipherlibBenchmark extends SyncBenchmark {
   final Uint8List input;
@@ -21,23 +22,18 @@ class CipherlibBenchmark extends SyncBenchmark {
         super('cipherlib', size);
 
   @override
-  dynamic run() {
+  Object? run() {
     final aes = AES.pkcs7(key).xts(iv);
     final encrypted = aes.encrypt(input);
     return aes.decrypt(encrypted);
   }
 }
 
-void main() async {
-  print('--------- AES/XTS ----------');
-  for (int size in [1 << 20, 1 << 10, 1 << 5]) {
-    print('---- message: ${formatSize(size)} ----');
-    print('[AES-128]');
-    await CipherlibBenchmark(size, 16).measureRate();
-    print('[AES-192]');
-    await CipherlibBenchmark(size, 24).measureRate();
-    print('[AES-256]');
-    await CipherlibBenchmark(size, 32).measureRate();
-    print('');
-  }
-}
+void main(List<String> args) => runMain(args, () async {
+      await measureSizes('AES / XTS', {
+        for (final keySize in [16, 24, 32])
+          'AES-${keySize * 8} / XTS': (size) => [
+                CipherlibBenchmark(size, keySize),
+              ],
+      });
+    });

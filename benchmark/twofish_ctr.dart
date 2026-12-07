@@ -6,11 +6,12 @@
 import 'dart:typed_data';
 
 import 'package:cipherlib/cipherlib.dart';
+import 'package:microbench/microbench.dart';
 import 'package:pointycastle/block/twofish.dart';
 import 'package:pointycastle/pointycastle.dart' as pc;
 import 'package:pointycastle/stream/ctr.dart';
 
-import '_base.dart';
+import '_common.dart';
 
 class CipherlibBenchmark extends AsyncBenchmark {
   final Uint8List input;
@@ -24,7 +25,7 @@ class CipherlibBenchmark extends AsyncBenchmark {
         super('cipherlib', size);
 
   @override
-  Future<dynamic> run() async {
+  Future<Object?> run() async {
     final ctr = Twofish.noPadding(key).ctr(iv);
     final encrypted = ctr.encrypt(input);
     return ctr.decrypt(encrypted);
@@ -43,7 +44,7 @@ class PointyCastleBenchmark extends AsyncBenchmark {
         super('PointyCastle', size);
 
   @override
-  Future<dynamic> run() async {
+  Future<Object?> run() async {
     final params = pc.ParametersWithIV(pc.KeyParameter(key), iv);
 
     // encrypt
@@ -56,22 +57,12 @@ class PointyCastleBenchmark extends AsyncBenchmark {
   }
 }
 
-void main() async {
-  print('--------- Twofish/CTR ----------');
-  for (int size in [1 << 20, 1 << 10, 1 << 5]) {
-    print('---- message: ${formatSize(size)} ----');
-    print('[Twofish-128]');
-    await CipherlibBenchmark(size, 16).measureDiff([
-      PointyCastleBenchmark(size, 16),
-    ]);
-    print('[Twofish-192]');
-    await CipherlibBenchmark(size, 24).measureDiff([
-      PointyCastleBenchmark(size, 24),
-    ]);
-    print('[Twofish-256]');
-    await CipherlibBenchmark(size, 32).measureDiff([
-      PointyCastleBenchmark(size, 32),
-    ]);
-    print('');
-  }
-}
+void main(List<String> args) => runMain(args, () async {
+      await measureSizes('Twofish / CTR', {
+        for (final keySize in [16, 24, 32])
+          'Twofish-${keySize * 8} / CTR': (size) => [
+                CipherlibBenchmark(size, keySize),
+                PointyCastleBenchmark(size, keySize),
+              ],
+      });
+    });

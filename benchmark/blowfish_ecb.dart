@@ -6,11 +6,12 @@
 import 'dart:typed_data';
 
 import 'package:cipherlib/cipherlib.dart';
+import 'package:microbench/microbench.dart';
 import 'package:pointycastle/block/blowfish.dart';
 import 'package:pointycastle/block/modes/ecb.dart';
 import 'package:pointycastle/pointycastle.dart' as pc;
 
-import '_base.dart';
+import '_common.dart';
 
 class CipherlibBenchmark extends AsyncBenchmark {
   final Uint8List input;
@@ -22,7 +23,7 @@ class CipherlibBenchmark extends AsyncBenchmark {
         super('cipherlib', size);
 
   @override
-  Future<dynamic> run() async {
+  Future<Object?> run() async {
     final ecb = Blowfish.noPadding(key).ecb();
     final encrypted = ecb.encrypt(input);
     return ecb.decrypt(encrypted);
@@ -39,7 +40,7 @@ class PointyCastleBenchmark extends AsyncBenchmark {
         super('PointyCastle', size);
 
   @override
-  Future<dynamic> run() async {
+  Future<Object?> run() async {
     final params = pc.KeyParameter(key);
 
     // encrypt
@@ -59,22 +60,12 @@ class PointyCastleBenchmark extends AsyncBenchmark {
   }
 }
 
-void main() async {
-  print('--------- Blowfish/ECB ----------');
-  for (int size in [1 << 20, 1 << 10, 1 << 5]) {
-    print('---- message: ${formatSize(size)} ----');
-    print('[Blowfish-128]');
-    await CipherlibBenchmark(size, 16).measureDiff([
-      PointyCastleBenchmark(size, 16),
-    ]);
-    print('[Blowfish-256]');
-    await CipherlibBenchmark(size, 32).measureDiff([
-      PointyCastleBenchmark(size, 32),
-    ]);
-    print('[Blowfish-448]');
-    await CipherlibBenchmark(size, 56).measureDiff([
-      PointyCastleBenchmark(size, 56),
-    ]);
-    print('');
-  }
-}
+void main(List<String> args) => runMain(args, () async {
+      await measureSizes('Blowfish / ECB', {
+        for (final keySize in [16, 32, 56])
+          'Blowfish-${keySize * 8} / ECB': (size) => [
+                CipherlibBenchmark(size, keySize),
+                PointyCastleBenchmark(size, keySize),
+              ],
+      });
+    });

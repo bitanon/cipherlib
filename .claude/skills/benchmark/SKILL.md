@@ -37,7 +37,10 @@ sh scripts/compiled.sh benchmark/<algo>.dart
 ```
 
 This runs the algorithm's matching test file first (KAT safety), compiles the
-benchmark to `build/`, and runs it over 1MB/1KB/32B inputs. To measure a
+benchmark to `build/`, and runs it over 1MB/1KB/32B inputs. Flags after the
+file go to [microbench](https://bitanon.dev/microbench/): `--quick` while
+iterating, `--full` for numbers to compare, `--verify` to check that the
+rows of each group return the same bytes. To measure a
 change: run it on the pre-change commit in a separate worktree
 (`git worktree add ../cipherlib-baseline HEAD`, `dart pub get` there, then
 `git worktree remove --force ../cipherlib-baseline`; never `git stash` the
@@ -53,9 +56,11 @@ sh scripts/benchmark.sh
 
 This runs the full VM test suite, compiles `benchmark/benchmark.dart`,
 rewrites `BENCHMARK.md`, appends the machine/SDK footer, and re-embeds it in
-README (`tool/sync_benchmark_readme.dart`). It takes several
-minutes (each benchmark warms up 100ms and exercises 2s, per size, per
-library). Close other heavy processes first; a loaded machine skews results.
+README (`tool/sync_benchmark_readme.dart`). It runs microbench with
+`--full` (three pooled processes, alternating rounds, 95% margins) and
+`--save=build/benchmark.jsonl`, and takes a long time. Close other heavy
+processes first; a loaded machine skews results, and microbench warns when a
+table's samples varied too much to trust.
 
 ## Step 2 — Sanity-check the new numbers
 

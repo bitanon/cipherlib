@@ -7,49 +7,57 @@
 import 'dart:typed_data';
 
 import 'package:cipherlib/cipherlib.dart';
+import 'package:microbench/microbench.dart';
 import 'package:pqcrypto/pqcrypto.dart' as pqc;
 
-import '_base.dart';
+import '_common.dart';
+
+/// The 64-byte key generation seed `d || z`, the same for every library.
+final Uint8List _seed = Uint8List.fromList(List.filled(64, 0x9f));
+
+/// The 32-byte encapsulation message `m`, the same for every library, so both
+/// encapsulate deterministically and skip their random generators alike.
+final Uint8List _message = Uint8List.fromList(List.filled(32, 0x2f));
 
 class CipherlibKeygenBenchmark extends SyncBenchmark {
   final MLKEM kem;
-  final Uint8List seed;
-  CipherlibKeygenBenchmark(this.kem)
-      : seed = Uint8List(kem.seedSize),
-        super('cipherlib', kem.seedSize);
+
+  CipherlibKeygenBenchmark(this.kem) : super('cipherlib');
 
   @override
-  dynamic run() {
-    return kem.keygen(seed: seed);
+  Object? run() {
+    final keys = kem.keygen(seed: _seed);
+    return [keys.encapsulationKey, keys.decapsulationKey];
   }
 }
 
 class PqcryptoKeygenBenchmark extends SyncBenchmark {
   final dynamic kem;
-  final Uint8List seed;
-  PqcryptoKeygenBenchmark(this.kem)
-      : seed = Uint8List(64),
-        super('pqcrypto', 64);
+
+  PqcryptoKeygenBenchmark(this.kem) : super('pqcrypto');
 
   @override
-  dynamic run() {
-    return kem.generateKeyPair(seed);
+  Object? run() {
+    final dynamic keys = kem.generateKeyPair(_seed);
+    return [keys.$1, keys.$2];
   }
 }
 
 class CipherlibEncapsBenchmark extends SyncBenchmark {
   final MLKEM kem;
   late Uint8List ek;
-  CipherlibEncapsBenchmark(this.kem) : super('cipherlib', kem.cipherTextSize);
+
+  CipherlibEncapsBenchmark(this.kem) : super('cipherlib');
 
   @override
   void setup() {
-    ek = kem.keygen().encapsulationKey;
+    ek = kem.keygen(seed: _seed).encapsulationKey;
   }
 
   @override
-  dynamic run() {
-    return kem.encaps(ek);
+  Object? run() {
+    final secret = kem.$encaps(ek, _message);
+    return [secret.cipherText, secret.sharedSecret.bytes];
   }
 }
 
@@ -57,17 +65,18 @@ class PqcryptoEncapsBenchmark extends SyncBenchmark {
   final MLKEM other;
   final dynamic kem;
   late Uint8List ek;
-  PqcryptoEncapsBenchmark(this.other, this.kem)
-      : super('pqcrypto', other.cipherTextSize);
+
+  PqcryptoEncapsBenchmark(this.other, this.kem) : super('pqcrypto');
 
   @override
   void setup() {
-    ek = other.keygen().encapsulationKey;
+    ek = other.keygen(seed: _seed).encapsulationKey;
   }
 
   @override
-  dynamic run() {
-    return kem.encapsulate(ek);
+  Object? run() {
+    final dynamic secret = kem.encapsulate(ek, _message);
+    return [secret.$1, secret.$2];
   }
 }
 
@@ -75,18 +84,19 @@ class CipherlibDecapsBenchmark extends SyncBenchmark {
   final MLKEM kem;
   late Uint8List dk;
   late Uint8List ct;
-  CipherlibDecapsBenchmark(this.kem) : super('cipherlib', kem.cipherTextSize);
+
+  CipherlibDecapsBenchmark(this.kem) : super('cipherlib');
 
   @override
   void setup() {
-    final keys = kem.keygen();
+    final keys = kem.keygen(seed: _seed);
     dk = keys.decapsulationKey;
-    ct = kem.encaps(keys.encapsulationKey).cipherText;
+    ct = kem.$encaps(keys.encapsulationKey, _message).cipherText;
   }
 
   @override
-  dynamic run() {
-    return kem.decaps(dk, ct);
+  Object? run() {
+    return kem.decaps(dk, ct).bytes;
   }
 }
 
@@ -95,45 +105,62 @@ class PqcryptoDecapsBenchmark extends SyncBenchmark {
   final dynamic kem;
   late Uint8List dk;
   late Uint8List ct;
-  PqcryptoDecapsBenchmark(this.other, this.kem)
-      : super('pqcrypto', other.cipherTextSize);
+
+  PqcryptoDecapsBenchmark(this.other, this.kem) : super('pqcrypto');
 
   @override
   void setup() {
-    final keys = other.keygen();
+    final keys = other.keygen(seed: _seed);
     dk = keys.decapsulationKey;
-    ct = other.encaps(keys.encapsulationKey).cipherText;
+    ct = other.$encaps(keys.encapsulationKey, _message).cipherText;
   }
 
   @override
-  dynamic run() {
+  Object? run() {
     return kem.decapsulate(dk, ct);
   }
 }
 
-void main() async {
-  final levels = {
+/// The table columns, one per KEM operation.
+const operations = ['Key Generation', 'Encapsulation', 'Decapsulation'];
+
+/// One group per ML-KEM parameter set, with its rows for one operation (an
+/// index into [operations]). cipherlib comes first, the baseline.
+final Map<String, List<Benchmark> Function(int op)> kemGroups = {
+  for (final entry in {
     MLKEM.kem512(): pqc.PqcKem.kyber512,
     MLKEM.kem768(): pqc.PqcKem.kyber768,
     MLKEM.kem1024(): pqc.PqcKem.kyber1024,
-  };
-  for (final entry in levels.entries) {
-    final kem = entry.key;
-    final other = entry.value;
-    print('---- ${kem.name} Keygen ----');
-    await CipherlibKeygenBenchmark(kem).measureDiff([
-      PqcryptoKeygenBenchmark(other),
-    ]);
-    print('');
-    print('---- ${kem.name} Encaps ----');
-    await CipherlibEncapsBenchmark(kem).measureDiff([
-      PqcryptoEncapsBenchmark(kem, other),
-    ]);
-    print('');
-    print('---- ${kem.name} Decaps ----');
-    await CipherlibDecapsBenchmark(kem).measureDiff([
-      PqcryptoDecapsBenchmark(kem, other),
-    ]);
-    print('');
-  }
-}
+  }.entries)
+    entry.key.name: (op) {
+      final kem = entry.key;
+      final other = entry.value;
+      switch (op) {
+        case 0:
+          return [
+            CipherlibKeygenBenchmark(kem),
+            PqcryptoKeygenBenchmark(other)
+          ];
+        case 1:
+          return [
+            CipherlibEncapsBenchmark(kem),
+            PqcryptoEncapsBenchmark(kem, other),
+          ];
+        default:
+          return [
+            CipherlibDecapsBenchmark(kem),
+            PqcryptoDecapsBenchmark(kem, other),
+          ];
+      }
+    },
+};
+
+void main(List<String> args) => runMain(args, () async {
+      await measureTable<int>(
+        'Key Encapsulation',
+        [0, 1, 2],
+        (op) => operations[op],
+        kemGroups,
+        metric: Metric.rate,
+      );
+    });

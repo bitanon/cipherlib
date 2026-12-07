@@ -48,7 +48,8 @@ Layout:
   only after all three steps; keep `show`/export lists alphabetical.
 - `test/` (`fixtures/` for bulk vectors), `test_integration/` (separate
   package, parity vs pointycastle/cryptography, plain assert helpers),
-  `benchmark/`, `example/`, `tool/` (table generators, coverage, README sync).
+  `benchmark/` (on [microbench](https://bitanon.dev/microbench/), a dev
+  dependency), `example/`, `tool/` (table generators, coverage, README sync).
 - Never hand-edit: `build/`, `coverage/`, `doc/`, `.dart_tool/`, the generated
   table blocks, `BENCHMARK.md`.
 
@@ -83,8 +84,16 @@ before the task):
 | `new-cipher` | adding a cipher, AES mode or AEAD variant: every touch point |
 | `benchmark` | measuring a perf change, or regenerating BENCHMARK.md on a reference machine |
 | `add-benchmark` | adding `benchmark/<name>.dart` and its group in `benchmark.dart` |
-| `optimize` | before optimizing a hot path: measured wins, failures and traps, and the differential-dump proof |
+| `optimize` (shared: [`dart-libs:optimize`](https://github.com/bitanon/agent-skills/blob/main/skills/optimize/SKILL.md)) | before optimizing a hot path: measured wins, failures and traps, and the differential-dump proof |
 | `release` | version, CHANGELOG, tag, publish |
+
+Shared skills live in [bitanon/agent-skills](https://github.com/bitanon/agent-skills).
+Claude Code loads them as the `dart-libs` plugin (enabled in
+`.claude/settings.json`; once per clone run
+`claude plugin install dart-libs@bitanon --scope project`). Other agents read
+`skills/<name>/SKILL.md` there, or in a sibling checkout at `../agent-skills`.
+Each shared skill reads this repository's notes, such as
+`.claude/optimize-notes.md`.
 
 ## 3. Conventions
 

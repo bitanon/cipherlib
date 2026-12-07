@@ -7,9 +7,10 @@ import 'dart:typed_data';
 
 import 'package:cipherlib/cipherlib.dart';
 import 'package:cryptography/cryptography.dart' as crypto;
+import 'package:microbench/microbench.dart';
 import 'package:pointycastle/pointycastle.dart' as pc;
 
-import '_base.dart';
+import '_common.dart';
 
 class CipherlibBenchmark extends AsyncBenchmark {
   final Uint8List input;
@@ -19,11 +20,11 @@ class CipherlibBenchmark extends AsyncBenchmark {
   CipherlibBenchmark(int size, int keySize)
       : input = Uint8List.fromList(List.filled(size >> 1, 0x3f)),
         key = Uint8List.fromList(List.filled(keySize, 0x9f)),
-        iv = Uint8List.fromList(List.filled(16, 0x87)),
+        iv = Uint8List.fromList(List.filled(12, 0x87)),
         super('cipherlib', size);
 
   @override
-  Future<dynamic> run() async {
+  Future<Object?> run() async {
     final cbc = AES(key).gcm(iv, tagSize: 16);
     final encrypted = cbc.encrypt(input);
     return cbc.decrypt(encrypted);
@@ -38,11 +39,11 @@ class PointyCastleBenchmark extends AsyncBenchmark {
   PointyCastleBenchmark(int size, int keySize)
       : input = Uint8List.fromList(List.filled(size >> 1, 0x3f)),
         key = Uint8List.fromList(List.filled(keySize, 0x9f)),
-        iv = Uint8List.fromList(List.filled(16, 0x87)),
+        iv = Uint8List.fromList(List.filled(12, 0x87)),
         super('PointyCastle', size);
 
   @override
-  Future<dynamic> run() async {
+  Future<Object?> run() async {
     final instance = pc.BlockCipher('AES/GCM');
     final params = pc.ParametersWithIV(pc.KeyParameter(key), iv);
 
@@ -64,14 +65,14 @@ class CryptographyBenchmark extends AsyncBenchmark {
   CryptographyBenchmark(int size, int keySize)
       : input = Uint8List.fromList(List.filled(size >> 1, 0x3f)),
         key = Uint8List.fromList(List.filled(keySize, 0x9f)),
-        iv = Uint8List.fromList(List.filled(16, 0x87)),
+        iv = Uint8List.fromList(List.filled(12, 0x87)),
         super('cryptography', size);
 
   @override
-  Future<dynamic> run() async {
+  Future<Object?> run() async {
     final instance = crypto.Cryptography.instance.aesGcm(
       secretKeyLength: key.length,
-      nonceLength: 16,
+      nonceLength: 12,
     );
     final encrypted = await instance.encrypt(
       input,
@@ -85,25 +86,13 @@ class CryptographyBenchmark extends AsyncBenchmark {
   }
 }
 
-void main() async {
-  print('--------- AES/GCM ----------');
-  for (int size in [1 << 20, 1 << 10, 1 << 5]) {
-    print('---- message: ${formatSize(size)} ----');
-    print('[AES-128]');
-    await CipherlibBenchmark(size, 16).measureDiff([
-      PointyCastleBenchmark(size, 16),
-      CryptographyBenchmark(size, 16),
-    ]);
-    print('[AES-192]');
-    await CipherlibBenchmark(size, 24).measureDiff([
-      PointyCastleBenchmark(size, 24),
-      CryptographyBenchmark(size, 24),
-    ]);
-    print('[AES-256]');
-    await CipherlibBenchmark(size, 32).measureDiff([
-      PointyCastleBenchmark(size, 32),
-      CryptographyBenchmark(size, 32),
-    ]);
-    print('');
-  }
-}
+void main(List<String> args) => runMain(args, () async {
+      await measureSizes('AES / GCM', {
+        for (final keySize in [16, 24, 32])
+          'AES-${keySize * 8} / GCM': (size) => [
+                CipherlibBenchmark(size, keySize),
+                CryptographyBenchmark(size, keySize),
+                PointyCastleBenchmark(size, keySize),
+              ],
+      });
+    });

@@ -4,8 +4,9 @@
 import 'dart:typed_data';
 
 import 'package:cipherlib/cipherlib.dart';
+import 'package:microbench/microbench.dart';
 
-import '_base.dart';
+import '_common.dart';
 
 class CipherlibBenchmark extends SyncBenchmark {
   final Uint8List input;
@@ -15,20 +16,20 @@ class CipherlibBenchmark extends SyncBenchmark {
   CipherlibBenchmark(int size)
       : input = Uint8List.fromList(List.filled(size, 0x3f)),
         key = Uint8List.fromList(List.filled(32, 0x9f)),
-        nonce = Uint8List.fromList(List.filled(32, 0x2f)),
+        nonce = Uint8List.fromList(List.filled(24, 0x2f)),
         super('cipherlib', size);
 
   @override
-  dynamic run() {
-    return XSalsa20(key, nonce).poly1305().convert(input);
+  Object? run() {
+    final result = XSalsa20(key, nonce).poly1305().sign(input);
+    return [result.data, result.mac.bytes];
   }
 }
 
-void main() async {
-  print('--------- XSalsa20/Poly1305 ----------');
-  for (int size in [1 << 20, 1 << 10, 1 << 5]) {
-    print('---- message: ${formatSize(size)} ----');
-    await CipherlibBenchmark(size).measureRate();
-    print('');
-  }
-}
+void main(List<String> args) => runMain(args, () async {
+      await measureSizes('XSalsa20 / Poly1305', {
+        'XSalsa20 / Poly1305': (size) => [
+              CipherlibBenchmark(size),
+            ],
+      });
+    });
