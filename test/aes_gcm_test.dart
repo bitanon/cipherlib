@@ -1158,4 +1158,40 @@ void main() {
       );
     });
   });
+
+  // NIST GCM test case 3, with list values outside 0..255. Each value is read
+  // as its low byte, as in the final partial block and every other cipher;
+  // whole blocks used to shift the raw values into their 32-bit words.
+  group('List<int> values outside 0..255 (0x100)', () {
+    final key = fromHex('feffe9928665731c6d6a8f9467308308');
+    final iv = fromHex('cafebabefacedbaddecaf888');
+    final plain = fromHex(
+      'd9313225f88406e5a55909c5aff5269a'
+      '86a7a9531534f7da2e4c303d8a318a72'
+      '1c3c0c95956809532fcf0e2449a6b525'
+      'b16aedf5aa0de657ba637b391aafd255',
+    );
+    final cipher = fromHex(
+      '42831ec2217774244b7221b784d0d49c'
+      'e3aa212f2c02a4e035c17e2329aca12e'
+      '21d514b25466931c7d8f6a5aac84aa05'
+      '1ba30b396a0aac973d58e091473f5985'
+      '4d5c2af327cd64a62cf35abd2ba6fab4',
+    );
+    List<int> widen(List<int> bytes) => [
+          for (int i = 0; i < bytes.length; i++)
+            bytes[i] + (i.isOdd ? 0x100 : 0) - (i % 3 == 0 ? 0x200 : 0),
+        ];
+    test('encrypt', () {
+      final actual = AES(key).gcm(iv).encrypt(widen(plain));
+      expect(toHex(actual), equals(toHex(cipher)));
+    });
+    test('decrypt', () {
+      // the tag is compared as given, so only the ciphertext is widened
+      final body = cipher.length - 16;
+      final input = widen(cipher.sublist(0, body)) + cipher.sublist(body);
+      final actual = AES(key).gcm(iv).decrypt(input);
+      expect(toHex(actual), equals(toHex(plain)));
+    });
+  });
 }

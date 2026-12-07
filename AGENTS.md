@@ -16,6 +16,12 @@ call it correct; none → stop (§6 Stop-1).
 copies and asymmetries between similar algorithms are almost all load-bearing;
 §4 names the ones you'll want to "fix".
 
+**The VM is the first priority for speed.** A change that makes the VM (AOT
+and JIT) faster is wanted even when node (dart2js) or wasm get slower; web
+builds must stay correct (node and wasm tests pass), but their speed comes
+second. Only web-only code (such as `mlkem/arith_32bit.dart`) is tuned for
+the web.
+
 ## 1. Orientation
 
 AES in 10 modes; Blowfish and Twofish in ECB/CBC/CTR; ChaCha20, XChaCha20,
@@ -77,6 +83,7 @@ before the task):
 | `new-cipher` | adding a cipher, AES mode or AEAD variant: every touch point |
 | `benchmark` | measuring a perf change, or regenerating BENCHMARK.md on a reference machine |
 | `add-benchmark` | adding `benchmark/<name>.dart` and its group in `benchmark.dart` |
+| `optimize` | before optimizing a hot path: measured wins, failures and traps, and the differential-dump proof |
 | `release` | version, CHANGELOG, tag, publish |
 
 ## 3. Conventions

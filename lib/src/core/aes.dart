@@ -309,21 +309,26 @@ abstract class AESCore {
     s2 = box[2] ^ rk[2];
     s3 = box[3] ^ rk[3];
     // Rounds: s = AddRoundKey(MixColumns(ShiftRows(SubTypes(s))))
-    for (p = 4; p < n; p += 4) {
-      t0 = _byteMix(s0, s1, s2, s3) ^ rk[p];
-      t1 = _byteMix(s1, s2, s3, s0) ^ rk[p + 1];
-      t2 = _byteMix(s2, s3, s0, s1) ^ rk[p + 2];
-      t3 = _byteMix(s3, s0, s1, s2) ^ rk[p + 3];
-      s0 = t0;
-      s1 = t1;
-      s2 = t2;
-      s3 = t3;
+    // The first round, then two per pass: 9, 11 or 13 in all.
+    t0 = _byteMix(s0, s1, s2, s3) ^ rk[4];
+    t1 = _byteMix(s1, s2, s3, s0) ^ rk[5];
+    t2 = _byteMix(s2, s3, s0, s1) ^ rk[6];
+    t3 = _byteMix(s3, s0, s1, s2) ^ rk[7];
+    for (p = 8; p < n; p += 8) {
+      s0 = _byteMix(t0, t1, t2, t3) ^ rk[p];
+      s1 = _byteMix(t1, t2, t3, t0) ^ rk[p + 1];
+      s2 = _byteMix(t2, t3, t0, t1) ^ rk[p + 2];
+      s3 = _byteMix(t3, t0, t1, t2) ^ rk[p + 3];
+      t0 = _byteMix(s0, s1, s2, s3) ^ rk[p + 4];
+      t1 = _byteMix(s1, s2, s3, s0) ^ rk[p + 5];
+      t2 = _byteMix(s2, s3, s0, s1) ^ rk[p + 6];
+      t3 = _byteMix(s3, s0, s1, s2) ^ rk[p + 7];
     }
     // box = AddRoundKey(ShiftRows(SubBytes(s)))
-    box[0] = _byteSub(s0, s1, s2, s3) ^ rk[p];
-    box[1] = _byteSub(s1, s2, s3, s0) ^ rk[p + 1];
-    box[2] = _byteSub(s2, s3, s0, s1) ^ rk[p + 2];
-    box[3] = _byteSub(s3, s0, s1, s2) ^ rk[p + 3];
+    box[0] = _byteSub(t0, t1, t2, t3) ^ rk[p];
+    box[1] = _byteSub(t1, t2, t3, t0) ^ rk[p + 1];
+    box[2] = _byteSub(t2, t3, t0, t1) ^ rk[p + 2];
+    box[3] = _byteSub(t3, t0, t1, t2) ^ rk[p + 3];
   }
 
   /// Encrypts a plaintext block in little-endian mode.
@@ -370,21 +375,26 @@ abstract class AESCore {
     s1 = box[1] ^ rk[n - 2];
     s0 = box[0] ^ rk[n - 3];
     // Rounds: s = InvMixColumns(AddRoundKey(InvSubBytes(InvShiftRows(s))))
-    for (n -= 4; n > 4; n -= 4) {
-      t3 = _byteMixInv(s3, s2, s1, s0) ^ rk[n];
-      t2 = _byteMixInv(s2, s1, s0, s3) ^ rk[n - 1];
-      t1 = _byteMixInv(s1, s0, s3, s2) ^ rk[n - 2];
-      t0 = _byteMixInv(s0, s3, s2, s1) ^ rk[n - 3];
-      s3 = t3;
-      s2 = t2;
-      s1 = t1;
-      s0 = t0;
+    // The first round, then two per pass: 9, 11 or 13 in all.
+    t3 = _byteMixInv(s3, s2, s1, s0) ^ rk[n - 4];
+    t2 = _byteMixInv(s2, s1, s0, s3) ^ rk[n - 5];
+    t1 = _byteMixInv(s1, s0, s3, s2) ^ rk[n - 6];
+    t0 = _byteMixInv(s0, s3, s2, s1) ^ rk[n - 7];
+    for (n -= 8; n > 4; n -= 8) {
+      s3 = _byteMixInv(t3, t2, t1, t0) ^ rk[n];
+      s2 = _byteMixInv(t2, t1, t0, t3) ^ rk[n - 1];
+      s1 = _byteMixInv(t1, t0, t3, t2) ^ rk[n - 2];
+      s0 = _byteMixInv(t0, t3, t2, t1) ^ rk[n - 3];
+      t3 = _byteMixInv(s3, s2, s1, s0) ^ rk[n - 4];
+      t2 = _byteMixInv(s2, s1, s0, s3) ^ rk[n - 5];
+      t1 = _byteMixInv(s1, s0, s3, s2) ^ rk[n - 6];
+      t0 = _byteMixInv(s0, s3, s2, s1) ^ rk[n - 7];
     }
     // box = AddRoundKey(InvSubBytes(InvShiftRows(s)))
-    box[3] = _byteSubInv(s3, s2, s1, s0) ^ rk[n];
-    box[2] = _byteSubInv(s2, s1, s0, s3) ^ rk[n - 1];
-    box[1] = _byteSubInv(s1, s0, s3, s2) ^ rk[n - 2];
-    box[0] = _byteSubInv(s0, s3, s2, s1) ^ rk[n - 3];
+    box[3] = _byteSubInv(t3, t2, t1, t0) ^ rk[n];
+    box[2] = _byteSubInv(t2, t1, t0, t3) ^ rk[n - 1];
+    box[1] = _byteSubInv(t1, t0, t3, t2) ^ rk[n - 2];
+    box[0] = _byteSubInv(t0, t3, t2, t1) ^ rk[n - 3];
   }
 
   /// Decrypts a plaintext block in little-endian mode.

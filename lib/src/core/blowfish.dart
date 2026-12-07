@@ -19,13 +19,15 @@ abstract class BlowfishCore {
       ((x >>> 24) & 0x000000ff);
 
   /// The F-function: mixes [x] through the four S-boxes
+  ///
+  /// The sums are not masked: only their low 32 bits are ever used, by the
+  /// XORs, the byte-masked indices and the final 32-bit stores.
   @pragma('vm:prefer-inline')
   @pragma('dart2js:tryInline')
   static int _f(Uint32List s, int x) =>
-      ((((s[18 + (x >>> 24)] + s[274 + ((x >>> 16) & 0xFF)]) & _mask32) ^
-              s[530 + ((x >>> 8) & 0xFF)]) +
-          s[786 + (x & 0xFF)]) &
-      _mask32;
+      ((s[18 + ((x >>> 24) & 0xFF)] + s[274 + ((x >>> 16) & 0xFF)]) ^
+          s[530 + ((x >>> 8) & 0xFF)]) +
+      s[786 + (x & 0xFF)];
 
   /// Expands the [key] of 1 to 56 bytes into the cipher state of 1042 words:
   /// the 18 P-box entries followed by the 4 x 256 S-box entries.
@@ -59,33 +61,53 @@ abstract class BlowfishCore {
   /// Encrypts a 64-bit [block] of two big-endian 32-bit words in-place with
   /// the expanded state [s].
   static void $encrypt(Uint32List block, Uint32List s) {
-    int i;
-    int l = block[0];
+    int l = block[0] ^ s[0];
     int r = block[1];
-    l ^= s[0];
-    for (i = 1; i < 16; i += 2) {
-      r ^= _f(s, l) ^ s[i];
-      l ^= _f(s, r) ^ s[i + 1];
-    }
+    r ^= _f(s, l) ^ s[1];
+    l ^= _f(s, r) ^ s[2];
+    r ^= _f(s, l) ^ s[3];
+    l ^= _f(s, r) ^ s[4];
+    r ^= _f(s, l) ^ s[5];
+    l ^= _f(s, r) ^ s[6];
+    r ^= _f(s, l) ^ s[7];
+    l ^= _f(s, r) ^ s[8];
+    r ^= _f(s, l) ^ s[9];
+    l ^= _f(s, r) ^ s[10];
+    r ^= _f(s, l) ^ s[11];
+    l ^= _f(s, r) ^ s[12];
+    r ^= _f(s, l) ^ s[13];
+    l ^= _f(s, r) ^ s[14];
+    r ^= _f(s, l) ^ s[15];
+    l ^= _f(s, r) ^ s[16];
     r ^= s[17];
-    block[0] = r;
-    block[1] = l;
+    block[0] = r & _mask32;
+    block[1] = l & _mask32;
   }
 
   /// Decrypts a 64-bit [block] of two big-endian 32-bit words in-place with
   /// the expanded state [s].
   static void $decrypt(Uint32List block, Uint32List s) {
-    int i;
-    int l = block[0];
+    int l = block[0] ^ s[17];
     int r = block[1];
-    l ^= s[17];
-    for (i = 16; i > 1; i -= 2) {
-      r ^= _f(s, l) ^ s[i];
-      l ^= _f(s, r) ^ s[i - 1];
-    }
+    r ^= _f(s, l) ^ s[16];
+    l ^= _f(s, r) ^ s[15];
+    r ^= _f(s, l) ^ s[14];
+    l ^= _f(s, r) ^ s[13];
+    r ^= _f(s, l) ^ s[12];
+    l ^= _f(s, r) ^ s[11];
+    r ^= _f(s, l) ^ s[10];
+    l ^= _f(s, r) ^ s[9];
+    r ^= _f(s, l) ^ s[8];
+    l ^= _f(s, r) ^ s[7];
+    r ^= _f(s, l) ^ s[6];
+    l ^= _f(s, r) ^ s[5];
+    r ^= _f(s, l) ^ s[4];
+    l ^= _f(s, r) ^ s[3];
+    r ^= _f(s, l) ^ s[2];
+    l ^= _f(s, r) ^ s[1];
     r ^= s[0];
-    block[0] = r;
-    block[1] = l;
+    block[0] = r & _mask32;
+    block[1] = l & _mask32;
   }
 
   /// Encrypts a 64-bit [block] of two little-endian 32-bit words in-place

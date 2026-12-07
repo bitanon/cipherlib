@@ -131,4 +131,23 @@ void main() {
       );
     });
   });
+
+  group('long messages', () {
+    // m[i] ^ key[i % key.length], the definition of the cipher
+    List<int> expected(List<int> m, List<int> key) => [
+          for (int i = 0; i < m.length; i++)
+            (m[i] ^ key[i % key.length]) & 0xFF,
+        ];
+    final key = [0x13, 0x57, 0x9b, 0xdf, 0x24]; // 5 bytes: a 20-byte period
+    for (final n in [40, 41, 103, 1000]) {
+      test('Uint8List of $n bytes', () {
+        final m = Uint8List.fromList(List.generate(n, (i) => i * 31 + 7));
+        expect(XOR(key).convert(m), equals(expected(m, key)));
+      });
+      test('List<int> of $n bytes, values outside 0..255', () {
+        final m = List.generate(n, (i) => i * 31 + 7 - (i.isOdd ? 0x300 : 0));
+        expect(XOR(key).convert(m), equals(expected(m, key)));
+      });
+    }
+  });
 }
