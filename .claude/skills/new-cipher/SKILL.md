@@ -201,15 +201,16 @@ If `pointycastle` or `cryptography` implements the algorithm:
 
 - Add a comparison to `test/compare_test.dart` (tagged `@Tags(['vm-only'])`),
   looping over ~100 random sizes.
-- Add a parity check under `test_integration/src/` and call it from
-  `test_integration/main.dart` (plain assert helpers from
-  `test_integration/src/assertions.dart`, not package:test).
 
 If neither library supports it, note that in the summary and skip.
 
+Always follow the `integration` skill: call the new class, its one-shot
+function and every option from its section in `test_integration/src/`, and
+run `dart run tool/check_integration_api.dart`.
+
 ## Step 5 — Benchmark
 
-Follow the `add-benchmark` skill: `benchmark/<name>.dart` plus its group in
+Follow the `benchmark` skill, part A: `benchmark/<name>.dart` plus its group in
 `benchmark/benchmark.dart`. Do NOT regenerate `BENCHMARK.md`.
 
 ## Step 6 — Docs

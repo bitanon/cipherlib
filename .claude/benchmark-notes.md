@@ -1,0 +1,87 @@
+# Benchmark: notes for cipherlib
+
+Read with the shared `benchmark` skill
+(<https://github.com/bitanon/agent-skills/blob/main/skills/benchmark/SKILL.md>,
+or `../agent-skills/skills/benchmark/SKILL.md`). These notes win where the
+two disagree.
+
+## Adding a benchmark
+
+| Kind | Model | Shape |
+|---|---|---|
+| Stream cipher | `benchmark/chacha20.dart` | one size argument, three libraries |
+| AEAD | `benchmark/chacha20_poly1305.dart` | one size argument, three libraries |
+| AES mode | `benchmark/aes_cbc.dart` | size + key size arguments |
+| Blowfish / Twofish mode | `benchmark/blowfish_cbc.dart`, `twofish_cbc.dart` | size + key size arguments |
+| KEM | `benchmark/mlkem.dart` | one class per operation (keygen, encaps, decaps) |
+
+- **Peers:** `pointycastle`, `cryptography` (async: every class in that
+  file is an `AsyncBenchmark`), `pqcrypto`. XOR, the Salsa20 family, PCBC
+  and XTS have only the cipherlib column.
+- **Classes:** `CipherlibBenchmark`, `CryptographyBenchmark`,
+  `PointyCastleBenchmark`; KEMs `Cipherlib<Op>Benchmark`,
+  `Pqcrypto<Op>Benchmark`. `super` names: `'cipherlib'`, `'cryptography'`,
+  `'PointyCastle'`, `'pqcrypto'`.
+- **Input:** fixed bytes, never random, the same in every class:
+  `Uint8List.fromList(List.filled(size, 0x3f))` for the message, `0x9f` for
+  the key, `0x2f` for a nonce, `0x87` for an IV. Standard nonce sizes: 12
+  bytes for ChaCha20 and GCM, 24 for XChaCha20 and XSalsa20, 8 for Salsa20.
+- **`run()`:** construct the cipher inside it
+  (`ChaCha20(key, nonce).convert(input)`).
+- **Returned bytes:** a `Uint8List` (cryptography: `box.cipherText`); an
+  AEAD returns `[ciphertext, tag]` (cipherlib
+  `[result.data, result.mac.bytes]`; PointyCastle splits its output with
+  `Uint8List.sublistView`); a KEM returns `[ciphertext, sharedSecret]`.
+  cipherlib's ChaCha20 counter starts at 1 and the others' at 0: pass it
+  explicitly.
+- **Two-direction modes** (CBC, ECB, GCM, CCM, ...) encrypt **and** decrypt
+  half the payload (`List.filled(size >> 1, ...)`) and return the decrypted
+  bytes, so one run processes `size` bytes and stays comparable with the
+  stream ciphers.
+- **Keyed families** make one group per key size:
+  `for (final keySize in [16, 24, 32]) 'AES-${keySize * 8} / CBC': (size) => [...]`.
+  KEMs call `measureTable` with a column per operation and
+  `metric: Metric.rate`.
+
+### Same work in every library
+
+Traps found in review:
+
+- An AEAD's `convert` is the bare cipher; call `sign`.
+- PointyCastle's `processBytes` buffers until `doFinal`: call it, or no tag
+  is made and short inputs are never encrypted.
+- `pc.BlockCipher(...).process` handles one block; loop `processBlock`.
+- `pc.PaddedBlockCipher` pads stream modes (CTR, CFB, OFB) that cipherlib
+  does not.
+- Match counter widths.
+
+### Registration
+
+- `streamCiphers`: `"ChaCha20"`, `"ChaCha20 / Poly1305"`, ...
+- `aesModes`: one group per key size, `"AES-128 / <MODE>"`,
+  `"AES-192 / <MODE>"`, `"AES-256 / <MODE>"`, in mode order.
+- `blockCiphers`: `"<Cipher>-<bits> / <MODE>"` per key size.
+- KEMs: `mlkem.kemGroups`, one entry per parameter set.
+- A package that does not support Dart 2.19 needs the CI step that removes
+  it on 2.19 (see `pqcrypto` in `.github/workflows/test.yml`).
+
+### Check
+
+Benchmarks take minutes and load the machine: run them only when the
+maintainer asks.
+
+## Measuring a change
+
+- **Files:** one `benchmark/<name>.dart` per cipher, mode, AEAD or KEM,
+  over 1 MB, 1 KB and 32 B inputs. Run the matching
+  KAT test first, then iterate with
+  `dart run microbench benchmark/<name>.dart --quick`.
+- **Signal:** beyond ±5% on 1 MB inputs is signal; 32 B numbers are noisy.
+- **Shared code:** a change to `lib/src/utils/` or a block-mode base class
+  affects every mode on it; benchmark AES-CBC, AES-GCM and ChaCha20 at least.
+- **Web-only code:** the ML-KEM 32-bit arithmetic (`mlkem/arith_32bit.dart`)
+  runs only on the web; for a change there, measure on node.
+- **Proof:** `dart test -p vm` (every KAT) and `dart test -p node`.
+- **Bar:** AGENTS.md §5 "Performance".
+- **Commit messages** for a regeneration: `Update benchmarks` or
+  `Update BENCHMARK.md after <change>`.

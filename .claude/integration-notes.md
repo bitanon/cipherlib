@@ -1,0 +1,67 @@
+# Integration: notes for cipherlib
+
+Read with the shared `integration` skill
+(<https://github.com/bitanon/agent-skills/blob/main/skills/integration/SKILL.md>,
+or `../agent-skills/skills/integration/SKILL.md`). These notes win where the
+two disagree.
+
+Round-trip checks here: decrypt of encrypt returns the input, an AEAD's tag
+verifies and a changed tag does not, ML-KEM decaps returns the encapsulated
+secret. Agreement checks: the one-shot helper == the class (`chacha20()` ==
+`ChaCha20`), streamed == one-shot (`bind`, `signStream`, the byte-stream
+extension), a mode class == its `AES` factory, each one-direction class ==
+its pair, a primitive (`AESCore.$encryptLE`) == ECB without padding.
+
+## Layout
+
+```
+main.dart                runs the sections in README order, throws on failure
+src/harness.dart         inputs (text, data, aad, bytes(), chunked()) and
+                         helpers: run / runAsync, check (bytes by content),
+                         checkThrows / checkThrowsAsync, collect
+src/cipher_api.dart      pairApi(label, CipherPair, input, strings:)
+                         cipherApi(label, StreamCipher, input, expected)
+                         streamCipherApi(label, create, input)
+                         aeadApi(label, create, input)
+src/aes.dart             every key size and mode, the mode classes, the
+                         one-direction classes, the GCM and CCM cores
+src/block_ciphers.dart   Blowfish, Twofish
+src/stream_ciphers.dart  ChaCha20, XChaCha20, Salsa20, XSalsa20, XOR
+src/aead.dart            the Poly1305 AEADs, one-shot helpers, AEADCipher
+src/kem.dart             ML-KEM through KEMBase, and MLKEM's internals
+src/utilities.dart       Padding, Nonce / Nonce64 / Nonce128, stream()
+src/scenarios.dart       end-to-end flows: sealed envelope, password-protected
+                         file, ML-KEM key exchange, authenticated upload, disk
+                         sectors, request bound to its ID, legacy Blowfish
+src/extending.dart       block primitives, a user Padding, a user mode on
+                         AESCore, a user KEM on KEMBase
+```
+
+A green run ends with "All checks passed."; a failed one throws, listing
+the failed checks.
+
+## Where new API goes
+
+- **A new block cipher mode:** a `pairApi` entry through the factory (`AES`,
+  `Blowfish`, `Twofish`), the mode class constructed directly with each
+  option, and a `cipherApi` for each one-direction class built from the
+  pair's own fields.
+- **A new stream cipher:** `streamCipherApi` for every nonce size, and its
+  one-shot helper checked against the class.
+- **A new AEAD:** `aeadApi` through its `poly1305()` extension, and its
+  one-shot helper sealed then opened with `mac:`.
+- **A new KEM:** add it to the `KEMBase` list in `kem.dart`.
+- **A new core class or primitive:** use it in `extending.dart`.
+
+## Traps
+
+- The app's SDK floor is 2.19 and CI runs it there: no records, patterns,
+  switch expressions or class modifiers.
+- A 16-byte ChaCha20 or Salsa20 nonce, and a 32-byte extended nonce, carry
+  their own counter: passing a counter too throws. Their `iv` is 16 bytes,
+  counter included.
+- A block mode without padding takes only whole blocks: pass
+  `strings: false` to `pairApi`.
+- A GCM or CCM core keeps state: use a fresh one per operation, and call
+  `initialize()` on a GCM core first.
+- A user padding or cipher used in agreement checks must be deterministic.

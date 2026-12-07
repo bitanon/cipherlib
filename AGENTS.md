@@ -47,7 +47,7 @@ Layout:
   `lib/src/cipherlib_base.dart` exports every barrel. A new symbol is public
   only after all three steps; keep `show`/export lists alphabetical.
 - `test/` (`fixtures/` for bulk vectors), `test_integration/` (separate
-  package, parity vs pointycastle/cryptography, plain assert helpers),
+  package: a consumer app that calls every public API element),
   `benchmark/` (on [microbench](https://bitanon.dev/microbench/), a dev
   dependency), `example/`, `tool/` (table generators, coverage, README sync).
 - Never hand-edit: `build/`, `coverage/`, `doc/`, `.dart_tool/`, the generated
@@ -62,10 +62,11 @@ dart analyze --fatal-infos         # plain `dart analyze` is not CI parity
 dart test -p vm                    # iterate; add a file or -N "pattern"
 dart test -p node                  # web-relevant changes; always for mlkem/arith_*bit.dart
 dart test -P wasm                  # dart2wasm on Chrome; run it on its own
-cd test_integration && dart pub get && dart run main.dart   # parity suite
+cd test_integration && dart pub get && dart run main.dart   # public-API smoke test
+dart run tool/check_integration_api.dart  # test_integration uses every API element
 dart run example/cipherlib_example.dart
 sh scripts/coverage.sh             # then: dart run tool/check_coverage.dart
-sh scripts/compiled.sh benchmark/<file>.dart   # its test, then one benchmark as exe
+dart run microbench benchmark/<file>.dart      # one benchmark, compiled to native
 sh scripts/benchmark.sh            # regenerate BENCHMARK.md + README (§4 F5)
 dart run tool/<cipher>_cache_gen.dart          # regenerate tables (stdout)
 ```
@@ -80,20 +81,23 @@ before the task):
 
 | Skill | Use when |
 | --- | --- |
-| `preflight` | before declaring any change done or committing: every CI gate, KAT check, coverage |
+| `preflight` (shared: [`dart-libs:preflight`](https://github.com/bitanon/agent-skills/blob/main/skills/preflight/SKILL.md)) | before declaring any change done or committing: every CI gate, KAT check, coverage |
+| `bug-fix` (shared: [`dart-libs:bug-fix`](https://github.com/bitanon/agent-skills/blob/main/skills/bug-fix/SKILL.md)) | any bug, wrong output or crash: repro, regression test that fails before, root cause, siblings |
+| `prove-correctness` (shared: [`dart-libs:prove-correctness`](https://github.com/bitanon/agent-skills/blob/main/skills/prove-correctness/SKILL.md)) | a new algorithm, a refactor, an audit or "is this correct?": cited vectors, differential, paths, platforms, mutations |
 | `new-cipher` | adding a cipher, AES mode or AEAD variant: every touch point |
-| `benchmark` | measuring a perf change, or regenerating BENCHMARK.md on a reference machine |
-| `add-benchmark` | adding `benchmark/<name>.dart` and its group in `benchmark.dart` |
+| `benchmark` (shared: [`dart-libs:benchmark`](https://github.com/bitanon/agent-skills/blob/main/skills/benchmark/SKILL.md)) | measuring a perf change, adding a benchmark, or regenerating BENCHMARK.md on a reference machine |
 | `optimize` (shared: [`dart-libs:optimize`](https://github.com/bitanon/agent-skills/blob/main/skills/optimize/SKILL.md)) | before optimizing a hot path: measured wins, failures and traps, and the differential-dump proof |
-| `release` | version, CHANGELOG, tag, publish |
+| `release` (shared: [`dart-libs:release`](https://github.com/bitanon/agent-skills/blob/main/skills/release/SKILL.md)) | version, CHANGELOG, tag, publish |
+| `commit-and-changelog` (shared: [`dart-libs:commit-and-changelog`](https://github.com/bitanon/agent-skills/blob/main/skills/commit-and-changelog/SKILL.md)) | a change is done: split it into commits, CHANGELOG entry under `# _next_`, propose the titles |
+| `integration` (shared: [`dart-libs:integration`](https://github.com/bitanon/agent-skills/blob/main/skills/integration/SKILL.md)) | any public API change: call it from `test_integration/`, check API coverage |
 
 Shared skills live in [bitanon/agent-skills](https://github.com/bitanon/agent-skills).
 Claude Code loads them as the `dart-libs` plugin (enabled in
 `.claude/settings.json`; once per clone run
 `claude plugin install dart-libs@bitanon --scope project`). Other agents read
 `skills/<name>/SKILL.md` there, or in a sibling checkout at `../agent-skills`.
-Each shared skill reads this repository's notes, such as
-`.claude/optimize-notes.md`.
+Each shared skill reads this repository's notes in
+`.claude/<skill>-notes.md`, such as `.claude/optimize-notes.md`.
 
 ## 3. Conventions
 
@@ -163,11 +167,10 @@ mode state and auth failure (`'Message authenticity check failed'`, GCM:
 - **Never commit or push unless the maintainer's current message asks.**
   Earlier approvals don't carry over; otherwise leave the tree dirty and
   propose a commit title.
-- Work on `main` in small commits: imperative, capitalized, no trailing
-  period, no `feat:` prefixes. No bot footer in PRs.
-- CHANGELOG: `# X.Y.Z` H1 headings, newest first, short emoji-prefixed theme
-  bullets (🌊 🔐 🛠️ ✅ 🐛). Unreleased changes go under `# _next_` (create it if
-  missing); never edit a released section.
+- Work on `main` in small commits; titles and CHANGELOG entries through the
+  `commit-and-changelog` skill (specifics in
+  `.claude/commit-and-changelog-notes.md`). Unreleased changes go under
+  `# _next_`; never edit a released section. No bot footer in PRs.
 - Releases follow the `release` skill: one `Version X.Y.Z` commit, tag
   `vX.Y.Z` == pubspec version, CI publishes. Never run `dart pub publish` or
   bump `version:` unless asked for a release.
@@ -268,12 +271,8 @@ mode state and auth failure (`'Message authenticity check failed'`, GCM:
   post-2.19 syntax; headers present; CHANGELOG bullet under `# _next_` if
   user-visible.
 - **New algorithm / mode / AEAD:** every step of the `new-cipher` skill.
-- **Bug fix:** a regression test that fails before and passes after, in the
-  algorithm's test file; error types and messages unchanged unless they are
-  the bug. Check "fails before" in a separate copy
-  (`git worktree add ../cipherlib-baseline HEAD`, copy the new test in, run
-  it, `git worktree remove`), never by `git stash`, `checkout` or `restore`
-  in the working tree: the owner edits and stages files while you work.
+- **Bug fix:** every step of the `bug-fix` skill (notes in
+  `.claude/bug-fix-notes.md`).
 - **Performance:** KATs green before and after; one-shot and stream output
   byte-identical; delta measured with the `benchmark` skill; BENCHMARK.md only
   from a reference machine, README re-embedded in the same change.

@@ -5,7 +5,7 @@ Read with the shared `optimize` skill, whose sections these notes refer to
 or `../agent-skills/skills/optimize/SKILL.md`). These notes win where the
 two disagree.
 
-- **Measure** with the `benchmark` skill (`sh scripts/compiled.sh
+- **Measure** with the `benchmark` skill (`dart run microbench
   benchmark/<algo>.dart --quick`), and run benchmarks only when the
   maintainer asks. Every row returns comparable bytes, so add `--verify`.
 - **Words:** block modes read the message through `toUint32Words`
