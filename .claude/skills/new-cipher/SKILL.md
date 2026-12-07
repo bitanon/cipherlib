@@ -138,7 +138,8 @@ House rules that apply here (from AGENTS.md §3.3, §4):
 
 ## Step 3 — Canonical test file
 
-Create `test/<name>_test.dart` with the license header and this exact group
+Write and run the tests as the `testing` skill describes. Create
+`test/<name>_test.dart` with the license header and this exact group
 skeleton (models: `test/chacha20_test.dart`, `test/xsalsa20_poly1305_test.dart`):
 
 ```dart
@@ -218,8 +219,8 @@ Follow the `benchmark` skill, part A: `benchmark/<name>.dart` plus its group in
 - README: add a row to the matching table under `## 🧬 Supported
   algorithms`, with class + top-level function names (only symbols that
   actually exist — grep first) and the Source column (`RFC-8439`-style).
-- `CHANGELOG.md`: a bullet under `# _next_` (create it if missing), emoji
-  prefix matching neighbors. Never create a `# X.Y.Z` heading or touch the
+- `CHANGELOG.md`: a bullet under ✨ **New** in `# _next_`, as the
+  `commit-and-changelog` skill describes. Never create a `# X.Y.Z` heading or touch the
   `pubspec.yaml` version.
 - Example file in `example/` if the API shape is new (model:
   `example/chacha20_example.dart`).
