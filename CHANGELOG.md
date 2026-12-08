@@ -1,4 +1,4 @@
-# _next_
+# 0.8.0
 
 Security fixes in the Poly1305 AEADs and AES-GCM, faster ciphers on the VM, on hashlib 3.0.0.
 

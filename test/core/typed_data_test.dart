@@ -1,66 +1,80 @@
 // Copyright (c) 2024, Sudipto Chandra
 // All rights reserved. Check LICENSE file for details.
 
-import 'dart:collection';
 import 'dart:typed_data';
 
 import 'package:cipherlib/cipherlib.dart';
 import 'package:cipherlib/src/utils/typed_data.dart';
 import 'package:test/test.dart';
 
+/// [length] bytes with distinct values, all different from their neighbors.
+Uint8List sample(int length) =>
+    Uint8List.fromList(List.generate(length, (i) => (i * 167 + 13) & 0xFF));
+
+/// Whether [a] and [b] live in the same memory: a byte written through one
+/// buffer is read back through the other.
+bool sameMemory(TypedData a, TypedData b) {
+  final x = Uint8List.view(a.buffer);
+  final y = Uint8List.view(b.buffer);
+  if (x.isEmpty || x.length != y.length) return false;
+  final old = x[0];
+  x[0] = old ^ 1;
+  final shared = y[0] == x[0];
+  x[0] = old;
+  return shared;
+}
+
 void main() {
   group('typed data conversion', () {
-    test('toUint8List preserves TypedData offset and length', () {
-      final backing = Uint8List.fromList(List.generate(32, (i) => i));
-      final slice = Int8List.view(backing.buffer, 8, 8);
+    group('toUint8List', () {
+      test('a Uint8List is copied into its own buffer', () {
+        final whole = sample(8);
+        final part = Uint8List.sublistView(whole, 2, 6);
+        for (final bytes in [whole, part]) {
+          final result = toUint8List(bytes);
+          expect(result, bytes);
+          expect(result, isNot(same(bytes)));
+          expect(result.offsetInBytes, 0);
+          expect(result.buffer.lengthInBytes, bytes.length);
+          result[0] ^= 0xFF;
+          expect(bytes[0], isNot(result[0]));
+        }
+      });
 
-      final out = toUint8List(slice);
+      test('typed lists keep the low byte of each element', () {
+        final List<List<int>> lists = [
+          Int8List.fromList([1, -1, -128, 127, 5]),
+          Uint8ClampedList.fromList([0, 300, 7, 255]),
+          Uint16List.fromList([0x0102, 0xFEFF, 0x0304]),
+          Int16List.fromList([-1, 0x1234, -0x8000]),
+          Uint32List.fromList([0x01020304, 0xFFFFFFFF]),
+          Int32List.fromList([-2, 0x7F]),
+        ];
+        for (final list in lists) {
+          final result = toUint8List(list);
+          expect(result, Uint8List.fromList(list), reason: '$list');
+          expect(sameMemory(result, list as TypedData), isFalse);
+        }
+      });
 
-      expect(out, equals(Uint8List.fromList(backing.sublist(8, 16))));
-      expect(out.length, equals(8));
-    });
+      test('lists keep the low byte of each element', () {
+        const expected = [1, 0, 0xFF, 0xFF, 0x80];
+        final values = [1, 0x100, -1, 0x1FF, -128];
+        expect(toUint8List(values), expected);
+        expect(toUint8List(List.of(values, growable: false)), expected);
+        expect(toUint8List('AéĀ'.codeUnits), [0x41, 0xE9, 0x00]);
+      });
 
-    test('toUint8List converts full TypedData view without slicing', () {
-      final backing = Uint8List.fromList(List.generate(16, (i) => i + 3));
-      final fullView = Int8List.view(backing.buffer);
+      test('other iterables are copied', () {
+        expect(
+            toUint8List(Iterable.generate(3, (i) => 254 + i)), [254, 255, 0]);
+        expect(toUint8List({7, 8}), [7, 8]);
+      });
 
-      final out = toUint8List(fullView);
-
-      expect(out, equals(backing));
-      backing[0] = 77;
-      expect(out[0], equals(77));
-    });
-
-    test('toUint8List handles plain List<int>', () {
-      final out = toUint8List(<int>[9, 8, 7, 6]);
-      expect(out, equals(Uint8List.fromList([9, 8, 7, 6])));
-    });
-
-    test('toUint8List clones a sliced Uint8List view', () {
-      final backing = Uint8List.fromList(List.generate(10, (i) => i));
-      final slice = Uint8List.view(backing.buffer, 2, 5);
-
-      final out = toUint8List(slice);
-
-      expect(out, equals(Uint8List.fromList([2, 3, 4, 5, 6])));
-      slice[0] = 99;
-      expect(out[0], equals(2));
-    });
-
-    test('toUint8List handles non-list iterables of type Set', () {
-      final out = toUint8List({1, 2, 3, 4});
-      expect(out, equals(Uint8List.fromList([1, 2, 3, 4])));
-    });
-
-    test('toUint8List handles non-list iterables of type Queue', () {
-      final out = toUint8List(Queue<int>.from([1, 2, 3, 4]));
-      expect(out, equals(Uint8List.fromList([1, 2, 3, 4])));
-    });
-
-    test('toUint8List returns same instance for full Uint8List buffer', () {
-      final full = Uint8List.fromList(List.generate(8, (i) => i));
-      final out = toUint8List(full);
-      expect(identical(out, full), isTrue);
+      test('empty input', () {
+        expect(toUint8List(<int>[]), isEmpty);
+        expect(toUint8List(Uint8List(0)), isEmpty);
+      });
     });
 
     test('AES/GCM accepts non-Uint8 typed slices correctly', () {
