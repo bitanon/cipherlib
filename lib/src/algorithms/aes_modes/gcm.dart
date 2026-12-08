@@ -231,7 +231,11 @@ class AESInGCMModeCipherCore {
       counter32[3] = 0x1000000;
     } else {
       // otherwise, use the entire IV as the counter
-      for (i = 0; i + 4 < iv32.length; i += 4) {
+      // Every whole 16-byte block of the IV is absorbed. The loop bound must
+      // be inclusive: `iv32` holds whole 32-bit words, so an IV of 17..19
+      // bytes is 5 words, which `i + 4 < iv32.length` never reaches, leaving
+      // `i` at 0 and the tail loop below writing past the 16-byte counter.
+      for (i = 0; i + 4 <= iv32.length; i += 4) {
         counter32[0] ^= iv32[i];
         counter32[1] ^= iv32[i + 1];
         counter32[2] ^= iv32[i + 2];

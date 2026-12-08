@@ -37,7 +37,7 @@ class AEADCipher<C extends Cipher, M extends MACHashBase> implements Cipher {
   @override
   @pragma('vm:prefer-inline')
   @pragma('dart2js:tryInline')
-  Uint8List convert(List<int> message) => cipher.convert(message);
+  Uint8List convert(List<int> message) => $convert(message);
 
   @pragma('vm:prefer-inline')
   @pragma('dart2js:tryInline')
@@ -92,6 +92,13 @@ class AEADCipher<C extends Cipher, M extends MACHashBase> implements Cipher {
     return sink.digest();
   }
 
+  /// Applies the [cipher] to [message] to produce/consume the ciphertext.
+  ///
+  /// Overridden by the Salsa20 family, whose AEAD keeps the message out of the
+  /// Poly1305 one-time key in block 0.
+  @pragma('vm:prefer-inline')
+  Uint8List $convert(List<int> message) => cipher.convert(message);
+
   /// Signs the [message] with an authentication tag.
   ///
   /// Parameters:
@@ -99,7 +106,7 @@ class AEADCipher<C extends Cipher, M extends MACHashBase> implements Cipher {
   /// - [aad] : Additional authenticated data (optional).
   @pragma('vm:prefer-inline')
   AEADResult sign(List<int> message, [List<int>? aad]) {
-    final output = cipher.convert(message);
+    final output = $convert(message);
     return AEADResult._(output, $mac(output, aad));
   }
 
@@ -149,9 +156,16 @@ class AEADStreamCipher<C extends StreamCipher, M extends MACHashBase>
     extends AEADCipher<C, M> implements StreamCipher {
   const AEADStreamCipher(super.cipher, super.algo);
 
+  /// Applies the [cipher] to the [stream] to produce/consume the ciphertext.
+  ///
+  /// Overridden by the Salsa20 family, whose AEAD keeps the message out of the
+  /// Poly1305 one-time key in block 0.
+  @pragma('vm:prefer-inline')
+  Stream<Uint8List> $bind(Stream<List<int>> stream) => cipher.bind(stream);
+
   @override
   @pragma('vm:prefer-inline')
-  Stream<Uint8List> bind(Stream<List<int>> stream) => cipher.bind(stream);
+  Stream<Uint8List> bind(Stream<List<int>> stream) => $bind(stream);
 
   @override
   StreamTransformer<RS, RT> cast<RS, RT>() {
@@ -175,7 +189,7 @@ class AEADStreamCipher<C extends StreamCipher, M extends MACHashBase>
       int dataLength = 0;
       int aadLength = aad?.length ?? 0;
       final sink = _createSink(aad);
-      subscription = cipher.bind(stream).listen(
+      subscription = $bind(stream).listen(
         (data) {
           dataLength += data.length;
           sink.add(data);

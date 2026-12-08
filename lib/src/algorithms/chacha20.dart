@@ -33,11 +33,58 @@ class ChaCha20 extends StreamCipher with SaltedCipher {
   /// The number of bytes from the IV used for the counter
   final int counterBytes;
 
+  /// When true, a zero counter is bumped to block 1 so the AEAD message never
+  /// encrypts over block 0, which holds the Poly1305 one-time key.
+  ///
+  /// The stream cipher leaves this false, so its output is unchanged.
+  final bool avoidBlockZero;
+
   const ChaCha20._(
     this.key,
     this.iv, [
     this.counterBytes = 8,
+    this.avoidBlockZero = false,
   ]);
+
+  /// Whether the counter in [iv] is zero, i.e. block 0.
+  ///
+  /// With a zero counter the message keystream would start on block 0, the
+  /// block the AEAD construction uses for the Poly1305 one-time key.
+  @pragma('vm:prefer-inline')
+  @pragma('dart2js:tryInline')
+  bool get hasZeroCounter {
+    final iv32 = Uint32List.view(iv.buffer);
+    if (iv32[0] != 0) {
+      return false;
+    }
+    return counterBytes != 8 || iv32[1] == 0;
+  }
+
+  /// Copies the counter from [iv] into [iv32], skipping block 0 when
+  /// [avoidBlockZero] is set and the counter is zero.
+  @pragma('vm:prefer-inline')
+  void _initCounter(Uint32List iv32, Uint32List nonce32) {
+    iv32[0] = nonce32[0];
+    iv32[1] = nonce32[1];
+    iv32[2] = nonce32[2];
+    iv32[3] = nonce32[3];
+    if (avoidBlockZero && hasZeroCounter) {
+      // Only the words that form the counter are bumped: one 32-bit word for
+      // a 12-byte nonce, two for the 8/16-byte forms. The rest are nonce.
+      iv32[0] = 1;
+      if (counterBytes == 8) {
+        iv32[1] = 0;
+      }
+    }
+  }
+
+  /// Copies this cipher with [avoidBlockZero] set, sharing the key and IV.
+  ///
+  /// Used by the Poly1305 AEAD so a zero counter cannot reuse the block that
+  /// holds the one-time key.
+  @pragma('vm:prefer-inline')
+  @pragma('dart2js:tryInline')
+  ChaCha20 $aead() => ChaCha20._(key, iv, counterBytes, true);
 
   /// Creates an instance with a [key], [nonce], and [counter] containing a
   /// list of bytes.
@@ -141,10 +188,7 @@ class ChaCha20 extends StreamCipher with SaltedCipher {
     final key32 = Uint32List.view(key.buffer);
     final nonce32 = Uint32List.view(iv.buffer);
 
-    iv32[0] = nonce32[0];
-    iv32[1] = nonce32[1];
-    iv32[2] = nonce32[2];
-    iv32[3] = nonce32[3];
+    _initCounter(iv32, nonce32);
 
     // Copy the message
     if (message is Uint8List) {
@@ -199,10 +243,7 @@ class ChaCha20 extends StreamCipher with SaltedCipher {
     final state = Uint8List.view(state32.buffer);
     final nonce32 = Uint32List.view(iv.buffer);
 
-    iv32[0] = nonce32[0];
-    iv32[1] = nonce32[1];
-    iv32[2] = nonce32[2];
-    iv32[3] = nonce32[3];
+    _initCounter(iv32, nonce32);
 
     p = 0;
     _process(state32, key32, iv32);
@@ -483,6 +524,17 @@ class XChaCha20 extends StreamCipher with SaltedCipher {
   @pragma('vm:prefer-inline')
   @pragma('dart2js:tryInline')
   Uint8List $otk() => internal.$otk();
+
+  /// Copies this cipher with [ChaCha20.avoidBlockZero] set on the internal
+  /// subkey cipher, sharing the nonce.
+  @pragma('vm:prefer-inline')
+  @pragma('dart2js:tryInline')
+  XChaCha20 $aead() => XChaCha20._(
+        key,
+        iv,
+        counter,
+        ChaCha20._(internal.key, internal.iv, internal.counterBytes, true),
+      );
 
   @override
   @pragma('vm:prefer-inline')

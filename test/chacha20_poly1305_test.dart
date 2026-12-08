@@ -74,6 +74,29 @@ void main() {
       }
     });
 
+    // A zero counter would put the message keystream on block 0, the block that
+    // holds the Poly1305 key. The AEAD bumps it to block 1 instead.
+    test('zero counter starts the message at block 1, not block 0', () {
+      final key = randomBytes(32);
+      final nonce = randomBytes(12);
+      final message = randomBytes(64);
+
+      final zero = ChaCha20(key, nonce, Nonce64.zero());
+      final one = ChaCha20(key, nonce, Nonce64.int64(1));
+      final sealed = zero.poly1305().sign(message);
+
+      // The ciphertext equals the block-1 keystream, never the block-0
+      // keystream that becomes the Poly1305 key.
+      final expected = one.convert(message);
+      expect(sealed.data, equals(expected));
+
+      // And the old bug is gone: the key is not the first 32 ciphertext bytes.
+      final block0 = zero.convert(Uint8List(32));
+      final keyBytes = zero.poly1305().algo.keypair;
+      expect(keyBytes, equals(block0));
+      expect(sealed.data.sublist(0, 32), isNot(equals(keyBytes)));
+    });
+
     test('reset iv', () {
       var x = ChaCha20(Uint8List(32)).poly1305();
       var iv = [...x.iv];

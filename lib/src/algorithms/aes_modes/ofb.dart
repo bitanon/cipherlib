@@ -149,11 +149,18 @@ class AESInOFBMode extends StreamCipherPair with SaltedCipher {
   /// Parameters:
   /// - [key] The key for encryption and decryption
   /// - [iv] 128-bit random initialization vector or salt
+  /// - [sbyte] number of bytes between 1 and 16 (Default: 16)
   factory AESInOFBMode(
     List<int> key, {
     List<int>? iv,
-    int sbyte = 8,
+    int sbyte = 16,
   }) {
+    if (key.length != 16 && key.length != 24 && key.length != 32) {
+      throw StateError('Key must be 16, 24, or 32 bytes');
+    }
+    if (sbyte < 1 || sbyte > 16) {
+      throw StateError('sbyte must be between 1 and 16');
+    }
     iv ??= randomBytes(16);
     if (iv.length != 16) {
       throw StateError('IV must be exactly 16-bytes');

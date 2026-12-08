@@ -309,6 +309,28 @@ void main() {
   });
 
   group('AES-CTR rejection', () {
+    test("key must be 16, 24, or 32 bytes", () {
+      for (int i = 0; i < 40; ++i) {
+        if (i == 16 || i == 24 || i == 32) {
+          expect(() => AESInCTRMode(Uint8List(i), iv), returnsNormally,
+              reason: 'length: $i');
+        } else {
+          expect(() => AESInCTRMode(Uint8List(i), iv), throwsStateError,
+              reason: 'length: $i');
+        }
+      }
+    });
+
+    test('a key that is a view into a larger buffer is accepted', () {
+      final backing = Uint8List.fromList(List<int>.generate(64, (i) => i));
+      final view = Uint8List.sublistView(backing, 2, 34);
+      final copy = Uint8List.fromList(view);
+      expect(
+        toHex(AESInCTRMode(view, iv).encrypt(input)),
+        equals(toHex(AESInCTRMode(copy, iv).encrypt(input))),
+      );
+    });
+
     test('throws error on invalid salt size', () {
       var aes = AES(Uint8List(16));
       expect(() => aes.ctr(Uint8List(15)).encrypt([0]), throwsStateError);

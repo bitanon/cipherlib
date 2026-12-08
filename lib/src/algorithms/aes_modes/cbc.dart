@@ -311,6 +311,9 @@ class AESInCBCMode extends StreamCipherPair with SaltedCipher {
     List<int>? iv,
     Padding padding = Padding.pkcs7,
   }) {
+    if (key.length != 16 && key.length != 24 && key.length != 32) {
+      throw StateError('Key must be 16, 24, or 32 bytes');
+    }
     iv ??= randomBytes(16);
     if (iv.length != 16) {
       throw StateError('IV must be exactly 16-bytes');

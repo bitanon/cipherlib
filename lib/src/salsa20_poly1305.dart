@@ -25,6 +25,20 @@ class Salsa20Poly1305 extends AEADStreamCipher<Salsa20, Poly1305>
   @override
   Uint8List get iv => cipher.iv;
 
+  // libsodium `secretbox` layout: the Poly1305 key is bytes 0..31 of block 0
+  // and the message is encrypted from byte 32 of that same block, so the key
+  // never appears in the ciphertext.
+  @override
+  @pragma('vm:prefer-inline')
+  @pragma('dart2js:tryInline')
+  Uint8List $convert(List<int> message) => cipher.convert(message, otk: true);
+
+  @override
+  @pragma('vm:prefer-inline')
+  @pragma('dart2js:tryInline')
+  Stream<Uint8List> $bind(Stream<List<int>> stream) =>
+      cipher.bind(stream, otk: true);
+
   @override
   @pragma('vm:prefer-inline')
   @pragma('dart2js:tryInline')

@@ -71,15 +71,6 @@ void main() {
       final cipher = TestCipherBase();
       expect(cipher.name, equals('TestCipherBase'));
     });
-
-    // Test if the name property is implemented in derived classes
-    test('derived class must implement name property', () {
-      // Attempting to instantiate a class that doesn't implement `name`
-      // should cause a compile-time error. Therefore, we simulate
-      // the expectation that the property is correctly implemented.
-      final cipher = TestCipherBase();
-      expect(cipher.name.isNotEmpty, isTrue);
-    });
   });
 
   test('convert transforms message correctly', () {
@@ -96,9 +87,15 @@ void main() {
       final cipher = TestSaltedCipher(iv);
       expect(cipher.name, 'TestSaltedCipher');
       expect(cipher.iv, iv);
+
+      // A snapshot, so the comparison is against the bytes before the call
+      // and not against the very buffer `resetIV` mutates in place.
+      final before = Uint8List.fromList(iv);
       cipher.resetIV();
-      expect(cipher.iv, iv);
-      expect(cipher.iv, isNot(Uint8List(16)));
+
+      // The same buffer is filled in place, with new bytes.
+      expect(identical(cipher.iv, iv), isTrue);
+      expect(cipher.iv, isNot(equals(before)));
     });
 
     test('resetIV only mutates the IV view range', () {

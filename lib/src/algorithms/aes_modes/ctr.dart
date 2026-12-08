@@ -210,6 +210,9 @@ class AESInCTRMode extends StreamCipherPair with SaltedCipher {
     List<int>? iv,
     int counterBits = 64,
   ]) {
+    if (key.length != 16 && key.length != 24 && key.length != 32) {
+      throw StateError('Key must be 16, 24, or 32 bytes');
+    }
     iv ??= randomBytes(16);
     if (iv.length != 16) {
       throw StateError('IV must be exactly 16-bytes');
@@ -217,8 +220,10 @@ class AESInCTRMode extends StreamCipherPair with SaltedCipher {
     if (counterBits < 1 || counterBits > 128) {
       throw StateError('Counter bits must be between 1 and 128');
     }
-    var iv8 = iv is Uint8List ? iv : Uint8List.fromList(iv);
-    var key8 = key is Uint8List ? key : Uint8List.fromList(key);
+    // Normalised like every other mode: a view into a larger buffer is
+    // copied, so the word view over `key.buffer` starts at the key.
+    final iv8 = toUint8List(iv);
+    final key8 = toUint8List(key);
     var cipher = AESInCTRModeCipher(key8, iv8, counterBits);
     return AESInCTRMode._(
       encryptor: cipher,

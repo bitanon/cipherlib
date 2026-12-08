@@ -51,9 +51,101 @@ void main() {
         expect(instance.verify(res.data, res.mac.bytes, aad), isTrue);
       }
     });
+
+    // secretbox layout: the Poly1305 key is bytes 0..31 of block 0 and the
+    // message is encrypted from byte 32 of the same block, so the key can
+    // never be recovered from the ciphertext.
+    test('message keystream starts at byte 32 of block 0', () {
+      for (final nonceSize in [8, 16]) {
+        final key = randomBytes(32);
+        final nonce = randomBytes(nonceSize);
+        final seen = randomBytes(96);
+
+        final cipher = Salsa20(key, nonce);
+        // 32 bytes of Poly1305 key, then 96 bytes of message keystream.
+        final keystream = cipher.convert(Uint8List(32 + 96));
+        final sealed = cipher.poly1305().sign(seen);
+
+        // Ciphertext = keystream[32..] XOR plaintext.
+        for (int i = 0; i < seen.length; ++i) {
+          expect(sealed.data[i], keystream[32 + i] ^ seen[i],
+              reason: '[nonce: $nonceSize, i: $i]');
+        }
+        // The Poly1305 one-time key is exactly keystream[0..32].
+        expect(cipher.poly1305().algo.keypair, keystream.sublist(0, 32));
+      }
+    });
+
+    // The ciphertext must not share a buffer with the keystream prefix that
+    // becomes the Poly1305 key, or `result.data.buffer` would hand it out.
+    test('ciphertext does not expose the one-time key through its buffer', () {
+      for (final nonceSize in [8, 16]) {
+        for (final length in [0, 10, 32, 100]) {
+          final key = randomBytes(32);
+          final nonce = randomBytes(nonceSize);
+          final cipher = Salsa20(key, nonce);
+          final otk = cipher.poly1305().algo.keypair;
+
+          final res = cipher.poly1305().sign(randomBytes(length));
+          expect(res.data, hasLength(length),
+              reason: '[nonce: $nonceSize, length: $length]');
+          // The whole buffer is the ciphertext: no hidden prefix.
+          expect(res.data.offsetInBytes, 0,
+              reason: '[nonce: $nonceSize, length: $length]');
+          expect(res.data.buffer.lengthInBytes, length,
+              reason: '[nonce: $nonceSize, length: $length]');
+          // The first 32 keystream bytes are the Poly1305 key; the buffer
+          // must never start with them.
+          if (length > 0) {
+            final head = length < 32 ? length : 32;
+            expect(
+              res.data.buffer.asUint8List(0, head),
+              isNot(equals(otk.sublist(0, head))),
+              reason: '[nonce: $nonceSize, length: $length]',
+            );
+          }
+        }
+      }
+    });
   });
 
   group('Salsa20-Poly1305 paths agree', () {
+    // The stream path starts the keystream 32 bytes into block 0 too, so it
+    // must seal exactly what the one-shot path seals, at every boundary.
+    test('bind output matches convert output across uneven chunks', () async {
+      for (final nonceSize in [8, 16]) {
+        for (final length in [0, 1, 31, 32, 33, 63, 64, 65, 95, 96, 127, 200]) {
+          final key = randomBytes(32);
+          final nonce = randomBytes(nonceSize);
+          final message = randomBytes(length);
+          final aad = randomBytes(5);
+          final reason = '[nonce: $nonceSize, length: $length]';
+
+          final chunks = <List<int>>[];
+          for (int i = 0; i < length; i += 7) {
+            chunks.add(message.sublist(i, i + 7 < length ? i + 7 : length));
+          }
+
+          final oneShot = Salsa20(key, nonce).poly1305().sign(message, aad);
+          final stream = Salsa20(key, nonce).poly1305().signStream(
+                Stream<List<int>>.fromIterable(chunks),
+                aad,
+              );
+          final output = await stream.toList();
+
+          expect(output.expand((c) => c), equals(oneShot.data), reason: reason);
+          expect((await stream.mac).bytes, equals(oneShot.mac.bytes),
+              reason: reason);
+
+          // Chunks are copies, never the reused keystream block.
+          for (int i = 1; i < output.length; ++i) {
+            expect(identical(output[i - 1], output[i]), isFalse,
+                reason: reason);
+          }
+        }
+      }
+    });
+
     test('reset iv', () {
       var x = Salsa20(Uint8List(32)).poly1305();
       var iv = [...x.iv];

@@ -35,6 +35,19 @@ void main() {
     test("decryptor name is correct", () {
       expect(AES(key).ofb(iv).decryptor.name, "AES#decrypt/OFB/NoPadding");
     });
+
+    // The direct constructor and the AES.ofb factory must default to the
+    // same sbyte, or the same key and IV would give two different outputs.
+    test("default sbyte matches AES.ofb", () {
+      expect(
+        toHex(AESInOFBMode(key, iv: iv).encrypt(input)),
+        equals(toHex(AES(key).ofb(iv).encrypt(input))),
+      );
+      expect(
+        toHex(AESInOFBMode(key, iv: iv).encrypt(input)),
+        equals(toHex(AES(key).ofb128(iv).encrypt(input))),
+      );
+    });
   });
 
   group('AES-OFB known answers: NIST SP 800-38A', () {
@@ -266,6 +279,30 @@ void main() {
   });
 
   group('AES-OFB rejection', () {
+    test("key must be 16, 24, or 32 bytes", () {
+      for (int i = 0; i < 40; ++i) {
+        if (i == 16 || i == 24 || i == 32) {
+          expect(() => AESInOFBMode(Uint8List(i), iv: iv), returnsNormally,
+              reason: 'length: $i');
+        } else {
+          expect(() => AESInOFBMode(Uint8List(i), iv: iv), throwsStateError,
+              reason: 'length: $i');
+        }
+      }
+    });
+
+    test("sbyte must be between 1 and 16", () {
+      for (int i = -10; i < 20; ++i) {
+        if (i >= 1 && i <= 16) {
+          expect(() => AESInOFBMode(key, iv: iv, sbyte: i), returnsNormally,
+              reason: 'sbyte: $i');
+        } else {
+          expect(() => AESInOFBMode(key, iv: iv, sbyte: i), throwsStateError,
+              reason: 'sbyte: $i');
+        }
+      }
+    });
+
     test('throws error on invalid salt size', () {
       var aes = AES(Uint8List(16));
       expect(() => aes.ofb(Uint8List(15)).encrypt([0]), throwsStateError);

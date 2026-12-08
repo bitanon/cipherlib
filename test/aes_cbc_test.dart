@@ -325,6 +325,18 @@ void main() {
   });
 
   group('AES-CBC rejection', () {
+    test("key must be 16, 24, or 32 bytes", () {
+      for (int i = 0; i < 40; ++i) {
+        if (i == 16 || i == 24 || i == 32) {
+          expect(() => AESInCBCMode(Uint8List(i), iv: iv), returnsNormally,
+              reason: 'length: $i');
+        } else {
+          expect(() => AESInCBCMode(Uint8List(i), iv: iv), throwsStateError,
+              reason: 'length: $i');
+        }
+      }
+    });
+
     test('throws error on invalid input size', () {
       var aes = AES.noPadding(Uint8List(16)).cbc(Uint8List(16));
       expect(() => aes.encrypt(Uint8List(10)), throwsStateError);

@@ -357,6 +357,36 @@ void main() {
   });
 
   group('AES-CFB rejection', () {
+    test("key must be 16, 24, or 32 bytes", () {
+      for (int i = 0; i < 40; ++i) {
+        if (i == 16 || i == 24 || i == 32) {
+          expect(() => AESInCFBMode(Uint8List(i), iv: iv), returnsNormally,
+              reason: 'length: $i');
+        } else {
+          expect(() => AESInCFBMode(Uint8List(i), iv: iv), throwsStateError,
+              reason: 'length: $i');
+        }
+      }
+    });
+
+    test('a key that is a view into a larger buffer is accepted', () {
+      final backing = Uint8List.fromList(List<int>.generate(64, (i) => i));
+      final view = Uint8List.sublistView(backing, 2, 34);
+      final copy = Uint8List.fromList(view);
+      expect(
+        toHex(AESInCFBMode(view, iv: iv).encrypt(input)),
+        equals(toHex(AESInCFBMode(copy, iv: iv).encrypt(input))),
+      );
+    });
+
+    test('the key buffer is copied, not aliased', () {
+      final callerKey = Uint8List.fromList(List<int>.generate(32, (i) => i));
+      final cipher = AESInCFBMode(callerKey, iv: iv);
+      final before = toHex(cipher.encrypt(input));
+      callerKey[0] ^= 0xFF;
+      expect(toHex(cipher.encrypt(input)), equals(before));
+    });
+
     test("sbyte must be between 1 and 16", () {
       for (int i = -10; i < 20; ++i) {
         if (i >= 1 && i <= 16) {

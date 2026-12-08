@@ -1011,6 +1011,38 @@ void main() {
     });
   });
 
+  // The IV is absorbed as whole 16-byte blocks, then a final partial block and
+  // the length block. Lengths one to three bytes past a whole block (17..19,
+  // 33..35, ...) used to crash, because the loop over the IV's whole 32-bit
+  // words stopped one word short and the tail loop ran past the counter block.
+  group('AES-GCM IV lengths', () {
+    final key = fromHex('feffe9928665731c6d6a8f9467308308');
+    final plain = fromHex(
+      'd9313225f88406e5a55909c5aff5269a'
+      '86a7a9531534f7da2e4c303d8a318a72',
+    );
+
+    test('every length from 1 to 70 seals and opens', () {
+      for (int n = 1; n <= 70; ++n) {
+        final iv = Uint8List.fromList(List<int>.generate(n, (i) => i + 7));
+        final aes = AES(key).gcm(iv);
+        final sealed = aes.encrypt(plain);
+        expect(sealed, hasLength(plain.length + 16), reason: '[iv: $n]');
+        expect(toHex(aes.decrypt(sealed)), equals(toHex(plain)),
+            reason: '[iv: $n]');
+      }
+    });
+
+    test('distinct IV lengths give distinct ciphertexts', () {
+      final seen = <String>{};
+      for (int n = 1; n <= 70; ++n) {
+        final iv = Uint8List.fromList(List<int>.generate(n, (i) => i + 7));
+        final sealed = AES(key).gcm(iv).encrypt(plain);
+        expect(seen.add(toHex(sealed)), isTrue, reason: '[iv: $n]');
+      }
+    });
+  });
+
   // NIST GCM test case 3, with list values outside 0..255. Each value is read
   // as its low byte, as in the final partial block and every other cipher;
   // whole blocks used to shift the raw values into their 32-bit words.

@@ -1,8 +1,20 @@
 # _next_
 
-Faster ciphers on the VM (AES-GCM 3x, ChaCha20 2.3x, XOR 7x), on hashlib 3.0.0.
+Security fixes in the Poly1305 AEADs and AES-GCM, faster ciphers on the VM, on hashlib 3.0.0.
 
 - 💥 **Breaking Changes**
+  - **Salsa20-Poly1305** and **XSalsa20-Poly1305** produce a different
+    ciphertext and tag, because the message keystream no longer overlaps the
+    Poly1305 one-time key (see Fixes). The bare `Salsa20` and `XSalsa20`
+    stream ciphers are unaffected. Data sealed with an earlier version must
+    be re-sealed.
+  - **ChaCha20-Poly1305** and **XChaCha20-Poly1305** produce a different
+    ciphertext and tag when the counter is explicitly zero (see Fixes). The
+    default counter (1) and the bare stream ciphers are unaffected.
+  - `AESInOFBMode` now defaults `sbyte` to 16, as `AES.ofb` and its
+    documentation always did, so it gives the same ciphertext as `AES.ofb`.
+    To keep the old output: `AESInOFBMode(key, iv: iv)` ->
+    `AESInOFBMode(key, iv: iv, sbyte: 8)`.
   - The AES (ECB, CBC, PCBC, IGE, CTR, XTS, GCM), Blowfish and Twofish modes
     read each value of a `List<int>` message as its low byte, as the stream
     ciphers already did. Values outside `0..255` used to spill into the
@@ -20,6 +32,32 @@ Faster ciphers on the VM (AES-GCM 3x, ChaCha20 2.3x, XOR 7x), on hashlib 3.0.0.
   - **XOR**: about 7x faster.
   - **AES** ECB, CBC, PCBC, IGE and CTR 1.2-1.3x faster, XTS 1.3x;
     **Blowfish** 1.25x; **Twofish** 1.3x.
+- 🐛 **Fixes**
+  - **Salsa20-Poly1305** and **XSalsa20-Poly1305** encrypted the message with
+    the same keystream block whose first 32 bytes are the Poly1305 one-time
+    key, so the key was reused as the message keystream. They now follow the
+    libsodium `crypto_secretbox` layout, where the message keystream starts
+    at byte 32 of block 0. XSalsa20-Poly1305 ciphertexts now match libsodium's
+    `secretbox_easy` test vector.
+  - **ChaCha20-Poly1305** and **XChaCha20-Poly1305** with an explicit zero
+    counter encrypted the message over block 0, the block that holds the
+    Poly1305 one-time key. A zero counter is now bumped to block 1.
+  - **AES-GCM** threw a `RangeError` for an IV of 17 to 19, 33 to 35, 49 to 51
+    or 65 to 67 bytes — any length one to three bytes past a whole 16-byte
+    block. Every other IV length was already correct and is unchanged.
+  - The **AES-CBC**, **AES-PCBC**, **AES-CTR**, **AES-CFB** and **AES-OFB**
+    constructors accepted a key of any length: a key of 17 to 19, 25 to 27 or
+    33 to 35 bytes was silently truncated to its first 16, 24 or 32 bytes, and
+    other lengths failed later with an unrelated `StateError`. They now reject
+    a key that is not 16, 24 or 32 bytes at construction, as the other AES
+    modes already did.
+  - **AES-CTR** and **AES-CFB** kept the caller's `Uint8List` key and IV
+    instead of copying them, so a key that was a view into a larger buffer
+    threw `StateError: Key must be 128, 192, or 256 bits long`. They now copy
+    like every other mode.
+  - `AESInOFBMode` did not check `sbyte`, so a value outside 1 to 16 failed
+    with a `RangeError` from inside `convert`. It is now rejected at
+    construction, as `AESInCFBMode` already did.
 - 📦 **Dependencies**
   - Bump `hashlib` to `^3.0.0`.
 

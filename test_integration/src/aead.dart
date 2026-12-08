@@ -86,4 +86,62 @@ Future<void> aeadsApi() async {
   check('AEADStreamResultWithIV.listen', out, byHand.data);
   check(
       'AEADStreamResultWithIV.mac', (await result.mac).bytes, byHand.mac.bytes);
+
+  // The generic classes transform through $convert / $bind, which the Salsa
+  // family overrides so the message stays out of the Poly1305 key block.
+  check(r'AEADCipher.$convert', generic.$convert(data), byHand.data);
+  final bound = <int>[];
+  await for (final chunk in streamed.$bind(chunked(data))) {
+    bound.addAll(chunk);
+  }
+  check(r'AEADStreamCipher.$bind', bound, byHand.data);
+
+  // ChaCha20 AEAD: a zero counter is bumped to block 1, so the message never
+  // encrypts over block 0, which holds the Poly1305 one-time key.
+  final zero = ChaCha20(key, n12, Nonce64.zero());
+  final one = ChaCha20(key, n12, Nonce64.int64(1));
+  run('ChaCha20.avoidBlockZero (plain)', () => zero.avoidBlockZero);
+  check('ChaCha20.hasZeroCounter (zero)', zero.hasZeroCounter, true);
+  check('ChaCha20.hasZeroCounter (one)', one.hasZeroCounter, false);
+  check('ChaCha20.avoidBlockZero (AEAD)', zero.$aead().avoidBlockZero, true);
+  check(r'ChaCha20.$aead keeps the one-time key', zero.$aead().$otk(),
+      zero.$otk());
+  check('ChaCha20 zero-counter AEAD seals with block 1',
+      zero.poly1305().sign(data).data, one.convert(data));
+  check(r'XChaCha20.$aead', XChaCha20(key, n24, Nonce64.zero()).$aead().$otk(),
+      XChaCha20(key, n24, Nonce64.zero()).$otk());
+
+  // Salsa20 AEAD: the message keystream starts at byte 32 of block 0.
+  final salsa = Salsa20(key, n8, counter);
+  final salsaSealed = salsa.poly1305().sign(data, aad);
+  final keystream = salsa.convert(Uint8List(32 + data.length));
+  check(r'Salsa20Poly1305.$convert',
+      Salsa20(key, n8, counter).poly1305().$convert(data), salsaSealed.data);
+  check(
+      'Salsa20 AEAD ciphertext == keystream[32..] XOR message',
+      salsaSealed.data,
+      Uint8List.fromList(
+          List<int>.generate(data.length, (i) => data[i] ^ keystream[32 + i])));
+  check('Salsa20 AEAD one-time key == keystream[0..32]',
+      salsa.poly1305().algo.keypair, keystream.sublist(0, 32));
+  // The ciphertext must not share a buffer with the dropped key prefix.
+  check('Salsa20 AEAD ciphertext owns its buffer',
+      salsaSealed.data.buffer.lengthInBytes == salsaSealed.data.length, true);
+  final salsaBound = <int>[];
+  await for (final chunk
+      in Salsa20(key, n8, counter).poly1305().$bind(chunked(data))) {
+    salsaBound.addAll(chunk);
+  }
+  check(r'Salsa20Poly1305.$bind', salsaBound, salsaSealed.data);
+
+  final xsalsa = XSalsa20(key, n24, counter);
+  final xsalsaSealed = xsalsa.poly1305().sign(data, aad);
+  check(r'XSalsa20Poly1305.$convert',
+      XSalsa20(key, n24, counter).poly1305().$convert(data), xsalsaSealed.data);
+  final xsalsaBound = <int>[];
+  await for (final chunk
+      in XSalsa20(key, n24, counter).poly1305().$bind(chunked(data))) {
+    xsalsaBound.addAll(chunk);
+  }
+  check(r'XSalsa20Poly1305.$bind', xsalsaBound, xsalsaSealed.data);
 }

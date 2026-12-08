@@ -82,7 +82,11 @@ class Salsa20 extends StreamCipher with SaltedCipher {
     return Salsa20._(key8, nonce8);
   }
 
-  /// The One-Time-Key used for AEAD cipher
+  /// The first 32 bytes of the block-0 keystream: the Poly1305 one-time key.
+  ///
+  /// The AEAD message is encrypted starting at byte 32 of the same block (see
+  /// [convert]/[bind] with `$otk = true`), matching `crypto_secretbox` of
+  /// libsodium. The Poly1305 key is therefore never part of any ciphertext.
   Uint8List $otk() {
     final state32 = Uint32List(16);
     final key32 = Uint32List.view(key.buffer);
@@ -91,13 +95,51 @@ class Salsa20 extends StreamCipher with SaltedCipher {
     return Uint8List.view(state32.buffer).sublist(0, 32);
   }
 
+  /// Encrypts [message], or decrypts it (XOR keystream).
+  ///
+  /// When [otk] is true the keystream begins at byte 32 of block 0, i.e. the
+  /// same block whose first 32 bytes are the Poly1305 one-time key of the
+  /// AEAD construction, so the two never overlap.
   @override
-  Uint8List convert(List<int> message) {
-    int i, j, p, m, n;
-    n = message.length;
+  Uint8List convert(List<int> message, {bool otk = false}) {
+    final n = message.length;
+
+    if (otk) {
+      // secretbox layout: the first 32 keystream bytes are the Poly1305 key and
+      // the message starts at byte 32. Lay the message out 32 bytes in, run the
+      // plain keystream pass over the whole buffer, and drop the key prefix.
+      final out = Uint8List(32 + n);
+      if (message is Uint8List) {
+        out.setRange(32, 32 + n, message);
+      } else {
+        for (int i = 0; i < n; ++i) {
+          out[32 + i] = message[i];
+        }
+      }
+      _xorKeystream(out);
+      // Copy, never a view: the dropped prefix holds the Poly1305 one-time key
+      // and must not stay reachable through `result.buffer`.
+      return out.sublist(32);
+    }
+
+    final result = Uint8List(n);
+    if (message is Uint8List) {
+      result.setRange(0, n, message);
+    } else {
+      for (int i = 0; i < n; ++i) {
+        result[i] = message[i];
+      }
+    }
+    _xorKeystream(result);
+    return result;
+  }
+
+  /// XORs the keystream, starting at the current [iv] block, into [result].
+  void _xorKeystream(Uint8List result) {
+    int i, j, p;
+    final n = result.length;
 
     final iv32 = Uint32List(4);
-    final result = Uint8List(n);
     final state32 = Uint32List(16);
     final key32 = Uint32List.view(key.buffer);
     final state = Uint8List.view(state32.buffer);
@@ -108,18 +150,9 @@ class Salsa20 extends StreamCipher with SaltedCipher {
     iv32[2] = nonce32[2];
     iv32[3] = nonce32[3];
 
-    // Copy the message
-    if (message is Uint8List) {
-      result.setRange(0, n, message);
-    } else {
-      for (i = 0; i < n; ++i) {
-        result[i] = message[i];
-      }
-    }
-
     // XOR the keystream into it a word at a time
     final result32 = Uint32List.view(result.buffer, 0, n >>> 2);
-    m = n & ~63;
+    final m = n & ~63;
     for (i = j = 0; i < m; i += 64, j += 16) {
       _process(state32, key32, iv32);
       _increment(iv32);
@@ -146,11 +179,14 @@ class Salsa20 extends StreamCipher with SaltedCipher {
         result[i] ^= state[p];
       }
     }
-    return result;
   }
 
+  /// Encrypts a byte [stream], or decrypts it (XOR keystream).
+  ///
+  /// [otk] has the same meaning as in [convert]: the keystream starts at byte
+  /// 32 of block 0 for the AEAD construction.
   @override
-  Stream<Uint8List> bind(Stream<List<int>> stream) async* {
+  Stream<Uint8List> bind(Stream<List<int>> stream, {bool otk = false}) async* {
     int i, p, n;
 
     final iv32 = Uint32List(4);
@@ -165,25 +201,30 @@ class Salsa20 extends StreamCipher with SaltedCipher {
     iv32[2] = nonce32[2];
     iv32[3] = nonce32[3];
 
-    p = 0;
+    p = 32;
     _process(state32, key32, iv32);
     _increment(iv32);
+    if (!otk) {
+      p = 0;
+    }
+    // [p] indexes the keystream block, [m] counts the bytes written to
+    // [result]; they differ until the first (32-byte) AEAD block is flushed.
+    int m = 0;
     await for (final chunk in stream) {
       n = chunk.length;
-      for (i = 0; i < n;) {
-        for (; p < 64 && i < n; p++, i++) {
-          result[p] = chunk[i] ^ state[p];
-        }
+      for (i = 0; i < n; i++) {
+        result[m++] = chunk[i] ^ state[p++];
         if (p == 64) {
           _process(state32, key32, iv32);
           _increment(iv32);
-          yield result.sublist(0);
+          yield result.sublist(0, m);
+          m = 0;
           p = 0;
         }
       }
     }
-    if (p > 0) {
-      yield result.sublist(0, p);
+    if (m > 0) {
+      yield result.sublist(0, m);
     }
   }
 
@@ -415,12 +456,14 @@ class XSalsa20 extends StreamCipher with SaltedCipher {
   @override
   @pragma('vm:prefer-inline')
   @pragma('dart2js:tryInline')
-  Uint8List convert(List<int> message) => internal.convert(message);
+  Uint8List convert(List<int> message, {bool otk = false}) =>
+      internal.convert(message, otk: otk);
 
   @override
   @pragma('vm:prefer-inline')
   @pragma('dart2js:tryInline')
-  Stream<Uint8List> bind(Stream<List<int>> stream) => internal.bind(stream);
+  Stream<Uint8List> bind(Stream<List<int>> stream, {bool otk = false}) =>
+      internal.bind(stream, otk: otk);
 
   @override
   @pragma('vm:prefer-inline')

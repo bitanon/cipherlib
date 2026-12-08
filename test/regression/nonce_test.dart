@@ -15,10 +15,8 @@ void main() {
       var nonce1 = Nonce.bytes(bytes1);
       var nonce2 = Nonce.bytes(bytes1);
       var nonce3 = Nonce.bytes(bytes2);
-      var nonce4 = nonce1;
       expect(nonce1 == nonce2, isTrue);
       expect(nonce1 == nonce3, isFalse);
-      expect(nonce1 == nonce4, isTrue);
     });
 
     test('Nonce.zero should create a nonce with all zeros', () {
@@ -136,10 +134,8 @@ void main() {
       var nonce1 = Nonce64.bytes(bytes1);
       var nonce2 = Nonce64.bytes(bytes1);
       var nonce3 = Nonce64.bytes(bytes2);
-      var nonce4 = nonce1;
       expect(nonce1 == nonce2, isTrue);
       expect(nonce1 == nonce3, isFalse);
-      expect(nonce1 == nonce4, isTrue);
     });
 
     test('Nonce64.zero should create a 64-bit nonce with all zeros', () {
@@ -240,10 +236,8 @@ void main() {
       var nonce1 = Nonce128.bytes(bytes1);
       var nonce2 = Nonce128.bytes(bytes1);
       var nonce3 = Nonce128.bytes(bytes2);
-      var nonce4 = nonce1;
       expect(nonce1 == nonce2, isTrue);
       expect(nonce1 == nonce3, isFalse);
-      expect(nonce1 == nonce4, isTrue);
     });
 
     test('creates a 128-bit nonce with zeros', () {

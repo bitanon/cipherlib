@@ -14,6 +14,7 @@ import 'package:cipherlib/src/utils/nonce.dart';
 import 'package:cryptography/cryptography.dart' as crypto;
 import 'package:pointycastle/block/aes.dart';
 import 'package:pointycastle/block/modes/ccm.dart';
+import 'package:pointycastle/export.dart' show GCMBlockCipher;
 import 'package:pointycastle/pointycastle.dart' as pc;
 import 'package:test/test.dart';
 
@@ -125,6 +126,38 @@ void main() {
         );
         var out = instance.process(text);
         expect(toHex(out), equals(toHex(result)), reason: '[text: $j]');
+      }
+    });
+  });
+
+  group('AES/GCM', () {
+    // Every IV length from 1 to 70 bytes, including the lengths that are one
+    // to three bytes past a whole 16-byte block (17..19, 33..35, 49..51, 65..67).
+    // Those used to crash: the loop over the IV's whole 32-bit words stopped
+    // one word short, so the tail loop wrote past the 16-byte counter block.
+    test('pointycastle: every IV length', () {
+      for (final keyLength in [16, 24, 32]) {
+        final key = randomBytes(keyLength);
+        for (final textLength in [0, 1, 15, 16, 17, 40]) {
+          final text = randomBytes(textLength);
+          final aad = randomBytes(textLength * 2 % 40);
+          for (int n = 1; n <= 70; ++n) {
+            final iv = randomBytes(n);
+            final reason =
+                '[key: $keyLength, text: $textLength, aad: ${aad.length}, iv: $n]';
+
+            final result = my.AES(key).gcm(iv, aad: aad).encrypt(text);
+
+            final encrypter = GCMBlockCipher(AESEngine())
+              ..init(
+                true,
+                pc.AEADParameters(pc.KeyParameter(key), 128, iv, aad),
+              );
+            final out = encrypter.process(Uint8List.fromList(text));
+
+            expect(toHex(out), equals(toHex(result)), reason: reason);
+          }
+        }
       }
     });
   });

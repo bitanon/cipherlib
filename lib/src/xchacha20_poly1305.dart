@@ -57,9 +57,15 @@ extension XChaCha20ExtensionForPoly1305 on XChaCha20 {
   /// generation to ensure data integrity.
   ///
   /// The [Poly1305] hash instance is initialized by a 32-byte long OTK.
+  ///
+  /// A zero counter is bumped so the message never encrypts over the block that
+  /// holds the Poly1305 key.
   @pragma('vm:prefer-inline')
   @pragma('dart2js:tryInline')
-  XChaCha20Poly1305 poly1305() => XChaCha20Poly1305._(this, Poly1305($otk()));
+  XChaCha20Poly1305 poly1305() {
+    final aead = $aead();
+    return XChaCha20Poly1305._(aead, Poly1305(aead.$otk()));
+  }
 }
 
 /// Encrypts or Decrypts the [message] using XChaCha20 cipher and generates an
