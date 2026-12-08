@@ -399,7 +399,6 @@ ciphertext does not throw — ML-KEM performs _implicit rejection_ and returns a
 deterministic but unrelated secret, so the two sides simply fail to agree.
 
 <!-- file: BENCHMARK.md -->
-
 ## 🚀 Benchmarks
 
 ### Libraries
@@ -425,89 +424,107 @@ deterministic but unrelated secret, so the two sides simply fail to agree.
   <tr>
     <td>XOR</td>
     <td>cipherlib</td>
-    <td><code>████████████████</code> <br> <small><b>10.85 Gbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>11.1 Gbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>9.49 Gbps</b> &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>16.1 Gbps</b> ±7.3% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>21.99 Gbps</b> ±1.9% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>5.83 Gbps</b> ±0.4% &#127775;</small></td>
   </tr>
   <tr>
     <td rowspan="2">Salsa20</td>
     <td>cipherlib</td>
-    <td><code>████████████████</code> <br> <small><b>2.17 Gbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>2.13 Gbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>909 Mbps</b> &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>2.38 Gbps</b> ±0.6% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>2.37 Gbps</b> ±0.9% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>750 Mbps</b> ±0.8% &#127775;</small></td>
   </tr>
   <tr>
     <td>PointyCastle</td>
-    <td><code>███░░░░░░░░░░░░░</code> <br> <small>351 Mbps &#128315;6.17x</small></td>
-    <td><code>███░░░░░░░░░░░░░</code> <br> <small>344 Mbps &#128315;6.2x</small></td>
-    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>133 Mbps &#128315;6.84x</small></td>
+    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>257 Mbps ±1.4% &#128315;9.26x</small></td>
+    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>251 Mbps ±0.5% &#128315;9.47x</small></td>
+    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>90.88 Mbps ±1% &#128315;8.25x</small></td>
   </tr>
   <tr>
     <td>Salsa20 / Poly1305</td>
     <td>cipherlib</td>
-    <td><code>████████████████</code> <br> <small><b>2.16 Gbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>2.02 Gbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>509 Mbps</b> &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>1.72 Gbps</b> ±3.5% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>1.57 Gbps</b> ±0.7% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>297 Mbps</b> ±1.2% &#127775;</small></td>
   </tr>
   <tr>
     <td>XSalsa20</td>
     <td>cipherlib</td>
-    <td><code>████████████████</code> <br> <small><b>2.16 Gbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>2.01 Gbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>517 Mbps</b> &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>2.38 Gbps</b> ±0.9% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>2.25 Gbps</b> ±1.5% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>471 Mbps</b> ±1.1% &#127775;</small></td>
   </tr>
   <tr>
     <td>XSalsa20 / Poly1305</td>
     <td>cipherlib</td>
-    <td><code>████████████████</code> <br> <small><b>2.16 Gbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>1.92 Gbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>360 Mbps</b> &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>1.75 Gbps</b> ±0.7% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>1.52 Gbps</b> ±1% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>238 Mbps</b> ±1.5% &#127775;</small></td>
   </tr>
   <tr>
-    <td rowspan="2">ChaCha20</td>
+    <td rowspan="3">ChaCha20</td>
     <td>cipherlib</td>
-    <td><code>████████████████</code> <br> <small><b>2.02 Gbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>2 Gbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>856 Mbps</b> &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>2.55 Gbps</b> ±0.5% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>2.49 Gbps</b> ±0.8% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>579 Mbps</b> ±2.2% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>cryptography</td>
+    <td><code>████░░░░░░░░░░░░</code> <br> <small>685 Mbps ±0.5% &#128315;3.72x</small></td>
+    <td><code>████░░░░░░░░░░░░</code> <br> <small>599 Mbps ±1.2% &#128315;4.16x</small></td>
+    <td><code>███░░░░░░░░░░░░░</code> <br> <small>122 Mbps ±2.9% &#128315;4.76x</small></td>
   </tr>
   <tr>
     <td>PointyCastle</td>
-    <td><code>███░░░░░░░░░░░░░</code> <br> <small>354 Mbps &#128315;5.69x</small></td>
-    <td><code>███░░░░░░░░░░░░░</code> <br> <small>348 Mbps &#128315;5.74x</small></td>
-    <td><code>███░░░░░░░░░░░░░</code> <br> <small>135 Mbps &#128315;6.33x</small></td>
+    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>344 Mbps ±0.5% &#128315;7.41x</small></td>
+    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>325 Mbps ±2.2% &#128315;7.66x</small></td>
+    <td><code>███░░░░░░░░░░░░░</code> <br> <small>101 Mbps ±0.8% &#128315;5.74x</small></td>
   </tr>
   <tr>
     <td rowspan="3">ChaCha20 / Poly1305</td>
     <td>cipherlib</td>
-    <td><code>████████████████</code> <br> <small><b>1.38 Gbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>1.26 Gbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>293 Mbps</b> &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>1.84 Gbps</b> ±0.3% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>1.62 Gbps</b> ±1.8% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>260 Mbps</b> ±2.4% &#127775;</small></td>
   </tr>
   <tr>
     <td>cryptography</td>
-    <td><code>███░░░░░░░░░░░░░</code> <br> <small>283 Mbps &#128315;4.87x</small></td>
-    <td><code>███░░░░░░░░░░░░░</code> <br> <small>258 Mbps &#128315;4.89x</small></td>
-    <td><code>████░░░░░░░░░░░░</code> <br> <small>66.66 Mbps &#128315;4.4x</small></td>
+    <td><code>███░░░░░░░░░░░░░</code> <br> <small>300 Mbps ±0.2% &#128315;6.13x</small></td>
+    <td><code>███░░░░░░░░░░░░░</code> <br> <small>256 Mbps ±3.6% &#128315;6.34x</small></td>
+    <td><code>████░░░░░░░░░░░░</code> <br> <small>58.35 Mbps ±10% &#128315;4.46x</small></td>
   </tr>
   <tr>
     <td>PointyCastle</td>
-    <td><code>███░░░░░░░░░░░░░</code> <br> <small>275 Mbps &#128315;5.01x</small></td>
-    <td><code>███░░░░░░░░░░░░░</code> <br> <small>256 Mbps &#128315;4.93x</small></td>
-    <td><code>██████░░░░░░░░░░</code> <br> <small>116 Mbps &#128315;2.53x</small></td>
+    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>236 Mbps ±0.2% &#128315;7.78x</small></td>
+    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>219 Mbps ±0.8% &#128315;7.42x</small></td>
+    <td><code>███░░░░░░░░░░░░░</code> <br> <small>49.92 Mbps ±7.3% &#128315;5.22x</small></td>
   </tr>
   <tr>
-    <td>XChaCha20</td>
+    <td rowspan="2">XChaCha20</td>
     <td>cipherlib</td>
-    <td><code>████████████████</code> <br> <small><b>2.01 Gbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>1.88 Gbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>502 Mbps</b> &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>2.51 Gbps</b> ±1.8% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>2.35 Gbps</b> ±3.1% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>409 Mbps</b> ±1.7% &#127775;</small></td>
   </tr>
   <tr>
-    <td>XChaCha20 / Poly1305</td>
+    <td>cryptography</td>
+    <td><code>████░░░░░░░░░░░░</code> <br> <small>679 Mbps ±1.5% &#128315;3.7x</small></td>
+    <td><code>████░░░░░░░░░░░░</code> <br> <small>577 Mbps ±3% &#128315;4.07x</small></td>
+    <td><code>████░░░░░░░░░░░░</code> <br> <small>98.44 Mbps ±4.2% &#128315;4.15x</small></td>
+  </tr>
+  <tr>
+    <td rowspan="2">XChaCha20 / Poly1305</td>
     <td>cipherlib</td>
-    <td><code>████████████████</code> <br> <small><b>1.38 Gbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>1.25 Gbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>235 Mbps</b> &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>1.82 Gbps</b> ±0.2% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>1.57 Gbps</b> ±2.4% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>224 Mbps</b> ±2.5% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>cryptography</td>
+    <td><code>███░░░░░░░░░░░░░</code> <br> <small>299 Mbps ±0.5% &#128315;6.08x</small></td>
+    <td><code>███░░░░░░░░░░░░░</code> <br> <small>248 Mbps ±3.5% &#128315;6.34x</small></td>
+    <td><code>███░░░░░░░░░░░░░</code> <br> <small>48.15 Mbps ±2.3% &#128315;4.65x</small></td>
   </tr>
 </tbody>
 </table>
@@ -528,410 +545,410 @@ deterministic but unrelated secret, so the two sides simply fail to agree.
   <tr>
     <td rowspan="3">AES-128 / CBC</td>
     <td>cipherlib</td>
-    <td><code>████████████████</code> <br> <small><b>1.46 Gbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>1.33 Gbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>338 Mbps</b> &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>1.32 Gbps</b> ±0.9% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>1.24 Gbps</b> ±1.9% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>276 Mbps</b> ±1.4% &#127775;</small></td>
   </tr>
   <tr>
     <td>cryptography</td>
-    <td><code>███████████████░</code> <br> <small>1.41 Gbps &#128315;1.04x</small></td>
-    <td><code>████████████░░░░</code> <br> <small>1.02 Gbps &#128315;1.31x</small></td>
-    <td><code>█████░░░░░░░░░░░</code> <br> <small>107 Mbps &#128315;3.16x</small></td>
+    <td><code>███████████████░</code> <br> <small>1.2 Gbps ±2.1% &#128315;1.1x</small></td>
+    <td><code>████████████░░░░</code> <br> <small>907 Mbps ±1.5% &#128315;1.37x</small></td>
+    <td><code>██████░░░░░░░░░░</code> <br> <small>98.08 Mbps ±2.8% &#128315;2.81x</small></td>
   </tr>
   <tr>
     <td>PointyCastle</td>
-    <td><code>███░░░░░░░░░░░░░</code> <br> <small>231 Mbps &#128315;6.3x</small></td>
-    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>203 Mbps &#128315;6.53x</small></td>
-    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>44.35 Mbps &#128315;7.61x</small></td>
+    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>172 Mbps ±2.8% &#128315;7.68x</small></td>
+    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>154 Mbps ±1.3% &#128315;8.04x</small></td>
+    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>31.74 Mbps ±0.5% &#128315;8.69x</small></td>
   </tr>
   <tr>
     <td rowspan="3">AES-192 / CBC</td>
     <td>cipherlib</td>
-    <td><code>████████████████</code> <br> <small><b>1.26 Gbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>1.16 Gbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>310 Mbps</b> &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>1.1 Gbps</b> ±0.6% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>1.01 Gbps</b> ±1.6% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>248 Mbps</b> ±1.6% &#127775;</small></td>
   </tr>
   <tr>
     <td>cryptography</td>
-    <td><code>███████████████░</code> <br> <small>1.21 Gbps &#128315;1.04x</small></td>
-    <td><code>████████████░░░░</code> <br> <small>889 Mbps &#128315;1.31x</small></td>
-    <td><code>█████░░░░░░░░░░░</code> <br> <small>95.84 Mbps &#128315;3.23x</small></td>
+    <td><code>███████████████░</code> <br> <small>1.06 Gbps ±0.6% &#128315;1.04x</small></td>
+    <td><code>█████████████░░░</code> <br> <small>793 Mbps ±1.6% &#128315;1.28x</small></td>
+    <td><code>██████░░░░░░░░░░</code> <br> <small>88.38 Mbps ±3.2% &#128315;2.8x</small></td>
   </tr>
   <tr>
     <td>PointyCastle</td>
-    <td><code>███░░░░░░░░░░░░░</code> <br> <small>201 Mbps &#128315;6.27x</small></td>
-    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>177 Mbps &#128315;6.57x</small></td>
-    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>39.48 Mbps &#128315;7.84x</small></td>
+    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>153 Mbps ±0.5% &#128315;7.22x</small></td>
+    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>135 Mbps ±0.6% &#128315;7.52x</small></td>
+    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>28.76 Mbps ±0.5% &#128315;8.61x</small></td>
   </tr>
   <tr>
     <td rowspan="3">AES-256 / CBC</td>
     <td>cipherlib</td>
-    <td><code>████████████████</code> <br> <small><b>1.11 Gbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>1.02 Gbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>269 Mbps</b> &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>984 Mbps</b> ±0.7% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>898 Mbps</b> ±2.3% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>215 Mbps</b> ±0.9% &#127775;</small></td>
   </tr>
   <tr>
     <td>cryptography</td>
-    <td><code>███████████████░</code> <br> <small>1.06 Gbps &#128315;1.05x</small></td>
-    <td><code>████████████░░░░</code> <br> <small>783 Mbps &#128315;1.3x</small></td>
-    <td><code>█████░░░░░░░░░░░</code> <br> <small>86.94 Mbps &#128315;3.09x</small></td>
+    <td><code>███████████████░</code> <br> <small>934 Mbps ±0.7% &#128315;1.05x</small></td>
+    <td><code>█████████████░░░</code> <br> <small>712 Mbps ±1.9% &#128315;1.26x</small></td>
+    <td><code>██████░░░░░░░░░░</code> <br> <small>82.27 Mbps ±2.6% &#128315;2.62x</small></td>
   </tr>
   <tr>
     <td>PointyCastle</td>
-    <td><code>███░░░░░░░░░░░░░</code> <br> <small>178 Mbps &#128315;6.22x</small></td>
-    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>157 Mbps &#128315;6.47x</small></td>
-    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>36.37 Mbps &#128315;7.39x</small></td>
+    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>136 Mbps ±0.8% &#128315;7.24x</small></td>
+    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>121 Mbps ±1.3% &#128315;7.45x</small></td>
+    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>26.5 Mbps ±0.4% &#128315;8.13x</small></td>
   </tr>
   <tr>
     <td rowspan="2">AES-128 / CCM</td>
     <td>cipherlib</td>
-    <td><code>████████████████</code> <br> <small><b>554 Mbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>524 Mbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>201 Mbps</b> &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>420 Mbps</b> ±0.7% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>395 Mbps</b> ±1.3% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>160 Mbps</b> ±1% &#127775;</small></td>
   </tr>
   <tr>
     <td>PointyCastle</td>
-    <td><code>███░░░░░░░░░░░░░</code> <br> <small>112 Mbps &#128315;4.96x</small></td>
-    <td><code>███░░░░░░░░░░░░░</code> <br> <small>97.2 Mbps &#128315;5.39x</small></td>
-    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>19.61 Mbps &#128315;10.24x</small></td>
+    <td><code>███░░░░░░░░░░░░░</code> <br> <small>82.38 Mbps ±1% &#128315;5.1x</small></td>
+    <td><code>███░░░░░░░░░░░░░</code> <br> <small>73.66 Mbps ±1.1% &#128315;5.37x</small></td>
+    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>15.92 Mbps ±2.2% &#128315;10.03x</small></td>
   </tr>
   <tr>
     <td rowspan="2">AES-192 / CCM</td>
     <td>cipherlib</td>
-    <td><code>████████████████</code> <br> <small><b>492 Mbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>468 Mbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>185 Mbps</b> &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>367 Mbps</b> ±0.7% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>347 Mbps</b> ±0.6% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>142 Mbps</b> ±0.6% &#127775;</small></td>
   </tr>
   <tr>
     <td>PointyCastle</td>
-    <td><code>███░░░░░░░░░░░░░</code> <br> <small>98.09 Mbps &#128315;5.01x</small></td>
-    <td><code>███░░░░░░░░░░░░░</code> <br> <small>84.71 Mbps &#128315;5.52x</small></td>
-    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>16.54 Mbps &#128315;11.21x</small></td>
+    <td><code>███░░░░░░░░░░░░░</code> <br> <small>72.69 Mbps ±1% &#128315;5.05x</small></td>
+    <td><code>███░░░░░░░░░░░░░</code> <br> <small>64.79 Mbps ±0.4% &#128315;5.36x</small></td>
+    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>14.43 Mbps ±2.2% &#128315;9.86x</small></td>
   </tr>
   <tr>
     <td rowspan="2">AES-256 / CCM</td>
     <td>cipherlib</td>
-    <td><code>████████████████</code> <br> <small><b>446 Mbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>423 Mbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>165 Mbps</b> &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>340 Mbps</b> ±0.7% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>324 Mbps</b> ±1% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>130 Mbps</b> ±1% &#127775;</small></td>
   </tr>
   <tr>
     <td>PointyCastle</td>
-    <td><code>███░░░░░░░░░░░░░</code> <br> <small>86.9 Mbps &#128315;5.13x</small></td>
-    <td><code>███░░░░░░░░░░░░░</code> <br> <small>75.36 Mbps &#128315;5.61x</small></td>
-    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>15.38 Mbps &#128315;10.76x</small></td>
+    <td><code>███░░░░░░░░░░░░░</code> <br> <small>65.22 Mbps ±1.1% &#128315;5.21x</small></td>
+    <td><code>███░░░░░░░░░░░░░</code> <br> <small>58.28 Mbps ±1.1% &#128315;5.56x</small></td>
+    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>13.02 Mbps ±2% &#128315;9.99x</small></td>
   </tr>
   <tr>
     <td rowspan="2">AES-128 / CFB</td>
     <td>cipherlib</td>
-    <td><code>████████████████</code> <br> <small><b>639 Mbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>629 Mbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>415 Mbps</b> &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>579 Mbps</b> ±1.2% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>566 Mbps</b> ±0.9% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>376 Mbps</b> ±0.7% &#127775;</small></td>
   </tr>
   <tr>
     <td>PointyCastle</td>
-    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>3.66 Mbps &#128315;174.44x</small></td>
-    <td><code>███░░░░░░░░░░░░░</code> <br> <small>107 Mbps &#128315;5.9x</small></td>
-    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>41.37 Mbps &#128315;10.03x</small></td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>893 Kbps ±9.1% &#128315;648.17x</small></td>
+    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>81.95 Mbps ±1.1% &#128315;6.9x</small></td>
+    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>37.65 Mbps ±0.5% &#128315;9.99x</small></td>
   </tr>
   <tr>
     <td rowspan="2">AES-192 / CFB</td>
     <td>cipherlib</td>
-    <td><code>████████████████</code> <br> <small><b>558 Mbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>546 Mbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>385 Mbps</b> &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>480 Mbps</b> ±0.9% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>467 Mbps</b> ±2% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>338 Mbps</b> ±0.5% &#127775;</small></td>
   </tr>
   <tr>
     <td>PointyCastle</td>
-    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>3.64 Mbps &#128315;153.4x</small></td>
-    <td><code>███░░░░░░░░░░░░░</code> <br> <small>92.26 Mbps &#128315;5.92x</small></td>
-    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>36.57 Mbps &#128315;10.53x</small></td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>885 Kbps ±10.5% &#128315;542.33x</small></td>
+    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>71.49 Mbps ±2.5% &#128315;6.54x</small></td>
+    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>34.34 Mbps ±1.3% &#128315;9.84x</small></td>
   </tr>
   <tr>
     <td rowspan="2">AES-256 / CFB</td>
     <td>cipherlib</td>
-    <td><code>████████████████</code> <br> <small><b>504 Mbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>494 Mbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>330 Mbps</b> &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>430 Mbps</b> ±2.1% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>429 Mbps</b> ±1.9% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>295 Mbps</b> ±1% &#127775;</small></td>
   </tr>
   <tr>
     <td>PointyCastle</td>
-    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>3.61 Mbps &#128315;139.45x</small></td>
-    <td><code>███░░░░░░░░░░░░░</code> <br> <small>82.72 Mbps &#128315;5.97x</small></td>
-    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>33.51 Mbps &#128315;9.85x</small></td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>876 Kbps ±8.9% &#128315;490.3x</small></td>
+    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>64.6 Mbps ±1% &#128315;6.64x</small></td>
+    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>31.97 Mbps ±0.4% &#128315;9.21x</small></td>
   </tr>
   <tr>
     <td rowspan="3">AES-128 / CTR</td>
     <td>cipherlib</td>
-    <td><code>████████████████</code> <br> <small><b>1.51 Gbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>1.46 Gbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>596 Mbps</b> &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>1.37 Gbps</b> ±0.8% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>1.34 Gbps</b> ±1.2% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>535 Mbps</b> ±3.4% &#127775;</small></td>
   </tr>
   <tr>
     <td>cryptography</td>
-    <td><code>████████░░░░░░░░</code> <br> <small>734 Mbps &#128315;2.05x</small></td>
-    <td><code>██████░░░░░░░░░░</code> <br> <small>579 Mbps &#128315;2.52x</small></td>
-    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>77.12 Mbps &#128315;7.73x</small></td>
+    <td><code>██████░░░░░░░░░░</code> <br> <small>502 Mbps ±1.3% &#128315;2.74x</small></td>
+    <td><code>█████░░░░░░░░░░░</code> <br> <small>424 Mbps ±1.5% &#128315;3.15x</small></td>
+    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>66.57 Mbps ±4.4% &#128315;8.04x</small></td>
   </tr>
   <tr>
     <td>PointyCastle</td>
-    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>219 Mbps &#128315;6.88x</small></td>
-    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>196 Mbps &#128315;7.44x</small></td>
-    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>47.99 Mbps &#128315;12.42x</small></td>
+    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>159 Mbps ±0.7% &#128315;8.63x</small></td>
+    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>151 Mbps ±1.1% &#128315;8.86x</small></td>
+    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>57.9 Mbps ±1.9% &#128315;9.24x</small></td>
   </tr>
   <tr>
     <td rowspan="3">AES-192 / CTR</td>
     <td>cipherlib</td>
-    <td><code>████████████████</code> <br> <small><b>1.31 Gbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>1.27 Gbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>570 Mbps</b> &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>1.12 Gbps</b> ±1.9% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>1.08 Gbps</b> ±0.7% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>489 Mbps</b> ±1.4% &#127775;</small></td>
   </tr>
   <tr>
     <td>cryptography</td>
-    <td><code>████████░░░░░░░░</code> <br> <small>680 Mbps &#128315;1.93x</small></td>
-    <td><code>███████░░░░░░░░░</code> <br> <small>545 Mbps &#128315;2.34x</small></td>
-    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>76.02 Mbps &#128315;7.5x</small></td>
+    <td><code>███████░░░░░░░░░</code> <br> <small>473 Mbps ±1.3% &#128315;2.36x</small></td>
+    <td><code>██████░░░░░░░░░░</code> <br> <small>400 Mbps ±1.1% &#128315;2.7x</small></td>
+    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>64.53 Mbps ±2.3% &#128315;7.57x</small></td>
   </tr>
   <tr>
     <td>PointyCastle</td>
-    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>193 Mbps &#128315;6.82x</small></td>
-    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>172 Mbps &#128315;7.41x</small></td>
-    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>42.99 Mbps &#128315;13.26x</small></td>
+    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>141 Mbps ±1.1% &#128315;7.92x</small></td>
+    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>134 Mbps ±0.8% &#128315;8.08x</small></td>
+    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>53.26 Mbps ±0.9% &#128315;9.18x</small></td>
   </tr>
   <tr>
     <td rowspan="3">AES-256 / CTR</td>
     <td>cipherlib</td>
-    <td><code>████████████████</code> <br> <small><b>1.15 Gbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>1.11 Gbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>489 Mbps</b> &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>980 Mbps</b> ±2.7% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>948 Mbps</b> ±1.1% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>428 Mbps</b> ±2% &#127775;</small></td>
   </tr>
   <tr>
     <td>cryptography</td>
-    <td><code>█████████░░░░░░░</code> <br> <small>634 Mbps &#128315;1.82x</small></td>
-    <td><code>███████░░░░░░░░░</code> <br> <small>513 Mbps &#128315;2.17x</small></td>
-    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>73.71 Mbps &#128315;6.63x</small></td>
+    <td><code>███████░░░░░░░░░</code> <br> <small>442 Mbps ±3.8% &#128315;2.22x</small></td>
+    <td><code>██████░░░░░░░░░░</code> <br> <small>378 Mbps ±0.7% &#128315;2.51x</small></td>
+    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>62.22 Mbps ±2.7% &#128315;6.88x</small></td>
   </tr>
   <tr>
     <td>PointyCastle</td>
-    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>171 Mbps &#128315;6.77x</small></td>
-    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>154 Mbps &#128315;7.22x</small></td>
-    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>40.13 Mbps &#128315;12.17x</small></td>
+    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>125 Mbps ±0.7% &#128315;7.82x</small></td>
+    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>120 Mbps ±0.4% &#128315;7.92x</small></td>
+    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>49.48 Mbps ±1.2% &#128315;8.65x</small></td>
   </tr>
   <tr>
     <td rowspan="2">AES-128 / ECB</td>
     <td>cipherlib</td>
-    <td><code>████████████████</code> <br> <small><b>1.49 Gbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>1.35 Gbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>350 Mbps</b> &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>1.34 Gbps</b> ±1.3% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>1.26 Gbps</b> ±1.3% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>292 Mbps</b> ±2.4% &#127775;</small></td>
   </tr>
   <tr>
     <td>PointyCastle</td>
-    <td><code>███░░░░░░░░░░░░░</code> <br> <small>249 Mbps &#128315;5.97x</small></td>
-    <td><code>███░░░░░░░░░░░░░</code> <br> <small>217 Mbps &#128315;6.2x</small></td>
-    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>46.89 Mbps &#128315;7.46x</small></td>
+    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>189 Mbps ±0.3% &#128315;7.1x</small></td>
+    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>166 Mbps ±0.6% &#128315;7.6x</small></td>
+    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>32.84 Mbps ±3% &#128315;8.9x</small></td>
   </tr>
   <tr>
     <td rowspan="2">AES-192 / ECB</td>
     <td>cipherlib</td>
-    <td><code>████████████████</code> <br> <small><b>1.28 Gbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>1.17 Gbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>322 Mbps</b> &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>1.09 Gbps</b> ±2.7% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>1.02 Gbps</b> ±0.3% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>265 Mbps</b> ±1.5% &#127775;</small></td>
   </tr>
   <tr>
     <td>PointyCastle</td>
-    <td><code>███░░░░░░░░░░░░░</code> <br> <small>215 Mbps &#128315;5.94x</small></td>
-    <td><code>███░░░░░░░░░░░░░</code> <br> <small>189 Mbps &#128315;6.2x</small></td>
-    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>41.35 Mbps &#128315;7.79x</small></td>
+    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>163 Mbps ±1.2% &#128315;6.68x</small></td>
+    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>144 Mbps ±0.6% &#128315;7.06x</small></td>
+    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>30.19 Mbps ±0.7% &#128315;8.78x</small></td>
   </tr>
   <tr>
     <td rowspan="2">AES-256 / ECB</td>
     <td>cipherlib</td>
-    <td><code>████████████████</code> <br> <small><b>1.12 Gbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>1.03 Gbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>278 Mbps</b> &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>984 Mbps</b> ±1.7% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>911 Mbps</b> ±1.3% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>233 Mbps</b> ±1.4% &#127775;</small></td>
   </tr>
   <tr>
     <td>PointyCastle</td>
-    <td><code>███░░░░░░░░░░░░░</code> <br> <small>189 Mbps &#128315;5.96x</small></td>
-    <td><code>███░░░░░░░░░░░░░</code> <br> <small>167 Mbps &#128315;6.17x</small></td>
-    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>37.92 Mbps &#128315;7.34x</small></td>
+    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>145 Mbps ±0.5% &#128315;6.8x</small></td>
+    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>127 Mbps ±2.4% &#128315;7.18x</small></td>
+    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>27.4 Mbps ±1.2% &#128315;8.5x</small></td>
   </tr>
   <tr>
     <td rowspan="3">AES-128 / GCM</td>
     <td>cipherlib</td>
-    <td><code>████████████████</code> <br> <small><b>237 Mbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>352 Mbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>63.12 Mbps</b> &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>663 Mbps</b> ±1.5% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>590 Mbps</b> ±2.2% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>141 Mbps</b> ±1% &#127775;</small></td>
   </tr>
   <tr>
     <td>cryptography</td>
-    <td><code>███████████░░░░░</code> <br> <small>157 Mbps &#128315;1.51x</small></td>
-    <td><code>███████████░░░░░</code> <br> <small>250 Mbps &#128315;1.41x</small></td>
-    <td><code>█████████████░░░</code> <br> <small>49.76 Mbps &#128315;1.27x</small></td>
+    <td><code>████░░░░░░░░░░░░</code> <br> <small>150 Mbps ±1.6% &#128315;4.43x</small></td>
+    <td><code>███████░░░░░░░░░</code> <br> <small>247 Mbps ±2% &#128315;2.39x</small></td>
+    <td><code>███████░░░░░░░░░</code> <br> <small>62.01 Mbps ±0.9% &#128315;2.28x</small></td>
   </tr>
   <tr>
     <td>PointyCastle</td>
-    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>12.67 Mbps &#128315;18.71x</small></td>
-    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>15.58 Mbps &#128315;22.57x</small></td>
-    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>5.09 Mbps &#128315;12.39x</small></td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>11.19 Mbps ±1.5% &#128315;59.27x</small></td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>10.97 Mbps ±1.5% &#128315;53.79x</small></td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>8.17 Mbps ±1.1% &#128315;17.31x</small></td>
   </tr>
   <tr>
     <td rowspan="3">AES-192 / GCM</td>
     <td>cipherlib</td>
-    <td><code>████████████████</code> <br> <small><b>233 Mbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>350 Mbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>61.76 Mbps</b> &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>579 Mbps</b> ±7.4% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>525 Mbps</b> ±1% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>131 Mbps</b> ±0.9% &#127775;</small></td>
   </tr>
   <tr>
     <td>cryptography</td>
-    <td><code>███████████░░░░░</code> <br> <small>158 Mbps &#128315;1.47x</small></td>
-    <td><code>███████████░░░░░</code> <br> <small>244 Mbps &#128315;1.43x</small></td>
-    <td><code>████████████░░░░</code> <br> <small>48.22 Mbps &#128315;1.28x</small></td>
+    <td><code>████░░░░░░░░░░░░</code> <br> <small>145 Mbps ±2.5% &#128315;4x</small></td>
+    <td><code>███████░░░░░░░░░</code> <br> <small>237 Mbps ±0.3% &#128315;2.22x</small></td>
+    <td><code>███████░░░░░░░░░</code> <br> <small>58.57 Mbps ±1.1% &#128315;2.24x</small></td>
   </tr>
   <tr>
     <td>PointyCastle</td>
-    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>12.59 Mbps &#128315;18.47x</small></td>
-    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>15.24 Mbps &#128315;22.96x</small></td>
-    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>4.94 Mbps &#128315;12.51x</small></td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>10.98 Mbps ±2.3% &#128315;52.76x</small></td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>10.74 Mbps ±1.6% &#128315;48.9x</small></td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>7.88 Mbps ±0.6% &#128315;16.64x</small></td>
   </tr>
   <tr>
     <td rowspan="3">AES-256 / GCM</td>
     <td>cipherlib</td>
-    <td><code>████████████████</code> <br> <small><b>226 Mbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>333 Mbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>60.5 Mbps</b> &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>558 Mbps</b> ±1.6% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>495 Mbps</b> ±1.8% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>118 Mbps</b> ±5.8% &#127775;</small></td>
   </tr>
   <tr>
     <td>cryptography</td>
-    <td><code>███████████░░░░░</code> <br> <small>151 Mbps &#128315;1.5x</small></td>
-    <td><code>███████████░░░░░</code> <br> <small>229 Mbps &#128315;1.45x</small></td>
-    <td><code>████████████░░░░</code> <br> <small>45.65 Mbps &#128315;1.33x</small></td>
+    <td><code>████░░░░░░░░░░░░</code> <br> <small>146 Mbps ±1.7% &#128315;3.81x</small></td>
+    <td><code>███████░░░░░░░░░</code> <br> <small>227 Mbps ±0.8% &#128315;2.18x</small></td>
+    <td><code>███████░░░░░░░░░</code> <br> <small>54.45 Mbps ±2% &#128315;2.18x</small></td>
   </tr>
   <tr>
     <td>PointyCastle</td>
-    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>12.45 Mbps &#128315;18.18x</small></td>
-    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>15.25 Mbps &#128315;21.83x</small></td>
-    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>4.95 Mbps &#128315;12.23x</small></td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>10.99 Mbps ±1.5% &#128315;50.82x</small></td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>10.67 Mbps ±1% &#128315;46.41x</small></td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>7.6 Mbps ±1.1% &#128315;15.58x</small></td>
   </tr>
   <tr>
     <td rowspan="2">AES-128 / IGE</td>
     <td>cipherlib</td>
-    <td><code>████████████████</code> <br> <small><b>1.41 Gbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>1.3 Gbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>356 Mbps</b> &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>1.28 Gbps</b> ±2% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>1.22 Gbps</b> ±0.1% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>305 Mbps</b> ±0.8% &#127775;</small></td>
   </tr>
   <tr>
     <td>PointyCastle</td>
-    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>210 Mbps &#128315;6.73x</small></td>
-    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>186 Mbps &#128315;6.99x</small></td>
-    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>43.57 Mbps &#128315;8.17x</small></td>
+    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>156 Mbps ±0.8% &#128315;8.21x</small></td>
+    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>140 Mbps ±0.4% &#128315;8.72x</small></td>
+    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>30.64 Mbps ±1% &#128315;9.97x</small></td>
   </tr>
   <tr>
     <td rowspan="2">AES-192 / IGE</td>
     <td>cipherlib</td>
-    <td><code>████████████████</code> <br> <small><b>1.23 Gbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>1.14 Gbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>329 Mbps</b> &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>1.07 Gbps</b> ±1.7% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>996 Mbps</b> ±1.2% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>262 Mbps</b> ±1% &#127775;</small></td>
   </tr>
   <tr>
     <td>PointyCastle</td>
-    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>184 Mbps &#128315;6.65x</small></td>
-    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>164 Mbps &#128315;6.92x</small></td>
-    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>38.67 Mbps &#128315;8.51x</small></td>
+    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>139 Mbps ±0.6% &#128315;7.69x</small></td>
+    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>124 Mbps ±0.4% &#128315;8x</small></td>
+    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>27.8 Mbps ±1.4% &#128315;9.42x</small></td>
   </tr>
   <tr>
     <td rowspan="2">AES-256 / IGE</td>
     <td>cipherlib</td>
-    <td><code>████████████████</code> <br> <small><b>1.08 Gbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>998 Mbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>286 Mbps</b> &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>946 Mbps</b> ±5.6% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>881 Mbps</b> ±1.3% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>234 Mbps</b> ±1.1% &#127775;</small></td>
   </tr>
   <tr>
     <td>PointyCastle</td>
-    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>165 Mbps &#128315;6.52x</small></td>
-    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>148 Mbps &#128315;6.76x</small></td>
-    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>35.75 Mbps &#128315;8x</small></td>
+    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>124 Mbps ±1.9% &#128315;7.65x</small></td>
+    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>111 Mbps ±2% &#128315;7.93x</small></td>
+    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>25.53 Mbps ±1.6% &#128315;9.15x</small></td>
   </tr>
   <tr>
     <td rowspan="2">AES-128 / OFB</td>
     <td>cipherlib</td>
-    <td><code>████████████████</code> <br> <small><b>637 Mbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>628 Mbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>425 Mbps</b> &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>534 Mbps</b> ±2.6% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>522 Mbps</b> ±3.9% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>353 Mbps</b> ±1% &#127775;</small></td>
   </tr>
   <tr>
     <td>PointyCastle</td>
-    <td><code>███░░░░░░░░░░░░░</code> <br> <small>120 Mbps &#128315;5.31x</small></td>
-    <td><code>███░░░░░░░░░░░░░</code> <br> <small>113 Mbps &#128315;5.54x</small></td>
-    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>42.35 Mbps &#128315;10.03x</small></td>
+    <td><code>███░░░░░░░░░░░░░</code> <br> <small>89.48 Mbps ±0.9% &#128315;5.97x</small></td>
+    <td><code>███░░░░░░░░░░░░░</code> <br> <small>85.36 Mbps ±2.4% &#128315;6.12x</small></td>
+    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>37.3 Mbps ±2.8% &#128315;9.47x</small></td>
   </tr>
   <tr>
     <td rowspan="2">AES-192 / OFB</td>
     <td>cipherlib</td>
-    <td><code>████████████████</code> <br> <small><b>550 Mbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>552 Mbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>396 Mbps</b> &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>437 Mbps</b> ±5.5% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>445 Mbps</b> ±2.4% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>310 Mbps</b> ±1.5% &#127775;</small></td>
   </tr>
   <tr>
     <td>PointyCastle</td>
-    <td><code>███░░░░░░░░░░░░░</code> <br> <small>104 Mbps &#128315;5.3x</small></td>
-    <td><code>███░░░░░░░░░░░░░</code> <br> <small>97.81 Mbps &#128315;5.64x</small></td>
-    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>37.25 Mbps &#128315;10.64x</small></td>
+    <td><code>███░░░░░░░░░░░░░</code> <br> <small>76.22 Mbps ±5.5% &#128315;5.73x</small></td>
+    <td><code>███░░░░░░░░░░░░░</code> <br> <small>74.81 Mbps ±1.7% &#128315;5.95x</small></td>
+    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>33.75 Mbps ±3% &#128315;9.19x</small></td>
   </tr>
   <tr>
     <td rowspan="2">AES-256 / OFB</td>
     <td>cipherlib</td>
-    <td><code>████████████████</code> <br> <small><b>500 Mbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>494 Mbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>341 Mbps</b> &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>406 Mbps</b> ±2.6% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>407 Mbps</b> ±0.7% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>275 Mbps</b> ±1.3% &#127775;</small></td>
   </tr>
   <tr>
     <td>PointyCastle</td>
-    <td><code>███░░░░░░░░░░░░░</code> <br> <small>91.42 Mbps &#128315;5.47x</small></td>
-    <td><code>███░░░░░░░░░░░░░</code> <br> <small>86.64 Mbps &#128315;5.7x</small></td>
-    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>34.42 Mbps &#128315;9.92x</small></td>
+    <td><code>███░░░░░░░░░░░░░</code> <br> <small>68.8 Mbps ±1.3% &#128315;5.91x</small></td>
+    <td><code>███░░░░░░░░░░░░░</code> <br> <small>67.21 Mbps ±0.5% &#128315;6.06x</small></td>
+    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>31.81 Mbps ±1.7% &#128315;8.63x</small></td>
   </tr>
   <tr>
     <td>AES-128 / PCBC</td>
     <td>cipherlib</td>
-    <td><code>████████████████</code> <br> <small><b>1.45 Gbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>1.34 Gbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>383 Mbps</b> &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>1.3 Gbps</b> ±2.1% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>1.24 Gbps</b> ±0.8% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>322 Mbps</b> ±0.9% &#127775;</small></td>
   </tr>
   <tr>
     <td>AES-192 / PCBC</td>
     <td>cipherlib</td>
-    <td><code>████████████████</code> <br> <small><b>1.25 Gbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>1.17 Gbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>347 Mbps</b> &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>1.08 Gbps</b> ±1.2% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>1.01 Gbps</b> ±0.7% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>278 Mbps</b> ±0.5% &#127775;</small></td>
   </tr>
   <tr>
     <td>AES-256 / PCBC</td>
     <td>cipherlib</td>
-    <td><code>████████████████</code> <br> <small><b>1.11 Gbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>1.03 Gbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>298 Mbps</b> &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>964 Mbps</b> ±1.5% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>881 Mbps</b> ±2.9% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>231 Mbps</b> ±12.2% &#127775;</small></td>
   </tr>
   <tr>
     <td>AES-128 / XTS</td>
     <td>cipherlib</td>
-    <td><code>████████████████</code> <br> <small><b>1.42 Gbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>1.29 Gbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>333 Mbps</b> &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>1.29 Gbps</b> ±5.6% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>1.11 Gbps</b> ±15.9% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>283 Mbps</b> ±1.7% &#127775;</small></td>
   </tr>
   <tr>
     <td>AES-192 / XTS</td>
     <td>cipherlib</td>
-    <td><code>████████████████</code> <br> <small><b>1.23 Gbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>1.13 Gbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>265 Mbps</b> &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>1.02 Gbps</b> ±10.8% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>918 Mbps</b> ±16.5% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>238 Mbps</b> ±11.6% &#127775;</small></td>
   </tr>
   <tr>
     <td>AES-256 / XTS</td>
     <td>cipherlib</td>
-    <td><code>████████████████</code> <br> <small><b>1.09 Gbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>978 Mbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>256 Mbps</b> &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>841 Mbps</b> ±23.4% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>797 Mbps</b> ±19% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>201 Mbps</b> ±15.3% &#127775;</small></td>
   </tr>
 </tbody>
 </table>
@@ -952,236 +969,236 @@ deterministic but unrelated secret, so the two sides simply fail to agree.
   <tr>
     <td rowspan="2">Twofish-128 / ECB</td>
     <td>cipherlib</td>
-    <td><code>████████████████</code> <br> <small><b>1.08 Gbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>638 Mbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>45.85 Mbps</b> &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>1.45 Gbps</b> ±1.9% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>732 Mbps</b> ±1.3% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>43.17 Mbps</b> ±0.9% &#127775;</small></td>
   </tr>
   <tr>
     <td>PointyCastle</td>
-    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>1.84 Mbps &#128315;585.2x</small></td>
-    <td><code>█████████░░░░░░░</code> <br> <small>339 Mbps &#128315;1.88x</small></td>
-    <td><code>███████████████░</code> <br> <small>41.74 Mbps &#128315;1.1x</small></td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>432 Kbps ±8.6% &#128315;3342.5x</small></td>
+    <td><code>███████░░░░░░░░░</code> <br> <small>314 Mbps ±2.7% &#128315;2.33x</small></td>
+    <td><code>█████████████░░░</code> <br> <small>35.34 Mbps ±1.9% &#128315;1.22x</small></td>
   </tr>
   <tr>
     <td rowspan="2">Twofish-192 / ECB</td>
     <td>cipherlib</td>
-    <td><code>████████████████</code> <br> <small><b>1.06 Gbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>567 Mbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>36.05 Mbps</b> &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>1.49 Gbps</b> ±0.3% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>637 Mbps</b> ±2.6% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>32.87 Mbps</b> ±1.9% &#127775;</small></td>
   </tr>
   <tr>
     <td>PointyCastle</td>
-    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>1.8 Mbps &#128315;590.1x</small></td>
-    <td><code>█████████░░░░░░░</code> <br> <small>321 Mbps &#128315;1.76x</small></td>
-    <td><code>███████████████░</code> <br> <small>34.12 Mbps &#128315;1.06x</small></td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>446 Kbps ±5.3% &#128315;3332.14x</small></td>
+    <td><code>███████░░░░░░░░░</code> <br> <small>294 Mbps ±3% &#128315;2.17x</small></td>
+    <td><code>██████████████░░</code> <br> <small>28.92 Mbps ±2.4% &#128315;1.14x</small></td>
   </tr>
   <tr>
     <td rowspan="2">Twofish-256 / ECB</td>
     <td>cipherlib</td>
-    <td><code>████████████████</code> <br> <small><b>1.07 Gbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>499 Mbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small>28.31 Mbps </small></td>
+    <td><code>████████████████</code> <br> <small><b>1.48 Gbps</b> ±0.4% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>578 Mbps</b> ±1.6% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>28.4 Mbps</b> ±1.7% &#127775;</small></td>
   </tr>
   <tr>
     <td>PointyCastle</td>
-    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>1.83 Mbps &#128315;582.99x</small></td>
-    <td><code>██████████░░░░░░</code> <br> <small>304 Mbps &#128315;1.64x</small></td>
-    <td><code>████████████████</code> <br> <small><b>28.97 Mbps</b> &#128314;1.02x</small></td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>443 Kbps ±5.4% &#128315;3334.74x</small></td>
+    <td><code>████████░░░░░░░░</code> <br> <small>273 Mbps ±2.6% &#128315;2.12x</small></td>
+    <td><code>█████████████░░░</code> <br> <small>23.8 Mbps ±1.4% &#128315;1.19x</small></td>
   </tr>
   <tr>
     <td rowspan="2">Twofish-128 / CBC</td>
     <td>cipherlib</td>
-    <td><code>████████████████</code> <br> <small><b>1.06 Gbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>632 Mbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>46.42 Mbps</b> &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>1.46 Gbps</b> ±0.8% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>728 Mbps</b> ±1.4% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>42.92 Mbps</b> ±0.5% &#127775;</small></td>
   </tr>
   <tr>
     <td>PointyCastle</td>
-    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>3.62 Mbps &#128315;291.97x</small></td>
-    <td><code>████████░░░░░░░░</code> <br> <small>325 Mbps &#128315;1.94x</small></td>
-    <td><code>██████████████░░</code> <br> <small>40.59 Mbps &#128315;1.14x</small></td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>886 Kbps ±6.5% &#128315;1644.74x</small></td>
+    <td><code>██████░░░░░░░░░░</code> <br> <small>289 Mbps ±1.7% &#128315;2.52x</small></td>
+    <td><code>█████████████░░░</code> <br> <small>34.21 Mbps ±1.7% &#128315;1.25x</small></td>
   </tr>
   <tr>
     <td rowspan="2">Twofish-192 / CBC</td>
     <td>cipherlib</td>
-    <td><code>████████████████</code> <br> <small><b>1.05 Gbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>560 Mbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>36.14 Mbps</b> &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>1.44 Gbps</b> ±1% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>631 Mbps</b> ±1.9% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>32.39 Mbps</b> ±1.6% &#127775;</small></td>
   </tr>
   <tr>
     <td>PointyCastle</td>
-    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>3.6 Mbps &#128315;291.63x</small></td>
-    <td><code>█████████░░░░░░░</code> <br> <small>307 Mbps &#128315;1.82x</small></td>
-    <td><code>███████████████░</code> <br> <small>33.4 Mbps &#128315;1.08x</small></td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>891 Kbps ±6.4% &#128315;1618.67x</small></td>
+    <td><code>███████░░░░░░░░░</code> <br> <small>273 Mbps ±1.7% &#128315;2.32x</small></td>
+    <td><code>██████████████░░</code> <br> <small>27.83 Mbps ±1.8% &#128315;1.16x</small></td>
   </tr>
   <tr>
     <td rowspan="2">Twofish-256 / CBC</td>
     <td>cipherlib</td>
-    <td><code>████████████████</code> <br> <small><b>1.05 Gbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>496 Mbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small>28.23 Mbps </small></td>
+    <td><code>████████████████</code> <br> <small><b>1.45 Gbps</b> ±0.3% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>574 Mbps</b> ±1.6% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>28.07 Mbps</b> ±1.3% &#127775;</small></td>
   </tr>
   <tr>
     <td>PointyCastle</td>
-    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>3.67 Mbps &#128315;286.45x</small></td>
-    <td><code>█████████░░░░░░░</code> <br> <small>293 Mbps &#128315;1.69x</small></td>
-    <td><code>████████████████</code> <br> <small><b>28.36 Mbps</b> &#128314;1x</small></td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>897 Kbps ±6.4% &#128315;1618.66x</small></td>
+    <td><code>███████░░░░░░░░░</code> <br> <small>257 Mbps ±1.6% &#128315;2.24x</small></td>
+    <td><code>█████████████░░░</code> <br> <small>23.23 Mbps ±1.2% &#128315;1.21x</small></td>
   </tr>
   <tr>
     <td rowspan="2">Twofish-128 / CTR</td>
     <td>cipherlib</td>
-    <td><code>████████████████</code> <br> <small><b>1.03 Gbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>619 Mbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>46.41 Mbps</b> &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>1.45 Gbps</b> ±0.5% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>716 Mbps</b> ±1% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>42.87 Mbps</b> ±1.6% &#127775;</small></td>
   </tr>
   <tr>
     <td>PointyCastle</td>
-    <td><code>███████░░░░░░░░░</code> <br> <small>422 Mbps &#128315;2.43x</small></td>
-    <td><code>████████░░░░░░░░</code> <br> <small>328 Mbps &#128315;1.89x</small></td>
-    <td><code>██████████████░░</code> <br> <small>40.26 Mbps &#128315;1.15x</small></td>
+    <td><code>████░░░░░░░░░░░░</code> <br> <small>335 Mbps ±0.5% &#128315;4.32x</small></td>
+    <td><code>██████░░░░░░░░░░</code> <br> <small>260 Mbps ±1.5% &#128315;2.75x</small></td>
+    <td><code>████████████░░░░</code> <br> <small>33.4 Mbps ±2.4% &#128315;1.28x</small></td>
   </tr>
   <tr>
     <td rowspan="2">Twofish-192 / CTR</td>
     <td>cipherlib</td>
-    <td><code>████████████████</code> <br> <small><b>1.03 Gbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>556 Mbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>35.99 Mbps</b> &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>1.45 Gbps</b> ±1% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>619 Mbps</b> ±1% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>32.79 Mbps</b> ±1% &#127775;</small></td>
   </tr>
   <tr>
     <td>PointyCastle</td>
-    <td><code>███████░░░░░░░░░</code> <br> <small>426 Mbps &#128315;2.42x</small></td>
-    <td><code>█████████░░░░░░░</code> <br> <small>311 Mbps &#128315;1.79x</small></td>
-    <td><code>███████████████░</code> <br> <small>33.26 Mbps &#128315;1.08x</small></td>
+    <td><code>████░░░░░░░░░░░░</code> <br> <small>335 Mbps ±0.7% &#128315;4.33x</small></td>
+    <td><code>██████░░░░░░░░░░</code> <br> <small>248 Mbps ±1.7% &#128315;2.5x</small></td>
+    <td><code>█████████████░░░</code> <br> <small>27.52 Mbps ±1.4% &#128315;1.19x</small></td>
   </tr>
   <tr>
     <td rowspan="2">Twofish-256 / CTR</td>
     <td>cipherlib</td>
-    <td><code>████████████████</code> <br> <small><b>1.04 Gbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>491 Mbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>28.32 Mbps</b> &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>1.45 Gbps</b> ±2.1% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>570 Mbps</b> ±0.6% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>28.26 Mbps</b> ±1.7% &#127775;</small></td>
   </tr>
   <tr>
     <td>PointyCastle</td>
-    <td><code>███████░░░░░░░░░</code> <br> <small>427 Mbps &#128315;2.42x</small></td>
-    <td><code>██████████░░░░░░</code> <br> <small>295 Mbps &#128315;1.66x</small></td>
-    <td><code>████████████████</code> <br> <small>28.15 Mbps &#128315;1.01x</small></td>
+    <td><code>████░░░░░░░░░░░░</code> <br> <small>335 Mbps ±0.3% &#128315;4.34x</small></td>
+    <td><code>███████░░░░░░░░░</code> <br> <small>235 Mbps ±2.2% &#128315;2.43x</small></td>
+    <td><code>█████████████░░░</code> <br> <small>23.02 Mbps ±1.5% &#128315;1.23x</small></td>
   </tr>
   <tr>
     <td rowspan="2">Blowfish-128 / ECB</td>
     <td>cipherlib</td>
-    <td><code>████████████████</code> <br> <small><b>755 Mbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>77.07 Mbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>2.81 Mbps</b> &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>1.14 Gbps</b> ±1.8% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>124 Mbps</b> ±1.7% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>4.32 Mbps</b> ±1.7% &#127775;</small></td>
   </tr>
   <tr>
     <td>PointyCastle</td>
-    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>1.82 Mbps &#128315;414.53x</small></td>
-    <td><code>█████████████░░░</code> <br> <small>64.66 Mbps &#128315;1.19x</small></td>
-    <td><code>██████████████░░</code> <br> <small>2.4 Mbps &#128315;1.17x</small></td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>467 Kbps ±10.3% &#128315;2451.16x</small></td>
+    <td><code>█████████░░░░░░░</code> <br> <small>66.4 Mbps ±2% &#128315;1.87x</small></td>
+    <td><code>█████████░░░░░░░</code> <br> <small>2.5 Mbps ±1.8% &#128315;1.73x</small></td>
   </tr>
   <tr>
     <td rowspan="2">Blowfish-256 / ECB</td>
     <td>cipherlib</td>
-    <td><code>████████████████</code> <br> <small><b>760 Mbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>78.54 Mbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>2.62 Mbps</b> &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>1.14 Gbps</b> ±1.3% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>124 Mbps</b> ±1.6% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>4.29 Mbps</b> ±1.4% &#127775;</small></td>
   </tr>
   <tr>
     <td>PointyCastle</td>
-    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>1.77 Mbps &#128315;429.53x</small></td>
-    <td><code>█████████████░░░</code> <br> <small>63.87 Mbps &#128315;1.23x</small></td>
-    <td><code>███████████████░</code> <br> <small>2.38 Mbps &#128315;1.1x</small></td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>470 Kbps ±9.4% &#128315;2431.87x</small></td>
+    <td><code>█████████░░░░░░░</code> <br> <small>66.63 Mbps ±1.2% &#128315;1.85x</small></td>
+    <td><code>█████████░░░░░░░</code> <br> <small>2.5 Mbps ±1.7% &#128315;1.71x</small></td>
   </tr>
   <tr>
     <td rowspan="2">Blowfish-448 / ECB</td>
     <td>cipherlib</td>
-    <td><code>████████████████</code> <br> <small><b>707 Mbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>78.69 Mbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>2.74 Mbps</b> &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>1.14 Gbps</b> ±2% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>123 Mbps</b> ±1.8% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>4.29 Mbps</b> ±2% &#127775;</small></td>
   </tr>
   <tr>
     <td>PointyCastle</td>
-    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>1.77 Mbps &#128315;399.76x</small></td>
-    <td><code>█████████████░░░</code> <br> <small>64.31 Mbps &#128315;1.22x</small></td>
-    <td><code>██████████████░░</code> <br> <small>2.34 Mbps &#128315;1.17x</small></td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>467 Kbps ±9.8% &#128315;2438.1x</small></td>
+    <td><code>█████████░░░░░░░</code> <br> <small>66.31 Mbps ±1.1% &#128315;1.86x</small></td>
+    <td><code>█████████░░░░░░░</code> <br> <small>2.5 Mbps ±2.1% &#128315;1.72x</small></td>
   </tr>
   <tr>
     <td rowspan="2">Blowfish-128 / CBC</td>
     <td>cipherlib</td>
-    <td><code>████████████████</code> <br> <small><b>699 Mbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>76.81 Mbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>2.69 Mbps</b> &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>1.13 Gbps</b> ±2.2% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>124 Mbps</b> ±1.8% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>4.29 Mbps</b> ±1.8% &#127775;</small></td>
   </tr>
   <tr>
     <td>PointyCastle</td>
-    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>3.45 Mbps &#128315;202.76x</small></td>
-    <td><code>█████████████░░░</code> <br> <small>62.03 Mbps &#128315;1.24x</small></td>
-    <td><code>██████████████░░</code> <br> <small>2.3 Mbps &#128315;1.17x</small></td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>917 Kbps ±8.4% &#128315;1231.51x</small></td>
+    <td><code>████████░░░░░░░░</code> <br> <small>64.89 Mbps ±0.4% &#128315;1.91x</small></td>
+    <td><code>█████████░░░░░░░</code> <br> <small>2.49 Mbps ±1.7% &#128315;1.73x</small></td>
   </tr>
   <tr>
     <td rowspan="2">Blowfish-256 / CBC</td>
     <td>cipherlib</td>
-    <td><code>████████████████</code> <br> <small><b>689 Mbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>77.55 Mbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>2.72 Mbps</b> &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>1.14 Gbps</b> ±2.1% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>123 Mbps</b> ±2.2% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>4.28 Mbps</b> ±1.7% &#127775;</small></td>
   </tr>
   <tr>
     <td>PointyCastle</td>
-    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>3.52 Mbps &#128315;195.93x</small></td>
-    <td><code>█████████████░░░</code> <br> <small>61.94 Mbps &#128315;1.25x</small></td>
-    <td><code>██████████████░░</code> <br> <small>2.34 Mbps &#128315;1.16x</small></td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>926 Kbps ±7.3% &#128315;1226.09x</small></td>
+    <td><code>████████░░░░░░░░</code> <br> <small>64.56 Mbps ±0.6% &#128315;1.9x</small></td>
+    <td><code>█████████░░░░░░░</code> <br> <small>2.5 Mbps ±1.5% &#128315;1.71x</small></td>
   </tr>
   <tr>
     <td rowspan="2">Blowfish-448 / CBC</td>
     <td>cipherlib</td>
-    <td><code>████████████████</code> <br> <small><b>699 Mbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>79.48 Mbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>2.63 Mbps</b> &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>1.13 Gbps</b> ±2% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>123 Mbps</b> ±1.7% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>4.29 Mbps</b> ±2.1% &#127775;</small></td>
   </tr>
   <tr>
     <td>PointyCastle</td>
-    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>3.48 Mbps &#128315;200.51x</small></td>
-    <td><code>█████████████░░░</code> <br> <small>62.34 Mbps &#128315;1.28x</small></td>
-    <td><code>██████████████░░</code> <br> <small>2.29 Mbps &#128315;1.15x</small></td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>912 Kbps ±8% &#128315;1238.5x</small></td>
+    <td><code>████████░░░░░░░░</code> <br> <small>64.65 Mbps ±0.8% &#128315;1.9x</small></td>
+    <td><code>█████████░░░░░░░</code> <br> <small>2.5 Mbps ±1.6% &#128315;1.71x</small></td>
   </tr>
   <tr>
     <td rowspan="2">Blowfish-128 / CTR</td>
     <td>cipherlib</td>
-    <td><code>████████████████</code> <br> <small><b>763 Mbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>78.47 Mbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>2.79 Mbps</b> &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>1.19 Gbps</b> ±2.1% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>124 Mbps</b> ±1.8% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>4.3 Mbps</b> ±1.8% &#127775;</small></td>
   </tr>
   <tr>
     <td>PointyCastle</td>
-    <td><code>████████░░░░░░░░</code> <br> <small>403 Mbps &#128315;1.9x</small></td>
-    <td><code>█████████████░░░</code> <br> <small>62.67 Mbps &#128315;1.25x</small></td>
-    <td><code>█████████████░░░</code> <br> <small>2.33 Mbps &#128315;1.2x</small></td>
+    <td><code>█████░░░░░░░░░░░</code> <br> <small>350 Mbps ±0.3% &#128315;3.39x</small></td>
+    <td><code>████████░░░░░░░░</code> <br> <small>65.81 Mbps ±1% &#128315;1.88x</small></td>
+    <td><code>█████████░░░░░░░</code> <br> <small>2.49 Mbps ±1.9% &#128315;1.72x</small></td>
   </tr>
   <tr>
     <td rowspan="2">Blowfish-256 / CTR</td>
     <td>cipherlib</td>
-    <td><code>████████████████</code> <br> <small><b>767 Mbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>78.86 Mbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>2.82 Mbps</b> &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>1.19 Gbps</b> ±2.7% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>124 Mbps</b> ±1.9% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>4.3 Mbps</b> ±1.9% &#127775;</small></td>
   </tr>
   <tr>
     <td>PointyCastle</td>
-    <td><code>████████░░░░░░░░</code> <br> <small>406 Mbps &#128315;1.89x</small></td>
-    <td><code>█████████████░░░</code> <br> <small>64.4 Mbps &#128315;1.22x</small></td>
-    <td><code>██████████████░░</code> <br> <small>2.39 Mbps &#128315;1.18x</small></td>
+    <td><code>█████░░░░░░░░░░░</code> <br> <small>350 Mbps ±0.7% &#128315;3.39x</small></td>
+    <td><code>████████░░░░░░░░</code> <br> <small>65.86 Mbps ±0.8% &#128315;1.88x</small></td>
+    <td><code>█████████░░░░░░░</code> <br> <small>2.5 Mbps ±1.6% &#128315;1.72x</small></td>
   </tr>
   <tr>
     <td rowspan="2">Blowfish-448 / CTR</td>
     <td>cipherlib</td>
-    <td><code>████████████████</code> <br> <small><b>787 Mbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>81.16 Mbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>2.78 Mbps</b> &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>1.19 Gbps</b> ±2.7% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>124 Mbps</b> ±2% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>4.31 Mbps</b> ±1.8% &#127775;</small></td>
   </tr>
   <tr>
     <td>PointyCastle</td>
-    <td><code>████████░░░░░░░░</code> <br> <small>413 Mbps &#128315;1.91x</small></td>
-    <td><code>█████████████░░░</code> <br> <small>64.71 Mbps &#128315;1.25x</small></td>
-    <td><code>██████████████░░</code> <br> <small>2.37 Mbps &#128315;1.17x</small></td>
+    <td><code>█████░░░░░░░░░░░</code> <br> <small>351 Mbps ±0.3% &#128315;3.39x</small></td>
+    <td><code>█████████░░░░░░░</code> <br> <small>65.99 Mbps ±0.8% &#128315;1.87x</small></td>
+    <td><code>█████████░░░░░░░</code> <br> <small>2.51 Mbps ±1.8% &#128315;1.72x</small></td>
   </tr>
 </tbody>
 </table>
@@ -1202,49 +1219,48 @@ deterministic but unrelated secret, so the two sides simply fail to agree.
   <tr>
     <td rowspan="2">ML-KEM-512</td>
     <td>cipherlib</td>
-    <td><code>████████████████</code> <br> <small><b>20.1 Mbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>204 Mbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>165 Mbps</b> &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>28.97K ops/s</b> ±1.5% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>24.8K ops/s</b> ±1.2% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>19.49K ops/s</b> ±2.3% &#127775;</small></td>
   </tr>
   <tr>
     <td>pqcrypto</td>
-    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>2.29 Mbps &#128315;8.77x</small></td>
-    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>22.76 Mbps &#128315;8.95x</small></td>
-    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>20.18 Mbps &#128315;8.17x</small></td>
+    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>3.16K ops/s ±0.8% &#128315;9.17x</small></td>
+    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>2.91K ops/s ±0.6% &#128315;8.51x</small></td>
+    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>2.35K ops/s ±1.2% &#128315;8.28x</small></td>
   </tr>
   <tr>
     <td rowspan="2">ML-KEM-768</td>
     <td>cipherlib</td>
-    <td><code>████████████████</code> <br> <small><b>12.4 Mbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>183 Mbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>153 Mbps</b> &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>18.35K ops/s</b> ±1.8% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>15.94K ops/s</b> ±1.8% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>12.99K ops/s</b> ±2.2% &#127775;</small></td>
   </tr>
   <tr>
     <td>pqcrypto</td>
-    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>1.34 Mbps &#128315;9.23x</small></td>
-    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>19.13 Mbps &#128315;9.59x</small></td>
-    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>16.92 Mbps &#128315;9.04x</small></td>
+    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>1.89K ops/s ±1% &#128315;9.72x</small></td>
+    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>1.71K ops/s ±0.9% &#128315;9.33x</small></td>
+    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>1.42K ops/s ±1% &#128315;9.15x</small></td>
   </tr>
   <tr>
     <td rowspan="2">ML-KEM-1024</td>
     <td>cipherlib</td>
-    <td><code>████████████████</code> <br> <small><b>8.11 Mbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>179 Mbps</b> &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>152 Mbps</b> &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>12.1K ops/s</b> ±2.4% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>10.78K ops/s</b> ±1.8% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>8.98K ops/s</b> ±2.8% &#127775;</small></td>
   </tr>
   <tr>
     <td>pqcrypto</td>
-    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>824 Kbps &#128315;9.84x</small></td>
-    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>17.7 Mbps &#128315;10.11x</small></td>
-    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>15.97 Mbps &#128315;9.5x</small></td>
+    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>1.17K ops/s ±1.1% &#128315;10.35x</small></td>
+    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>1.09K ops/s ±1.3% &#128315;9.93x</small></td>
+    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>929.15 ops/s ±0.9% &#128315;9.66x</small></td>
   </tr>
 </tbody>
 </table>
 
-> All benchmarks are done on 36GB _Apple M3 Pro_ using compiled _exe_
+> All benchmarks are done on _AMD Ryzen 7 5800X_ CPU + _3200MHz_ RAM using compiled _exe_
 >
-> Dart SDK version: 3.12.2 (stable) (Tue Jun 9 01:11:39 2026 -0700) on "macos_arm64"
-
+> Dart SDK version: 3.14.2 (stable) (Tue Dec 1 00:07:37 2026 -0800) on "windows_x64"
 <!-- end BENCHMARK.md -->
 
 ## 📄 License
