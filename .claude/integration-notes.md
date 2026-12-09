@@ -55,8 +55,8 @@ the failed checks.
 
 ## Traps
 
-- The app's SDK floor is 2.19 and CI runs it there: no records, patterns,
-  switch expressions or class modifiers.
+- The app's SDK floor is 3.0 and CI runs it there: no language feature
+  newer than 3.0.
 - A 16-byte ChaCha20 or Salsa20 nonce, and a 32-byte extended nonce, carry
   their own counter: passing a counter too throws. Their `iv` is 16 bytes,
   counter included.

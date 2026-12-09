@@ -75,7 +75,8 @@ dart run tool/<cipher>_cache_gen.dart          # regenerate tables (stdout)
 Plain `dart test` adds node. Every `scripts/*.sh` has a `.bat` twin; change
 both. First coverage run: `sh scripts/globals.sh`. pana runs only in CI's
 release matrix. Tests needing `dart:io` get `@Tags(['vm-only'])`; tests that
-need the stable SDK get `@Tags(['stable-only'])` (CI excludes them on 2.19).
+need the stable SDK get `@Tags(['stable-only'])` (CI excludes them on 3.0
+and beta). Put `@Tags`/`@TestOn` on a `library;` directive.
 
 **Skills** (`.claude/skills/<name>/SKILL.md`; other agents: read the file
 before the task):
@@ -104,10 +105,13 @@ Each shared skill reads this repository's notes in
 
 ### 3.1 Language
 
-SDK floor **2.19** (CI tests it on all three OSes): no records, patterns,
-`switch` expressions, class modifiers. Lints are `package:lints/recommended`
-plus extras; `comment_references` (every `[Symbol]` resolves) and
-`combinators_ordering` (alphabetical `show`/`hide`) bite most. Never add
+SDK floor **3.0** (CI tests it on all three OSes): Dart 3.0 features
+(records, patterns, `switch` expressions, class modifiers) are allowed;
+nothing newer: no extension types (3.3), digit separators (3.6), wildcard `_`
+variables (3.7) or null-aware elements (3.8). Keep records and closures out
+of hot loops. Lints are `package:lints/recommended` plus extras;
+`comment_references` (every `[Symbol]` resolves) and `combinators_ordering`
+(alphabetical `show`/`hide`) bite most. Never add
 `// ignore:` or weaken a lint; never add a runtime dependency.
 
 ### 3.2 Files
@@ -131,6 +135,9 @@ private helpers (`_rotl32` is duplicated per file on purpose) → the class.
 | Encrypt ≠ decrypt | `CipherPair`/`StreamCipherPair` with `...Encrypt`/`...Decrypt` | AES-CBC/ECB/GCM/IGE/PCBC/XTS |
 | Authenticated | `AEADStreamCipher<Cipher, Poly1305>` | `ChaCha20Poly1305` |
 
+- A public class nothing subclasses is `final` (modifiers are per file, so
+  a class extended from another file stays open). Open on purpose: the bases
+  in `lib/src/core/`, `AEADCipher`, `AEADStreamCipher` and `Padding`.
 - Private `const X._(...)` + public `factory X(...)` that validates
   (`validateLength`), converts `List<int>` to `Uint8List` exactly once, and
   throws `ArgumentError.value(v, 'name', 'length must be ...')`.
@@ -252,7 +259,7 @@ mode state and auth failure (`'Message authenticity check failed'`, GCM:
 
 **F. Process and tooling**
 
-- **F1.** Post-2.19 syntax passes locally and fails CI.
+- **F1.** Post-3.0 syntax passes locally and fails CI.
 - **F2.** Only `dart analyze --fatal-infos` matches CI.
 - **F3.** Plain `dart test` runs node; iterate with `-p vm`, `preflight` runs
   node.
@@ -269,7 +276,7 @@ mode state and auth failure (`'Message authenticity check failed'`, GCM:
 ## 5. Definition of done
 
 - **Every change:** `preflight` all green; no new dependency, `// ignore:` or
-  post-2.19 syntax; headers present; CHANGELOG bullet under `# _next_` if
+  post-3.0 syntax; headers present; CHANGELOG bullet under `# _next_` if
   user-visible.
 - **New algorithm / mode / AEAD:** every step of the `new-cipher` skill.
 - **Bug fix:** every step of the `bug-fix` skill (notes in

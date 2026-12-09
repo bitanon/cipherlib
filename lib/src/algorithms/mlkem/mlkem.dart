@@ -28,7 +28,7 @@ import 'kpke.dart';
 ///
 /// [fips]: https://doi.org/10.6028/NIST.FIPS.203
 /// [ref]: https://github.com/pq-crystals/kyber
-class MLKEM extends KEMBase {
+final class MLKEM extends KEMBase {
   /// The lattice dimension parameter `k`
   final int k;
 

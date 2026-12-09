@@ -1,9 +1,6 @@
 // Copyright (c) 2026, Sudipto Chandra
 // All rights reserved. Check LICENSE file for details.
 
-// pqcrypto's KEM API returns Dart records, which this package's 2.19 language
-// version cannot reference statically — those call sites go through `dynamic`.
-
 import 'dart:typed_data';
 
 import 'package:cipherlib/cipherlib.dart';
@@ -32,14 +29,14 @@ class CipherlibKeygenBenchmark extends SyncBenchmark {
 }
 
 class PqcryptoKeygenBenchmark extends SyncBenchmark {
-  final dynamic kem;
+  final pqc.KyberKem kem;
 
   PqcryptoKeygenBenchmark(this.kem) : super('pqcrypto');
 
   @override
   Object? run() {
-    final dynamic keys = kem.generateKeyPair(_seed);
-    return [keys.$1, keys.$2];
+    final (ek, dk) = kem.generateKeyPair(_seed);
+    return [ek, dk];
   }
 }
 
@@ -63,7 +60,7 @@ class CipherlibEncapsBenchmark extends SyncBenchmark {
 
 class PqcryptoEncapsBenchmark extends SyncBenchmark {
   final MLKEM other;
-  final dynamic kem;
+  final pqc.KyberKem kem;
   late Uint8List ek;
 
   PqcryptoEncapsBenchmark(this.other, this.kem) : super('pqcrypto');
@@ -75,8 +72,8 @@ class PqcryptoEncapsBenchmark extends SyncBenchmark {
 
   @override
   Object? run() {
-    final dynamic secret = kem.encapsulate(ek, _message);
-    return [secret.$1, secret.$2];
+    final (ct, ss) = kem.encapsulate(ek, _message);
+    return [ct, ss];
   }
 }
 
@@ -102,7 +99,7 @@ class CipherlibDecapsBenchmark extends SyncBenchmark {
 
 class PqcryptoDecapsBenchmark extends SyncBenchmark {
   final MLKEM other;
-  final dynamic kem;
+  final pqc.KyberKem kem;
   late Uint8List dk;
   late Uint8List ct;
 

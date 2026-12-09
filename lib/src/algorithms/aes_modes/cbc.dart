@@ -12,7 +12,7 @@ import '../../utils/typed_data.dart';
 import '../padding.dart';
 
 /// Provides encryption for AES cipher in CBC mode.
-class AESInCBCModeEncrypt extends StreamCipher with SaltedCipher {
+final class AESInCBCModeEncrypt extends StreamCipher with SaltedCipher {
   @override
   String get name => "AES#encrypt/CBC/${padding.name}";
 
@@ -155,7 +155,7 @@ class AESInCBCModeEncrypt extends StreamCipher with SaltedCipher {
 }
 
 /// Provides decryption for AES cipher in CBC mode.
-class AESInCBCModeDecrypt extends StreamCipher with SaltedCipher {
+final class AESInCBCModeDecrypt extends StreamCipher with SaltedCipher {
   @override
   String get name => "AES#decrypt/CBC/${padding.name}";
 
@@ -282,7 +282,7 @@ class AESInCBCModeDecrypt extends StreamCipher with SaltedCipher {
 }
 
 /// Provides encryption and decryption for AES cipher in CBC mode.
-class AESInCBCMode extends StreamCipherPair with SaltedCipher {
+final class AESInCBCMode extends StreamCipherPair with SaltedCipher {
   @override
   String get name => "AES/CBC/${padding.name}";
 

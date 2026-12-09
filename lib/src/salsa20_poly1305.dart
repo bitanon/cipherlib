@@ -18,7 +18,7 @@ import 'utils/nonce.dart';
 /// ```dart
 /// final algo = Salsa20(key, nonce, counter).poly1305(aad);
 /// ```
-class Salsa20Poly1305 extends AEADStreamCipher<Salsa20, Poly1305>
+final class Salsa20Poly1305 extends AEADStreamCipher<Salsa20, Poly1305>
     with SaltedCipher {
   const Salsa20Poly1305._(super.cipher, super.algo);
 

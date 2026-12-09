@@ -1,9 +1,8 @@
 // Copyright (c) 2026, Sudipto Chandra
 // All rights reserved. Check LICENSE file for details.
 
-// ignore_for_file: library_annotations
-
 @TestOn('vm')
+library;
 
 import 'dart:ffi';
 import 'dart:typed_data';

@@ -1,3 +1,27 @@
+# _next_
+
+Requires Dart 3.0, on hashlib 4.0.0; the cipher classes are now `final`.
+
+- 💥 **Breaking Changes**
+  - Requires Dart 3.0.
+  - The cipher and mode classes (`AES`, `Blowfish`, `Twofish`, every
+    `AESIn*Mode*`, `BlowfishIn*Mode*` and `TwofishIn*Mode*` class,
+    `ChaCha20`, `XChaCha20`, `Salsa20`, `XSalsa20`, `XOR`, the four
+    `*Poly1305` AEADs, `MLKEM`), the AEAD results (`AEADResult`,
+    `AEADResultWithIV`, `AEADStreamResult`, `AEADStreamResultWithIV`) and
+    `Nonce`, `Nonce64`, `Nonce128` are now `final`: they can no longer be
+    extended or implemented outside the package. The bases stay open for
+    your own ciphers, modes and KEMs: `CipherBase`, `Cipher`, `StreamCipher`,
+    `CipherPair`, `StreamCipherPair`, the `SaltedCipher` mixin, `KEMBase`,
+    `AEADCipher`, `AEADStreamCipher`, `Padding`, and `AESCore`,
+    `BlowfishCore`, `TwofishCore`.
+- 📦 **Dependencies**
+  - Bump `hashlib` to `^4.0.0`. `package:cipherlib/hashlib.dart`,
+    `codecs.dart` and `random.dart` re-export it and carry its breaking
+    changes: its algorithm classes are `final`, and `HashRegistry`,
+    `BlockHashRegistry` and `HashBase.stringStraem` are removed (use
+    `stringStream`). See the hashlib 4.0.0 changelog.
+
 # 0.8.0
 
 Security fixes in the Poly1305 AEADs and AES-GCM, faster ciphers on the VM, on hashlib 3.0.0.

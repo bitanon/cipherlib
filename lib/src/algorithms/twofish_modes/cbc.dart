@@ -12,7 +12,7 @@ import '../../utils/typed_data.dart';
 import '../padding.dart';
 
 /// Provides encryption for Twofish cipher in CBC mode.
-class TwofishInCBCModeEncrypt extends StreamCipher with SaltedCipher {
+final class TwofishInCBCModeEncrypt extends StreamCipher with SaltedCipher {
   @override
   String get name => "Twofish#encrypt/CBC/${padding.name}";
 
@@ -153,7 +153,7 @@ class TwofishInCBCModeEncrypt extends StreamCipher with SaltedCipher {
 }
 
 /// Provides decryption for Twofish cipher in CBC mode.
-class TwofishInCBCModeDecrypt extends StreamCipher with SaltedCipher {
+final class TwofishInCBCModeDecrypt extends StreamCipher with SaltedCipher {
   @override
   String get name => "Twofish#decrypt/CBC/${padding.name}";
 
@@ -278,7 +278,7 @@ class TwofishInCBCModeDecrypt extends StreamCipher with SaltedCipher {
 }
 
 /// Provides encryption and decryption for Twofish cipher in CBC mode.
-class TwofishInCBCMode extends StreamCipherPair with SaltedCipher {
+final class TwofishInCBCMode extends StreamCipherPair with SaltedCipher {
   @override
   String get name => "Twofish/CBC/${padding.name}";
 

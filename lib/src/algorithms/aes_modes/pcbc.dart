@@ -12,7 +12,7 @@ import '../../utils/typed_data.dart';
 import '../padding.dart';
 
 /// Provides encryption for AES cipher in PCBC mode.
-class AESInPCBCModeEncrypt extends StreamCipher with SaltedCipher {
+final class AESInPCBCModeEncrypt extends StreamCipher with SaltedCipher {
   @override
   String get name => "AES#encrypt/PCBC/${padding.name}";
 
@@ -175,7 +175,7 @@ class AESInPCBCModeEncrypt extends StreamCipher with SaltedCipher {
 }
 
 /// Provides decryption for AES cipher in PCBC mode.
-class AESInPCBCModeDecrypt extends StreamCipher with SaltedCipher {
+final class AESInPCBCModeDecrypt extends StreamCipher with SaltedCipher {
   @override
   String get name => "AES#decrypt/PCBC/${padding.name}";
 
@@ -312,7 +312,7 @@ class AESInPCBCModeDecrypt extends StreamCipher with SaltedCipher {
 }
 
 /// Provides encryption and decryption for AES cipher in PCBC mode.
-class AESInPCBCMode extends StreamCipherPair with SaltedCipher {
+final class AESInPCBCMode extends StreamCipherPair with SaltedCipher {
   @override
   String get name => "AES/PCBC/${padding.name}";
 

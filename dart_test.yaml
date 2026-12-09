@@ -12,7 +12,7 @@ tags:
       vm:
         skip: false
   # Tests that only run on the stable Dart SDK.
-  # CI excludes this tag with `-x stable-only` on Dart 2.19.
+  # CI excludes this tag with `-x stable-only` on Dart 3.0 and beta.
   stable-only: {}
 
 presets:

@@ -62,8 +62,8 @@ Traps found in review:
   `"AES-192 / <MODE>"`, `"AES-256 / <MODE>"`, in mode order.
 - `blockCiphers`: `"<Cipher>-<bits> / <MODE>"` per key size.
 - KEMs: `mlkem.kemGroups`, one entry per parameter set.
-- A package that does not support Dart 2.19 needs the CI step that removes
-  it on 2.19 (see `pqcrypto` in `.github/workflows/test.yml`).
+- A package that does not support Dart 3.0 needs the CI step that removes
+  it on 3.0 (see `pqcrypto` in `.github/workflows/test.yml`).
 
 ### Check
 

@@ -25,7 +25,7 @@ export 'core/blowfish.dart';
 ///
 /// [spec]: https://www.schneier.com/academic/blowfish/
 /// [aes]: https://doi.org/10.6028/NIST.FIPS.197-upd1
-class Blowfish {
+final class Blowfish {
   /// The key for encryption and decryption
   final List<int> key;
 

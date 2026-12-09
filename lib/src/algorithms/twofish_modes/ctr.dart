@@ -14,7 +14,7 @@ import '../padding.dart';
 int _mask32 = 0xFFFFFFFF;
 
 /// Provides Twofish cipher in CTR mode.
-class TwofishInCTRModeCipher extends StreamCipher with SaltedCipher {
+final class TwofishInCTRModeCipher extends StreamCipher with SaltedCipher {
   @override
   String get name => "Twofish#cipher/CTR/${Padding.none.name}";
 
@@ -175,7 +175,7 @@ class TwofishInCTRModeCipher extends StreamCipher with SaltedCipher {
 }
 
 /// Provides encryption and decryption for Twofish cipher in CTR mode.
-class TwofishInCTRMode extends StreamCipherPair with SaltedCipher {
+final class TwofishInCTRMode extends StreamCipherPair with SaltedCipher {
   @override
   String get name => "Twofish/CTR/${Padding.none.name}";
 

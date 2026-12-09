@@ -13,7 +13,7 @@ import '../padding.dart';
 /// This implementation is derived from [RFC 3610 - Counter with CBC-MAC][rfc].
 ///
 /// [rfc]: https://datatracker.ietf.org/doc/html/rfc3610
-class AESInCCMModeCipherCore {
+final class AESInCCMModeCipherCore {
   final Uint8List key;
   final Uint8List nonce;
   final Uint8List? aad;
@@ -202,7 +202,7 @@ class AESInCCMModeCipherCore {
 }
 
 /// Provides AES cipher in CCM mode for encryption.
-class AESInCCMModeEncrypt extends StreamCipher with SaltedCipher {
+final class AESInCCMModeEncrypt extends StreamCipher with SaltedCipher {
   @override
   String get name => "AES#encrypt/CCM/${Padding.none.name}";
 
@@ -242,7 +242,7 @@ class AESInCCMModeEncrypt extends StreamCipher with SaltedCipher {
 }
 
 /// Provides AES cipher in CCM mode for decryption.
-class AESInCCMModeDecrypt extends StreamCipher with SaltedCipher {
+final class AESInCCMModeDecrypt extends StreamCipher with SaltedCipher {
   @override
   String get name => "AES#decrypt/CCM/${Padding.none.name}";
 
@@ -282,7 +282,7 @@ class AESInCCMModeDecrypt extends StreamCipher with SaltedCipher {
 }
 
 /// Provides encryption and decryption for AES cipher in CCM mode.
-class AESInCCMMode extends StreamCipherPair with SaltedCipher {
+final class AESInCCMMode extends StreamCipherPair with SaltedCipher {
   @override
   String get name => "AES/CCM/${Padding.none.name}";
 

@@ -15,7 +15,7 @@ import '../padding.dart';
 int _mask32 = 0xFFFFFFFF;
 
 /// Provides AES cipher in CTR mode.
-class AESInCTRModeCipher extends StreamCipher with SaltedCipher {
+final class AESInCTRModeCipher extends StreamCipher with SaltedCipher {
   @override
   String get name => "AES#cipher/CTR/${Padding.none.name}";
 
@@ -181,7 +181,7 @@ class AESInCTRModeCipher extends StreamCipher with SaltedCipher {
 }
 
 /// Provides encryption and decryption for AES cipher in CTR mode.
-class AESInCTRMode extends StreamCipherPair with SaltedCipher {
+final class AESInCTRMode extends StreamCipherPair with SaltedCipher {
   @override
   String get name => "AES/CTR/${Padding.none.name}";
 

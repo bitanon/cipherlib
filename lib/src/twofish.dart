@@ -20,7 +20,7 @@ export 'core/twofish.dart';
 /// This implementation is based on the [Twofish][spec] specification.
 ///
 /// [spec]: https://www.schneier.com/academic/twofish/
-class Twofish {
+final class Twofish {
   /// The key for encryption and decryption
   final List<int> key;
 

@@ -12,7 +12,7 @@ import '../../utils/typed_data.dart';
 import '../padding.dart';
 
 /// Provides encryption for AES cipher in IGE mode.
-class AESInIGEModeEncrypt extends StreamCipher with SaltedCipher {
+final class AESInIGEModeEncrypt extends StreamCipher with SaltedCipher {
   @override
   String get name => "AES#encrypt/IGE/${padding.name}";
 
@@ -202,7 +202,7 @@ class AESInIGEModeEncrypt extends StreamCipher with SaltedCipher {
 }
 
 /// Provides decryption for AES cipher in IGE mode.
-class AESInIGEModeDecrypt extends StreamCipher with SaltedCipher {
+final class AESInIGEModeDecrypt extends StreamCipher with SaltedCipher {
   @override
   String get name => "AES#decrypt/IGE/${padding.name}";
 
@@ -354,7 +354,7 @@ class AESInIGEModeDecrypt extends StreamCipher with SaltedCipher {
 }
 
 /// Provides encryption and decryption for AES cipher in IGE mode.
-class AESInIGEMode extends StreamCipherPair with SaltedCipher {
+final class AESInIGEMode extends StreamCipherPair with SaltedCipher {
   @override
   String get name => "AES/IGE/${padding.name}";
 

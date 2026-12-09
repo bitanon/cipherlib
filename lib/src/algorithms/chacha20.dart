@@ -20,7 +20,7 @@ const int _mask32 = 0xFFFFFFFF;
 ///
 /// See also:
 /// - [XChaCha20] for better security with 192-bit nonce
-class ChaCha20 extends StreamCipher with SaltedCipher {
+final class ChaCha20 extends StreamCipher with SaltedCipher {
   @override
   String get name => "ChaCha20";
 
@@ -453,7 +453,7 @@ class ChaCha20 extends StreamCipher with SaltedCipher {
 ///
 /// See also:
 /// - [ChaCha20]
-class XChaCha20 extends StreamCipher with SaltedCipher {
+final class XChaCha20 extends StreamCipher with SaltedCipher {
   @override
   String get name => "XChaCha20";
 

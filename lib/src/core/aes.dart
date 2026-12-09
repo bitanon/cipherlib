@@ -282,18 +282,13 @@ abstract class AESCore {
   /// ------------------------------------------------------------
 
   /// Expands the key for AES encryption.
-  static Uint32List $expandEncryptionKey(Uint32List key) {
-    switch (key.lengthInBytes) {
-      case 16: // 128-bit
-        return _expandEncryptionKey128bit(key);
-      case 24: // 192-bit
-        return _expandEncryptionKey192bit(key);
-      case 32: // 256-bit
-        return _expandEncryptionKey256bit(key);
-      default:
-        throw StateError('Key must be 128, 192, or 256 bits long');
-    }
-  }
+  static Uint32List $expandEncryptionKey(Uint32List key) =>
+      switch (key.lengthInBytes) {
+        16 => _expandEncryptionKey128bit(key), // 128-bit
+        24 => _expandEncryptionKey192bit(key), // 192-bit
+        32 => _expandEncryptionKey256bit(key), // 256-bit
+        _ => throw StateError('Key must be 128, 192, or 256 bits long'),
+      };
 
   /// Encrypts a plaintext block in big-endian mode.
   ///

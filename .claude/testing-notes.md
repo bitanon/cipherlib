@@ -22,7 +22,7 @@ test/
                        (correctness), counters (counter_boundary),
                        out-of-range values (list_values), nonces
   fixtures/            bulk vectors, <cipher>_vectors.dart: maps of hex
-                       strings, since the 2.19 floor has no records
+                       strings
   utils.dart           inputTypes, expectInputTypesAgree
 ```
 

@@ -119,7 +119,7 @@ class AEADCipher<C extends Cipher, M extends MACHashBase> implements Cipher {
 }
 
 /// The result from AEAD ciphers
-class AEADResult {
+final class AEADResult {
   const AEADResult._(this.data, this.mac);
 
   /// The output message
@@ -137,7 +137,7 @@ class AEADResult {
 }
 
 /// The result from AEAD ciphers having an IV or nonce
-class AEADResultWithIV extends AEADResult {
+final class AEADResultWithIV extends AEADResult {
   const AEADResultWithIV._(
     super.data,
     super.mac,
@@ -248,7 +248,7 @@ class AEADStreamCipher<C extends StreamCipher, M extends MACHashBase>
 }
 
 /// The result from AEAD stream ciphers
-class AEADStreamResult extends Stream<Uint8List> {
+final class AEADStreamResult extends Stream<Uint8List> {
   final Stream<Uint8List> _stream;
   AEADStreamResult._(this._stream, this.mac);
 
@@ -284,7 +284,7 @@ class AEADStreamResult extends Stream<Uint8List> {
 }
 
 /// The result from AEAD stream ciphers having an IV or nonce
-class AEADStreamResultWithIV extends AEADStreamResult {
+final class AEADStreamResultWithIV extends AEADStreamResult {
   AEADStreamResultWithIV._(super._stream, super._mac, this.iv) : super._();
 
   /// The nonce or initialization vector

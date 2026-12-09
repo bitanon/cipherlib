@@ -25,7 +25,7 @@ import 'utils/nonce.dart';
 /// This implementation is based on the [RFC-8439][rfc]
 ///
 /// [rfc]: https://www.rfc-editor.org/rfc/rfc8439.html
-class ChaCha20Poly1305 extends AEADStreamCipher<ChaCha20, Poly1305>
+final class ChaCha20Poly1305 extends AEADStreamCipher<ChaCha20, Poly1305>
     with SaltedCipher {
   const ChaCha20Poly1305._(super.cipher, super.algo);
 

@@ -53,7 +53,7 @@ const int _mask32 = 0xFFFFFFFF;
 /// This implementation is based on the [<Spec-Name>][spec]
 ///
 /// [spec]: <spec URL>
-class <Name> extends StreamCipher with SaltedCipher {
+final class <Name> extends StreamCipher with SaltedCipher {
   @override
   String get name => "<Name>";
 
@@ -90,7 +90,7 @@ class <Name> extends StreamCipher with SaltedCipher {
 
 House rules that apply here (from AGENTS.md §3.3, §4):
 
-- No Dart syntax newer than 2.19.
+- No Dart syntax newer than 3.0. The class is `final` (AGENTS.md §3.3).
 - Validate in the `factory`, throw `ArgumentError.value(v, 'name', 'length
   must be ...')`. Never throw strings.
 - Convert inputs to `Uint8List` exactly once at the factory boundary. If the
@@ -104,9 +104,9 @@ House rules that apply here (from AGENTS.md §3.3, §4):
 - **If the cipher derives a subkey from the nonce** (X-variant pattern) or
   feeds a MAC: override `resetIV()` to re-derive everything after
   `super.resetIV()`. Missing this causes keystream reuse (AGENTS.md §4.C2).
-- For AEAD: create the `<Cipher>Poly1305 extends AEADStreamCipher` class plus
-  an `extension <Cipher>ExtensionForPoly1305 on <Cipher>` with a `.poly1305()`
-  method.
+- For AEAD: create `final class <Cipher>Poly1305 extends AEADStreamCipher`
+  plus an `extension <Cipher>ExtensionForPoly1305 on <Cipher>` with a
+  `.poly1305()` method.
 
 ## Step 2 — Barrel wiring
 
@@ -200,9 +200,8 @@ decrypt-side macs must be asserted **different** (`isNot(equals(...))`);
 
 Bulk vectors (more than ~5): put them in `test/fixtures/<name>_vectors.dart`
 as the `testing` skill describes, named in camelCase after the cipher
-(`xchacha20Vectors`). The SDK floor (2.19) has no records, so use a
-`List<Map<String, String>>` with hex-string values, source URL in a comment
-at the top. Model: `test/fixtures/xchacha20_vectors.dart`.
+(`xchacha20Vectors`): a `List<Map<String, String>>` with hex-string values,
+source URL in a comment at the top. Model: `test/fixtures/xchacha20_vectors.dart`.
 
 ## Step 4 — Cross-library parity (if applicable)
 

@@ -10,7 +10,7 @@
 
 <p align="center">
   <a href="https://pub.dev/packages/cipherlib"><img src="https://img.shields.io/pub/v/cipherlib?label=pub" alt="package version"></a>
-  <a href="https://dart.dev/guides/whats-new"><img src="https://img.shields.io/badge/dart-%3E%3D%202.19.0-0175C2?logo=dart&amp;logoColor=white" alt="dart support"></a>
+  <a href="https://dart.dev/guides/whats-new"><img src="https://img.shields.io/badge/dart-%3E%3D%203.0.0-0175C2?logo=dart&amp;logoColor=white" alt="dart support"></a>
   <a href="https://pub.dev/packages/cipherlib/score"><img src="https://img.shields.io/pub/likes/cipherlib?logo=dart" alt="likes"></a>
   <a href="https://pub.dev/packages/cipherlib/score"><img src="https://img.shields.io/pub/points/cipherlib?logo=dart&amp;color=teal" alt="pub points"></a>
   <a href="https://codecov.io/gh/bitanon/cipherlib"><img src="https://codecov.io/gh/bitanon/cipherlib/graph/badge.svg?token=ISIYJ8MNI0" alt="codecov"></a>

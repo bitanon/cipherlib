@@ -14,7 +14,7 @@ import '../padding.dart';
 int _mask32 = 0xFFFFFFFF;
 
 /// Provides Blowfish cipher in CTR mode.
-class BlowfishInCTRModeCipher extends StreamCipher with SaltedCipher {
+final class BlowfishInCTRModeCipher extends StreamCipher with SaltedCipher {
   @override
   String get name => "Blowfish#cipher/CTR/${Padding.none.name}";
 
@@ -152,7 +152,7 @@ class BlowfishInCTRModeCipher extends StreamCipher with SaltedCipher {
 }
 
 /// Provides encryption and decryption for Blowfish cipher in CTR mode.
-class BlowfishInCTRMode extends StreamCipherPair with SaltedCipher {
+final class BlowfishInCTRMode extends StreamCipherPair with SaltedCipher {
   @override
   String get name => "Blowfish/CTR/${Padding.none.name}";
 

@@ -10,7 +10,7 @@ import '../../utils/typed_data.dart';
 import '../padding.dart';
 
 /// Provides encryption for Twofish cipher in ECB mode.
-class TwofishInECBModeEncrypt extends StreamCipher {
+final class TwofishInECBModeEncrypt extends StreamCipher {
   @override
   String get name => "Twofish#encrypt/ECB/${padding.name}";
 
@@ -124,7 +124,7 @@ class TwofishInECBModeEncrypt extends StreamCipher {
 }
 
 /// Provides decryption for Twofish cipher in ECB mode.
-class TwofishInECBModeDecrypt extends StreamCipher {
+final class TwofishInECBModeDecrypt extends StreamCipher {
   @override
   String get name => "Twofish#decrypt/ECB/${padding.name}";
 
@@ -213,7 +213,7 @@ class TwofishInECBModeDecrypt extends StreamCipher {
 }
 
 /// Provides encryption and decryption for Twofish cipher in ECB mode.
-class TwofishInECBMode extends StreamCipherPair {
+final class TwofishInECBMode extends StreamCipherPair {
   @override
   String get name => "Twofish/ECB/${padding.name}";
 

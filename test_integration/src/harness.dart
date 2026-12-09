@@ -12,7 +12,7 @@ import 'package:cipherlib/codecs.dart';
 // is the job of the unit tests in ../test, so no published vectors are
 // checked here.
 //
-// The code stays within Dart 2.19, the package's lowest supported SDK.
+// The code stays within Dart 3.0, the package's lowest supported SDK.
 
 const text = 'A not very secret message';
 

@@ -10,7 +10,7 @@ import '../../utils/typed_data.dart';
 import '../padding.dart';
 
 /// Provides encryption for AES cipher in ECB mode.
-class AESInECBModeEncrypt extends StreamCipher {
+final class AESInECBModeEncrypt extends StreamCipher {
   @override
   String get name => "AES#encrypt/ECB/${padding.name}";
 
@@ -126,7 +126,7 @@ class AESInECBModeEncrypt extends StreamCipher {
 }
 
 /// Provides decryption for AES cipher in ECB mode.
-class AESInECBModeDecrypt extends StreamCipher {
+final class AESInECBModeDecrypt extends StreamCipher {
   @override
   String get name => "AES#decrypt/ECB/${padding.name}";
 
@@ -217,7 +217,7 @@ class AESInECBModeDecrypt extends StreamCipher {
 }
 
 /// Provides encryption and decryption for AES cipher in ECB mode.
-class AESInECBMode extends StreamCipherPair {
+final class AESInECBMode extends StreamCipherPair {
   @override
   String get name => "AES/ECB/${padding.name}";
 

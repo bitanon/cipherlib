@@ -35,7 +35,7 @@ export 'core/aes.dart';
 ///
 /// AES is known for its high speed and strong security, making it suitable for
 /// various applications,including data protection in software and hardware.
-class AES {
+final class AES {
   /// The key for encryption and decryption
   final List<int> key;
 

@@ -10,7 +10,7 @@ import '../../utils/typed_data.dart';
 import '../padding.dart';
 
 /// Provides encryption for Blowfish cipher in ECB mode.
-class BlowfishInECBModeEncrypt extends StreamCipher {
+final class BlowfishInECBModeEncrypt extends StreamCipher {
   @override
   String get name => "Blowfish#encrypt/ECB/${padding.name}";
 
@@ -116,7 +116,7 @@ class BlowfishInECBModeEncrypt extends StreamCipher {
 }
 
 /// Provides decryption for Blowfish cipher in ECB mode.
-class BlowfishInECBModeDecrypt extends StreamCipher {
+final class BlowfishInECBModeDecrypt extends StreamCipher {
   @override
   String get name => "Blowfish#decrypt/ECB/${padding.name}";
 
@@ -199,7 +199,7 @@ class BlowfishInECBModeDecrypt extends StreamCipher {
 }
 
 /// Provides encryption and decryption for Blowfish cipher in ECB mode.
-class BlowfishInECBMode extends StreamCipherPair {
+final class BlowfishInECBMode extends StreamCipherPair {
   @override
   String get name => "Blowfish/ECB/${padding.name}";
 

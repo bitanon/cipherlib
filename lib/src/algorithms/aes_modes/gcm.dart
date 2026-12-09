@@ -23,7 +23,7 @@ const List<int> _rem4bit = <int>[
 /// This implementation is derived from [NIST GCM Specification][spec].
 ///
 /// [spec]: https://csrc.nist.rip/groups/ST/toolkit/BCM/documents/proposedmodes/gcm/gcm-spec.pdf
-class AESInGCMModeCipherCore {
+final class AESInGCMModeCipherCore {
   final int tagSize;
   final Uint8List iv;
   final Uint8List key;
@@ -535,7 +535,7 @@ class AESInGCMModeCipherCore {
 }
 
 /// Provides AES cipher in GCM mode for encryption.
-class AESInGCMModeEncrypt extends StreamCipher with SaltedCipher {
+final class AESInGCMModeEncrypt extends StreamCipher with SaltedCipher {
   @override
   String get name => "AES#encrypt/GCM/${Padding.none.name}";
 
@@ -572,7 +572,7 @@ class AESInGCMModeEncrypt extends StreamCipher with SaltedCipher {
 }
 
 /// Provides AES cipher in GCM mode for decryption.
-class AESInGCMModeDecrypt extends StreamCipher with SaltedCipher {
+final class AESInGCMModeDecrypt extends StreamCipher with SaltedCipher {
   @override
   String get name => "AES#decrypt/GCM/${Padding.none.name}";
 
@@ -609,7 +609,7 @@ class AESInGCMModeDecrypt extends StreamCipher with SaltedCipher {
 }
 
 /// Provides encryption and decryption for AES cipher in GCM mode.
-class AESInGCMMode extends StreamCipherPair with SaltedCipher {
+final class AESInGCMMode extends StreamCipherPair with SaltedCipher {
   @override
   String get name => "AES/GCM/${Padding.none.name}";
 

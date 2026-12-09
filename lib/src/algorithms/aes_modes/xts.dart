@@ -41,7 +41,7 @@ void _multiplyAlpha(Uint32List T) {
 /// Cryptographic Protection of Data on Block-Oriented Storage Devices][spec].
 ///
 /// [spec]: https://ieeexplore.ieee.org/document/8637988
-class AESInXTSModeEncrypt extends StreamCipher with SaltedCipher {
+final class AESInXTSModeEncrypt extends StreamCipher with SaltedCipher {
   @override
   String get name => "AES#encrypt/XTS/${Padding.none.name}";
 
@@ -222,7 +222,7 @@ class AESInXTSModeEncrypt extends StreamCipher with SaltedCipher {
 /// Cryptographic Protection of Data on Block-Oriented Storage Devices][spec].
 ///
 /// [spec]: https://ieeexplore.ieee.org/document/8637988
-class AESInXTSModeDecrypt extends StreamCipher with SaltedCipher {
+final class AESInXTSModeDecrypt extends StreamCipher with SaltedCipher {
   @override
   String get name => "AES#decrypt/XTS/${Padding.none.name}";
 
@@ -414,7 +414,7 @@ class AESInXTSModeDecrypt extends StreamCipher with SaltedCipher {
 }
 
 /// Provides encryption and decryption for AES cipher in XTS mode.
-class AESInXTSMode extends StreamCipherPair with SaltedCipher {
+final class AESInXTSMode extends StreamCipherPair with SaltedCipher {
   @override
   String get name => "AES/XTS/${Padding.none.name}";
 

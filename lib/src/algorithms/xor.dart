@@ -14,7 +14,7 @@ import '../utils/typed_data.dart';
 /// This implementation is based on [XOR cipher][wiki] from Wikipedia.
 ///
 /// [wiki]: https://en.wikipedia.org/wiki/XOR_cipher
-class XOR extends StreamCipher {
+final class XOR extends StreamCipher {
   @override
   final String name = "XOR";
 

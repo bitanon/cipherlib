@@ -12,7 +12,7 @@ import '../../utils/typed_data.dart';
 import '../padding.dart';
 
 /// Provides encryption for Blowfish cipher in CBC mode.
-class BlowfishInCBCModeEncrypt extends StreamCipher with SaltedCipher {
+final class BlowfishInCBCModeEncrypt extends StreamCipher with SaltedCipher {
   @override
   String get name => "Blowfish#encrypt/CBC/${padding.name}";
 
@@ -141,7 +141,7 @@ class BlowfishInCBCModeEncrypt extends StreamCipher with SaltedCipher {
 }
 
 /// Provides decryption for Blowfish cipher in CBC mode.
-class BlowfishInCBCModeDecrypt extends StreamCipher with SaltedCipher {
+final class BlowfishInCBCModeDecrypt extends StreamCipher with SaltedCipher {
   @override
   String get name => "Blowfish#decrypt/CBC/${padding.name}";
 
@@ -250,7 +250,7 @@ class BlowfishInCBCModeDecrypt extends StreamCipher with SaltedCipher {
 }
 
 /// Provides encryption and decryption for Blowfish cipher in CBC mode.
-class BlowfishInCBCMode extends StreamCipherPair with SaltedCipher {
+final class BlowfishInCBCMode extends StreamCipherPair with SaltedCipher {
   @override
   String get name => "Blowfish/CBC/${padding.name}";
 

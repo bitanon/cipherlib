@@ -1,16 +1,12 @@
 // Copyright (c) 2026, Sudipto Chandra
 // All rights reserved. Check LICENSE file for details.
 
-// ignore_for_file: library_annotations
-
-// Every pqcrypto version requires Dart SDK 3.10+, so on the 2.19 floor pub
+// Every pqcrypto version requires Dart SDK 3.10+, so on the 3.0 floor pub
 // cannot resolve `pqcrypto: any` and this file cannot compile. The generic
 // `stable-only` tag lets CI exclude it (`-x stable-only`) on non-stable SDKs,
 // where the file is skipped at the parse phase before it is ever compiled.
-// pqcrypto's KEM API returns Dart records, which this package's 2.19 language
-// version cannot reference statically — those call sites go through `dynamic`
-// so the file stays parseable by the 2.19 front end.
 @Tags(['stable-only'])
+library;
 
 import 'dart:typed_data' show Uint8List;
 
@@ -33,10 +29,10 @@ void main() {
         for (int i = 0; i < 10; ++i) {
           final seed = randomBytes(64);
           final keys = kem.keygen(seed: seed);
-          final kp = (other as dynamic).generateKeyPair(seed);
-          expect(toHex(kp.$1 as Uint8List), toHex(keys.encapsulationKey),
+          final (ek, dk) = other.generateKeyPair(seed);
+          expect(toHex(ek), toHex(keys.encapsulationKey),
               reason: '${kem.name} ek [round: $i]');
-          expect(toHex(kp.$2 as Uint8List), toHex(keys.decapsulationKey),
+          expect(toHex(dk), toHex(keys.decapsulationKey),
               reason: '${kem.name} dk [round: $i]');
         }
       });
@@ -47,10 +43,10 @@ void main() {
           final keys = kem.keygen();
           final m = randomBytes(32);
           final enc = kem.$encaps(keys.encapsulationKey, m);
-          final cs = (other as dynamic).encapsulate(keys.encapsulationKey, m);
-          expect(toHex(cs.$1 as Uint8List), toHex(enc.cipherText),
+          final (ct, ss) = other.encapsulate(keys.encapsulationKey, m);
+          expect(toHex(ct), toHex(enc.cipherText),
               reason: '${kem.name} ct [round: $i]');
-          expect(enc.sharedSecret.isEqual(cs.$2 as Uint8List), isTrue,
+          expect(enc.sharedSecret.isEqual(ss), isTrue,
               reason: '${kem.name} ss [round: $i]');
         }
       });

@@ -36,7 +36,7 @@ abstract class _NonceBase extends ByteCollector {
 }
 
 /// Random initialization vector builder.
-class Nonce extends _NonceBase {
+final class Nonce extends _NonceBase {
   const Nonce._(this.bytes);
 
   /// Create a nonce with zeros
@@ -106,7 +106,7 @@ class Nonce extends _NonceBase {
 }
 
 /// The 64-bit initialization vector builder.
-class Nonce64 extends Nonce {
+final class Nonce64 extends Nonce {
   const Nonce64._(super.bytes) : super._();
 
   /// Create a 64-bit nonce with zeros
@@ -172,7 +172,7 @@ class Nonce64 extends Nonce {
 }
 
 /// The 128-bit initialization vector builder.
-class Nonce128 extends Nonce {
+final class Nonce128 extends Nonce {
   const Nonce128._(super.bytes) : super._();
 
   /// Create a 128-bit nonce with zeros

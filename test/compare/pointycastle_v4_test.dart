@@ -1,14 +1,13 @@
 // Copyright (c) 2026, Sudipto Chandra
 // All rights reserved. Check LICENSE file for details.
 
-// ignore_for_file: library_annotations
-
 // The Blowfish and Twofish engines only exist in pointycastle >= 4.0.0, which
-// requires Dart SDK 3.2+. On the 2.19 floor pub resolves an older pointycastle
+// requires Dart SDK 3.2+. On the 3.0 floor pub resolves an older pointycastle
 // without these libraries, so this file cannot compile there. The generic
 // `stable-only` tag lets CI exclude it (`-x stable-only`) on non-stable SDKs,
 // where the file is skipped at the parse phase before it is ever compiled.
 @Tags(['vm-only', 'stable-only'])
+library;
 
 import 'dart:typed_data' show Uint8List;
 

@@ -14,7 +14,7 @@ import '../padding.dart';
 // TODO: can we use bits instead of blocks of bytes for (sbyte)?
 
 /// Provides encryption for AES cipher in CFB mode.
-class AESInCFBModeCipher extends StreamCipher with SaltedCipher {
+final class AESInCFBModeCipher extends StreamCipher with SaltedCipher {
   @override
   String get name =>
       "AES#${forEncryption ? 'encrypt' : 'decrypt'}/CFB/${Padding.none.name}";
@@ -131,7 +131,7 @@ class AESInCFBModeCipher extends StreamCipher with SaltedCipher {
 }
 
 /// Provides encryption and decryption for AES cipher in CFB mode.
-class AESInCFBMode extends StreamCipherPair with SaltedCipher {
+final class AESInCFBMode extends StreamCipherPair with SaltedCipher {
   @override
   String get name => "AES/CFB/${Padding.none.name}";
 

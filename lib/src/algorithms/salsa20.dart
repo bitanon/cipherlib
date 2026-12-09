@@ -20,7 +20,7 @@ const int _mask32 = 0xFFFFFFFF;
 ///
 /// See also:
 /// - [XSalsa20] for better security with 192-bit nonce
-class Salsa20 extends StreamCipher with SaltedCipher {
+final class Salsa20 extends StreamCipher with SaltedCipher {
   @override
   String get name => "Salsa20";
 
@@ -382,7 +382,7 @@ class Salsa20 extends StreamCipher with SaltedCipher {
 ///
 /// See also:
 /// - [Salsa20]
-class XSalsa20 extends StreamCipher with SaltedCipher {
+final class XSalsa20 extends StreamCipher with SaltedCipher {
   @override
   String get name => "XSalsa20";
 
