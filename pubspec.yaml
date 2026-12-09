@@ -4,7 +4,7 @@ description: Pure-Dart symmetric ciphers (AES modes, ChaCha20, XChaCha20,
   key encapsulation (FIPS 203).
 homepage: https://bitanon.dev/cipherlib/
 repository: https://github.com/bitanon/cipherlib
-version: 0.8.0
+version: 0.9.0
 
 environment:
   sdk: ^3.0.0

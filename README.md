@@ -54,7 +54,7 @@ primitives it is built on, and that is its only runtime dependency.
 
 ```yaml
 dependencies:
-  cipherlib: ^0.7.2
+  cipherlib: ^0.9.0
 ```
 
 or run `dart pub add cipherlib`. A single import exposes every algorithm:
