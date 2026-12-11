@@ -57,7 +57,7 @@ Uint8List validateLength(String name, List<int> key, Set<int> allowedSizes) {
     final text = sizes.length == 1
         ? '${sizes[0]} bytes'
         : 'one of [${sizes.join(', ')}] bytes';
-    throw ArgumentError.value(key, name, 'length must be $text');
+    throw ArgumentError.value(key.length, name, 'length must be $text');
   }
   return toUint8List(key);
 }

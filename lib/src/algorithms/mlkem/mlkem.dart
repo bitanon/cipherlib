@@ -195,8 +195,7 @@ final class MLKEM extends KEMBase {
     for (i = 0; i < n; i += 3) {
       if ((ek[i] | (ek[i + 1] << 8)) & 0xFFF >= 3329 ||
           ((ek[i + 1] >> 4) | (ek[i + 2] << 4)) & 0xFFF >= 3329) {
-        throw ArgumentError.value(
-            ek, 'encapsulationKey', 'modulus check failed');
+        throw ArgumentError('modulus check failed', 'encapsulationKey');
       }
     }
   }

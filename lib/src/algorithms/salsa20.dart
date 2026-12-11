@@ -51,8 +51,7 @@ final class Salsa20 extends StreamCipher with SaltedCipher {
 
     if (nonce8.length == 16) {
       if (counter != null) {
-        throw ArgumentError.value(
-            counter, 'counter', 'not expected with a 16-byte nonce');
+        throw ArgumentError('not expected with a 16-byte nonce', 'counter');
       }
     } else if (nonce8.length == 8) {
       nonce8 = Uint8List(16);
@@ -76,7 +75,7 @@ final class Salsa20 extends StreamCipher with SaltedCipher {
       }
     } else {
       throw ArgumentError.value(
-          nonce, 'nonce', 'length must be one of [8, 16] bytes');
+          nonce.length, 'nonce', 'length must be one of [8, 16] bytes');
     }
 
     return Salsa20._(key8, nonce8);

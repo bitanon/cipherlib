@@ -1,5 +1,17 @@
 # _next_
 
+Argument errors no longer hold your key or nonce. Bump to hashlib `^4.1.0`.
+
+- 🐛 **Fixes**
+  - An `ArgumentError` for a key, nonce, seed or ML-KEM input of the wrong
+    length held the bytes themselves as its `invalidValue`, so logging the
+    error could expose a key. It now holds the length, and the text ends
+    with it instead of a type name that differed between platforms:
+    `Invalid argument (key): length must be one of [16, 32] bytes: 3`. An
+    empty `XOR` key reports `0`; a `counter` given with a 16-byte nonce and
+    an ML-KEM key that fails the modulus check carry no value.
+  - `StreamCipher.stream` with a `chunkSize` below 1 said the size must be
+    `>= 0`; it now says `> 0`.
 - 📦 **Dependencies**
   - Bump `hashlib` to `^4.1.0`. Its re-exports (`hashlib.dart`,
     `codecs.dart`, `random.dart`) carry its breaking changes: a `String`

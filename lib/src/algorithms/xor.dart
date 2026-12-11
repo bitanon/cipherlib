@@ -30,7 +30,7 @@ final class XOR extends StreamCipher {
   /// unsigned 8-bit numbers.
   factory XOR(List<int> key) {
     if (key.isEmpty) {
-      throw ArgumentError.value(key, 'key', 'must not be empty');
+      throw ArgumentError.value(key.length, 'key', 'must not be empty');
     }
 
     // The key repeated to a whole number of 32-bit words
