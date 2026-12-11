@@ -6,6 +6,8 @@ import 'dart:typed_data';
 import 'package:hashlib/codecs.dart' show ByteCollector, fromHex;
 import 'package:hashlib/random.dart' show randomBytes;
 
+import 'typed_data.dart' show high32;
+
 @pragma('vm:prefer-inline')
 Uint8List _copyBytes(int size, List<int> data) {
   final result = Uint8List(size);
@@ -127,18 +129,7 @@ final class Nonce64 extends Nonce {
   /// Create 64-bit nonce from a 64-bit integer in little-endian order
   ///
   /// To get it in big-endian order use the [reverse] method.
-  factory Nonce64.int64(int value) => Nonce64._(
-        Uint8List.fromList([
-          value,
-          value >>> 8,
-          value >>> 16,
-          value >>> 24,
-          value >>> 32,
-          value >>> 40,
-          value >>> 48,
-          value >>> 56,
-        ]),
-      );
+  factory Nonce64.int64(int value) => Nonce64.int32(value, high32(value));
 
   /// Create 64-bit nonce from two 32-bit integers in little-endian order.
   ///
@@ -204,26 +195,8 @@ final class Nonce128 extends Nonce {
   /// ```
   ///
   /// To get it in big-endian order use the [reverse] method.
-  factory Nonce128.int64(int low, [int high = 0]) => Nonce128._(
-        Uint8List.fromList([
-          low,
-          low >>> 8,
-          low >>> 16,
-          low >>> 24,
-          low >>> 32,
-          low >>> 40,
-          low >>> 48,
-          low >>> 56,
-          high,
-          high >>> 8,
-          high >>> 16,
-          high >>> 24,
-          high >>> 32,
-          high >>> 40,
-          high >>> 48,
-          high >>> 56,
-        ]),
-      );
+  factory Nonce128.int64(int low, [int high = 0]) =>
+      Nonce128.int32(low, high32(low), high, high32(high));
 
   /// Create 128-bit nonce from four 32-bit integers in little-endian order.
   ///

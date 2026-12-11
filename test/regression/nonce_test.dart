@@ -206,8 +206,23 @@ void main() {
           equals(Uint8List.fromList(List.filled(8, 0xff))),
         );
       },
-      tags: ['vm-only'],
     );
+
+    // On the web an int is exact only up to 2^53 and a bit operator keeps
+    // 32 bits, so these values are built by multiplication and stay below
+    // 2^53; the bytes are Python's `value.to_bytes(8, 'little')`.
+    test('Nonce64.int64 keeps the high 32 bits on every platform', () {
+      final cases = {
+        0x000A0B0C * 0x100000000 + 0x0D0E0F10: [
+          0x10, 0x0F, 0x0E, 0x0D, 0x0C, 0x0B, 0x0A, 0x00, //
+        ],
+        0x100000000 + 5: [0x05, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00],
+        0x1FFFFFFFFFFFFF: [0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x1F, 0x00],
+      };
+      cases.forEach((value, bytes) {
+        expect(Nonce64.int64(value).bytes, equals(bytes), reason: '$value');
+      });
+    });
 
     test('Nonce64.int32 creates nonce from two 32-bit integers', () {
       var nonce = Nonce64.int32(0x01020304, 0x05060708);
@@ -329,6 +344,17 @@ void main() {
       ]);
       expect(nonce.bytes, equals(expectedBytes));
     }, tags: ['vm-only']);
+
+    test('Nonce128.int64 keeps the high 32 bits of each half everywhere', () {
+      expect(
+        Nonce128.int64(0x100000000 + 5, 0x1FFFFFFFFFFFFF).bytes,
+        equals([
+          0x05, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, //
+          0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x1F, 0x00,
+        ]),
+      );
+      expect(Nonce128.int64(-1, -1).bytes, equals(List.filled(16, 0xFF)));
+    });
 
     test('Nonce128.int64(0, 0) yields sixteen zero bytes', () {
       expect(Nonce128.int64(0, 0).bytes, equals(Uint8List(16)));

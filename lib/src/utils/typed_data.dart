@@ -83,3 +83,13 @@ Uint32List toUint32Words(List<int> data) {
   }
   return Uint32List.view(copy.buffer);
 }
+
+/// Returns bits 32 to 63 of [value]; its low 32 bits are
+/// `value & 0xFFFFFFFF`.
+///
+/// It divides instead of shifting: on the web a bit operator keeps only the
+/// low 32 bits, so `value >>> 32` loses them. Exact for every [value] the
+/// platform can hold: any 64-bit `int` on the VM, up to 2^53 on the web.
+@pragma('vm:prefer-inline')
+@pragma('dart2js:tryInline')
+int high32(int value) => (value - (value & 0xFFFFFFFF)) ~/ 0x100000000;

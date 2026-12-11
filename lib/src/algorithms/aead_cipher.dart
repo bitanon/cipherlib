@@ -8,6 +8,7 @@ import 'package:hashlib/hashlib.dart'
     show HashDigest, HashDigestSink, MACHashBase;
 
 import '../core/cipher.dart';
+import '../utils/nonce.dart';
 
 // ------------------------------------------------------------
 // AEADCipher & Related Classes
@@ -39,26 +40,11 @@ class AEADCipher<C extends Cipher, M extends MACHashBase> implements Cipher {
   @pragma('dart2js:tryInline')
   Uint8List convert(List<int> message) => $convert(message);
 
+  /// The lengths block: [low] then [high], each as 64 bits little-endian.
   @pragma('vm:prefer-inline')
   @pragma('dart2js:tryInline')
-  static Uint8List _build128(int high, int low) => Uint8List.fromList([
-        low,
-        low >>> 8,
-        low >>> 16,
-        low >>> 24,
-        low >>> 32,
-        low >>> 40,
-        low >>> 48,
-        low >>> 56,
-        high,
-        high >>> 8,
-        high >>> 16,
-        high >>> 24,
-        high >>> 32,
-        high >>> 40,
-        high >>> 48,
-        high >>> 56,
-      ]);
+  static Uint8List _build128(int high, int low) =>
+      Nonce128.int64(low, high).bytes;
 
   @pragma('vm:prefer-inline')
   @pragma('dart2js:tryInline')

@@ -10,6 +10,10 @@ import '../../core/cipher.dart';
 import '../../utils/typed_data.dart';
 import '../padding.dart';
 
+/// True only on the web (dart2js), where an `int` is a JavaScript number;
+/// the VM and dart2wasm compile the checks on it away.
+const bool _isJS = identical(1, 1.0);
+
 /// The reduction of the 4 bits shifted out by a 4-bit right shift in GHASH:
 /// `r * x^128 mod P` for each 4-bit `r`, in the top 16 bits of a word.
 /// Same values as `rem_4bit` in OpenSSL's `gcm128.c`.
@@ -56,10 +60,19 @@ final class AESInGCMModeCipherCore {
   @pragma('vm:prefer-inline')
   @pragma('dart2js:tryInline')
   static void _xor128(Uint32List T, int a, int b) {
-    T[0] ^= AESCore.$swap32(a >>> 29);
-    T[1] ^= AESCore.$swap32(a << 3);
-    T[2] ^= AESCore.$swap32(b >>> 29);
-    T[3] ^= AESCore.$swap32(b << 3);
+    if (_isJS) {
+      // coverage:ignore-start
+      T[0] ^= AESCore.$swap32(a ~/ 0x20000000);
+      T[1] ^= AESCore.$swap32(a << 3);
+      T[2] ^= AESCore.$swap32(b ~/ 0x20000000);
+      T[3] ^= AESCore.$swap32(b << 3);
+      // coverage:ignore-end
+    } else {
+      T[0] ^= AESCore.$swap32(a >>> 29);
+      T[1] ^= AESCore.$swap32(a << 3);
+      T[2] ^= AESCore.$swap32(b >>> 29);
+      T[3] ^= AESCore.$swap32(b << 3);
+    }
   }
 
   /// Returns `(M * H) mod P` in **GF(`2^128`)**,

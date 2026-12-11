@@ -17,6 +17,13 @@ Argument errors no longer hold your key or nonce. Bump to hashlib `^4.1.0`.
     outside 0..255, such as an `Int8List` or `encryptString` of text beyond
     Latin-1: the last, partial block or the CCM tag came out wrong. Every
     value is now read as its low byte, as on the VM and the web.
+  - On the web (dart2js), `Nonce64.int64` and `Nonce128.int64` dropped bits
+    32 to 63, so 64-bit nonces or counters that differ only there gave the
+    same bytes: a repeated nonce in CTR, XTS, ChaCha20 or Salsa20, and a
+    millisecond timestamp repeated every 49.7 days. The streams of the
+    Poly1305 AEADs and GCM also lost the high bits of a length of 4 GiB or
+    more there, so such a tag did not match other implementations. The VM
+    and wasm were right.
 - 📦 **Dependencies**
   - Bump `hashlib` to `^4.1.0`. Its re-exports (`hashlib.dart`,
     `codecs.dart`, `random.dart`) carry its breaking changes: a `String`

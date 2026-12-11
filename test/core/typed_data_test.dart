@@ -136,4 +136,28 @@ void main() {
       );
     });
   });
+
+  // On the web an int is exact only up to 2^53 and a bit operator keeps 32
+  // bits; the expected words are Python's `value >> 32`.
+  group('high32', () {
+    test('bits 32 to 63 on every platform', () {
+      final cases = {
+        0: 0,
+        5: 0,
+        0xFFFFFFFF: 0,
+        0x100000000: 1,
+        0x100000000 + 5: 1,
+        0x000A0B0C * 0x100000000 + 0x0D0E0F10: 0x000A0B0C,
+        0x1FFFFFFFFFFFFF: 0x1FFFFF,
+        -1: -1,
+        -0x100000000: -1,
+      };
+      cases.forEach((value, high) {
+        expect(high32(value), equals(high), reason: '$value');
+        expect(
+            high32(value) * 0x100000000 + (value & 0xFFFFFFFF), equals(value),
+            reason: 'high and low words rebuild $value');
+      });
+    });
+  });
 }
