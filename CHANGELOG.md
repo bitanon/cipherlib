@@ -1,3 +1,14 @@
+# _next_
+
+- 📦 **Dependencies**
+  - Bump `hashlib` to `^4.1.0`. Its re-exports (`hashlib.dart`,
+    `codecs.dart`, `random.dart`) carry its breaking changes: a `String`
+    without an encoding is hashed as UTF-8, Poly1305 takes only a 32-byte
+    key, the non-cryptographic hashes lose `.hmac`, `.pbkdf2` and `.hkdf`,
+    `pbkdf2` and `scrypt` require their work factor, and a bad encoded
+    Argon2 or bcrypt hash throws a `FormatException`. The hashlib 4.1.0
+    changelog lists the rest.
+
 # 0.9.0
 
 Requires Dart 3.0, on hashlib 4.0.0; the cipher classes are now `final`.

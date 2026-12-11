@@ -79,4 +79,73 @@ void main() {
       });
     });
   }
+
+  // The last, partial block is written byte by byte into a view of the
+  // 32-bit state, where dart2wasm once kept the bits above the low byte.
+  final padded = <String, CipherBase>{
+    'AES/ECB': AES(key16).ecb(),
+    'AES/CBC': AES(key16).cbc(iv16),
+    'AES/PCBC': AES(key16).pcbc(iv16),
+    'AES/IGE': AES(key16).ige(iv32),
+    'AES/CTR': AES.noPadding(key16).ctr(iv16),
+    'AES/CFB8': AES.noPadding(key16).cfb8(iv16),
+    'AES/OFB8': AES.noPadding(key16).ofb8(iv16),
+    'AES/XTS': AES.noPadding(key32).xts(iv16),
+    'AES/GCM': AES.noPadding(key16).gcm(iv16.sublist(0, 12)),
+    'AES/CCM': AES.noPadding(key16).ccm(iv16.sublist(0, 12)),
+    'Blowfish/ECB': Blowfish(key16).ecb(),
+    'Blowfish/CBC': Blowfish(key16).cbc(iv8),
+    'Blowfish/CTR': Blowfish.noPadding(key16).ctr(iv8),
+    'Twofish/ECB': Twofish(key16).ecb(),
+    'Twofish/CBC': Twofish(key16).cbc(iv16),
+    'Twofish/CTR': Twofish.noPadding(key16).ctr(iv16),
+  };
+
+  for (final entry in padded.entries) {
+    final cipher = entry.value as CipherPair;
+    final tagged = entry.key == 'AES/GCM' || entry.key == 'AES/CCM';
+    // XTS needs at least one whole block
+    final lengths = entry.key == 'AES/XTS' ? [17, 63] : [1, 17, 63];
+    group('${entry.key} partial block', () {
+      for (final n in lengths) {
+        // 0xFF first and last, so the signed copy holds -1
+        final message = Uint8List.fromList([
+          for (int i = 0; i < n; i++) i == 0 || i == n - 1 ? 0xFF : i * 37 + 11,
+        ]);
+        test('encrypt $n bytes: values outside 0..255', () {
+          final wide = [
+            for (int i = 0; i < n; i++)
+              message[i] + (i.isOdd ? 0x100 : 0) - (i % 3 == 0 ? 0x200 : 0),
+          ];
+          expect(
+            toHex(cipher.encrypt(wide)),
+            equals(toHex(cipher.encrypt(message))),
+          );
+        });
+        test('encrypt $n bytes: Int8List holding -1', () {
+          final signed = Int8List.fromList(message);
+          expect(signed.first, equals(-1));
+          expect(
+            toHex(cipher.encrypt(signed)),
+            equals(toHex(cipher.encrypt(message))),
+          );
+        });
+        test('decrypt $n bytes: values outside 0..255', () {
+          final encrypted = cipher.encrypt(message);
+          // a tag is compared as given, so only the ciphertext is widened
+          final body = tagged ? n : encrypted.length;
+          final input = [
+            for (int i = 0; i < encrypted.length; i++)
+              encrypted[i] + (i < body && i.isEven ? 0x100 : 0),
+          ];
+          final signed = [
+            ...Int8List.fromList(encrypted.sublist(0, body)),
+            ...encrypted.sublist(body),
+          ];
+          expect(toHex(cipher.decrypt(input)), equals(toHex(message)));
+          expect(toHex(cipher.decrypt(signed)), equals(toHex(message)));
+        });
+      }
+    });
+  }
 }
