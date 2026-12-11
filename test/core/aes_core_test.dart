@@ -7,9 +7,14 @@ import 'package:cipherlib/cipherlib.dart';
 import 'package:cipherlib/codecs.dart';
 import 'package:test/test.dart';
 
+import '../utils.dart';
+
 void main() {
   test('throws error on invalid key size', () {
-    expect(() => AESCore.$expandEncryptionKey(Uint32List(0)), throwsStateError);
+    expect(
+        () => AESCore.$expandEncryptionKey(Uint32List(0)),
+        throwsWith<StateError>(
+            'Bad state: Key must be 128, 192, or 256 bits long'));
   });
   group("key expansion", () {
     // https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.197-upd1.pdf

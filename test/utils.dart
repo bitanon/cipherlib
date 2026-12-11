@@ -42,3 +42,7 @@ void expectInputTypesAgree(
     });
   }
 }
+
+/// Matches a call that throws a [T] whose `toString()` matches [message].
+Matcher throwsWith<T>(Object message) =>
+    throwsA(isA<T>().having((e) => '$e', 'toString()', message));

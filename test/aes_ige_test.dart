@@ -128,7 +128,7 @@ void main() {
               [4, 5],
             ]))
             .drain<void>(),
-        throwsStateError,
+        throwsWith<StateError>('Bad state: Invalid input size'),
       );
     });
 
@@ -141,7 +141,7 @@ void main() {
               [4, 5],
             ]))
             .drain<void>(),
-        throwsStateError,
+        throwsWith<StateError>('Bad state: Invalid input size'),
       );
     });
 
@@ -154,32 +154,38 @@ void main() {
 
   group('AES-IGE rejection', () {
     test('throws error on invalid key size', () {
-      expect(
-          () => AESInIGEMode(Uint8List(15)).encrypt(input), throwsStateError);
-      expect(
-          () => AESInIGEMode(Uint8List(17)).encrypt(input), throwsStateError);
-      expect(
-          () => AESInIGEMode(Uint8List(23)).encrypt(input), throwsStateError);
-      expect(
-          () => AESInIGEMode(Uint8List(25)).encrypt(input), throwsStateError);
-      expect(
-          () => AESInIGEMode(Uint8List(31)).encrypt(input), throwsStateError);
-      expect(
-          () => AESInIGEMode(Uint8List(33)).encrypt(input), throwsStateError);
+      expect(() => AESInIGEMode(Uint8List(15)).encrypt(input),
+          throwsWith<StateError>('Bad state: Key must be 16, 24, or 32 bytes'));
+      expect(() => AESInIGEMode(Uint8List(17)).encrypt(input),
+          throwsWith<StateError>('Bad state: Key must be 16, 24, or 32 bytes'));
+      expect(() => AESInIGEMode(Uint8List(23)).encrypt(input),
+          throwsWith<StateError>('Bad state: Key must be 16, 24, or 32 bytes'));
+      expect(() => AESInIGEMode(Uint8List(25)).encrypt(input),
+          throwsWith<StateError>('Bad state: Key must be 16, 24, or 32 bytes'));
+      expect(() => AESInIGEMode(Uint8List(31)).encrypt(input),
+          throwsWith<StateError>('Bad state: Key must be 16, 24, or 32 bytes'));
+      expect(() => AESInIGEMode(Uint8List(33)).encrypt(input),
+          throwsWith<StateError>('Bad state: Key must be 16, 24, or 32 bytes'));
     });
 
     test('throws error on invalid input size', () {
       var aes = AES.noPadding(Uint8List(16)).ige(Uint8List(32));
-      expect(() => aes.encrypt(Uint8List(10)), throwsStateError);
-      expect(() => aes.decrypt(Uint8List(10)), throwsStateError);
-      expect(() => aes.encrypt(Uint8List(17)), throwsStateError);
-      expect(() => aes.decrypt(Uint8List(17)), throwsStateError);
+      expect(() => aes.encrypt(Uint8List(10)),
+          throwsWith<StateError>('Bad state: Invalid input size'));
+      expect(() => aes.decrypt(Uint8List(10)),
+          throwsWith<StateError>('Bad state: Invalid input size'));
+      expect(() => aes.encrypt(Uint8List(17)),
+          throwsWith<StateError>('Bad state: Invalid input size'));
+      expect(() => aes.decrypt(Uint8List(17)),
+          throwsWith<StateError>('Bad state: Invalid input size'));
     });
 
     test('throws error on invalid salt size', () {
       var aes = AES(Uint8List(16));
-      expect(() => aes.ige(Uint8List(0)).decrypt([0]), throwsStateError);
-      expect(() => aes.ige(Uint8List(15)).encrypt([0]), throwsStateError);
+      expect(() => aes.ige(Uint8List(0)).decrypt([0]),
+          throwsWith<StateError>('Bad state: IV must be 16 or 32-bytes'));
+      expect(() => aes.ige(Uint8List(15)).encrypt([0]),
+          throwsWith<StateError>('Bad state: IV must be 16 or 32-bytes'));
       expect(aes.ige(Uint8List(16)).encrypt([]).length, 16);
     });
   });

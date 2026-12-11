@@ -224,22 +224,29 @@ void main() {
       final iv = randomBytes(16);
       final inp = randomBytes(17);
       expect(tf.ecb().encryptor.bind(chunked(inp)).drain<void>(),
-          throwsStateError);
+          throwsWith<StateError>('Bad state: Invalid input size'));
       expect(tf.ecb().decryptor.bind(chunked(inp)).drain<void>(),
-          throwsStateError);
+          throwsWith<StateError>('Bad state: Invalid input size'));
       expect(tf.cbc(iv).encryptor.bind(chunked(inp)).drain<void>(),
-          throwsStateError);
+          throwsWith<StateError>('Bad state: Invalid input size'));
       expect(tf.cbc(iv).decryptor.bind(chunked(inp)).drain<void>(),
-          throwsStateError);
+          throwsWith<StateError>('Bad state: Invalid input size'));
     });
 
     test('cast is unsupported for StreamCipher', () {
       final tf = Twofish(Uint8List(16));
-      expect(() => tf.ecb().encryptor.cast(), throwsUnsupportedError);
       expect(
-          () => tf.cbc(Uint8List(16)).encryptor.cast(), throwsUnsupportedError);
+          () => tf.ecb().encryptor.cast(),
+          throwsWith<UnsupportedError>(
+              'Unsupported operation: StreamCipher does not allow casting'));
       expect(
-          () => tf.ctr(Uint8List(16)).encryptor.cast(), throwsUnsupportedError);
+          () => tf.cbc(Uint8List(16)).encryptor.cast(),
+          throwsWith<UnsupportedError>(
+              'Unsupported operation: StreamCipher does not allow casting'));
+      expect(
+          () => tf.ctr(Uint8List(16)).encryptor.cast(),
+          throwsWith<UnsupportedError>(
+              'Unsupported operation: StreamCipher does not allow casting'));
     });
 
     test(
@@ -262,11 +269,20 @@ void main() {
           expect(() => Twofish(k).ctr(iv).encrypt(input), returnsNormally,
               reason: 'length: $i');
         } else {
-          expect(() => Twofish(k).ecb(), throwsStateError,
+          expect(
+              () => Twofish(k).ecb(),
+              throwsWith<StateError>(
+                  'Bad state: Key must be 16, 24, or 32 bytes'),
               reason: 'length: $i');
-          expect(() => Twofish(k).cbc(iv), throwsStateError,
+          expect(
+              () => Twofish(k).cbc(iv),
+              throwsWith<StateError>(
+                  'Bad state: Key must be 16, 24, or 32 bytes'),
               reason: 'length: $i');
-          expect(() => Twofish(k).ctr(iv), throwsStateError,
+          expect(
+              () => Twofish(k).ctr(iv),
+              throwsWith<StateError>(
+                  'Bad state: Key must be 16, 24, or 32 bytes'),
               reason: 'length: $i');
         }
       }
@@ -281,27 +297,39 @@ void main() {
           expect(() => Twofish(key).ctr(iv), returnsNormally,
               reason: 'length: $i');
         } else {
-          expect(() => Twofish(key).cbc(iv), throwsStateError,
+          expect(() => Twofish(key).cbc(iv),
+              throwsWith<StateError>('Bad state: IV must be exactly 16-bytes'),
               reason: 'length: $i');
-          expect(() => Twofish(key).ctr(iv), throwsStateError,
+          expect(() => Twofish(key).ctr(iv),
+              throwsWith<StateError>('Bad state: IV must be exactly 16-bytes'),
               reason: 'length: $i');
         }
       }
     });
 
     test('counter bits must be between 1 and 128', () {
-      expect(() => Twofish(key).ctr(iv, 0), throwsStateError);
+      expect(
+          () => Twofish(key).ctr(iv, 0),
+          throwsWith<StateError>(
+              'Bad state: Counter bits must be between 1 and 128'));
       expect(() => Twofish(key).ctr(iv, 1), returnsNormally);
       expect(() => Twofish(key).ctr(iv, 128), returnsNormally);
-      expect(() => Twofish(key).ctr(iv, 129), throwsStateError);
+      expect(
+          () => Twofish(key).ctr(iv, 129),
+          throwsWith<StateError>(
+              'Bad state: Counter bits must be between 1 and 128'));
     });
 
     test('throws error on invalid input size', () {
       final tf = Twofish.noPadding(key);
-      expect(() => tf.ecb().encrypt(Uint8List(15)), throwsStateError);
-      expect(() => tf.ecb().decrypt(Uint8List(15)), throwsStateError);
-      expect(() => tf.cbc(iv).encrypt(Uint8List(17)), throwsStateError);
-      expect(() => tf.cbc(iv).decrypt(Uint8List(17)), throwsStateError);
+      expect(() => tf.ecb().encrypt(Uint8List(15)),
+          throwsWith<StateError>('Bad state: Invalid input size'));
+      expect(() => tf.ecb().decrypt(Uint8List(15)),
+          throwsWith<StateError>('Bad state: Invalid input size'));
+      expect(() => tf.cbc(iv).encrypt(Uint8List(17)),
+          throwsWith<StateError>('Bad state: Invalid input size'));
+      expect(() => tf.cbc(iv).decrypt(Uint8List(17)),
+          throwsWith<StateError>('Bad state: Invalid input size'));
     });
   });
 }

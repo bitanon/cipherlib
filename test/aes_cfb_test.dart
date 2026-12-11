@@ -363,7 +363,10 @@ void main() {
           expect(() => AESInCFBMode(Uint8List(i), iv: iv), returnsNormally,
               reason: 'length: $i');
         } else {
-          expect(() => AESInCFBMode(Uint8List(i), iv: iv), throwsStateError,
+          expect(
+              () => AESInCFBMode(Uint8List(i), iv: iv),
+              throwsWith<StateError>(
+                  'Bad state: Key must be 16, 24, or 32 bytes'),
               reason: 'length: $i');
         }
       }
@@ -392,24 +395,34 @@ void main() {
         if (i >= 1 && i <= 16) {
           AES(key).cfb(iv, i);
         } else {
-          expect(() => AES(key).cfb(iv, i), throwsStateError);
+          expect(
+              () => AES(key).cfb(iv, i),
+              throwsWith<StateError>(
+                  'Bad state: sbyte must be between 1 and 16'));
         }
       }
     });
 
     test("iv must be exactly 16-bytes", () {
-      expect(() => AES(key).cfb(Uint8List(0)), throwsStateError);
-      expect(() => AES(key).cfb(Uint8List(15)), throwsStateError);
+      expect(() => AES(key).cfb(Uint8List(0)),
+          throwsWith<StateError>('Bad state: IV must be exactly 16-bytes'));
+      expect(() => AES(key).cfb(Uint8List(15)),
+          throwsWith<StateError>('Bad state: IV must be exactly 16-bytes'));
       expect(() => AES(key).cfb(Uint8List(16)), returnsNormally);
-      expect(() => AES(key).cfb(Uint8List(17)), throwsStateError);
-      expect(() => AES(key).cfb(Uint8List(32)), throwsStateError);
-      expect(() => AES(key).cfb(Uint8List(33)), throwsStateError);
+      expect(() => AES(key).cfb(Uint8List(17)),
+          throwsWith<StateError>('Bad state: IV must be exactly 16-bytes'));
+      expect(() => AES(key).cfb(Uint8List(32)),
+          throwsWith<StateError>('Bad state: IV must be exactly 16-bytes'));
+      expect(() => AES(key).cfb(Uint8List(33)),
+          throwsWith<StateError>('Bad state: IV must be exactly 16-bytes'));
     });
 
     test('throws error on invalid salt size', () {
       var aes = AES(Uint8List(16));
-      expect(() => aes.cfb(Uint8List(15)).encrypt([0]), throwsStateError);
-      expect(() => aes.cfb(Uint8List(8)).decrypt([0]), throwsStateError);
+      expect(() => aes.cfb(Uint8List(15)).encrypt([0]),
+          throwsWith<StateError>('Bad state: IV must be exactly 16-bytes'));
+      expect(() => aes.cfb(Uint8List(8)).decrypt([0]),
+          throwsWith<StateError>('Bad state: IV must be exactly 16-bytes'));
     });
   });
 }

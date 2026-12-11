@@ -315,7 +315,10 @@ void main() {
           expect(() => AESInCTRMode(Uint8List(i), iv), returnsNormally,
               reason: 'length: $i');
         } else {
-          expect(() => AESInCTRMode(Uint8List(i), iv), throwsStateError,
+          expect(
+              () => AESInCTRMode(Uint8List(i), iv),
+              throwsWith<StateError>(
+                  'Bad state: Key must be 16, 24, or 32 bytes'),
               reason: 'length: $i');
         }
       }
@@ -333,14 +336,23 @@ void main() {
 
     test('throws error on invalid salt size', () {
       var aes = AES(Uint8List(16));
-      expect(() => aes.ctr(Uint8List(15)).encrypt([0]), throwsStateError);
-      expect(() => aes.ctr(Uint8List(17)).encrypt([0]), throwsStateError);
-      expect(() => aes.ctr(Uint8List(8)).decrypt([0]), throwsStateError);
+      expect(() => aes.ctr(Uint8List(15)).encrypt([0]),
+          throwsWith<StateError>('Bad state: IV must be exactly 16-bytes'));
+      expect(() => aes.ctr(Uint8List(17)).encrypt([0]),
+          throwsWith<StateError>('Bad state: IV must be exactly 16-bytes'));
+      expect(() => aes.ctr(Uint8List(8)).decrypt([0]),
+          throwsWith<StateError>('Bad state: IV must be exactly 16-bytes'));
     });
 
     test('throws error on invalid counter bits', () {
-      expect(() => AESInCTRMode(key, iv, 0), throwsStateError);
-      expect(() => AESInCTRMode(key, iv, 129), throwsStateError);
+      expect(
+          () => AESInCTRMode(key, iv, 0),
+          throwsWith<StateError>(
+              'Bad state: Counter bits must be between 1 and 128'));
+      expect(
+          () => AESInCTRMode(key, iv, 129),
+          throwsWith<StateError>(
+              'Bad state: Counter bits must be between 1 and 128'));
     });
   });
 }

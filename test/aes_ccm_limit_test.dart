@@ -10,6 +10,8 @@ import 'dart:typed_data';
 import 'package:cipherlib/cipherlib.dart';
 import 'package:test/test.dart';
 
+import 'utils.dart';
+
 void main() {
   group('CCM limits', () {
     test('additional authenticated data must be less than 2^32 bytes', () {
@@ -19,7 +21,10 @@ void main() {
       // The length guard throws before a single byte of it is ever read.
       final hugeAad = Pointer<Uint8>.fromAddress(8).asTypedList(0x100000000);
       final core = AESInCCMModeCipherCore(key, nonce, hugeAad, 16);
-      expect(() => core.encrypt([1, 2, 3]), throwsStateError);
+      expect(
+          () => core.encrypt([1, 2, 3]),
+          throwsWith<StateError>(
+              'Bad state: Additional authenticated data is too large'));
     });
   });
 }

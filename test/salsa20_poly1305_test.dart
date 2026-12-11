@@ -7,6 +7,8 @@ import 'package:cipherlib/cipherlib.dart';
 import 'package:cipherlib/random.dart';
 import 'package:test/test.dart';
 
+import 'utils.dart';
+
 void main() {
   group('Salsa20-Poly1305 parameters', () {
     test('name', () {
@@ -168,7 +170,11 @@ void main() {
         if (i == 16 || i == 32) {
           expect(() => cb(), returnsNormally, reason: 'length: $i');
         } else {
-          expect(cb, throwsArgumentError, reason: 'length: $i');
+          expect(
+              cb,
+              throwsWith<ArgumentError>(
+                  'Invalid argument (key): length must be one of [16, 32] bytes: $i'),
+              reason: 'length: $i');
         }
       }
     });
@@ -177,7 +183,10 @@ void main() {
       final key = Uint8List(32);
       final iv = Uint8List(32);
       final c = Nonce64.zero();
-      expect(() => Salsa20(key, iv, c).poly1305(), throwsArgumentError);
+      expect(
+          () => Salsa20(key, iv, c).poly1305(),
+          throwsWith<ArgumentError>(
+              'Invalid argument (nonce): length must be one of [8, 16] bytes: 32'));
     });
 
     test('The nonce should be either 8 or 16 bytes', () {
@@ -187,7 +196,11 @@ void main() {
         if (i == 8 || i == 16) {
           expect(() => cb(), returnsNormally, reason: 'length: $i');
         } else {
-          expect(cb, throwsArgumentError, reason: 'length: $i');
+          expect(
+              cb,
+              throwsWith<ArgumentError>(
+                  'Invalid argument (nonce): length must be one of [8, 16] bytes: $i'),
+              reason: 'length: $i');
         }
       }
     });
@@ -211,7 +224,7 @@ void main() {
           nonce: nonce,
           aad: aad,
         ),
-        throwsA(isA<StateError>()),
+        throwsWith<StateError>('Bad state: Message authenticity check failed'),
       );
     });
   });

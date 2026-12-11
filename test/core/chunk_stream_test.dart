@@ -4,16 +4,20 @@
 import 'package:cipherlib/src/utils/chunk_stream.dart';
 import 'package:test/test.dart';
 
+import '../utils.dart';
+
 void main() {
   group('asChunkedStream', () {
     test('throws when chunk size is non-positive', () async {
       await expectLater(
         asChunkedStream(0, Stream<int>.fromIterable(const [1, 2, 3])).toList(),
-        throwsArgumentError,
+        throwsWith<ArgumentError>(
+            'Invalid argument (N): chunk size must be > 0: 0'),
       );
       await expectLater(
         asChunkedStream(-4, Stream<int>.fromIterable(const [1, 2, 3])).toList(),
-        throwsArgumentError,
+        throwsWith<ArgumentError>(
+            'Invalid argument (N): chunk size must be > 0: -4'),
       );
     });
 

@@ -8,6 +8,8 @@ import 'package:cipherlib/random.dart';
 import 'package:cipherlib/codecs.dart';
 import 'package:test/test.dart';
 
+import 'utils.dart';
+
 void main() {
   final key = Uint8List(32);
   final iv = Uint8List(16);
@@ -35,8 +37,16 @@ void main() {
       var aes = AES(key).xts(iv);
       for (int j = 0; j < 16; j++) {
         var inp = Uint8List(j);
-        expect(() => aes.encrypt(inp), throwsStateError, reason: '[size: $j]');
-        expect(() => aes.decrypt(inp), throwsStateError, reason: '[size: $j]');
+        expect(
+            () => aes.encrypt(inp),
+            throwsWith<StateError>(
+                'Bad state: The message must be at least 16 bytes'),
+            reason: '[size: $j]');
+        expect(
+            () => aes.decrypt(inp),
+            throwsWith<StateError>(
+                'Bad state: The message must be at least 16 bytes'),
+            reason: '[size: $j]');
       }
     });
   });
@@ -1452,7 +1462,8 @@ void main() {
               [1, 2, 3, 4, 5],
             ]))
             .drain<void>(),
-        throwsStateError,
+        throwsWith<StateError>(
+            'Bad state: The message must be at least 16 bytes'),
       );
       expect(
         aes.decryptor
@@ -1460,7 +1471,8 @@ void main() {
               [1, 2, 3, 4, 5],
             ]))
             .drain<void>(),
-        throwsStateError,
+        throwsWith<StateError>(
+            'Bad state: The message must be at least 16 bytes'),
       );
     });
   });
@@ -1471,7 +1483,10 @@ void main() {
         if (i == 16) {
           AESInXTSMode(key, Uint8List(i));
         } else {
-          expect(() => AESInXTSMode(key, Uint8List(i)), throwsStateError);
+          expect(
+              () => AESInXTSMode(key, Uint8List(i)),
+              throwsWith<StateError>(
+                  'Bad state: The tweak (iv) must be 16-bytes'));
         }
       }
     });
@@ -1480,7 +1495,9 @@ void main() {
       for (int x in [16, 24, 33, 49, 65]) {
         var key = Uint8List(x);
         var iv = Uint8List(16);
-        expect(() => AES(key).xts(iv), throwsStateError, reason: '[size: $x]');
+        expect(() => AES(key).xts(iv),
+            throwsWith<StateError>('Bad state: Invalid key size: $x'),
+            reason: '[size: $x]');
       }
     });
   });

@@ -306,13 +306,8 @@ void main() {
       final xchacha = XChaCha20(Uint8List(32), Uint8List(24));
       expect(
         () => xchacha.cast<List<int>, Uint8List>(),
-        throwsA(
-          isA<UnsupportedError>().having(
-            (e) => e.message,
-            'message',
-            'StreamCipher does not allow casting',
-          ),
-        ),
+        throwsWith<UnsupportedError>(
+            'Unsupported operation: StreamCipher does not allow casting'),
       );
     });
 
@@ -331,7 +326,11 @@ void main() {
         if (i == 16 || i == 32) {
           expect(() => cb(), returnsNormally, reason: 'length: $i');
         } else {
-          expect(cb, throwsArgumentError, reason: 'length: $i');
+          expect(
+              cb,
+              throwsWith<ArgumentError>(
+                  'Invalid argument(s): The key should be either 16 or 32 bytes'),
+              reason: 'length: $i');
         }
       }
     });
@@ -343,7 +342,11 @@ void main() {
         if (i == 24 || i == 28 || i == 32) {
           expect(() => cb(), returnsNormally, reason: 'length: $i');
         } else {
-          expect(cb, throwsArgumentError, reason: 'length: $i');
+          expect(
+              cb,
+              throwsWith<ArgumentError>(
+                  'Invalid argument(s): The nonce should be either 24, 28 or 32 bytes'),
+              reason: 'length: $i');
         }
       }
     });
@@ -351,7 +354,10 @@ void main() {
     test('Counter is not expected with 32-byte nonce', () {
       final key = Uint8List(32);
       final c = Nonce64.zero();
-      expect(() => XChaCha20(key, Uint8List(32), c), throwsArgumentError);
+      expect(
+          () => XChaCha20(key, Uint8List(32), c),
+          throwsWith<ArgumentError>(
+              'Invalid argument(s): Counter is not expected with 32-byte nonce'));
     });
 
     test('constructor should not mutate caller key buffer', () {

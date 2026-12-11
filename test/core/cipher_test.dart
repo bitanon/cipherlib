@@ -9,6 +9,8 @@ import 'dart:typed_data';
 import 'package:cipherlib/cipherlib.dart';
 import 'package:test/test.dart';
 
+import '../utils.dart';
+
 // Concrete implementation of CipherBase for testing
 class TestCipherBase extends CipherBase {
   @override
@@ -149,13 +151,8 @@ void main() {
       final cipher = TestStreamCipher();
       expect(
         () => cipher.cast<List<int>, Uint8List>(),
-        throwsA(
-          isA<UnsupportedError>().having(
-            (e) => e.message,
-            'message',
-            'StreamCipher does not allow casting',
-          ),
-        ),
+        throwsWith<UnsupportedError>(
+            'Unsupported operation: StreamCipher does not allow casting'),
       );
     });
   });

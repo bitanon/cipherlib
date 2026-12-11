@@ -53,7 +53,10 @@ void main() {
     test("empty key", () {
       final key = Uint8List.fromList([]);
       final plain = Uint8List.fromList([0x00, 0x00]);
-      expect(() => xor(plain, key), throwsArgumentError);
+      expect(
+          () => xor(plain, key),
+          throwsWith<ArgumentError>(
+              'Invalid argument (key): must not be empty: 0'));
     });
     test("empty message", () {
       final key = Uint8List.fromList([0x00]);
@@ -162,13 +165,8 @@ void main() {
       final cipher = XOR([1]);
       expect(
         () => cipher.cast<List<int>, Uint8List>(),
-        throwsA(
-          isA<UnsupportedError>().having(
-            (e) => e.message,
-            'message',
-            'StreamCipher does not allow casting',
-          ),
-        ),
+        throwsWith<UnsupportedError>(
+            'Unsupported operation: StreamCipher does not allow casting'),
       );
     });
 
@@ -179,8 +177,14 @@ void main() {
 
   group('XOR rejection', () {
     test('rejects empty key', () {
-      expect(() => xor([], []), throwsArgumentError);
-      expect(() => xor([1], []), throwsArgumentError);
+      expect(
+          () => xor([], []),
+          throwsWith<ArgumentError>(
+              'Invalid argument (key): must not be empty: 0'));
+      expect(
+          () => xor([1], []),
+          throwsWith<ArgumentError>(
+              'Invalid argument (key): must not be empty: 0'));
     });
   });
 }

@@ -8,6 +8,8 @@ import 'package:cipherlib/codecs.dart';
 import 'package:cipherlib/random.dart';
 import 'package:test/test.dart';
 
+import 'utils.dart';
+
 import 'fixtures/xchacha20_vectors.dart';
 
 void main() {
@@ -156,7 +158,8 @@ void main() {
                   aad: aad,
                   mac: verify.mac.bytes,
                 ),
-            throwsA(isA<StateError>()));
+            throwsWith<StateError>(
+                'Bad state: Message authenticity check failed'));
       }
     });
   });
@@ -191,7 +194,11 @@ void main() {
         if (i == 16 || i == 32) {
           expect(() => cb(), returnsNormally, reason: 'length: $i');
         } else {
-          expect(cb, throwsArgumentError, reason: 'length: $i');
+          expect(
+              cb,
+              throwsWith<ArgumentError>(
+                  'Invalid argument(s): The key should be either 16 or 32 bytes'),
+              reason: 'length: $i');
         }
       }
     });
@@ -203,7 +210,11 @@ void main() {
         if (i == 24 || i == 28 || i == 32) {
           expect(() => cb(), returnsNormally, reason: 'length: $i');
         } else {
-          expect(cb, throwsArgumentError, reason: 'length: $i');
+          expect(
+              cb,
+              throwsWith<ArgumentError>(
+                  'Invalid argument(s): The nonce should be either 24, 28 or 32 bytes'),
+              reason: 'length: $i');
         }
       }
     });
@@ -211,8 +222,10 @@ void main() {
     test('Counter is not expected with 32-byte nonce', () {
       final key = Uint8List(32);
       final c = Nonce64.zero();
-      expect(() => XChaCha20(key, Uint8List(32), c).poly1305(),
-          throwsArgumentError);
+      expect(
+          () => XChaCha20(key, Uint8List(32), c).poly1305(),
+          throwsWith<ArgumentError>(
+              'Invalid argument(s): Counter is not expected with 32-byte nonce'));
     });
   });
 }

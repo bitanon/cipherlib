@@ -201,7 +201,7 @@ void main() {
               [4, 5],
             ]))
             .drain<void>(),
-        throwsStateError,
+        throwsWith<StateError>('Bad state: Invalid input size'),
       );
     });
 
@@ -214,7 +214,7 @@ void main() {
               [4, 5],
             ]))
             .drain<void>(),
-        throwsStateError,
+        throwsWith<StateError>('Bad state: Invalid input size'),
       );
     });
 
@@ -232,7 +232,10 @@ void main() {
           expect(() => AESInPCBCMode(Uint8List(i), iv: iv), returnsNormally,
               reason: 'length: $i');
         } else {
-          expect(() => AESInPCBCMode(Uint8List(i), iv: iv), throwsStateError,
+          expect(
+              () => AESInPCBCMode(Uint8List(i), iv: iv),
+              throwsWith<StateError>(
+                  'Bad state: Key must be 16, 24, or 32 bytes'),
               reason: 'length: $i');
         }
       }
@@ -240,16 +243,22 @@ void main() {
 
     test('throws error on invalid input size', () {
       var aes = AES.noPadding(Uint8List(16)).pcbc(Uint8List(16));
-      expect(() => aes.encrypt(Uint8List(10)), throwsStateError);
-      expect(() => aes.decrypt(Uint8List(10)), throwsStateError);
-      expect(() => aes.encrypt(Uint8List(17)), throwsStateError);
-      expect(() => aes.decrypt(Uint8List(17)), throwsStateError);
+      expect(() => aes.encrypt(Uint8List(10)),
+          throwsWith<StateError>('Bad state: Invalid input size'));
+      expect(() => aes.decrypt(Uint8List(10)),
+          throwsWith<StateError>('Bad state: Invalid input size'));
+      expect(() => aes.encrypt(Uint8List(17)),
+          throwsWith<StateError>('Bad state: Invalid input size'));
+      expect(() => aes.decrypt(Uint8List(17)),
+          throwsWith<StateError>('Bad state: Invalid input size'));
     });
 
     test('throws error on invalid salt size', () {
       var aes = AES(Uint8List(16));
-      expect(() => aes.pcbc(Uint8List(15)).encrypt([0]), throwsStateError);
-      expect(() => aes.pcbc(Uint8List(8)).decrypt([0]), throwsStateError);
+      expect(() => aes.pcbc(Uint8List(15)).encrypt([0]),
+          throwsWith<StateError>('Bad state: IV must be exactly 16-bytes'));
+      expect(() => aes.pcbc(Uint8List(8)).decrypt([0]),
+          throwsWith<StateError>('Bad state: IV must be exactly 16-bytes'));
       expect(aes.pcbc(Uint8List(16)).encrypt([]).length, 16);
     });
   });

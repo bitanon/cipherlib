@@ -7,6 +7,8 @@ import 'package:cipherlib/cipherlib.dart';
 import 'package:cipherlib/src/utils/typed_data.dart';
 import 'package:test/test.dart';
 
+import '../utils.dart';
+
 /// [length] bytes with distinct values, all different from their neighbors.
 Uint8List sample(int length) =>
     Uint8List.fromList(List.generate(length, (i) => (i * 167 + 13) & 0xFF));
@@ -113,26 +115,24 @@ void main() {
     test('throws with single-size error message', () {
       expect(
         () => validateLength('nonce', [1, 2, 3], {12}),
-        throwsA(
-          isA<ArgumentError>().having(
-            (e) => e.message.toString(),
-            'message',
-            contains('length must be 12 bytes'),
-          ),
-        ),
+        throwsWith<ArgumentError>(
+            'Invalid argument (nonce): length must be 12 bytes: 3'),
       );
     });
 
     test('throws with sorted multi-size error message', () {
       expect(
         () => validateLength('key', [1, 2, 3], {32, 16, 24}),
-        throwsA(
-          isA<ArgumentError>().having(
-            (e) => e.message.toString(),
-            'message',
-            contains('length must be one of [16, 24, 32] bytes'),
-          ),
-        ),
+        throwsWith<ArgumentError>(
+            'Invalid argument (key): length must be one of [16, 24, 32] bytes: 3'),
+      );
+    });
+
+    test('keeps the key out of the error: only its length', () {
+      expect(
+        () => validateLength('key', [1, 2, 3], {16}),
+        throwsA(isA<ArgumentError>()
+            .having((e) => e.invalidValue, 'invalidValue', 3)),
       );
     });
   });

@@ -8,6 +8,8 @@ import 'package:cipherlib/codecs.dart';
 import 'package:cipherlib/random.dart';
 import 'package:test/test.dart';
 
+import 'utils.dart';
+
 void main() {
   group('ChaCha20-Poly1305 known answers', () {
     group('RFC 8439', () {
@@ -137,7 +139,7 @@ void main() {
           nonce: nonce,
           aad: aad,
         ),
-        throwsA(isA<StateError>()),
+        throwsWith<StateError>('Bad state: Message authenticity check failed'),
       );
     });
   });

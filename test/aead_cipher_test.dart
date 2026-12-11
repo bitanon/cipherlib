@@ -9,6 +9,8 @@ import 'package:cipherlib/hashlib.dart';
 import 'package:cipherlib/random.dart';
 import 'package:test/test.dart';
 
+import 'utils.dart';
+
 void main() {
   group('AEAD AEADCipher common behavior', () {
     test('convert delegates to wrapped cipher conversion', () {
@@ -219,7 +221,7 @@ void main() {
           ],
           eagerError: true,
         );
-      }, throwsA(isA<TimeoutException>()));
+      }, throwsWith<TimeoutException>('TimeoutException: Timeout'));
 
       await result.drain();
       expect(await result.mac, isA<HashDigest>());
@@ -270,7 +272,8 @@ void main() {
 
       expect(
         () => streamCipher.cast<List<int>, List<int>>(),
-        throwsUnsupportedError,
+        throwsWith<UnsupportedError>(
+            'Unsupported operation: AEADStreamCipher does not allow casting'),
       );
     });
 

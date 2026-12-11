@@ -285,7 +285,10 @@ void main() {
           expect(() => AESInOFBMode(Uint8List(i), iv: iv), returnsNormally,
               reason: 'length: $i');
         } else {
-          expect(() => AESInOFBMode(Uint8List(i), iv: iv), throwsStateError,
+          expect(
+              () => AESInOFBMode(Uint8List(i), iv: iv),
+              throwsWith<StateError>(
+                  'Bad state: Key must be 16, 24, or 32 bytes'),
               reason: 'length: $i');
         }
       }
@@ -297,7 +300,10 @@ void main() {
           expect(() => AESInOFBMode(key, iv: iv, sbyte: i), returnsNormally,
               reason: 'sbyte: $i');
         } else {
-          expect(() => AESInOFBMode(key, iv: iv, sbyte: i), throwsStateError,
+          expect(
+              () => AESInOFBMode(key, iv: iv, sbyte: i),
+              throwsWith<StateError>(
+                  'Bad state: sbyte must be between 1 and 16'),
               reason: 'sbyte: $i');
         }
       }
@@ -305,8 +311,10 @@ void main() {
 
     test('throws error on invalid salt size', () {
       var aes = AES(Uint8List(16));
-      expect(() => aes.ofb(Uint8List(15)).encrypt([0]), throwsStateError);
-      expect(() => aes.ofb(Uint8List(8)).decrypt([0]), throwsStateError);
+      expect(() => aes.ofb(Uint8List(15)).encrypt([0]),
+          throwsWith<StateError>('Bad state: IV must be exactly 16-bytes'));
+      expect(() => aes.ofb(Uint8List(8)).decrypt([0]),
+          throwsWith<StateError>('Bad state: IV must be exactly 16-bytes'));
     });
   });
 }

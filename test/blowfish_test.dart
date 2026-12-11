@@ -235,22 +235,29 @@ void main() {
       final iv = randomBytes(8);
       final inp = randomBytes(9);
       expect(bf.ecb().encryptor.bind(chunked(inp)).drain<void>(),
-          throwsStateError);
+          throwsWith<StateError>('Bad state: Invalid input size'));
       expect(bf.ecb().decryptor.bind(chunked(inp)).drain<void>(),
-          throwsStateError);
+          throwsWith<StateError>('Bad state: Invalid input size'));
       expect(bf.cbc(iv).encryptor.bind(chunked(inp)).drain<void>(),
-          throwsStateError);
+          throwsWith<StateError>('Bad state: Invalid input size'));
       expect(bf.cbc(iv).decryptor.bind(chunked(inp)).drain<void>(),
-          throwsStateError);
+          throwsWith<StateError>('Bad state: Invalid input size'));
     });
 
     test('cast is unsupported for StreamCipher', () {
       final bf = Blowfish(Uint8List(16));
-      expect(() => bf.ecb().encryptor.cast(), throwsUnsupportedError);
       expect(
-          () => bf.cbc(Uint8List(8)).encryptor.cast(), throwsUnsupportedError);
+          () => bf.ecb().encryptor.cast(),
+          throwsWith<UnsupportedError>(
+              'Unsupported operation: StreamCipher does not allow casting'));
       expect(
-          () => bf.ctr(Uint8List(8)).encryptor.cast(), throwsUnsupportedError);
+          () => bf.cbc(Uint8List(8)).encryptor.cast(),
+          throwsWith<UnsupportedError>(
+              'Unsupported operation: StreamCipher does not allow casting'));
+      expect(
+          () => bf.ctr(Uint8List(8)).encryptor.cast(),
+          throwsWith<UnsupportedError>(
+              'Unsupported operation: StreamCipher does not allow casting'));
     });
 
     test(
@@ -273,11 +280,20 @@ void main() {
           expect(() => Blowfish(k).ctr(iv).encrypt(input), returnsNormally,
               reason: 'length: $i');
         } else {
-          expect(() => Blowfish(k).ecb(), throwsStateError,
+          expect(
+              () => Blowfish(k).ecb(),
+              throwsWith<StateError>(
+                  'Bad state: Key must be between 1 and 56 bytes'),
               reason: 'length: $i');
-          expect(() => Blowfish(k).cbc(iv), throwsStateError,
+          expect(
+              () => Blowfish(k).cbc(iv),
+              throwsWith<StateError>(
+                  'Bad state: Key must be between 1 and 56 bytes'),
               reason: 'length: $i');
-          expect(() => Blowfish(k).ctr(iv), throwsStateError,
+          expect(
+              () => Blowfish(k).ctr(iv),
+              throwsWith<StateError>(
+                  'Bad state: Key must be between 1 and 56 bytes'),
               reason: 'length: $i');
         }
       }
@@ -292,27 +308,39 @@ void main() {
           expect(() => Blowfish(key).ctr(iv), returnsNormally,
               reason: 'length: $i');
         } else {
-          expect(() => Blowfish(key).cbc(iv), throwsStateError,
+          expect(() => Blowfish(key).cbc(iv),
+              throwsWith<StateError>('Bad state: IV must be exactly 8-bytes'),
               reason: 'length: $i');
-          expect(() => Blowfish(key).ctr(iv), throwsStateError,
+          expect(() => Blowfish(key).ctr(iv),
+              throwsWith<StateError>('Bad state: IV must be exactly 8-bytes'),
               reason: 'length: $i');
         }
       }
     });
 
     test('counter bits must be between 1 and 64', () {
-      expect(() => Blowfish(key).ctr(iv, 0), throwsStateError);
+      expect(
+          () => Blowfish(key).ctr(iv, 0),
+          throwsWith<StateError>(
+              'Bad state: Counter bits must be between 1 and 64'));
       expect(() => Blowfish(key).ctr(iv, 1), returnsNormally);
       expect(() => Blowfish(key).ctr(iv, 64), returnsNormally);
-      expect(() => Blowfish(key).ctr(iv, 65), throwsStateError);
+      expect(
+          () => Blowfish(key).ctr(iv, 65),
+          throwsWith<StateError>(
+              'Bad state: Counter bits must be between 1 and 64'));
     });
 
     test('throws error on invalid input size', () {
       final bf = Blowfish.noPadding(key);
-      expect(() => bf.ecb().encrypt(Uint8List(7)), throwsStateError);
-      expect(() => bf.ecb().decrypt(Uint8List(7)), throwsStateError);
-      expect(() => bf.cbc(iv).encrypt(Uint8List(9)), throwsStateError);
-      expect(() => bf.cbc(iv).decrypt(Uint8List(9)), throwsStateError);
+      expect(() => bf.ecb().encrypt(Uint8List(7)),
+          throwsWith<StateError>('Bad state: Invalid input size'));
+      expect(() => bf.ecb().decrypt(Uint8List(7)),
+          throwsWith<StateError>('Bad state: Invalid input size'));
+      expect(() => bf.cbc(iv).encrypt(Uint8List(9)),
+          throwsWith<StateError>('Bad state: Invalid input size'));
+      expect(() => bf.cbc(iv).decrypt(Uint8List(9)),
+          throwsWith<StateError>('Bad state: Invalid input size'));
     });
   });
 }

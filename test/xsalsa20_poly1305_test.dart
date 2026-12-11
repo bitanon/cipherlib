@@ -9,6 +9,8 @@ import 'package:cipherlib/hashlib.dart';
 import 'package:cipherlib/random.dart';
 import 'package:test/test.dart';
 
+import 'utils.dart';
+
 void main() {
   group('XSalsa20-Poly1305 parameters', () {
     test('name', () {
@@ -147,7 +149,8 @@ void main() {
                   aad: aad,
                   mac: verify.mac.bytes,
                 ),
-            throwsA(isA<StateError>()));
+            throwsWith<StateError>(
+                'Bad state: Message authenticity check failed'));
       }
     });
   });
@@ -182,7 +185,11 @@ void main() {
         if (i == 16 || i == 32) {
           expect(() => cb(), returnsNormally, reason: 'length: $i');
         } else {
-          expect(cb, throwsArgumentError, reason: 'length: $i');
+          expect(
+              cb,
+              throwsWith<ArgumentError>(
+                  'Invalid argument(s): The key should be either 16 or 32 bytes'),
+              reason: 'length: $i');
         }
       }
     });
@@ -191,7 +198,10 @@ void main() {
       final key = Uint8List(32);
       final iv = Uint8List(32);
       final c = Nonce64.zero();
-      expect(() => XSalsa20(key, iv, c).poly1305(), throwsArgumentError);
+      expect(
+          () => XSalsa20(key, iv, c).poly1305(),
+          throwsWith<ArgumentError>(
+              'Invalid argument(s): Counter is not expected with 32-byte nonce'));
     });
 
     test('The nonce should be either 24 or 32 bytes', () {
@@ -201,7 +211,11 @@ void main() {
         if (i == 24 || i == 32) {
           expect(() => cb(), returnsNormally, reason: 'length: $i');
         } else {
-          expect(cb, throwsArgumentError, reason: 'length: $i');
+          expect(
+              cb,
+              throwsWith<ArgumentError>(
+                  'Invalid argument(s): The nonce should be either 24 or 32 bytes'),
+              reason: 'length: $i');
         }
       }
     });

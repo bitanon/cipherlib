@@ -23,6 +23,8 @@ import 'package:cipherlib/src/algorithms/mlkem/mlkem_core.dart'
         $vecDecompress11;
 import 'package:test/test.dart';
 
+import 'utils.dart';
+
 import 'fixtures/mlkem_decaps_vectors.dart';
 import 'fixtures/mlkem_encaps_vectors.dart';
 import 'fixtures/mlkem_keygen_vectors.dart';
@@ -91,7 +93,10 @@ void main() {
             expect(() => kem.encaps(ek), returnsNormally,
                 reason: '${kem.name} tcId: ${tc['tcId']}');
           } else {
-            expect(() => kem.encaps(ek), throwsArgumentError,
+            expect(
+                () => kem.encaps(ek),
+                throwsWith<ArgumentError>(
+                    'Invalid argument (encapsulationKey): length must be ${kem.encapsulationKeySize} bytes: ${ek.length}'),
                 reason: '${kem.name} tcId: ${tc['tcId']}');
           }
         }
@@ -358,7 +363,11 @@ void main() {
         if (i == 64) {
           expect(() => cb(), returnsNormally, reason: 'length: $i');
         } else {
-          expect(cb, throwsArgumentError, reason: 'length: $i');
+          expect(
+              cb,
+              throwsWith<ArgumentError>(
+                  'Invalid argument (seed): length must be 64 bytes: $i'),
+              reason: 'length: $i');
         }
       }
     });
@@ -366,27 +375,54 @@ void main() {
     test('The d and z seeds should be 32 bytes each', () {
       final ok = Uint8List(32);
       expect(() => kem512.$keygen(ok, ok), returnsNormally);
-      expect(() => kem512.$keygen(Uint8List(31), ok), throwsArgumentError);
-      expect(() => kem512.$keygen(Uint8List(33), ok), throwsArgumentError);
-      expect(() => kem512.$keygen(ok, Uint8List(31)), throwsArgumentError);
-      expect(() => kem512.$keygen(ok, Uint8List(33)), throwsArgumentError);
+      expect(
+          () => kem512.$keygen(Uint8List(31), ok),
+          throwsWith<ArgumentError>(
+              'Invalid argument (d): length must be 32 bytes: 31'));
+      expect(
+          () => kem512.$keygen(Uint8List(33), ok),
+          throwsWith<ArgumentError>(
+              'Invalid argument (d): length must be 32 bytes: 33'));
+      expect(
+          () => kem512.$keygen(ok, Uint8List(31)),
+          throwsWith<ArgumentError>(
+              'Invalid argument (z): length must be 32 bytes: 31'));
+      expect(
+          () => kem512.$keygen(ok, Uint8List(33)),
+          throwsWith<ArgumentError>(
+              'Invalid argument (z): length must be 32 bytes: 33'));
     });
 
     test('The m seed should be 32 bytes', () {
       final ek = kem512.keygen().encapsulationKey;
       expect(() => kem512.$encaps(ek, Uint8List(32)), returnsNormally);
-      expect(() => kem512.$encaps(ek, Uint8List(31)), throwsArgumentError);
-      expect(() => kem512.$encaps(ek, Uint8List(33)), throwsArgumentError);
+      expect(
+          () => kem512.$encaps(ek, Uint8List(31)),
+          throwsWith<ArgumentError>(
+              'Invalid argument (m): length must be 32 bytes: 31'));
+      expect(
+          () => kem512.$encaps(ek, Uint8List(33)),
+          throwsWith<ArgumentError>(
+              'Invalid argument (m): length must be 32 bytes: 33'));
     });
 
     test('encaps rejects wrong encapsulation key lengths', () {
       for (final kem in levels) {
         final n = kem.encapsulationKeySize;
-        expect(() => kem.encaps(Uint8List(0)), throwsArgumentError,
+        expect(
+            () => kem.encaps(Uint8List(0)),
+            throwsWith<ArgumentError>(
+                'Invalid argument (encapsulationKey): length must be $n bytes: 0'),
             reason: '${kem.name} length: 0');
-        expect(() => kem.encaps(Uint8List(n - 1)), throwsArgumentError,
+        expect(
+            () => kem.encaps(Uint8List(n - 1)),
+            throwsWith<ArgumentError>(
+                'Invalid argument (encapsulationKey): length must be $n bytes: ${n - 1}'),
             reason: '${kem.name} length: ${n - 1}');
-        expect(() => kem.encaps(Uint8List(n + 1)), throwsArgumentError,
+        expect(
+            () => kem.encaps(Uint8List(n + 1)),
+            throwsWith<ArgumentError>(
+                'Invalid argument (encapsulationKey): length must be $n bytes: ${n + 1}'),
             reason: '${kem.name} length: ${n + 1}');
       }
     });
@@ -398,11 +434,20 @@ void main() {
         final dk = keys.decapsulationKey;
         final ct = enc.cipherText;
         expect(() => kem.decaps(dk, ct), returnsNormally);
-        expect(() => kem.decaps(dk.sublist(1), ct), throwsArgumentError,
+        expect(
+            () => kem.decaps(dk.sublist(1), ct),
+            throwsWith<ArgumentError>(
+                'Invalid argument (decapsulationKey): length must be ${dk.length} bytes: ${dk.length - 1}'),
             reason: '${kem.name} short dk');
-        expect(() => kem.decaps(dk, ct.sublist(1)), throwsArgumentError,
+        expect(
+            () => kem.decaps(dk, ct.sublist(1)),
+            throwsWith<ArgumentError>(
+                'Invalid argument (cipherText): length must be ${ct.length} bytes: ${ct.length - 1}'),
             reason: '${kem.name} short ct');
-        expect(() => kem.decaps(ct, dk), throwsArgumentError,
+        expect(
+            () => kem.decaps(ct, dk),
+            throwsWith<ArgumentError>(
+                'Invalid argument (decapsulationKey): length must be ${dk.length} bytes: ${ct.length}'),
             reason: '${kem.name} swapped arguments');
       }
     });
@@ -410,11 +455,18 @@ void main() {
     test('decaps rejects keys and cipher texts across levels', () {
       final keys = kem768.keygen();
       final enc = kem768.encaps(keys.encapsulationKey);
-      expect(() => kem512.decaps(keys.decapsulationKey, enc.cipherText),
-          throwsArgumentError);
-      expect(() => kem1024.decaps(keys.decapsulationKey, enc.cipherText),
-          throwsArgumentError);
-      expect(() => kem512.encaps(keys.encapsulationKey), throwsArgumentError);
+      expect(
+          () => kem512.decaps(keys.decapsulationKey, enc.cipherText),
+          throwsWith<ArgumentError>(
+              'Invalid argument (decapsulationKey): length must be 1632 bytes: 2400'));
+      expect(
+          () => kem1024.decaps(keys.decapsulationKey, enc.cipherText),
+          throwsWith<ArgumentError>(
+              'Invalid argument (decapsulationKey): length must be 3168 bytes: 2400'));
+      expect(
+          () => kem512.encaps(keys.encapsulationKey),
+          throwsWith<ArgumentError>(
+              'Invalid argument (encapsulationKey): length must be 800 bytes: 1184'));
     });
 
     test('encaps rejects a coefficient >= q (FIPS 203, section 7.2)', () {
@@ -426,7 +478,11 @@ void main() {
         final ek = Uint8List.fromList(kem.keygen().encapsulationKey);
         ek[0] = 0xFF;
         ek[1] = 0xFF; // coeff0 = (0xFF | (0xFF << 8)) & 0xFFF = 0xFFF
-        expect(() => kem.encaps(ek), throwsArgumentError, reason: kem.name);
+        expect(
+            () => kem.encaps(ek),
+            throwsWith<ArgumentError>(
+                'Invalid argument(s) (encapsulationKey): modulus check failed'),
+            reason: kem.name);
       }
     });
   });

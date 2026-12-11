@@ -8,6 +8,8 @@ import 'package:cipherlib/codecs.dart';
 import 'package:cipherlib/random.dart';
 import 'package:test/test.dart';
 
+import 'utils.dart';
+
 void main() {
   final key = Uint8List(16);
   final nonce = Uint8List(13);
@@ -156,26 +158,36 @@ void main() {
               sealed.sublist(7),
             ]))
             .drain<void>(),
-        throwsStateError,
+        throwsWith<StateError>(
+            'Bad state: Message authentication check failed'),
       );
     });
   });
 
   group('AES-CCM rejection', () {
     test('key must be 16, 24, or 32 bytes', () {
-      expect(() => AES(Uint8List(0)).ccm(nonce), throwsStateError);
-      expect(() => AES(Uint8List(15)).ccm(nonce), throwsStateError);
+      expect(() => AES(Uint8List(0)).ccm(nonce),
+          throwsWith<StateError>('Bad state: Key must be 16, 24, or 32 bytes'));
+      expect(() => AES(Uint8List(15)).ccm(nonce),
+          throwsWith<StateError>('Bad state: Key must be 16, 24, or 32 bytes'));
       expect(() => AES(Uint8List(16)).ccm(nonce), returnsNormally);
       expect(() => AES(Uint8List(24)).ccm(nonce), returnsNormally);
       expect(() => AES(Uint8List(32)).ccm(nonce), returnsNormally);
-      expect(() => AES(Uint8List(33)).ccm(nonce), throwsStateError);
+      expect(() => AES(Uint8List(33)).ccm(nonce),
+          throwsWith<StateError>('Bad state: Key must be 16, 24, or 32 bytes'));
     });
 
     test('nonce must be between 7 and 13 bytes', () {
-      expect(() => AES(key).ccm(Uint8List(6)), throwsStateError);
+      expect(
+          () => AES(key).ccm(Uint8List(6)),
+          throwsWith<StateError>(
+              'Bad state: Nonce must be between 7 and 13 bytes'));
       expect(() => AES(key).ccm(Uint8List(7)), returnsNormally);
       expect(() => AES(key).ccm(Uint8List(13)), returnsNormally);
-      expect(() => AES(key).ccm(Uint8List(14)), throwsStateError);
+      expect(
+          () => AES(key).ccm(Uint8List(14)),
+          throwsWith<StateError>(
+              'Bad state: Nonce must be between 7 and 13 bytes'));
     });
 
     test('tagSize must be even and within 4..16', () {
@@ -183,21 +195,31 @@ void main() {
         if (i >= 4 && i <= 16 && (i & 1) == 0) {
           expect(() => AES(key).ccm(nonce, tagSize: i), returnsNormally);
         } else {
-          expect(() => AES(key).ccm(nonce, tagSize: i), throwsStateError);
+          expect(
+              () => AES(key).ccm(nonce, tagSize: i),
+              throwsWith<StateError>(
+                  'Bad state: Tag size must be an even number between 4 and 16'));
         }
       }
     });
 
     test('decrypt fails when input shorter than tag', () {
-      expect(() => AES(key).ccm(nonce).decrypt([1, 2, 3]), throwsStateError);
+      expect(() => AES(key).ccm(nonce).decrypt([1, 2, 3]),
+          throwsWith<StateError>('Bad state: Invalid message size'));
     });
 
     test('message must fit in the length field', () {
       // RFC 3610: a 13-byte nonce leaves L=2, limiting messages to 2^16 - 1
       final aes = AES(key).ccm(nonce, tagSize: 4);
       expect(() => aes.encrypt(Uint8List(65535)), returnsNormally);
-      expect(() => aes.encrypt(Uint8List(65536)), throwsStateError);
-      expect(() => aes.decrypt(Uint8List(65536 + 4)), throwsStateError);
+      expect(
+          () => aes.encrypt(Uint8List(65536)),
+          throwsWith<StateError>(
+              'Bad state: Message is too large for nonce size'));
+      expect(
+          () => aes.decrypt(Uint8List(65536 + 4)),
+          throwsWith<StateError>(
+              'Bad state: Message is too large for nonce size'));
     });
   });
 }

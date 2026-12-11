@@ -9,6 +9,8 @@ import 'package:cipherlib/codecs.dart';
 import 'package:cipherlib/random.dart';
 import 'package:test/test.dart';
 
+import 'utils.dart';
+
 class CountingTagReadList extends ListBase<int> {
   final List<int> _data;
   final int tagStart;
@@ -745,7 +747,8 @@ void main() {
               cipher.sublist(7),
             ]))
             .drain<void>(),
-        throwsStateError,
+        throwsWith<StateError>(
+            'Bad state: Message authentication check failed'),
       );
     });
   });
@@ -756,16 +759,24 @@ void main() {
       var iv = fromHex('000000000000000000000000');
       var plain = <int>[];
       test('less than 1', () {
-        expect(() => AES(key).gcm(iv, tagSize: 0).encrypt(plain),
-            throwsStateError);
-        expect(() => AES(key).gcm(iv, tagSize: -10).encrypt(plain),
-            throwsStateError);
+        expect(
+            () => AES(key).gcm(iv, tagSize: 0).encrypt(plain),
+            throwsWith<StateError>(
+                'Bad state: Tag size must be between 1 and 16'));
+        expect(
+            () => AES(key).gcm(iv, tagSize: -10).encrypt(plain),
+            throwsWith<StateError>(
+                'Bad state: Tag size must be between 1 and 16'));
       });
       test('greater than 16', () {
-        expect(() => AES(key).gcm(iv, tagSize: 17).encrypt(plain),
-            throwsStateError);
-        expect(() => AES(key).gcm(iv, tagSize: 32).encrypt(plain),
-            throwsStateError);
+        expect(
+            () => AES(key).gcm(iv, tagSize: 17).encrypt(plain),
+            throwsWith<StateError>(
+                'Bad state: Tag size must be between 1 and 16'));
+        expect(
+            () => AES(key).gcm(iv, tagSize: 32).encrypt(plain),
+            throwsWith<StateError>(
+                'Bad state: Tag size must be between 1 and 16'));
       });
     });
     group('with empty message', () {
@@ -1160,7 +1171,8 @@ void main() {
               sealed.sublist(26),
             ]))
             .drain<void>(),
-        throwsStateError,
+        throwsWith<StateError>(
+            'Bad state: Message authentication check failed'),
       );
     });
 
@@ -1172,23 +1184,30 @@ void main() {
               [1, 2, 3, 4, 5],
             ]))
             .drain<void>(),
-        throwsStateError,
+        throwsWith<StateError>('Bad state: Invalid message size'),
       );
     });
   });
 
   group('AES-GCM rejection', () {
     test("key must be 16, 24, or 32 bytes", () {
-      expect(() => AES(Uint8List(0)).gcm(iv), throwsStateError);
-      expect(() => AES(Uint8List(15)).gcm(iv), throwsStateError);
+      expect(() => AES(Uint8List(0)).gcm(iv),
+          throwsWith<StateError>('Bad state: Key must be 16, 24, or 32 bytes'));
+      expect(() => AES(Uint8List(15)).gcm(iv),
+          throwsWith<StateError>('Bad state: Key must be 16, 24, or 32 bytes'));
       expect(() => AES(Uint8List(16)).gcm(iv), returnsNormally);
-      expect(() => AES(Uint8List(17)).gcm(iv), throwsStateError);
-      expect(() => AES(Uint8List(23)).gcm(iv), throwsStateError);
+      expect(() => AES(Uint8List(17)).gcm(iv),
+          throwsWith<StateError>('Bad state: Key must be 16, 24, or 32 bytes'));
+      expect(() => AES(Uint8List(23)).gcm(iv),
+          throwsWith<StateError>('Bad state: Key must be 16, 24, or 32 bytes'));
       expect(() => AES(Uint8List(24)).gcm(iv), returnsNormally);
-      expect(() => AES(Uint8List(25)).gcm(iv), throwsStateError);
-      expect(() => AES(Uint8List(31)).gcm(iv), throwsStateError);
+      expect(() => AES(Uint8List(25)).gcm(iv),
+          throwsWith<StateError>('Bad state: Key must be 16, 24, or 32 bytes'));
+      expect(() => AES(Uint8List(31)).gcm(iv),
+          throwsWith<StateError>('Bad state: Key must be 16, 24, or 32 bytes'));
       expect(() => AES(Uint8List(32)).gcm(iv), returnsNormally);
-      expect(() => AES(Uint8List(33)).gcm(iv), throwsStateError);
+      expect(() => AES(Uint8List(33)).gcm(iv),
+          throwsWith<StateError>('Bad state: Key must be 16, 24, or 32 bytes'));
     });
 
     test("tagSize must be between 1 and 16", () {
@@ -1198,7 +1217,8 @@ void main() {
         } else {
           expect(
             () => AES(key).gcm(iv, tagSize: i),
-            throwsStateError,
+            throwsWith<StateError>(
+                'Bad state: Tag size must be between 1 and 16'),
           );
         }
       }
@@ -1211,7 +1231,10 @@ void main() {
       tampered[0] ^= 1;
       final wrapped = CountingTagReadList(tampered, 0);
 
-      expect(() => cipher.decrypt(wrapped), throwsStateError);
+      expect(
+          () => cipher.decrypt(wrapped),
+          throwsWith<StateError>(
+              'Bad state: Message authentication check failed'));
       expect(wrapped.tagReads, equals(16));
     });
 
@@ -1229,10 +1252,18 @@ void main() {
       );
       var aes = AES(key).gcm(iv);
       aes.decrypt(cipher.take(32).toList());
-      expect(() => aes.decrypt(cipher.take(25).toList()), throwsStateError);
-      expect(() => aes.decrypt(cipher.take(16).toList()), throwsStateError);
-      expect(() => aes.decrypt(cipher.take(4).toList()), throwsStateError);
-      expect(() => aes.decrypt([]), throwsStateError);
+      expect(
+          () => aes.decrypt(cipher.take(25).toList()),
+          throwsWith<StateError>(
+              'Bad state: Message authentication check failed'));
+      expect(
+          () => aes.decrypt(cipher.take(16).toList()),
+          throwsWith<StateError>(
+              'Bad state: Message authentication check failed'));
+      expect(() => aes.decrypt(cipher.take(4).toList()),
+          throwsWith<StateError>('Bad state: Invalid message size'));
+      expect(() => aes.decrypt([]),
+          throwsWith<StateError>('Bad state: Invalid message size'));
     });
   });
 }

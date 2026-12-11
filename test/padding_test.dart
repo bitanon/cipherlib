@@ -6,6 +6,8 @@ import 'dart:typed_data';
 import 'package:cipherlib/cipherlib.dart';
 import 'package:test/test.dart';
 
+import 'utils.dart';
+
 void main() {
   group('Padding PaddingScheme.none', () {
     var block = Uint8List.fromList(List.filled(100, 0xFF));
@@ -22,8 +24,10 @@ void main() {
     });
 
     test('throws StateError on invalid size', () {
-      expect(() => Padding.none.unpad(Uint8List(5), -1), throwsStateError);
-      expect(() => Padding.none.unpad(Uint8List(5), 6), throwsStateError);
+      expect(() => Padding.none.unpad(Uint8List(5), -1),
+          throwsWith<StateError>('Bad state: Invalid block size'));
+      expect(() => Padding.none.unpad(Uint8List(5), 6),
+          throwsWith<StateError>('Bad state: Invalid block size'));
     });
 
     test('getPadLength is always zero', () {
@@ -49,11 +53,16 @@ void main() {
     });
 
     test('throws StateError on invalid size', () {
-      expect(() => Padding.zero.pad(Uint8List(5), -1), throwsStateError);
-      expect(() => Padding.zero.pad(Uint8List(5), 5), throwsStateError);
-      expect(() => Padding.zero.pad(Uint8List(5), 6), throwsStateError);
-      expect(() => Padding.zero.pad(Uint8List(5), 0, -1), throwsStateError);
-      expect(() => Padding.zero.pad(Uint8List(5), 0, 6), throwsStateError);
+      expect(() => Padding.zero.pad(Uint8List(5), -1),
+          throwsWith<StateError>('Bad state: No space for padding'));
+      expect(() => Padding.zero.pad(Uint8List(5), 5),
+          throwsWith<StateError>('Bad state: No space for padding'));
+      expect(() => Padding.zero.pad(Uint8List(5), 6),
+          throwsWith<StateError>('Bad state: No space for padding'));
+      expect(() => Padding.zero.pad(Uint8List(5), 0, -1),
+          throwsWith<StateError>('Bad state: Invalid block size'));
+      expect(() => Padding.zero.pad(Uint8List(5), 0, 6),
+          throwsWith<StateError>('Bad state: Invalid block size'));
     });
 
     test('can pad without the size parameter', () {
@@ -76,11 +85,16 @@ void main() {
 
   group('Padding PaddingScheme.byte', () {
     test('throws StateError on empty block', () {
-      expect(() => Padding.byte.pad(Uint8List(10), 10), throwsStateError);
-      expect(() => Padding.byte.pad(Uint8List(0), 10), throwsStateError);
-      expect(() => Padding.byte.pad(Uint8List(5), 0, 0), throwsStateError);
-      expect(() => Padding.byte.pad(Uint8List(5), 3, 3), throwsStateError);
-      expect(() => Padding.byte.pad(Uint8List(5), 10, 3), throwsStateError);
+      expect(() => Padding.byte.pad(Uint8List(10), 10),
+          throwsWith<StateError>('Bad state: No space for padding'));
+      expect(() => Padding.byte.pad(Uint8List(0), 10),
+          throwsWith<StateError>('Bad state: No space for padding'));
+      expect(() => Padding.byte.pad(Uint8List(5), 0, 0),
+          throwsWith<StateError>('Bad state: No space for padding'));
+      expect(() => Padding.byte.pad(Uint8List(5), 3, 3),
+          throwsWith<StateError>('Bad state: No space for padding'));
+      expect(() => Padding.byte.pad(Uint8List(5), 10, 3),
+          throwsWith<StateError>('Bad state: No space for padding'));
     });
 
     test('pad <-> unpad', () {
@@ -119,22 +133,29 @@ void main() {
 
     test('throws when it contains invalid byte', () {
       var block = Uint8List.fromList([0xFF, 0xFF, 0x80, 1, 0]);
-      expect(() => Padding.byte.getPadLength(block), throwsStateError);
+      expect(() => Padding.byte.getPadLength(block),
+          throwsWith<StateError>('Bad state: Invalid padding'));
     });
 
     test('throws when no sign byte is present', () {
       var block = Uint8List.fromList([0, 0, 0, 0]);
-      expect(() => Padding.byte.getPadLength(block), throwsStateError);
+      expect(() => Padding.byte.getPadLength(block),
+          throwsWith<StateError>('Bad state: Invalid padding'));
     });
   });
 
   group('Padding PaddingScheme.ansi', () {
     test('throws StateError on empty block', () {
-      expect(() => Padding.ansi.pad(Uint8List(10), 10), throwsStateError);
-      expect(() => Padding.ansi.pad(Uint8List(0), 10), throwsStateError);
-      expect(() => Padding.ansi.pad(Uint8List(5), 0, 0), throwsStateError);
-      expect(() => Padding.ansi.pad(Uint8List(5), 3, 3), throwsStateError);
-      expect(() => Padding.ansi.pad(Uint8List(5), 10, 3), throwsStateError);
+      expect(() => Padding.ansi.pad(Uint8List(10), 10),
+          throwsWith<StateError>('Bad state: No space for padding'));
+      expect(() => Padding.ansi.pad(Uint8List(0), 10),
+          throwsWith<StateError>('Bad state: No space for padding'));
+      expect(() => Padding.ansi.pad(Uint8List(5), 0, 0),
+          throwsWith<StateError>('Bad state: No space for padding'));
+      expect(() => Padding.ansi.pad(Uint8List(5), 3, 3),
+          throwsWith<StateError>('Bad state: No space for padding'));
+      expect(() => Padding.ansi.pad(Uint8List(5), 10, 3),
+          throwsWith<StateError>('Bad state: No space for padding'));
     });
 
     test('pad <-> unpad', () {
@@ -174,42 +195,65 @@ void main() {
 
     test('throws when padding count is invalid', () {
       var block = Uint8List.fromList([0xFF, 0xFF, 0, 0, 10]);
-      expect(() => Padding.ansi.getPadLength(block), throwsStateError);
+      expect(() => Padding.ansi.getPadLength(block),
+          throwsWith<StateError>('Bad state: Invalid padding'));
     });
 
     test('throws when sign byte is zero', () {
       var block = Uint8List.fromList([0xFF, 0xFF, 0, 0, 0]);
-      expect(() => Padding.ansi.getPadLength(block), throwsStateError);
+      expect(() => Padding.ansi.getPadLength(block),
+          throwsWith<StateError>('Bad state: Invalid padding'));
     });
 
     test('throws when size is zero', () {
-      expect(
-          () => Padding.ansi.getPadLength(Uint8List(0), 0), throwsStateError);
+      expect(() => Padding.ansi.getPadLength(Uint8List(0), 0),
+          throwsWith<StateError>('Bad state: Invalid padding'));
     });
 
     test('throws when padding bytes are not valid', () {
       var block = Uint8List.fromList([0xFF, 0xFF, 0xFF, 0, 3]);
-      expect(() => Padding.ansi.getPadLength(block), throwsStateError);
+      expect(() => Padding.ansi.getPadLength(block),
+          throwsWith<StateError>('Bad state: Invalid padding'));
     });
 
     test('max padding size limit is 255', () {
       var block = Uint8List(260);
-      expect(() => Padding.ansi.pad(block, 0), throwsStateError);
-      expect(() => Padding.ansi.pad(block, 1), throwsStateError);
-      expect(() => Padding.ansi.pad(block, 2), throwsStateError);
-      expect(() => Padding.ansi.pad(block, 3), throwsStateError);
-      expect(() => Padding.ansi.pad(block, 4), throwsStateError);
+      expect(
+          () => Padding.ansi.pad(block, 0),
+          throwsWith<StateError>(
+              'Bad state: Padding size must not exceed 255 bytes'));
+      expect(
+          () => Padding.ansi.pad(block, 1),
+          throwsWith<StateError>(
+              'Bad state: Padding size must not exceed 255 bytes'));
+      expect(
+          () => Padding.ansi.pad(block, 2),
+          throwsWith<StateError>(
+              'Bad state: Padding size must not exceed 255 bytes'));
+      expect(
+          () => Padding.ansi.pad(block, 3),
+          throwsWith<StateError>(
+              'Bad state: Padding size must not exceed 255 bytes'));
+      expect(
+          () => Padding.ansi.pad(block, 4),
+          throwsWith<StateError>(
+              'Bad state: Padding size must not exceed 255 bytes'));
       Padding.ansi.pad(block, 5);
     });
   });
 
   group('Padding PaddingScheme.pkcs7', () {
     test('throws StateError on empty block', () {
-      expect(() => Padding.pkcs7.pad(Uint8List(10), 10), throwsStateError);
-      expect(() => Padding.pkcs7.pad(Uint8List(0), 10), throwsStateError);
-      expect(() => Padding.pkcs7.pad(Uint8List(5), 0, 0), throwsStateError);
-      expect(() => Padding.pkcs7.pad(Uint8List(5), 3, 3), throwsStateError);
-      expect(() => Padding.pkcs7.pad(Uint8List(5), 10, 3), throwsStateError);
+      expect(() => Padding.pkcs7.pad(Uint8List(10), 10),
+          throwsWith<StateError>('Bad state: No space for padding'));
+      expect(() => Padding.pkcs7.pad(Uint8List(0), 10),
+          throwsWith<StateError>('Bad state: No space for padding'));
+      expect(() => Padding.pkcs7.pad(Uint8List(5), 0, 0),
+          throwsWith<StateError>('Bad state: No space for padding'));
+      expect(() => Padding.pkcs7.pad(Uint8List(5), 3, 3),
+          throwsWith<StateError>('Bad state: No space for padding'));
+      expect(() => Padding.pkcs7.pad(Uint8List(5), 10, 3),
+          throwsWith<StateError>('Bad state: No space for padding'));
     });
 
     test('pad <-> unpad', () {
@@ -246,48 +290,74 @@ void main() {
 
     test('max padding size limit is 255', () {
       var block = Uint8List(260);
-      expect(() => Padding.pkcs7.pad(block, 0), throwsStateError);
-      expect(() => Padding.pkcs7.pad(block, 1), throwsStateError);
-      expect(() => Padding.pkcs7.pad(block, 2), throwsStateError);
-      expect(() => Padding.pkcs7.pad(block, 3), throwsStateError);
-      expect(() => Padding.pkcs7.pad(block, 4), throwsStateError);
+      expect(
+          () => Padding.pkcs7.pad(block, 0),
+          throwsWith<StateError>(
+              'Bad state: Padding size must not exceed 255 bytes'));
+      expect(
+          () => Padding.pkcs7.pad(block, 1),
+          throwsWith<StateError>(
+              'Bad state: Padding size must not exceed 255 bytes'));
+      expect(
+          () => Padding.pkcs7.pad(block, 2),
+          throwsWith<StateError>(
+              'Bad state: Padding size must not exceed 255 bytes'));
+      expect(
+          () => Padding.pkcs7.pad(block, 3),
+          throwsWith<StateError>(
+              'Bad state: Padding size must not exceed 255 bytes'));
+      expect(
+          () => Padding.pkcs7.pad(block, 4),
+          throwsWith<StateError>(
+              'Bad state: Padding size must not exceed 255 bytes'));
       Padding.pkcs7.pad(block, 5);
     });
 
     test('throws when sign byte is not valid', () {
       var block = Uint8List.fromList([0xFF, 0xFF, 10, 10, 10]);
-      expect(() => Padding.pkcs7.getPadLength(block), throwsStateError);
+      expect(() => Padding.pkcs7.getPadLength(block),
+          throwsWith<StateError>('Bad state: Invalid padding'));
     });
 
     test('throws when sign byte is not sequential', () {
       var block = Uint8List.fromList([0xFF, 0xFF, 0, 3, 3]);
-      expect(() => Padding.pkcs7.getPadLength(block), throwsStateError);
+      expect(() => Padding.pkcs7.getPadLength(block),
+          throwsWith<StateError>('Bad state: Invalid padding'));
     });
 
     test('throws when sign byte is zero', () {
       var block = Uint8List.fromList([0xFF, 0xFF, 0, 0, 0]);
-      expect(() => Padding.pkcs7.getPadLength(block), throwsStateError);
+      expect(() => Padding.pkcs7.getPadLength(block),
+          throwsWith<StateError>('Bad state: Invalid padding'));
     });
 
     test('throws when size is zero', () {
-      expect(
-          () => Padding.pkcs7.getPadLength(Uint8List(0), 0), throwsStateError);
+      expect(() => Padding.pkcs7.getPadLength(Uint8List(0), 0),
+          throwsWith<StateError>('Bad state: Invalid padding'));
     });
   });
 
   group('Padding PaddingScheme.pkcs5', () {
     test('throws StateError on invalid block size', () {
-      expect(() => Padding.pkcs5.pad(Uint8List(10), 2, 9), throwsStateError);
-      expect(() => Padding.pkcs5.pad(Uint8List(10), 2, 7), throwsStateError);
-      expect(() => Padding.pkcs5.pad(Uint8List(9), 2), throwsStateError);
-      expect(() => Padding.pkcs5.pad(Uint8List(7), 2), throwsStateError);
+      expect(() => Padding.pkcs5.pad(Uint8List(10), 2, 9),
+          throwsWith<StateError>('Bad state: Block must be exactly 64-bit'));
+      expect(() => Padding.pkcs5.pad(Uint8List(10), 2, 7),
+          throwsWith<StateError>('Bad state: Block must be exactly 64-bit'));
+      expect(() => Padding.pkcs5.pad(Uint8List(9), 2),
+          throwsWith<StateError>('Bad state: Block must be exactly 64-bit'));
+      expect(() => Padding.pkcs5.pad(Uint8List(7), 2),
+          throwsWith<StateError>('Bad state: Block must be exactly 64-bit'));
     });
 
     test('throws StateError on empty block', () {
-      expect(() => Padding.pkcs5.pad(Uint8List(8), 8), throwsStateError);
-      expect(() => Padding.pkcs5.pad(Uint8List(0), 8), throwsStateError);
-      expect(() => Padding.pkcs5.pad(Uint8List(10), 8, 8), throwsStateError);
-      expect(() => Padding.pkcs5.pad(Uint8List(8), 10), throwsStateError);
+      expect(() => Padding.pkcs5.pad(Uint8List(8), 8),
+          throwsWith<StateError>('Bad state: No space for padding'));
+      expect(() => Padding.pkcs5.pad(Uint8List(0), 8),
+          throwsWith<StateError>('Bad state: No space for padding'));
+      expect(() => Padding.pkcs5.pad(Uint8List(10), 8, 8),
+          throwsWith<StateError>('Bad state: No space for padding'));
+      expect(() => Padding.pkcs5.pad(Uint8List(8), 10),
+          throwsWith<StateError>('Bad state: No space for padding'));
     });
 
     test('pad <-> unpad', () {

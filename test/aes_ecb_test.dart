@@ -280,7 +280,7 @@ void main() {
               [4, 5],
             ]))
             .drain<void>(),
-        throwsStateError,
+        throwsWith<StateError>('Bad state: Invalid input size'),
       );
     });
 
@@ -293,7 +293,7 @@ void main() {
               [4, 5],
             ]))
             .drain<void>(),
-        throwsStateError,
+        throwsWith<StateError>('Bad state: Invalid input size'),
       );
     });
 
@@ -305,25 +305,29 @@ void main() {
   group('AES-ECB rejection', () {
     test('throws error on invalid input size', () {
       var aes = AES.noPadding(Uint8List(16)).ecb();
-      expect(() => aes.encrypt(Uint8List(10)), throwsStateError);
-      expect(() => aes.decrypt(Uint8List(10)), throwsStateError);
-      expect(() => aes.encrypt(Uint8List(17)), throwsStateError);
-      expect(() => aes.decrypt(Uint8List(17)), throwsStateError);
+      expect(() => aes.encrypt(Uint8List(10)),
+          throwsWith<StateError>('Bad state: Invalid input size'));
+      expect(() => aes.decrypt(Uint8List(10)),
+          throwsWith<StateError>('Bad state: Invalid input size'));
+      expect(() => aes.encrypt(Uint8List(17)),
+          throwsWith<StateError>('Bad state: Invalid input size'));
+      expect(() => aes.decrypt(Uint8List(17)),
+          throwsWith<StateError>('Bad state: Invalid input size'));
     });
 
     test('throws error on invalid key size', () {
-      expect(
-          () => AESInECBMode(Uint8List(15)).encrypt(input), throwsStateError);
-      expect(
-          () => AESInECBMode(Uint8List(17)).encrypt(input), throwsStateError);
-      expect(
-          () => AESInECBMode(Uint8List(23)).encrypt(input), throwsStateError);
-      expect(
-          () => AESInECBMode(Uint8List(25)).encrypt(input), throwsStateError);
-      expect(
-          () => AESInECBMode(Uint8List(31)).encrypt(input), throwsStateError);
-      expect(
-          () => AESInECBMode(Uint8List(33)).encrypt(input), throwsStateError);
+      expect(() => AESInECBMode(Uint8List(15)).encrypt(input),
+          throwsWith<StateError>('Bad state: Key must be 16, 24, or 32 bytes'));
+      expect(() => AESInECBMode(Uint8List(17)).encrypt(input),
+          throwsWith<StateError>('Bad state: Key must be 16, 24, or 32 bytes'));
+      expect(() => AESInECBMode(Uint8List(23)).encrypt(input),
+          throwsWith<StateError>('Bad state: Key must be 16, 24, or 32 bytes'));
+      expect(() => AESInECBMode(Uint8List(25)).encrypt(input),
+          throwsWith<StateError>('Bad state: Key must be 16, 24, or 32 bytes'));
+      expect(() => AESInECBMode(Uint8List(31)).encrypt(input),
+          throwsWith<StateError>('Bad state: Key must be 16, 24, or 32 bytes'));
+      expect(() => AESInECBMode(Uint8List(33)).encrypt(input),
+          throwsWith<StateError>('Bad state: Key must be 16, 24, or 32 bytes'));
     });
   });
 }
