@@ -123,7 +123,7 @@ final class AESInCCMModeCipherCore {
       block32[0] = block32[1] = block32[2] = block32[3] = 0;
       n = (message.length - pos) > 16 ? 16 : (message.length - pos);
       for (i = 0; i < n; ++i) {
-        block[i] = message[pos + i];
+        block[i] = message[pos + i] & 0xFF;
       }
       pos += n;
       _updateMAC();

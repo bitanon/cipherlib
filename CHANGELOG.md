@@ -12,6 +12,11 @@ Argument errors no longer hold your key or nonce. Bump to hashlib `^4.1.0`.
     an ML-KEM key that fails the modulus check carry no value.
   - `StreamCipher.stream` with a `chunkSize` below 1 said the size must be
     `>= 0`; it now says `> 0`.
+  - On dart2wasm, AES in CBC, IGE, CCM and XTS mode, and Blowfish and
+    Twofish in CBC mode, gave wrong output for a message holding values
+    outside 0..255, such as an `Int8List` or `encryptString` of text beyond
+    Latin-1: the last, partial block or the CCM tag came out wrong. Every
+    value is now read as its low byte, as on the VM and the web.
 - 📦 **Dependencies**
   - Bump `hashlib` to `^4.1.0`. Its re-exports (`hashlib.dart`,
     `codecs.dart`, `random.dart`) carry its breaking changes: a `String`

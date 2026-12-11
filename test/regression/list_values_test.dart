@@ -44,6 +44,17 @@ void main() {
     for (int i = 0; i < bytes.length; i++)
       bytes[i] + (i.isOdd ? 0x100 : 0) - (i % 3 == 0 ? 0x200 : 0),
   ];
+
+  /// [data] through [cipher] in chunks of 5 elements, as hex.
+  Future<String> streamed(StreamCipher cipher, List<int> data) async {
+    final chunks = [
+      for (int i = 0; i < data.length; i += 5)
+        data.sublist(i, i + 5 < data.length ? i + 5 : data.length),
+    ];
+    final out = await cipher.bind(Stream.fromIterable(chunks)).toList();
+    return toHex([for (final part in out) ...part]);
+  }
+
   Uint8List viewAt(Uint8List data, int offset) {
     final buffer = Uint8List(data.length + offset)..setAll(offset, data);
     return Uint8List.sublistView(buffer, offset);
@@ -112,39 +123,46 @@ void main() {
         final message = Uint8List.fromList([
           for (int i = 0; i < n; i++) i == 0 || i == n - 1 ? 0xFF : i * 37 + 11,
         ]);
+        final wide = [
+          for (int i = 0; i < n; i++)
+            message[i] + (i.isOdd ? 0x100 : 0) - (i % 3 == 0 ? 0x200 : 0),
+        ];
+        final encrypted = cipher.encrypt(message);
+        // a tag is compared as given, so only the ciphertext is widened
+        final body = tagged ? n : encrypted.length;
+        final wideEncrypted = [
+          for (int i = 0; i < encrypted.length; i++)
+            encrypted[i] + (i < body && i.isEven ? 0x100 : 0),
+        ];
         test('encrypt $n bytes: values outside 0..255', () {
-          final wide = [
-            for (int i = 0; i < n; i++)
-              message[i] + (i.isOdd ? 0x100 : 0) - (i % 3 == 0 ? 0x200 : 0),
-          ];
-          expect(
-            toHex(cipher.encrypt(wide)),
-            equals(toHex(cipher.encrypt(message))),
-          );
+          expect(toHex(cipher.encrypt(wide)), equals(toHex(encrypted)));
         });
         test('encrypt $n bytes: Int8List holding -1', () {
           final signed = Int8List.fromList(message);
           expect(signed.first, equals(-1));
-          expect(
-            toHex(cipher.encrypt(signed)),
-            equals(toHex(cipher.encrypt(message))),
-          );
+          expect(toHex(cipher.encrypt(signed)), equals(toHex(encrypted)));
         });
         test('decrypt $n bytes: values outside 0..255', () {
-          final encrypted = cipher.encrypt(message);
-          // a tag is compared as given, so only the ciphertext is widened
-          final body = tagged ? n : encrypted.length;
-          final input = [
-            for (int i = 0; i < encrypted.length; i++)
-              encrypted[i] + (i < body && i.isEven ? 0x100 : 0),
-          ];
           final signed = [
             ...Int8List.fromList(encrypted.sublist(0, body)),
             ...encrypted.sublist(body),
           ];
-          expect(toHex(cipher.decrypt(input)), equals(toHex(message)));
+          expect(toHex(cipher.decrypt(wideEncrypted)), equals(toHex(message)));
           expect(toHex(cipher.decrypt(signed)), equals(toHex(message)));
         });
+        if (cipher is StreamCipherPair) {
+          test('stream $n bytes in 5-byte chunks: values outside 0..255',
+              () async {
+            expect(
+              await streamed(cipher.encryptor, wide),
+              equals(toHex(encrypted)),
+            );
+            expect(
+              await streamed(cipher.decryptor, wideEncrypted),
+              equals(toHex(message)),
+            );
+          });
+        }
       }
     });
   }

@@ -128,7 +128,7 @@ final class AESInXTSModeEncrypt extends StreamCipher with SaltedCipher {
     if (i < n) {
       for (pos = 0; i + pos < n; pos++) {
         output[i + pos] = block[pos];
-        block[pos] = message[i + pos];
+        block[pos] = message[i + pos] & 0xFF;
       }
 
       _encryptBlock(xekey32, block32, tweak32);
@@ -319,7 +319,7 @@ final class AESInXTSModeDecrypt extends StreamCipher with SaltedCipher {
     if (i < n) {
       for (pos = 0; i + pos < n; pos++) {
         output[i + pos] = block[pos];
-        block[pos] = message[i + pos];
+        block[pos] = message[i + pos] & 0xFF;
       }
 
       _decryptBlock(xdkey32, block32, temp32);

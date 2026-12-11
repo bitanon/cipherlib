@@ -90,8 +90,8 @@ final class AESInIGEModeEncrypt extends StreamCipher with SaltedCipher {
 
     // process last block
     for (pos = 0; i + pos < n; ++pos) {
-      salt[pos + 16] = message[i + pos];
-      block[pos] ^= message[i + pos];
+      salt[pos + 16] = message[i + pos] & 0xFF;
+      block[pos] ^= message[i + pos] & 0xFF;
     }
     if (padding.pad(salt, pos + 16)) {
       for (; pos < 16; pos++) {

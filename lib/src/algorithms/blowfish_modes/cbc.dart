@@ -63,7 +63,7 @@ final class BlowfishInCBCModeEncrypt extends StreamCipher with SaltedCipher {
 
     // process last block
     for (pos = 0; i + pos < n; ++pos) {
-      block[pos] ^= message[i + pos];
+      block[pos] ^= message[i + pos] & 0xFF;
     }
     final temp = block.sublist(pos);
     if (padding.pad(block, pos)) {

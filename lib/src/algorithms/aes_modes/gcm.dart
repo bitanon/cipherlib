@@ -364,7 +364,7 @@ final class AESInGCMModeCipherCore {
         if (pos == 0) {
           _nextBlock();
         }
-        output[pos] = block[pos] ^ chunk[i];
+        output[pos] = block[pos] ^ (chunk[i] & 0xFF);
         pos++;
         if (pos == 16) {
           tag32[0] ^= output32[0];

@@ -74,7 +74,7 @@ final class AESInCFBModeCipher extends StreamCipher with SaltedCipher {
         output[i] = block[pos] ^ message[i];
         salt[16 - sbyte + pos] = output[i];
       } else {
-        salt[16 - sbyte + pos] = message[i];
+        salt[16 - sbyte + pos] = message[i] & 0xFF;
         output[i] = block[pos] ^ message[i];
       }
     }
@@ -121,7 +121,7 @@ final class AESInCFBModeCipher extends StreamCipher with SaltedCipher {
           output[i] = block[pos] ^ chunk[i];
           salt[16 - sbyte + pos] = output[i];
         } else {
-          salt[16 - sbyte + pos] = chunk[i];
+          salt[16 - sbyte + pos] = chunk[i] & 0xFF;
           output[i] = block[pos] ^ chunk[i];
         }
       }

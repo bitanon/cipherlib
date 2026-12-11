@@ -57,7 +57,7 @@ final class AESInECBModeEncrypt extends StreamCipher {
 
     // process last block
     for (pos = 0; i + pos < n; ++pos) {
-      block[pos] = message[i + pos];
+      block[pos] = message[i + pos] & 0xFF;
     }
     if (padding.pad(block, pos)) {
       AESCore.$encryptLE(block32, xkey32);
