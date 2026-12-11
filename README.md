@@ -53,11 +53,10 @@ primitives it is built on, and that is its only runtime dependency.
 ## 📦 Install
 
 ```yaml
-dependencies:
-  cipherlib: ^0.9.0
+dart pub add cipherlib
 ```
 
-or run `dart pub add cipherlib`. A single import exposes every algorithm:
+A single import allows access to every algorithm:
 
 ```dart
 import 'package:cipherlib/cipherlib.dart';
@@ -399,6 +398,7 @@ ciphertext does not throw — ML-KEM performs _implicit rejection_ and returns a
 deterministic but unrelated secret, so the two sides simply fail to agree.
 
 <!-- file: BENCHMARK.md -->
+
 ## 🚀 Benchmarks
 
 ### Libraries
@@ -1261,6 +1261,7 @@ deterministic but unrelated secret, so the two sides simply fail to agree.
 > All benchmarks are done on _AMD Ryzen 7 5800X_ CPU + _3200MHz_ RAM using compiled _exe_
 >
 > Dart SDK version: 3.14.2 (stable) (Tue Dec 1 00:07:37 2026 -0800) on "windows_x64"
+
 <!-- end BENCHMARK.md -->
 
 ## 📄 License

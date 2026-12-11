@@ -19,9 +19,11 @@ presets:
   # Runs the web-safe suite through the dart2wasm compiler on Chrome. Chrome is
   # not in the default `platforms` (it needs a browser), so invoke this platform
   # explicitly with `dart test -P wasm`. CI's release matrix uses it too.
+  # Two suites at a time: at the default 8, a dart2wasm compile could hang.
   wasm:
     platforms: [chrome]
     compilers: [dart2wasm]
+    concurrency: 2
 
   # Runs only the VM, the one platform coverage is collected on. Used by
   # scripts/coverage.sh and .bat, because `coverage:test_with_coverage` rejects
