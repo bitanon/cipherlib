@@ -266,8 +266,8 @@ mode state and auth failure (`'Message authenticity check failed'`, GCM:
 - **F4.** Tables under `Output from 'dart run tool/<cipher>_cache_gen.dart'`
   are generated: change the generator, re-run, paste.
 - **F5.** `BENCHMARK.md` numbers come only from the maintainer's reference
-  machines (named in the footer `scripts/benchmark.sh`/`.bat` write); other
-  machines measure, never commit.
+  machines (its last line, `> Measured on ...`, names the one that made
+  it); other machines measure, never commit.
 - **F6.** `test_integration/` runs only via `dart run main.dart`.
 - **F7.** Cross-cutting tests (`test/core/`, `test/compare/`,
   `test/regression/`, `padding_test`) catch "local" changes: always finish

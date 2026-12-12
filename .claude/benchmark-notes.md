@@ -85,3 +85,11 @@ maintainer asks.
 - **Bar:** AGENTS.md §5 "Performance".
 - **Commit messages** for a regeneration: `Update benchmarks` or
   `Update BENCHMARK.md after <change>`.
+
+## Regenerating BENCHMARK.md
+
+`sh scripts/benchmark.sh` (`scripts\benchmark.bat` on Windows) writes it
+from `benchmark/benchmark.dart` and saves the run to `build/benchmark.jsonl`;
+then `dart run tool/sync_benchmark_readme.dart` re-embeds it in README
+between `<!-- file: BENCHMARK.md -->` and `<!-- end BENCHMARK.md -->`.
+Other embeds (`<!-- file: example/... -->`) are separate.
