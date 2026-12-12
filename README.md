@@ -26,6 +26,13 @@ A pure-Dart cryptography library: modern stream ciphers, authenticated
 encryption, a full AES mode set, and post-quantum cryptography with no
 native bindings and a single dependency.
 
+- AES in ten modes, including GCM, CCM, CTR and XTS
+- ChaCha20, XChaCha20, Salsa20 and XSalsa20 stream ciphers
+- ChaCha20-Poly1305 and XChaCha20-Poly1305 authenticated encryption
+- ML-KEM-512, 768 and 1024 post-quantum key exchange (FIPS 203)
+- Blowfish and Twofish block ciphers
+- Pure Dart for the VM, Flutter and the web, with one dependency
+
 `cipherlib` is the top layer of a three-package family:
 
 <p align="center">
