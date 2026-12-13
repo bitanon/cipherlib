@@ -15,7 +15,6 @@
   <a href="https://pub.dev/packages/cipherlib/score"><img src="https://img.shields.io/pub/points/cipherlib?logo=dart&amp;color=teal" alt="pub points"></a>
   <a href="https://codecov.io/gh/bitanon/cipherlib"><img src="https://codecov.io/gh/bitanon/cipherlib/graph/badge.svg?token=ISIYJ8MNI0" alt="codecov"></a>
   <a href="https://github.com/bitanon/cipherlib/actions/workflows/test.yml"><img src="https://github.com/bitanon/cipherlib/actions/workflows/test.yml/badge.svg" alt="Test"></a>
-  <a href="https://deepwiki.com/bitanon/cipherlib"><img src="https://deepwiki.com/badge.svg" alt="Ask DeepWiki"></a>
 </p>
 
 <p align="center">
@@ -41,14 +40,14 @@ primitives it is built on, and that is its only runtime dependency.
 
 ## ✨ Highlights
 
-|     | Feature                      | What you get                                                                                                                                                                      |
-| :-: | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 🌍  | **Runs on every platform**   | Pure Dart with no native code or FFI, so the same library works everywhere Dart does: the VM, Flutter (Android, iOS, Windows, macOS, Linux), and the web (dart2js and dart2wasm). |
-| 🛡️  | **Authenticated by default** | AES-GCM, AES-CCM, and a Poly1305 variant of ChaCha20, XChaCha20, Salsa20, and XSalsa20, each with a constant-time tag check that rejects tampered messages.                       |
-| 🧱  | **Broad AES coverage**       | Ten modes, from ECB and CBC to GCM, CCM, and XTS.                                                                                                                                 |
-| 🌊  | **One-shot or streaming**    | Encrypt a buffer in a single call, or pipe a `Stream<List<int>>` through any cipher as a `StreamTransformer`.                                                                     |
-| ⚛️  | **Post-quantum ready**       | ML-KEM-512/768/1024 (FIPS 203) for quantum-resistant key exchange.                                                                                                                |
-| ⚡  | **Fast**                     | Outruns `PointyCastle` and `cryptography` in nearly every benchmark, see the [benchmarks](#-benchmarks) below.                                                                    |
+|     | Feature                            | What you get                                                                                                                                     |
+| :-: | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| ⚡  | **Fast**                           | Outperforms `PointyCastle` and `cryptography` in nearly every benchmark. See the [benchmark results](#-benchmarks) for comparisons by algorithm. |
+| 🛡️  | **Authenticated encryption**       | AES-GCM, AES-CCM, and Poly1305 variants of ChaCha20, XChaCha20, Salsa20, and XSalsa20 reject tampered messages with constant-time tag checks.    |
+| 🌍  | **Runs on every Dart platform**    | Pure Dart runs on the VM, on Flutter mobile and desktop, and on the web via dart2js or dart2wasm.                                                |
+| ⚛️  | **Post-quantum key establishment** | Establish a shared secret with ML-KEM-512, ML-KEM-768, or ML-KEM-1024, the three parameter sets standardized in FIPS 203.                        |
+| 🧱  | **Broad AES coverage**             | Choose from ten AES modes, including GCM and CCM for authenticated encryption, XTS for storage, and CBC and ECB.                                 |
+| 🌊  | **One-shot or streaming**          | Encrypt a buffer in one call or pipe a `Stream<List<int>>` through any cipher using its `StreamTransformer` interface.                           |
 
 ## 📦 Install
 
