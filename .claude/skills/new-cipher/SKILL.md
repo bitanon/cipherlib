@@ -15,12 +15,12 @@ new algorithm without spec-sourced vectors must not be merged (AGENTS.md §0).
    publication, or a pinned reference-implementation URL (libsodium commit,
    golang/crypto file). "A blog post" is not a spec.
 2. **Shape** — decide the base class now:
-   - Keystream/XOR symmetric (encrypt == decrypt): `StreamCipher`
-     (+ `SaltedCipher` mixin if it takes an IV/nonce). Model: `ChaCha20`.
+   - Keystream/XOR symmetric (encrypt == decrypt): `StreamCipher` bound to
+     one nonce. Model: `ChaCha20`.
    - Encrypt ≠ decrypt: `CipherPair`/`StreamCipherPair` with separate
      `...Encrypt`/`...Decrypt` ciphers. Model: `AESInCBCMode`.
-   - Authenticated: `AEADStreamCipher<Cipher, Poly1305>` attached via an
-     extension. Model: `ChaCha20Poly1305`.
+   - Authenticated: a keyed facade over a private `AEADCore`. Model:
+     `ChaCha20Poly1305`.
    - New AES block mode: one file in `lib/src/algorithms/aes_modes/`, a
      factory method on the `AES` class in `lib/src/aes.dart`. Model: `cbc.dart`.
 3. **KAT source** — where the known-answer vectors come from. Preferred, in
@@ -44,7 +44,6 @@ import 'dart:typed_data';
 
 import 'package:cipherlib/src/core/cipher.dart';
 import 'package:cipherlib/src/utils/typed_data.dart';
-import 'package:hashlib/random.dart' show randomBytes;
 
 const int _mask32 = 0xFFFFFFFF;
 
@@ -53,25 +52,23 @@ const int _mask32 = 0xFFFFFFFF;
 /// This implementation is based on the [<Spec-Name>][spec]
 ///
 /// [spec]: <spec URL>
-final class <Name> extends StreamCipher with SaltedCipher {
+final class <Name> extends StreamCipher {
   @override
   String get name => "<Name>";
 
   final Uint8List key;
 
-  @override
-  final Uint8List iv;
+  final Uint8List _nonce;
 
-  const <Name>._(this.key, this.iv);
+  const <Name>._(this.key, this._nonce);
 
   /// Creates an instance with a [key] and [nonce].
   ///
   /// Parameters:
-  /// - [key] : Either 16 or 32 bytes key.
-  /// - [nonce] : ... bytes nonce. (Default: random)
-  factory <Name>(List<int> key, [List<int>? nonce]) {
-    final key8 = validateLength('key', key, {16, 32});
-    nonce ??= randomBytes(/* size */);
+  /// - [key] : A 32-byte key.
+  /// - [nonce] : A ...-byte nonce. Never reuse one with the same key.
+  factory <Name>(List<int> key, List<int> nonce) {
+    final key8 = validateLength('key', key, {32});
     final nonce8 = validateLength('nonce', nonce, {/* sizes */});
     return <Name>._(key8, nonce8);
   }
@@ -101,12 +98,18 @@ House rules that apply here (from AGENTS.md §3.3, §4):
   `@pragma('vm:prefer-inline')` + `@pragma('dart2js:tryInline')` on small hot
   functions. Copy the style of `algorithms/chacha20.dart` line by line.
 - Cross-file internals get `$` prefix (`$otk`, `$mac`); file-private gets `_`.
-- **If the cipher derives a subkey from the nonce** (X-variant pattern) or
-  feeds a MAC: override `resetIV()` to re-derive everything after
-  `super.resetIV()`. Missing this causes keystream reuse (AGENTS.md §4.C2).
-- For AEAD: create `final class <Cipher>Poly1305 extends AEADStreamCipher`
-  plus an `extension <Cipher>ExtensionForPoly1305 on <Cipher>` with a
-  `.poly1305()` method.
+- **Bind a stream cipher to one nonce**, as `ChaCha20` is: a required nonce,
+  no `SaltedCipher`, no `resetIV`. A subkey derived from the nonce
+  (X-variant pattern) is made once, in the factory (AEADs: AGENTS.md
+  §4.C2).
+- For AEAD: a keyed facade, `final class <Cipher>Poly1305`, like
+  `ChaCha20Poly1305`. Its private `AEADCore` subclass (see
+  `ChaCha20AEADCore` in `algorithms/chacha20.dart`) parses the key once and
+  implements `start(nonce, otk)`, which writes the one-time key and returns
+  an `AEADStream` whose `wipe()` zeroes the subkey and keystream. The
+  facade's `seal`, `open`, `sealText`, `openText`, `sealer`, `opener` and
+  `withNonce` delegate to the core. Hide the core from the barrel, and run
+  the facade through `expectAEADContract` (`test/aead_contract.dart`).
 
 ## Step 2 — Barrel wiring
 
@@ -125,7 +128,8 @@ House rules that apply here (from AGENTS.md §3.3, §4):
    /// One-shot convenience. (Docs: what it does, Parameters block, Both
    /// [message] transform directions if symmetric.)
    @pragma('vm:prefer-inline')
-   Uint8List <name>(List<int> message, List<int> key, {List<int>? nonce}) =>
+   Uint8List <name>(List<int> message, List<int> key,
+           {required List<int> nonce}) =>
        <Name>(key, nonce).convert(message);
    ```
 
@@ -148,9 +152,9 @@ void main() {
   group('<Name> parameters', () {
     test('name', () { /* expect(.name, "<SpecString>") */ });
     test('accepts empty message', () { /* returns empty */ });
-    test('random nonce is used if nonce is null', () { /* two calls differ */ });
-    // if derived-key: 'reset iv' test asserting subkey/subnonce/keypair/tag
-    //   all change while key stays
+    test('the counter starts at 0 by default', () { /* == Nonce64.zero() */ });
+    // AEAD: name and sizes, keygen, key length, and the wipe test
+    //   (`SpyCore` in test/aead_contract.dart)
   });
 
   group('<Name> known answers', () {
@@ -182,7 +186,7 @@ void main() {
   });
 
   group('<Name> rejection', () {
-    test('The key should be either 16 or 32 bytes', () {
+    test('The key should be 32 bytes', () {
       for (int i = 0; i < 100; ++i) {
         // returnsNormally at valid sizes, throwsArgumentError otherwise,
         // always with reason: 'length: $i'
@@ -193,10 +197,11 @@ void main() {
 }
 ```
 
-AEAD test files additionally need: sign/verify round-trip with random `aad`,
-tamper → `throwsA(isA<StateError>())`, and — important — the encrypt-side and
-decrypt-side macs must be asserted **different** (`isNot(equals(...))`);
-`sign` MACs output, `verify` MACs input (AGENTS.md §4.E1).
+AEAD test files additionally run the facade through `expectAEADContract`
+(`test/aead_contract.dart`: round trips, one pair per message, tampering at
+every byte, stream cuts and the length limit), and check combined and
+detached known answers from both references, plus a wipe test through
+`SpyCore`. Model: `test/chacha20_poly1305_test.dart`.
 
 Bulk vectors (more than ~5): put them in `test/fixtures/<name>_vectors.dart`
 as the `testing` skill describes, named in camelCase after the cipher

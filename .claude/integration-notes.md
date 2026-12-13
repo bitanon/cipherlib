@@ -1,9 +1,9 @@
 # Integration: notes for cipherlib
 
 Read with the shared `integration` skill
-(<https://github.com/bitanon/agent-skills/blob/main/skills/integration/SKILL.md>,
-or `../agent-skills/skills/integration/SKILL.md`). These notes win where the
-two disagree.
+(<https://github.com/bitanon/agent-skills/blob/main/plugins/dart/skills/integration/SKILL.md>,
+or `../agent-skills/plugins/dart/skills/integration/SKILL.md`). These notes win
+where the two disagree.
 
 Round-trip checks here: decrypt of encrypt returns the input, an AEAD's tag
 verifies and a changed tag does not, ML-KEM decaps returns the encapsulated
@@ -22,12 +22,14 @@ src/harness.dart         inputs (text, data, aad, bytes(), chunked()) and
 src/cipher_api.dart      pairApi(label, CipherPair, input, strings:)
                          cipherApi(label, StreamCipher, input, expected)
                          streamCipherApi(label, create, input)
+                         aeadPairApi(label, create, input)
                          aeadApi(label, create, input)
 src/aes.dart             every key size and mode, the mode classes, the
                          one-direction classes, the GCM and CCM cores
 src/block_ciphers.dart   Blowfish, Twofish
 src/stream_ciphers.dart  ChaCha20, XChaCha20, Salsa20, XSalsa20, XOR
-src/aead.dart            the Poly1305 AEADs, one-shot helpers, AEADCipher
+src/aead.dart            the Poly1305 AEADs: facades, seal and open,
+                         one-shot helpers, AEADCipher
 src/kem.dart             ML-KEM through KEMBase, and MLKEM's internals
 src/utilities.dart       Padding, Nonce / Nonce64 / Nonce128, stream()
 src/scenarios.dart       end-to-end flows: sealed envelope, password-protected
@@ -48,8 +50,8 @@ the failed checks.
   pair's own fields.
 - **A new stream cipher:** `streamCipherApi` for every nonce size, and its
   one-shot helper checked against the class.
-- **A new AEAD:** `aeadApi` through its `poly1305()` extension, and its
-  one-shot helper sealed then opened with `mac:`.
+- **A new AEAD:** a facade like `ChaCha20Poly1305`: `aeadPairApi` through
+  `withNonce`, and `_sealApi` for `seal`, `sealText` and `sealer`.
 - **A new KEM:** add it to the `KEMBase` list in `kem.dart`.
 - **A new core class or primitive:** use it in `extending.dart`.
 
@@ -57,9 +59,9 @@ the failed checks.
 
 - The app's SDK floor is 3.0 and CI runs it there: no language feature
   newer than 3.0.
-- A 16-byte ChaCha20 or Salsa20 nonce, and a 32-byte extended nonce, carry
-  their own counter: passing a counter too throws. Their `iv` is 16 bytes,
-  counter included.
+- A 16-byte Salsa20 nonce, and a 32-byte XSalsa20 nonce, carry their own
+  counter: passing a counter too throws. Their `iv` is 16 bytes, counter
+  included.
 - A block mode without padding takes only whole blocks: pass
   `strings: false` to `pairApi`.
 - A GCM or CCM core keeps state: use a fresh one per operation, and call

@@ -1,9 +1,9 @@
 # Release: notes for cipherlib
 
 Read with the shared `release` skill
-(<https://github.com/bitanon/agent-skills/blob/main/skills/release/SKILL.md>,
-or `../agent-skills/skills/release/SKILL.md`). These notes win where the
-two disagree.
+(<https://github.com/bitanon/agent-skills/blob/main/plugins/dart/skills/release/SKILL.md>,
+or `../agent-skills/plugins/dart/skills/release/SKILL.md`). These notes win
+where the two disagree.
 
 - **Branch:** `main`. **Package:** `cipherlib`.
 - **Upstream:** hosted `hashlib`, which depends on hosted `convertlib`.

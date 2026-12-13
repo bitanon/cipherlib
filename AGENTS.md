@@ -83,22 +83,23 @@ before the task):
 
 | Skill | Use when |
 | --- | --- |
-| `preflight` (shared: [`bitanon:preflight`](https://github.com/bitanon/agent-skills/blob/main/skills/preflight/SKILL.md)) | before declaring any change done or committing: every CI gate, KAT check, coverage |
-| `bug-fix` (shared: [`bitanon:bug-fix`](https://github.com/bitanon/agent-skills/blob/main/skills/bug-fix/SKILL.md)) | any bug, wrong output or crash: repro, regression test that fails before, root cause, siblings |
-| `testing` (shared: [`bitanon:testing`](https://github.com/bitanon/agent-skills/blob/main/skills/testing/SKILL.md)) | writing or fixing tests, every platform, closing coverage; a new algorithm, a large refactor, an audit or "is this correct?" |
+| `preflight` (shared: [`bitanon-dart:preflight`](https://github.com/bitanon/agent-skills/blob/main/plugins/dart/skills/preflight/SKILL.md)) | before declaring any change done or committing: every CI gate, KAT check, coverage |
+| `bug-fix` (shared: [`bitanon-dart:bug-fix`](https://github.com/bitanon/agent-skills/blob/main/plugins/dart/skills/bug-fix/SKILL.md)) | any bug, wrong output or crash: repro, regression test that fails before, root cause, siblings |
+| `testing` (shared: [`bitanon-dart:testing`](https://github.com/bitanon/agent-skills/blob/main/plugins/dart/skills/testing/SKILL.md)) | writing or fixing tests, every platform, closing coverage; a new algorithm, a large refactor, an audit or "is this correct?" |
+| `security-audit` (shared: [`bitanon-dart:security-audit`](https://github.com/bitanon/agent-skills/blob/main/plugins/dart/skills/security-audit/SKILL.md)) | a security review or audit, "is this safe?", or new API that handles keys, nonces, secrets or untrusted input |
 | `new-cipher` | adding a cipher, AES mode or AEAD variant: every touch point |
-| `benchmark` (shared: [`bitanon:benchmark`](https://github.com/bitanon/agent-skills/blob/main/skills/benchmark/SKILL.md)) | measuring a perf change, adding a benchmark, or regenerating BENCHMARK.md on a reference machine |
-| `optimize` (shared: [`bitanon:optimize`](https://github.com/bitanon/agent-skills/blob/main/skills/optimize/SKILL.md)) | before optimizing a hot path: measured wins, failures and traps, and the differential-dump proof |
-| `release` (shared: [`bitanon:release`](https://github.com/bitanon/agent-skills/blob/main/skills/release/SKILL.md)) | version, CHANGELOG, tag, publish |
-| `commit-and-changelog` (shared: [`bitanon:commit-and-changelog`](https://github.com/bitanon/agent-skills/blob/main/skills/commit-and-changelog/SKILL.md)) | a change is done: split it into commits, CHANGELOG entry under `# _next_`, propose the titles |
-| `integration` (shared: [`bitanon:integration`](https://github.com/bitanon/agent-skills/blob/main/skills/integration/SKILL.md)) | any public API change: call it from `test_integration/`, check API coverage |
+| `benchmark` (shared: [`bitanon-dart:benchmark`](https://github.com/bitanon/agent-skills/blob/main/plugins/dart/skills/benchmark/SKILL.md)) | measuring a perf change, adding a benchmark, or regenerating BENCHMARK.md on a reference machine |
+| `optimize` (shared: [`bitanon-dart:optimize`](https://github.com/bitanon/agent-skills/blob/main/plugins/dart/skills/optimize/SKILL.md)) | before optimizing a hot path: measured wins, failures and traps, and the differential-dump proof |
+| `release` (shared: [`bitanon-dart:release`](https://github.com/bitanon/agent-skills/blob/main/plugins/dart/skills/release/SKILL.md)) | version, CHANGELOG, tag, publish |
+| `commit-and-changelog` (shared: [`bitanon-dart:commit-and-changelog`](https://github.com/bitanon/agent-skills/blob/main/plugins/dart/skills/commit-and-changelog/SKILL.md)) | a change is done: split it into commits, CHANGELOG entry under `# _next_`, propose the titles |
+| `integration` (shared: [`bitanon-dart:integration`](https://github.com/bitanon/agent-skills/blob/main/plugins/dart/skills/integration/SKILL.md)) | any public API change: call it from `test_integration/`, check API coverage |
 
 Shared skills live in [bitanon/agent-skills](https://github.com/bitanon/agent-skills).
-Claude Code loads them as the `bitanon` plugin (enabled in
+Claude Code loads them as the `bitanon-dart` plugin (enabled in
 `.claude/settings.json`; once per clone run
-`claude plugin install bitanon@bitanon --scope project`). Other agents read
-`skills/<name>/SKILL.md` there, or in a sibling checkout at `../agent-skills`.
-Each shared skill reads this repository's notes in
+`claude plugin install bitanon-dart@bitanon --scope project`). Other agents
+read `plugins/dart/skills/<name>/SKILL.md` there, or in a sibling checkout at
+`../agent-skills`. Each shared skill reads this repository's notes in
 `.claude/<skill>-notes.md`, such as `.claude/optimize-notes.md`.
 
 ## 3. Conventions

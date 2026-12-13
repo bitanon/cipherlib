@@ -1,9 +1,9 @@
 # Bug fix: notes for cipherlib
 
 Read with the shared `bug-fix` skill
-(<https://github.com/bitanon/agent-skills/blob/main/skills/bug-fix/SKILL.md>,
-or `../agent-skills/skills/bug-fix/SKILL.md`). These notes add only what it
-cannot know, and win where the two disagree.
+(<https://github.com/bitanon/agent-skills/blob/main/plugins/dart/skills/bug-fix/SKILL.md>,
+or `../agent-skills/plugins/dart/skills/bug-fix/SKILL.md`). These notes add only
+what it cannot know, and win where the two disagree.
 
 - **Regression tests** go in the algorithm's own test file. A keystream,
   counter, tag or padding fix needs a spec KAT first

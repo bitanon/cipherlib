@@ -1,9 +1,9 @@
 # Benchmark: notes for cipherlib
 
 Read with the shared `benchmark` skill
-(<https://github.com/bitanon/agent-skills/blob/main/skills/benchmark/SKILL.md>,
-or `../agent-skills/skills/benchmark/SKILL.md`). These notes win where the
-two disagree.
+(<https://github.com/bitanon/agent-skills/blob/main/plugins/dart/skills/benchmark/SKILL.md>,
+or `../agent-skills/plugins/dart/skills/benchmark/SKILL.md`). These notes win
+where the two disagree.
 
 ## Adding a benchmark
 
@@ -27,13 +27,13 @@ two disagree.
   the key, `0x2f` for a nonce, `0x87` for an IV. Standard nonce sizes: 12
   bytes for ChaCha20 and GCM, 24 for XChaCha20 and XSalsa20, 8 for Salsa20.
 - **`run()`:** construct the cipher inside it
-  (`ChaCha20(key, nonce).convert(input)`).
+  (`ChaCha20(key, nonce).convert(input)`; an AEAD
+  `ChaCha20Poly1305(key).withNonce(nonce).encrypt(input)`). The
+  `cipherlib (reused key)` row builds the facade once, in the constructor.
 - **Returned bytes:** a `Uint8List` (cryptography: `box.cipherText`); an
-  AEAD returns `[ciphertext, tag]` (cipherlib
-  `[result.data, result.mac.bytes]`; PointyCastle splits its output with
-  `Uint8List.sublistView`); a KEM returns `[ciphertext, sharedSecret]`.
-  cipherlib's ChaCha20 counter starts at 1 and the others' at 0: pass it
-  explicitly.
+  AEAD returns `[ciphertext, tag]` (cipherlib and PointyCastle split their
+  output with `Uint8List.sublistView`); a KEM returns
+  `[ciphertext, sharedSecret]`.
 - **Two-direction modes** (CBC, ECB, GCM, CCM, ...) encrypt **and** decrypt
   half the payload (`List.filled(size >> 1, ...)`) and return the decrypted
   bytes, so one run processes `size` bytes and stays comparable with the
@@ -47,7 +47,8 @@ two disagree.
 
 Traps found in review:
 
-- An AEAD's `convert` is the bare cipher; call `sign`.
+- An AEAD's `encrypt` returns ciphertext and tag; the raw cipher's
+  `convert` makes no tag.
 - PointyCastle's `processBytes` buffers until `doFinal`: call it, or no tag
   is made and short inputs are never encrypted.
 - `pc.BlockCipher(...).process` handles one block; loop `processBlock`.
