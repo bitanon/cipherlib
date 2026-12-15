@@ -24,6 +24,26 @@ the wrong length are rejected. Bump to hashlib `^4.1.0`.
     `StateError`, and the message for any bad length is
     `Key must be between 4 and 56 bytes`. Data encrypted under a shorter
     key decrypts only with 0.9.x.
+  - A one-shot `decrypt` in AES ECB, CBC, PCBC and IGE, and in Blowfish
+    and Twofish ECB and CBC, reads the pad from the last block only, as
+    the stream decryptors already did. It accepted a PKCS#7 or ANSI pad of
+    up to 255 bytes and a byte pad that began before the last block, which
+    accepts more forged messages and tells a padding oracle more. Such a
+    pad now throws `StateError('Invalid padding')`. A custom `Padding` gets
+    only the last block in `getPadLength`, and a length it returns beyond
+    that block throws the same error. PKCS#7, ANSI and byte
+    padding made by cipherlib decrypt as before. `Padding.zero` strips at
+    most one block, so a message that ends in zeros keeps those before the
+    last block, where 0.9 stripped them too.
+  - `Padding.unpad` takes an optional `blockSize`, and with it reads the
+    pad from the last block only. A custom `Padding` that overrides `unpad`
+    adds the parameter: `unpad(block, [size])` ->
+    `unpad(block, [size, blockSize])`. A `blockSize` below 1 throws a
+    `RangeError`.
+  - `Padding.pad`, `getPadLength` and `unpad` throw a `RangeError` (an
+    `ArgumentError`) for a `size` outside the block, such as
+    `RangeError (size): Invalid value: Not in inclusive range 0..16: 17`,
+    where 0.9 threw `StateError('Invalid block size')`.
 - 🐛 **Fixes**
   - An `ArgumentError` for a key, nonce, seed or ML-KEM input of the wrong
     length held the bytes themselves as its `invalidValue`, so logging the

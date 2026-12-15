@@ -173,7 +173,7 @@ final class AESInECBModeDecrypt extends StreamCipher {
       output32[j + 3] = block32[3];
     }
 
-    return padding.unpad(output);
+    return padding.unpad(output, n, 16);
   }
 
   @override

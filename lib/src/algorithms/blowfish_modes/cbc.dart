@@ -196,7 +196,7 @@ final class BlowfishInCBCModeDecrypt extends StreamCipher with SaltedCipher {
       s1 = t1;
     }
 
-    return padding.unpad(output);
+    return padding.unpad(output, n, 8);
   }
 
   @override

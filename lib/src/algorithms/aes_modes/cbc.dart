@@ -219,7 +219,7 @@ final class AESInCBCModeDecrypt extends StreamCipher with SaltedCipher {
       s3 = t3;
     }
 
-    return padding.unpad(output);
+    return padding.unpad(output, n, 16);
   }
 
   @override

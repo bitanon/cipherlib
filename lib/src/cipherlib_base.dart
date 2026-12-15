@@ -3,7 +3,7 @@
 
 export 'aes.dart';
 export 'algorithms/aead_cipher.dart';
-export 'algorithms/padding.dart';
+export 'algorithms/padding.dart' show Padding;
 export 'blowfish.dart';
 export 'chacha20.dart';
 export 'chacha20_poly1305.dart';

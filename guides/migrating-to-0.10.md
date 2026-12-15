@@ -219,7 +219,9 @@ final out = bytes
 | CCM draws a 13-byte nonce when you give none                        | `ccm()` uses a 12-byte nonce; a 13-byte nonce limits a message to 65,535 bytes |
 | an XTS key of 32, 48 or 64 bytes                                    | 32 or 64 bytes, with two different halves                                    |
 | a Blowfish key of 1 to 56 bytes                                     | 4 to 56 bytes                                                                |
-| an unpad that reads a pad longer than one block                     | throws `StateError('Invalid padding')`                                       |
+| a one-shot `decrypt` reads a pad longer than one block              | throws `StateError('Invalid padding')`, as the stream decryptor did; `Padding.zero` strips at most one block of zeros |
+| a custom `Padding` overrides `unpad(block, [size])`                 | overrides `unpad(block, [size, blockSize])`                                  |
+| `Padding.pad`, `getPadLength` and `unpad` throw `StateError('Invalid block size')` for a `size` outside the block | throw `RangeError` (an `ArgumentError`) naming `size` |
 | `Nonce64(data)`, `Nonce128(data)` and their `bytes` constructors pad or cut a list of the wrong length | throw `ArgumentError`; `Nonce(data, size)` still pads |
 | a message longer than the cipher allows is not checked, except by CCM | throws `ArgumentError` before any output                                   |
 | `MLKEM.decaps` accepts a decapsulation key whose stored hash of the encapsulation key does not match | throws `ArgumentError` naming `decapsulationKey` |

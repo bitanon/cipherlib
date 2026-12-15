@@ -3,15 +3,12 @@
 
 import 'dart:typed_data';
 
-@pragma('vm:prefer-inline')
-int _validateSize(Uint8List block, int? size) {
-  if (size == null) {
-    return block.length;
-  } else if (size < 0 || size > block.length) {
-    throw StateError('Invalid block size');
-  }
-  return size;
-}
+@pragma('vm:never-inline')
+Never _outOfRange(int value, int min, int? max, String name) =>
+    throw RangeError.range(value, min, max, name);
+
+@pragma('vm:never-inline')
+Never _stateError(String message) => throw StateError(message);
 
 /// Padding is a process to extend the input message to match a specific
 /// block size to be used in the cryptographic algorithms.
@@ -106,28 +103,65 @@ abstract class Padding {
   /// Apply the scheme to the input [block]. The padding is applied starting
   /// from the [pos] to the end of the [block].
   ///
-  /// Throws [StateError] if block has no space left for padding, or fails
-  /// matching some constraints of specific schemes.
+  /// Throws [RangeError] if [size] is outside the block, and [StateError] if
+  /// block has no space left for padding, or fails matching some constraints
+  /// of specific schemes.
   ///
   /// Returns true if the padding was applied, false otherwise.
   bool pad(Uint8List block, int pos, [int? size]);
 
   /// Returns the padding length from the [block] according to the scheme.
   ///
-  /// Throws [StateError] on malformatted block.
+  /// Throws [RangeError] if [size] is outside the block, and [StateError] on
+  /// malformatted block.
   int getPadLength(Uint8List block, [int? size]);
+
+  /// Returns the padding length of `block[start..size)`. The schemes of this
+  /// library read it in place; any other scheme gets a view, and a length
+  /// beyond that view throws.
+  @pragma('vm:prefer-inline')
+  int _padLength(Uint8List block, int start, int size) {
+    int n = start == 0
+        ? getPadLength(block, size)
+        : getPadLength(Uint8List.sublistView(block, start, size));
+    if (n < 0 || n > size - start) {
+      _stateError('Invalid padding');
+    }
+    return n;
+  }
 
   /// Returns the original message after removing padding from the [block]
   /// using the scheme.
+  ///
+  /// With a [blockSize], [block] may hold a whole message: the pad is read
+  /// from its last [blockSize] bytes before [size] only, so it is at most
+  /// [blockSize] bytes long. Read from the whole message, a PKCS#7 or ANSI
+  /// pad could claim up to 255 bytes and a byte pad could start anywhere,
+  /// which accepts more forged messages and tells a padding oracle more.
+  /// [Padding.none] reads no pad and ignores [blockSize].
+  ///
+  /// Throws [RangeError] if [size] is outside the block or [blockSize] is
+  /// less than 1, and [StateError] on malformatted block.
   @pragma('vm:prefer-inline')
-  Uint8List unpad(Uint8List block, [int? size]) {
+  Uint8List unpad(Uint8List block, [int? size, int? blockSize]) {
+    int start = 0;
     size ??= block.length;
-    int p = getPadLength(block, size);
-    return block.sublist(0, size - p);
+    if (size < 0 || size > block.length) {
+      _outOfRange(size, 0, block.length, 'size');
+    }
+    if (blockSize != null) {
+      if (blockSize < 1) {
+        _outOfRange(blockSize, 1, null, 'blockSize');
+      }
+      if (size > blockSize) {
+        start = size - blockSize;
+      }
+    }
+    return block.sublist(0, size - _padLength(block, start, size));
   }
 }
 
-class _NonePadding implements Padding {
+class _NonePadding extends Padding {
   @override
   final String name = "NoPadding";
 
@@ -143,18 +177,44 @@ class _NonePadding implements Padding {
 
   @override
   @pragma('vm:prefer-inline')
-  Uint8List unpad(Uint8List block, [int? size]) {
+  Uint8List unpad(Uint8List block, [int? size, int? blockSize]) {
     if (size == null || size == block.length) {
       return block;
     }
     if (size < 0 || size > block.length) {
-      throw StateError('Invalid block size');
+      _outOfRange(size, 0, block.length, 'size');
     }
     return block.sublist(0, size);
   }
 }
 
-class _ZeroPadding extends Padding {
+/// A scheme of this library. Each one reads the pad in place in `_readPad`,
+/// so [unpad] with a block size makes no view. `_readPad` has no default: a
+/// scheme without one does not compile, where inheriting the view fallback
+/// of `_padLength` would call [getPadLength] back forever.
+abstract class _BuiltInPadding extends Padding {
+  const _BuiltInPadding();
+
+  @override
+  @pragma('vm:prefer-inline')
+  int getPadLength(Uint8List block, [int? size]) {
+    size ??= block.length;
+    if (size < 0 || size > block.length) {
+      _outOfRange(size, 0, block.length, 'size');
+    }
+    return _readPad(block, 0, size);
+  }
+
+  @override
+  @pragma('vm:prefer-inline')
+  int _padLength(Uint8List block, int start, int size) =>
+      _readPad(block, start, size);
+
+  /// Returns the padding length of `block[start..size)`, read in place.
+  int _readPad(Uint8List block, int start, int size);
+}
+
+class _ZeroPadding extends _BuiltInPadding {
   @override
   final String name = "Zero";
 
@@ -163,27 +223,31 @@ class _ZeroPadding extends Padding {
   @override
   @pragma('vm:prefer-inline')
   bool pad(Uint8List block, int pos, [int? size]) {
-    size = _validateSize(block, size);
-    if (pos < 0 || pos >= size) {
-      throw StateError('No space for padding');
+    size ??= block.length;
+    if (size < 0 || size > block.length) {
+      _outOfRange(size, 0, block.length, 'size');
     }
-    block.fillRange(pos, size, 0);
+    if (pos < 0 || pos >= size) {
+      _stateError('No space for padding');
+    }
+    for (int i = pos; i < size; i++) {
+      block[i] = 0;
+    }
     return true;
   }
 
   @override
   @pragma('vm:prefer-inline')
-  int getPadLength(Uint8List block, [int? size]) {
-    size = _validateSize(block, size);
+  int _readPad(Uint8List block, int start, int size) {
     int p = size - 1;
-    while (p >= 0 && block[p] == 0) {
+    while (p >= start && block[p] == 0) {
       p--;
     }
     return size - 1 - p;
   }
 }
 
-class _BytePadding extends Padding {
+class _BytePadding extends _BuiltInPadding {
   @override
   final String name = "Byte";
 
@@ -192,35 +256,37 @@ class _BytePadding extends Padding {
   @override
   @pragma('vm:prefer-inline')
   bool pad(Uint8List block, int pos, [int? size]) {
-    size = _validateSize(block, size);
+    size ??= block.length;
+    if (size < 0 || size > block.length) {
+      _outOfRange(size, 0, block.length, 'size');
+    }
     if (pos < 0 || pos >= size) {
-      throw StateError('No space for padding');
+      _stateError('No space for padding');
     }
     block[pos] = 0x80;
-    if (pos + 1 < size) {
-      block.fillRange(pos + 1, size, 0);
+    for (int i = pos + 1; i < size; i++) {
+      block[i] = 0;
     }
     return true;
   }
 
   @override
   @pragma('vm:prefer-inline')
-  int getPadLength(Uint8List block, [int? size]) {
-    size = _validateSize(block, size);
-    for (int p = size - 1; p >= 0; p--) {
+  int _readPad(Uint8List block, int start, int size) {
+    for (int p = size - 1; p >= start; p--) {
       int b = block[p];
       if (b == 0x80) {
         return size - p;
       }
       if (b != 0) {
-        throw StateError('Invalid padding');
+        _stateError('Invalid padding');
       }
     }
-    throw StateError('Invalid padding');
+    _stateError('Invalid padding');
   }
 }
 
-class _ANSIPadding extends Padding {
+class _ANSIPadding extends _BuiltInPadding {
   @override
   final String name = "ANSI";
 
@@ -229,16 +295,19 @@ class _ANSIPadding extends Padding {
   @override
   @pragma('vm:prefer-inline')
   bool pad(Uint8List block, int pos, [int? size]) {
-    size = _validateSize(block, size);
+    size ??= block.length;
+    if (size < 0 || size > block.length) {
+      _outOfRange(size, 0, block.length, 'size');
+    }
     if (pos < 0 || pos >= size) {
-      throw StateError('No space for padding');
+      _stateError('No space for padding');
     }
     int n = size - pos;
     if (n > 255) {
-      throw StateError('Padding size must not exceed 255 bytes');
+      _stateError('Padding size must not exceed 255 bytes');
     }
-    if (pos < size - 1) {
-      block.fillRange(pos, size - 1, 0);
+    for (int i = pos; i < size - 1; i++) {
+      block[i] = 0;
     }
     block[size - 1] = n;
     return true;
@@ -246,26 +315,25 @@ class _ANSIPadding extends Padding {
 
   @override
   @pragma('vm:prefer-inline')
-  int getPadLength(Uint8List block, [int? size]) {
-    size = _validateSize(block, size);
-    if (size == 0) {
-      throw StateError('Invalid padding');
+  int _readPad(Uint8List block, int start, int size) {
+    if (size == start) {
+      _stateError('Invalid padding');
     }
     int n = block[size - 1];
-    if (n == 0 || size < n) {
-      throw StateError('Invalid padding');
+    if (n == 0 || size - start < n) {
+      _stateError('Invalid padding');
     }
     int end = size - 1;
     for (int p = size - n; p < end; p++) {
       if (block[p] != 0) {
-        throw StateError('Invalid padding');
+        _stateError('Invalid padding');
       }
     }
     return n;
   }
 }
 
-class _PKCS7Padding extends Padding {
+class _PKCS7Padding extends _BuiltInPadding {
   @override
   String get name => "PKCS7";
 
@@ -274,32 +342,36 @@ class _PKCS7Padding extends Padding {
   @override
   @pragma('vm:prefer-inline')
   bool pad(Uint8List block, int pos, [int? size]) {
-    size = _validateSize(block, size);
+    size ??= block.length;
+    if (size < 0 || size > block.length) {
+      _outOfRange(size, 0, block.length, 'size');
+    }
     if (pos < 0 || pos >= size) {
-      throw StateError('No space for padding');
+      _stateError('No space for padding');
     }
     int n = size - pos;
     if (n > 255) {
-      throw StateError('Padding size must not exceed 255 bytes');
+      _stateError('Padding size must not exceed 255 bytes');
     }
-    block.fillRange(pos, size, n);
+    for (int i = pos; i < size; i++) {
+      block[i] = n;
+    }
     return true;
   }
 
   @override
   @pragma('vm:prefer-inline')
-  int getPadLength(Uint8List block, [int? size]) {
-    size = _validateSize(block, size);
-    if (size == 0) {
-      throw StateError('Invalid padding');
+  int _readPad(Uint8List block, int start, int size) {
+    if (size == start) {
+      _stateError('Invalid padding');
     }
     int n = block[size - 1];
-    if (n == 0 || size < n) {
-      throw StateError('Invalid padding');
+    if (n == 0 || size - start < n) {
+      _stateError('Invalid padding');
     }
     for (int p = size - n; p < size; p++) {
       if (block[p] != n) {
-        throw StateError('Invalid padding');
+        _stateError('Invalid padding');
       }
     }
     return n;
@@ -315,14 +387,20 @@ class _PKCS5Padding extends _PKCS7Padding {
   @override
   @pragma('vm:prefer-inline')
   bool pad(Uint8List block, int pos, [int? size]) {
-    size = _validateSize(block, size);
+    size ??= block.length;
+    if (size < 0 || size > block.length) {
+      _outOfRange(size, 0, block.length, 'size');
+    }
     if (pos < 0 || pos >= size) {
-      throw StateError('No space for padding');
+      _stateError('No space for padding');
     }
     if (size != 8) {
-      throw StateError('Block must be exactly 64-bit');
+      _stateError('Block must be exactly 64-bit');
     }
-    block.fillRange(pos, size, size - pos);
+    int n = size - pos;
+    for (int i = pos; i < size; i++) {
+      block[i] = n;
+    }
     return true;
   }
 }

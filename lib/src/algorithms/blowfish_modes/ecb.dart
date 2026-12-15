@@ -158,7 +158,7 @@ final class BlowfishInECBModeDecrypt extends StreamCipher {
       output32[j + 1] = block32[1];
     }
 
-    return padding.unpad(output);
+    return padding.unpad(output, n, 8);
   }
 
   @override
