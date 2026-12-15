@@ -42,6 +42,47 @@ Future<Uint8List?> pairApi(
   return ct;
 }
 
+/// Every entry point of a mode with the 0.10 shape, the IV bound in the
+/// closures: one-shot, converter and streamed encryption must all agree,
+/// and decryption must return the input. [encryptString] and
+/// [decryptString] take text and give it back. Returns the ciphertext of
+/// [input].
+Future<Uint8List?> modeApi(
+  String label,
+  List<int> input, {
+  required String name,
+  required Uint8List Function(List<int> message) encrypt,
+  required Uint8List Function(List<int> cipherText) decrypt,
+  required Converter<List<int>, Uint8List> Function() encryptor,
+  required Converter<List<int>, Uint8List> Function() decryptor,
+  Uint8List Function(String text)? encryptString,
+  String Function(List<int> cipherText)? decryptString,
+}) async {
+  run('$label.name', () => name);
+  final ct = run('$label.encrypt', () => encrypt(input));
+  if (ct == null) return null;
+  check('$label.decrypt', run('', () => decrypt(ct)), input);
+  check('$label.encryptor().convert', encryptor().convert(input), ct);
+  check('$label.decryptor().convert', decryptor().convert(ct), input);
+  final streamed = await runAsync(
+    '$label.encryptor() (stream)',
+    () => collect(chunked(input).transform(encryptor())),
+  );
+  check('$label: streamed == one-shot', streamed, ct);
+  final opened = await runAsync(
+    '$label.decryptor() (stream)',
+    () => collect(chunked(ct).transform(decryptor())),
+  );
+  check('$label: streamed decrypt', opened, input);
+
+  if (encryptString != null && decryptString != null) {
+    final st = encryptString(text);
+    check('$label.encryptString (UTF-8)', decrypt(st), utf8.encode(text));
+    check('$label.decryptString', decryptString(st), text);
+  }
+  return ct;
+}
+
 /// Strings: code units by default, or any Encoding.
 void _stringApi(String label, CipherPair pair) {
   final st = pair.encryptString(text);

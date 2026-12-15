@@ -1,15 +1,29 @@
 // Copyright (c) 2026, Sudipto Chandra
 // All rights reserved. Check LICENSE file for details.
 
-import 'algorithms/blowfish_modes/cbc.dart';
-import 'algorithms/blowfish_modes/ctr.dart';
-import 'algorithms/blowfish_modes/ecb.dart';
-import 'algorithms/padding.dart';
+import 'dart:convert' show Converter;
+import 'dart:math' show pow;
+import 'dart:typed_data';
 
-export 'algorithms/blowfish_modes/cbc.dart';
-export 'algorithms/blowfish_modes/ctr.dart';
-export 'algorithms/blowfish_modes/ecb.dart';
-export 'core/blowfish.dart';
+import 'package:hashlib/codecs.dart' show Charset, Codecs;
+
+import 'algorithms/padding.dart';
+import 'core/cipher.dart'
+    show
+        BlockDecryptSink,
+        BlockEncryptSink,
+        CipherConverter,
+        CipherSink,
+        disposedError,
+        inputSizeError,
+        padMessage;
+import 'utils/typed_data.dart';
+import 'utils/wipe.dart';
+
+part 'algorithms/blowfish_modes/cbc.dart';
+part 'algorithms/blowfish_modes/ctr.dart';
+part 'algorithms/blowfish_modes/ecb.dart';
+part 'core/blowfish.dart';
 
 /// Blowfish is a 64-bit symmetric-key block cipher designed by Bruce Schneier
 /// in 1993. It accepts a variable-length key from 4 to 56 bytes, which is
@@ -20,41 +34,46 @@ export 'core/blowfish.dart';
 /// size makes it unsuitable for encrypting large volumes of data with a
 /// single key. For new applications, consider [AES][aes] instead.
 ///
+/// ```dart
+/// final blowfish = Blowfish(key);
+/// final cbc = blowfish.cbc();
+/// final cipherText = cbc.encrypt(message, iv: iv);
+/// final plainText = cbc.decrypt(cipherText, iv: iv);
+/// blowfish.dispose();
+/// ```
+///
+/// The key schedule is computed once, when the object is made, and every
+/// mode made from it shares it. [dispose] zeroes it.
+///
 /// This implementation is based on the [Blowfish][spec] specification by
 /// Bruce Schneier.
 ///
 /// [spec]: https://www.schneier.com/academic/blowfish/
 /// [aes]: https://doi.org/10.6028/NIST.FIPS.197-upd1
 final class Blowfish {
-  /// The key for encryption and decryption
-  final List<int> key;
+  /// The key schedule: the 18 P-box entries, the 4 x 256 S-box entries,
+  /// then one word that [dispose] sets to 1.
+  final Uint32List _s;
 
-  /// The padding scheme for the messages
-  final Padding padding;
+  const Blowfish._(this._s);
 
-  /// Creates a Blowfish algorithm instance with the [key], where the length
-  /// of the key must be between 4 and 56 bytes (32 to 448 bits, as the
-  /// specification defines). An additional [padding]
-  /// parameter can be configured for modes that requires a padding scheme.
-  const Blowfish(
-    this.key, [
-    this.padding = Padding.pkcs7,
-  ]);
-
-  /// Creates Blowfish instances with [Padding.none]
-  factory Blowfish.noPadding(List<int> key) => Blowfish(key, Padding.none);
-
-  /// Creates Blowfish instances with [Padding.byte]
-  factory Blowfish.byte(List<int> key) => Blowfish(key, Padding.byte);
-
-  /// Creates Blowfish instances with [Padding.ansi]
-  factory Blowfish.ansi(List<int> key) => Blowfish(key, Padding.ansi);
-
-  /// Creates Blowfish instances with [Padding.pkcs7]
-  factory Blowfish.pkcs7(List<int> key) => Blowfish(key, Padding.pkcs7);
+  /// Creates a Blowfish cipher with the [key] of 4 to 56 bytes (32 to 448
+  /// bits, as the specification defines), each element taken as its low 8
+  /// bits. The key schedule is computed from it here; no copy of [key] is
+  /// kept.
+  ///
+  /// Throws [ArgumentError] if [key] is not 4 to 56 bytes long.
+  factory Blowfish(List<int> key) {
+    final n = key.length;
+    if (n < 4 || n > 56) {
+      throw ArgumentError.value(n, 'key', 'length must be 4 to 56 bytes');
+    }
+    return Blowfish._(_BlowfishCore.expandKey(key));
+  }
 
   /// The Electronic Codeblock (ECB) mode encrypts each block of plaintext
-  /// independently using the same key.
+  /// independently using the same key, with the [padding] on the last
+  /// block.
   ///
   /// **Not Recommended: It is vulnerable to pattern analysis.**
   ///
@@ -69,21 +88,22 @@ final class Blowfish {
   /// PT ---> [Blowfish] ---> CT
   /// ```
   ///
+  /// Throws [StateError] after [dispose].
+  ///
   /// [spec]: https://csrc.nist.gov/pubs/sp/800/38/a/final
-  BlowfishInECBMode ecb() => BlowfishInECBMode(key, padding);
+  BlowfishECB ecb({Padding padding = Padding.pkcs7}) {
+    _BlowfishCore.check(_s);
+    return BlowfishECB._(_s, padding);
+  }
 
   /// The Cipher Block Chaining (CBC) mode chains together blocks of plaintext
   /// by XORing each block with the previous ciphertext block before encryption.
-  /// An initialization vector (IV) is used for the first block to ensure unique
-  /// encryption. CBC mode provides better security than ECB but requires
-  /// sequential processing.
+  /// An initialization vector (IV), given to each call, is used for the first
+  /// block to ensure unique encryption. The [padding] fills the last block.
   ///
   /// This implementation follows the specification from [(NIST SP 800-38A) -
   /// Recommendation for Block Cipher Modes of Operation: Methods and
   /// Techniques][spec].
-  ///
-  /// Parameters:
-  /// - [iv] (initialization vector) is the random 8-byte salt.
   ///
   /// ```
   ///           IV          (Key)
@@ -97,12 +117,13 @@ final class Blowfish {
   /// PT2 ---> (XOR) ---> [Blowfish] ---> CT2
   /// ```
   ///
+  /// Throws [StateError] after [dispose].
+  ///
   /// [spec]: https://csrc.nist.gov/pubs/sp/800/38/a/final
-  BlowfishInCBCMode cbc(List<int> iv) => BlowfishInCBCMode(
-        key,
-        iv: iv,
-        padding: padding,
-      );
+  BlowfishCBC cbc({Padding padding = Padding.pkcs7}) {
+    _BlowfishCore.check(_s);
+    return BlowfishCBC._(_s, padding);
+  }
 
   /// The Counter (CTR) mode converts a block cipher into a stream cipher by
   /// encrypting a counter value with a nonce. The resulting keystream is then
@@ -110,13 +131,15 @@ final class Blowfish {
   /// encryption and decryption, making it efficient for high-performance
   /// applications.
   ///
+  /// The 8-byte IV, given to each call, holds the nonce followed by the
+  /// starting counter: its last [counterBits] bits, from 1 to 64, count the
+  /// blocks, and wrap around without touching the nonce. A message of more
+  /// than 2^[counterBits] blocks would repeat the keystream, so it is
+  /// refused.
+  ///
   /// This implementation follows the specification from [(NIST SP 800-38A) -
   /// Recommendation for Block Cipher Modes of Operation: Methods and
   /// Techniques][spec].
-  ///
-  /// Parameters:
-  /// - [iv] 64-bit salt (combination of nonce and counter)
-  /// - [counterBits] Number of bits to use for the counter (1-64)
   ///
   /// ```
   /// (IV = Nonce + Counter)   (Key)
@@ -134,7 +157,25 @@ final class Blowfish {
   /// PT2 ---------------------> (XOR) ---> CT2
   /// ```
   ///
+  /// Throws [RangeError] if [counterBits] is not 1 to 64, and [StateError]
+  /// after [dispose].
+  ///
   /// [spec]: https://csrc.nist.gov/pubs/sp/800/38/a/final
-  BlowfishInCTRMode ctr(List<int> iv, [int counterBits = 64]) =>
-      BlowfishInCTRMode(key, iv, counterBits);
+  BlowfishCTR ctr({int counterBits = 64}) {
+    _BlowfishCore.check(_s);
+    if (counterBits < 1 || counterBits > 64) {
+      throw RangeError.range(counterBits, 1, 64, 'counterBits');
+    }
+    // exact as a double for every counterBits, on every platform
+    final limit = 8 * pow(2.0, counterBits).toDouble();
+    return BlowfishCTR._(_s, counterBits, limit);
+  }
+
+  /// Zeroes the key schedule. Every later call on this object, or on a mode
+  /// or converter made from it, throws a [StateError], and so does a stream
+  /// that is still running, at its next chunk.
+  void dispose() {
+    wipe(_s);
+    _s[_BlowfishCore.flag] = 1;
+  }
 }

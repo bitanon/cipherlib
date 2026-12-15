@@ -64,6 +64,22 @@ final streams = <String, List<Benchmark> Function(int size)>{
       StreamBenchmark(() => XOR(key).encryptor(), size),
     ];
   },
+  "Blowfish-128 / CBC": (size) {
+    final key = Uint8List.fromList(List.filled(16, 0x9f));
+    final iv = Uint8List.fromList(List.filled(8, 0x87));
+    return [
+      OneShotBenchmark((m) => Blowfish(key).cbc().encrypt(m, iv: iv), size),
+      StreamBenchmark(() => Blowfish(key).cbc().encryptor(iv: iv), size),
+    ];
+  },
+  "Blowfish-128 / CTR": (size) {
+    final key = Uint8List.fromList(List.filled(16, 0x9f));
+    final iv = Uint8List.fromList(List.filled(8, 0x87));
+    return [
+      OneShotBenchmark((m) => Blowfish(key).ctr().encrypt(m, iv: iv), size),
+      StreamBenchmark(() => Blowfish(key).ctr().encryptor(iv: iv), size),
+    ];
+  },
 };
 
 /// Stream throughput against one-shot, one suite per cipher. The ratio of

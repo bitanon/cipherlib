@@ -4,7 +4,7 @@
 export 'aes.dart';
 export 'algorithms/aead_cipher.dart';
 export 'algorithms/padding.dart' show Padding;
-export 'blowfish.dart';
+export 'blowfish.dart' show Blowfish, BlowfishCBC, BlowfishCTR, BlowfishECB;
 export 'chacha20.dart';
 export 'chacha20_poly1305.dart';
 export 'core/aes.dart';

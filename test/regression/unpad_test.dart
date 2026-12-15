@@ -1,12 +1,26 @@
 // Copyright (c) 2026, Sudipto Chandra
 // All rights reserved. Check LICENSE file for details.
 
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:cipherlib/cipherlib.dart';
 import 'package:test/test.dart';
 
 import '../utils.dart';
+
+/// One mode, called the same way whatever its API.
+class _Mode {
+  const _Mode(this.encrypt, this.decrypt, this.decryptor);
+
+  /// A mode of the 0.9 API.
+  _Mode.pair(StreamCipherPair cipher)
+      : this(cipher.encrypt, cipher.decrypt, cipher.decryptor);
+
+  final Uint8List Function(List<int> message) encrypt;
+  final Uint8List Function(List<int> cipherText) decrypt;
+  final StreamTransformer<List<int>, Uint8List> decryptor;
+}
 
 /// Records the size of the block it is asked to read a pad from.
 class _RecordingPadding extends Padding {
@@ -33,15 +47,33 @@ void main() {
 
   // Each one-shot decrypt must read the pad from the last block only, as the
   // stream decryptors do, so a pad is 1 to one block long.
-  final modes = <String, (int, StreamCipherPair Function(Padding))>{
-    'AES/ECB': (16, (p) => AES(key16, p).ecb()),
-    'AES/CBC': (16, (p) => AES(key16, p).cbc(iv16)),
-    'AES/PCBC': (16, (p) => AES(key16, p).pcbc(iv16)),
-    'AES/IGE': (16, (p) => AES(key16, p).ige(iv32)),
-    'Blowfish/ECB': (8, (p) => Blowfish(key16, p).ecb()),
-    'Blowfish/CBC': (8, (p) => Blowfish(key16, p).cbc(iv8)),
-    'Twofish/ECB': (16, (p) => Twofish(key16, p).ecb()),
-    'Twofish/CBC': (16, (p) => Twofish(key16, p).cbc(iv16)),
+  final blowfish = Blowfish(key16);
+
+  final modes = <String, (int, _Mode Function(Padding))>{
+    'AES/ECB': (16, (p) => _Mode.pair(AES(key16, p).ecb())),
+    'AES/CBC': (16, (p) => _Mode.pair(AES(key16, p).cbc(iv16))),
+    'AES/PCBC': (16, (p) => _Mode.pair(AES(key16, p).pcbc(iv16))),
+    'AES/IGE': (16, (p) => _Mode.pair(AES(key16, p).ige(iv32))),
+    'Blowfish/ECB': (
+      8,
+      (p) {
+        final ecb = blowfish.ecb(padding: p);
+        return _Mode(ecb.encrypt, ecb.decrypt, ecb.decryptor());
+      }
+    ),
+    'Blowfish/CBC': (
+      8,
+      (p) {
+        final cbc = blowfish.cbc(padding: p);
+        return _Mode(
+          (m) => cbc.encrypt(m, iv: iv8),
+          (c) => cbc.decrypt(c, iv: iv8),
+          cbc.decryptor(iv: iv8),
+        );
+      }
+    ),
+    'Twofish/ECB': (16, (p) => _Mode.pair(Twofish(key16, p).ecb())),
+    'Twofish/CBC': (16, (p) => _Mode.pair(Twofish(key16, p).cbc(iv16))),
   };
 
   for (final MapEntry(key: name, value: (b, make)) in modes.entries) {

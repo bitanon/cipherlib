@@ -24,7 +24,7 @@ class CipherlibBenchmark extends AsyncBenchmark {
 
   @override
   Future<Object?> run() async {
-    final ecb = Blowfish.noPadding(key).ecb();
+    final ecb = Blowfish(key).ecb(padding: Padding.none);
     final encrypted = ecb.encrypt(input);
     return ecb.decrypt(encrypted);
   }

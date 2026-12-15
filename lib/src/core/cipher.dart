@@ -2,10 +2,13 @@
 // All rights reserved. Check LICENSE file for details.
 
 import 'dart:async' show StreamTransformer;
-import 'dart:convert' show Encoding;
-import 'dart:typed_data' show Uint8List;
+import 'dart:convert' show Converter, Encoding;
+import 'dart:typed_data' show Uint32List, Uint8List;
 
 import 'package:hashlib/random.dart' show fillRandom;
+
+import '../algorithms/padding.dart';
+import '../utils/typed_data.dart' show copyBytes;
 
 // ------------------------------------------------------------
 // CipherBase
@@ -152,3 +155,200 @@ abstract class CipherSink implements Sink<List<int>> {
 /// Throws the [StateError] of a keyed object used after its `dispose()`.
 @pragma('vm:never-inline')
 Never disposedError() => throw StateError('The cipher is disposed');
+
+// ------------------------------------------------------------
+// CipherConverter
+// ------------------------------------------------------------
+
+/// A cipher's `Converter`: [convert] runs a whole message through one
+/// function, and each chunked conversion gets a new sink from another.
+///
+/// A converter bound to an IV or a nonce is made with its name as `once`,
+/// and can be used once: a second [convert] or chunked conversion throws a
+/// [StateError], so one IV never encrypts two messages.
+final class CipherConverter extends Converter<List<int>, Uint8List> {
+  CipherConverter(this._convert, this._start, {String? once}) : _once = once;
+
+  final Uint8List Function(List<int> message) _convert;
+  final Sink<List<int>> Function(Sink<Uint8List> output) _start;
+  final String? _once;
+  bool _used = false;
+
+  void _use() {
+    final once = _once;
+    if (once != null) {
+      if (_used) {
+        throw StateError('The $once of this encryptor was already used');
+      }
+      _used = true;
+    }
+  }
+
+  @override
+  Uint8List convert(List<int> input) {
+    _use();
+    return _convert(input);
+  }
+
+  @override
+  Sink<List<int>> startChunkedConversion(Sink<Uint8List> sink) {
+    _use();
+    return _start(sink);
+  }
+}
+
+// ------------------------------------------------------------
+// Block modes with a padding
+// ------------------------------------------------------------
+
+/// Throws the [StateError] of a message that is not a whole number of
+/// blocks, where the mode and its padding need one.
+@pragma('vm:never-inline')
+Never inputSizeError() => throw StateError('Invalid input size');
+
+/// Returns a new list holding [message], each element as its low 8 bits,
+/// then the pad [padding] adds to make whole blocks of [blockSize] bytes.
+///
+/// A [padding] that adds none, such as [Padding.none], needs a [message] of
+/// whole blocks, and throws a [StateError] for any other.
+Uint8List padMessage(List<int> message, Padding padding, int blockSize) {
+  final n = message.length;
+  final rest = n % blockSize;
+  final whole = n - rest;
+  final last = Uint8List(blockSize);
+  copyBytes(last, 0, message, whole, n);
+  final padded = padding.pad(last, rest);
+  if (!padded && rest != 0) {
+    inputSizeError();
+  }
+  final output = Uint8List(padded ? whole + blockSize : whole);
+  copyBytes(output, 0, message, 0, whole);
+  if (padded) {
+    output.setRange(whole, whole + blockSize, last);
+  }
+  return output;
+}
+
+/// One message encrypted in chunks by a block mode with a [padding].
+///
+/// Each chunk gives the whole blocks it completes, encrypted by [$run]. The
+/// bytes of a partial block wait for the next chunk, and the last of them
+/// are padded when the message ends.
+abstract class BlockEncryptSink extends CipherSink {
+  BlockEncryptSink(this.padding, int blockSize, super.output)
+      : _pending = Uint8List(blockSize);
+
+  /// The padding of the last block.
+  final Padding padding;
+
+  /// The bytes of the partial block: the first [_pos] of them.
+  final Uint8List _pending;
+  int _pos = 0;
+
+  /// Throws if the key is disposed.
+  void $check();
+
+  /// Encrypts the whole blocks of [words] in place.
+  void $run(Uint32List words);
+
+  @override
+  Uint8List $process(List<int> chunk) {
+    $check();
+    final b = _pending.length;
+    final p = _pos;
+    final n = chunk.length;
+    final total = p + n;
+    final rest = total % b;
+    final m = total - rest;
+    if (m == 0) {
+      copyBytes(_pending, p, chunk, 0, n);
+      _pos = total;
+      return Uint8List(0);
+    }
+    final output = Uint8List(m);
+    output.setRange(0, p, _pending);
+    copyBytes(output, p, chunk, 0, m - p);
+    copyBytes(_pending, 0, chunk, m - p, n);
+    _pos = rest;
+    $run(Uint32List.view(output.buffer));
+    return output;
+  }
+
+  @override
+  Uint8List? $finish() {
+    $check();
+    if (padding.pad(_pending, _pos)) {
+      $run(Uint32List.view(_pending.buffer));
+      return _pending;
+    }
+    if (_pos != 0) {
+      inputSizeError();
+    }
+    return null;
+  }
+}
+
+/// One message decrypted in chunks by a block mode with a [padding].
+///
+/// Each chunk gives the whole blocks it completes, decrypted by [$run],
+/// except the last block, which waits until the message ends: its pad is
+/// removed then.
+abstract class BlockDecryptSink extends CipherSink {
+  BlockDecryptSink(this.padding, int blockSize, super.output)
+      : _pending = Uint8List(blockSize);
+
+  /// The padding of the last block.
+  final Padding padding;
+
+  /// The bytes held back, up to one whole block: the first [_pos] of them.
+  final Uint8List _pending;
+  int _pos = 0;
+
+  /// Throws if the key is disposed.
+  void $check();
+
+  /// Decrypts the whole blocks of [words] in place.
+  void $run(Uint32List words);
+
+  @override
+  Uint8List $process(List<int> chunk) {
+    $check();
+    final b = _pending.length;
+    final p = _pos;
+    final n = chunk.length;
+    final total = p + n;
+    if (total <= b) {
+      copyBytes(_pending, p, chunk, 0, n);
+      _pos = total;
+      return Uint8List(0);
+    }
+    // hold back the last block, whole or not
+    var keep = total % b;
+    if (keep == 0) {
+      keep = b;
+    }
+    final m = total - keep;
+    final output = Uint8List(m);
+    output.setRange(0, p, _pending);
+    copyBytes(output, p, chunk, 0, m - p);
+    copyBytes(_pending, 0, chunk, m - p, n);
+    _pos = keep;
+    $run(Uint32List.view(output.buffer));
+    return output;
+  }
+
+  @override
+  Uint8List? $finish() {
+    $check();
+    final b = _pending.length;
+    if (_pos == b) {
+      $run(Uint32List.view(_pending.buffer));
+      return padding.unpad(_pending, b, b);
+    }
+    if (_pos != 0) {
+      inputSizeError();
+    }
+    // what a whole message of no bytes gives: no block has no pad to read
+    return padding.unpad(Uint8List(0), 0, b);
+  }
+}

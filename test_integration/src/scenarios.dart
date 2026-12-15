@@ -155,8 +155,8 @@ void _legacyBlowfish() {
   section('Scenario: legacy Blowfish-CBC / PKCS#5');
   final key = toUtf8('legacy-secret');
   final iv = fromHex('0102030405060708');
-  final legacy = Blowfish(key, Padding.pkcs5).cbc(iv);
-  final stored = toBase64(legacy.encryptString(text));
-  check('decrypt stored record', fromUtf8(legacy.decrypt(fromBase64(stored))),
-      text);
+  final legacy = Blowfish(key).cbc(padding: Padding.pkcs5);
+  final stored = toBase64(legacy.encryptString(text, iv: iv));
+  check('decrypt stored record',
+      legacy.decryptString(fromBase64(stored), iv: iv), text);
 }

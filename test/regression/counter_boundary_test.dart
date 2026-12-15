@@ -140,8 +140,9 @@ void main() {
       'Blowfish/CTR-64',
       8,
       64,
-      (c, b) =>
-          Blowfish(key56).ctr(_ctrIV(8, 64, c), 64).encrypt(Uint8List(b * 8)),
+      (c, b) => Blowfish(key56)
+          .ctr(counterBits: 64)
+          .encrypt(Uint8List(b * 8), iv: _ctrIV(8, 64, c)),
     ),
     _Subject(
       'ChaCha20/32-bit counter',

@@ -33,6 +33,20 @@ Uint8List toUint8List(Iterable<int> data) {
   return out;
 }
 
+/// Copies `source[start..end)` into [target] from index [at], each element
+/// as its low 8 bits.
+@pragma('vm:prefer-inline')
+@pragma('dart2js:tryInline')
+void copyBytes(Uint8List target, int at, List<int> source, int start, int end) {
+  if (source is Uint8List) {
+    target.setRange(at, at + end - start, source, start);
+  } else {
+    for (int i = start; i < end; ++i, ++at) {
+      target[at] = source[i];
+    }
+  }
+}
+
 /// Validates the length of the [key] and throws an [ArgumentError] if it is not
 /// in the [allowedSizes].
 ///

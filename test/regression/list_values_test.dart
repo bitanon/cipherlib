@@ -1,11 +1,32 @@
 // Copyright (c) 2026, Sudipto Chandra
 // All rights reserved. Check LICENSE file for details.
 
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:cipherlib/cipherlib.dart';
 import 'package:cipherlib/codecs.dart';
 import 'package:test/test.dart';
+
+/// One mode, called the same way whatever its API: a whole message through
+/// [encrypt] and [decrypt], and chunks through a new [encryptor] and
+/// [decryptor] if it has them.
+class Mode {
+  const Mode(this.encrypt, this.decrypt, [this.encryptor, this.decryptor]);
+
+  /// A mode of the 0.9 API.
+  factory Mode.pair(CipherPair cipher) => Mode(
+        cipher.encrypt,
+        cipher.decrypt,
+        cipher is StreamCipherPair ? () => cipher.encryptor : null,
+        cipher is StreamCipherPair ? () => cipher.decryptor : null,
+      );
+
+  final Uint8List Function(List<int> message) encrypt;
+  final Uint8List Function(List<int> cipherText) decrypt;
+  final StreamTransformer<List<int>, Uint8List> Function()? encryptor;
+  final StreamTransformer<List<int>, Uint8List> Function()? decryptor;
+}
 
 /// Every value of a `List<int>` message is read as its low byte, and the
 /// list type or view offset does not change the output. Whole blocks once
@@ -21,20 +42,31 @@ void main() {
   final iv16 = fromHex('f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff');
   final iv32 = Uint8List.fromList([...iv16, ...iv16.reversed]);
 
-  final modes = <String, CipherBase>{
-    'AES/ECB': AES.noPadding(key16).ecb(),
-    'AES/CBC': AES.noPadding(key16).cbc(iv16),
-    'AES/PCBC': AES.noPadding(key16).pcbc(iv16),
-    'AES/IGE': AES.noPadding(key16).ige(iv32),
-    'AES/CTR': AES.noPadding(key16).ctr(iv16),
-    'AES/XTS': AES.noPadding(key32).xts(iv16),
-    'AES/GCM': AES.noPadding(key16).gcm(iv16.sublist(0, 12)),
-    'Blowfish/ECB': Blowfish.noPadding(key16).ecb(),
-    'Blowfish/CBC': Blowfish.noPadding(key16).cbc(iv8),
-    'Blowfish/CTR': Blowfish.noPadding(key16).ctr(iv8),
-    'Twofish/ECB': Twofish.noPadding(key16).ecb(),
-    'Twofish/CBC': Twofish.noPadding(key16).cbc(iv16),
-    'Twofish/CTR': Twofish.noPadding(key16).ctr(iv16),
+  final blowfish = Blowfish(key16);
+  final bfEcb = blowfish.ecb(padding: Padding.none);
+  final bfCbc = blowfish.cbc(padding: Padding.none);
+  final bfCtr = blowfish.ctr();
+
+  final modes = <String, Mode>{
+    'AES/ECB': Mode.pair(AES.noPadding(key16).ecb()),
+    'AES/CBC': Mode.pair(AES.noPadding(key16).cbc(iv16)),
+    'AES/PCBC': Mode.pair(AES.noPadding(key16).pcbc(iv16)),
+    'AES/IGE': Mode.pair(AES.noPadding(key16).ige(iv32)),
+    'AES/CTR': Mode.pair(AES.noPadding(key16).ctr(iv16)),
+    'AES/XTS': Mode.pair(AES.noPadding(key32).xts(iv16)),
+    'AES/GCM': Mode.pair(AES.noPadding(key16).gcm(iv16.sublist(0, 12))),
+    'Blowfish/ECB': Mode(bfEcb.encrypt, bfEcb.decrypt),
+    'Blowfish/CBC': Mode(
+      (m) => bfCbc.encrypt(m, iv: iv8),
+      (c) => bfCbc.decrypt(c, iv: iv8),
+    ),
+    'Blowfish/CTR': Mode(
+      (m) => bfCtr.encrypt(m, iv: iv8),
+      (c) => bfCtr.decrypt(c, iv: iv8),
+    ),
+    'Twofish/ECB': Mode.pair(Twofish.noPadding(key16).ecb()),
+    'Twofish/CBC': Mode.pair(Twofish.noPadding(key16).cbc(iv16)),
+    'Twofish/CTR': Mode.pair(Twofish.noPadding(key16).ctr(iv16)),
   };
 
   // 64 bytes: whole blocks for every mode and block size
@@ -46,12 +78,15 @@ void main() {
   ];
 
   /// [data] through [cipher] in chunks of 5 elements, as hex.
-  Future<String> streamed(StreamCipher cipher, List<int> data) async {
+  Future<String> streamed(
+    StreamTransformer<List<int>, Uint8List> cipher,
+    List<int> data,
+  ) async {
     final chunks = [
       for (int i = 0; i < data.length; i += 5)
         data.sublist(i, i + 5 < data.length ? i + 5 : data.length),
     ];
-    final out = await cipher.bind(Stream.fromIterable(chunks)).toList();
+    final out = await Stream.fromIterable(chunks).transform(cipher).toList();
     return toHex([for (final part in out) ...part]);
   }
 
@@ -61,7 +96,7 @@ void main() {
   }
 
   for (final entry in modes.entries) {
-    final cipher = entry.value as CipherPair;
+    final cipher = entry.value;
     group(entry.key, () {
       test('encrypt: values outside 0..255 (0x100)', () {
         expect(
@@ -93,27 +128,45 @@ void main() {
 
   // The last, partial block is written byte by byte into a view of the
   // 32-bit state, where dart2wasm once kept the bits above the low byte.
-  final padded = <String, CipherBase>{
-    'AES/ECB': AES(key16).ecb(),
-    'AES/CBC': AES(key16).cbc(iv16),
-    'AES/PCBC': AES(key16).pcbc(iv16),
-    'AES/IGE': AES(key16).ige(iv32),
-    'AES/CTR': AES.noPadding(key16).ctr(iv16),
-    'AES/CFB8': AES.noPadding(key16).cfb8(iv16),
-    'AES/OFB8': AES.noPadding(key16).ofb8(iv16),
-    'AES/XTS': AES.noPadding(key32).xts(iv16),
-    'AES/GCM': AES.noPadding(key16).gcm(iv16.sublist(0, 12)),
-    'AES/CCM': AES.noPadding(key16).ccm(iv16.sublist(0, 12)),
-    'Blowfish/ECB': Blowfish(key16).ecb(),
-    'Blowfish/CBC': Blowfish(key16).cbc(iv8),
-    'Blowfish/CTR': Blowfish.noPadding(key16).ctr(iv8),
-    'Twofish/ECB': Twofish(key16).ecb(),
-    'Twofish/CBC': Twofish(key16).cbc(iv16),
-    'Twofish/CTR': Twofish.noPadding(key16).ctr(iv16),
+  final bfEcbPadded = blowfish.ecb();
+  final bfCbcPadded = blowfish.cbc();
+
+  final padded = <String, Mode>{
+    'AES/ECB': Mode.pair(AES(key16).ecb()),
+    'AES/CBC': Mode.pair(AES(key16).cbc(iv16)),
+    'AES/PCBC': Mode.pair(AES(key16).pcbc(iv16)),
+    'AES/IGE': Mode.pair(AES(key16).ige(iv32)),
+    'AES/CTR': Mode.pair(AES.noPadding(key16).ctr(iv16)),
+    'AES/CFB8': Mode.pair(AES.noPadding(key16).cfb8(iv16)),
+    'AES/OFB8': Mode.pair(AES.noPadding(key16).ofb8(iv16)),
+    'AES/XTS': Mode.pair(AES.noPadding(key32).xts(iv16)),
+    'AES/GCM': Mode.pair(AES.noPadding(key16).gcm(iv16.sublist(0, 12))),
+    'AES/CCM': Mode.pair(AES.noPadding(key16).ccm(iv16.sublist(0, 12))),
+    'Blowfish/ECB': Mode(
+      bfEcbPadded.encrypt,
+      bfEcbPadded.decrypt,
+      bfEcbPadded.encryptor,
+      bfEcbPadded.decryptor,
+    ),
+    'Blowfish/CBC': Mode(
+      (m) => bfCbcPadded.encrypt(m, iv: iv8),
+      (c) => bfCbcPadded.decrypt(c, iv: iv8),
+      () => bfCbcPadded.encryptor(iv: iv8),
+      () => bfCbcPadded.decryptor(iv: iv8),
+    ),
+    'Blowfish/CTR': Mode(
+      (m) => bfCtr.encrypt(m, iv: iv8),
+      (c) => bfCtr.decrypt(c, iv: iv8),
+      () => bfCtr.encryptor(iv: iv8),
+      () => bfCtr.decryptor(iv: iv8),
+    ),
+    'Twofish/ECB': Mode.pair(Twofish(key16).ecb()),
+    'Twofish/CBC': Mode.pair(Twofish(key16).cbc(iv16)),
+    'Twofish/CTR': Mode.pair(Twofish.noPadding(key16).ctr(iv16)),
   };
 
   for (final entry in padded.entries) {
-    final cipher = entry.value as CipherPair;
+    final cipher = entry.value;
     final tagged = entry.key == 'AES/GCM' || entry.key == 'AES/CCM';
     // XTS needs at least one whole block
     final lengths = entry.key == 'AES/XTS' ? [17, 63] : [1, 17, 63];
@@ -150,15 +203,17 @@ void main() {
           expect(toHex(cipher.decrypt(wideEncrypted)), equals(toHex(message)));
           expect(toHex(cipher.decrypt(signed)), equals(toHex(message)));
         });
-        if (cipher is StreamCipherPair) {
+        final encryptor = cipher.encryptor;
+        final decryptor = cipher.decryptor;
+        if (encryptor != null && decryptor != null) {
           test('stream $n bytes in 5-byte chunks: values outside 0..255',
               () async {
             expect(
-              await streamed(cipher.encryptor, wide),
+              await streamed(encryptor(), wide),
               equals(toHex(encrypted)),
             );
             expect(
-              await streamed(cipher.decryptor, wideEncrypted),
+              await streamed(decryptor(), wideEncrypted),
               equals(toHex(message)),
             );
           });

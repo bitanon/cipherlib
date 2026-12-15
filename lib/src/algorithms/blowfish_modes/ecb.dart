@@ -1,238 +1,134 @@
 // Copyright (c) 2026, Sudipto Chandra
 // All rights reserved. Check LICENSE file for details.
 
-import 'dart:async' show Stream;
-import 'dart:typed_data';
+part of '../../blowfish.dart';
 
-import '../../core/blowfish.dart';
-import '../../core/cipher.dart';
-import '../../utils/typed_data.dart';
-import '../padding.dart';
+/// Blowfish in ECB mode, made by [Blowfish.ecb]: each 8-byte block is
+/// encrypted alone, with the [padding] on the last one.
+///
+/// **Not Recommended: It is vulnerable to pattern analysis.**
+final class BlowfishECB {
+  const BlowfishECB._(this._s, this.padding);
 
-/// Provides encryption for Blowfish cipher in ECB mode.
-final class BlowfishInECBModeEncrypt extends StreamCipher {
-  @override
-  String get name => "Blowfish#encrypt/ECB/${padding.name}";
+  /// The key schedule of the [Blowfish] object.
+  final Uint32List _s;
 
-  /// Key for the cipher
-  final Uint8List key;
-
-  /// Padding scheme for the input message
+  /// The padding scheme for the messages.
   final Padding padding;
 
-  const BlowfishInECBModeEncrypt(
-    this.key, [
-    this.padding = Padding.pkcs7,
-  ]);
+  /// The name of the algorithm.
+  String get name => "Blowfish/ECB/${padding.name}";
 
-  @override
-  Uint8List convert(List<int> message) {
-    int i, j, n, m, pos;
-    n = message.length;
-    final input32 = toUint32Words(message);
-    m = n + 8 - (n & 7);
-
-    final output = Uint8List(m);
-    final block32 = Uint32List(2); // 64-bit
-    final block = Uint8List.view(block32.buffer);
-    final output32 = Uint32List.view(output.buffer);
-    final xkey32 = BlowfishCore.$expandKey(key);
-
-    // process 8-byte blocks
-    for (i = 0; i + 8 <= n; i += 8) {
-      block32[0] = input32[(i >>> 2) + 0];
-      block32[1] = input32[(i >>> 2) + 1];
-
-      BlowfishCore.$encryptLE(block32, xkey32);
-
-      j = i >>> 2;
-      output32[j + 0] = block32[0];
-      output32[j + 1] = block32[1];
-    }
-
-    // process last block
-    for (pos = 0; i + pos < n; ++pos) {
-      block[pos] = message[i + pos] & 0xFF;
-    }
-    if (padding.pad(block, pos)) {
-      BlowfishCore.$encryptLE(block32, xkey32);
-
-      j = i >>> 2;
-      output32[j + 0] = block32[0];
-      output32[j + 1] = block32[1];
-
-      i += 8;
-      pos = 0;
-    }
-
-    if (pos != 0) {
-      throw StateError('Invalid input size');
-    }
-
-    if (i == m) {
-      return output;
-    } else {
-      return output.sublist(0, i);
-    }
+  /// Returns the [message] padded and encrypted.
+  ///
+  /// Throws [StateError] if the [padding] adds no pad and the [message] is
+  /// not a whole number of 8-byte blocks, and after [Blowfish.dispose].
+  Uint8List encrypt(List<int> message) {
+    _BlowfishCore.check(_s);
+    final output = padMessage(message, padding, 8);
+    _encrypt(_s, Uint32List.view(output.buffer));
+    return output;
   }
 
-  @override
-  Stream<Uint8List> bind(Stream<List<int>> stream) async* {
-    int i, j;
-    int pos = 0;
-
-    final pending = Uint8List(8);
-    final block32 = Uint32List(2); // 64-bit
-    final block = Uint8List.view(block32.buffer);
-    final pending32 = Uint32List.view(pending.buffer);
-    final xkey32 = BlowfishCore.$expandKey(key);
-
-    await for (final chunk in stream) {
-      for (i = 0; i < chunk.length; ++i) {
-        pending[pos++] = chunk[i];
-        if (pos == 8) {
-          block32[0] = pending32[0];
-          block32[1] = pending32[1];
-          BlowfishCore.$encryptLE(block32, xkey32);
-          yield block.sublist(0);
-          pos = 0;
-        }
-      }
-    }
-
-    for (j = 0; j < pos; ++j) {
-      block[j] = pending[j];
-    }
-    if (padding.pad(block, pos)) {
-      BlowfishCore.$encryptLE(block32, xkey32);
-      yield block.sublist(0);
-      pos = 0;
-    }
-
-    if (pos != 0) {
-      throw StateError('Invalid input size');
-    }
-  }
-}
-
-/// Provides decryption for Blowfish cipher in ECB mode.
-final class BlowfishInECBModeDecrypt extends StreamCipher {
-  @override
-  String get name => "Blowfish#decrypt/ECB/${padding.name}";
-
-  /// Key for the cipher
-  final Uint8List key;
-
-  /// Padding scheme for the output message
-  final Padding padding;
-
-  const BlowfishInECBModeDecrypt(
-    this.key, [
-    this.padding = Padding.pkcs7,
-  ]);
-
-  @override
-  Uint8List convert(List<int> message) {
-    int i, j, n;
-    n = message.length;
-    final input32 = toUint32Words(message);
-
-    final output = Uint8List(n);
-    final block32 = Uint32List(2); // 64-bit
-    final output32 = Uint32List.view(output.buffer);
-    final xkey32 = BlowfishCore.$expandKey(key);
-
+  /// Returns the [cipherText] decrypted, without its pad.
+  ///
+  /// Throws [StateError] if the [cipherText] is not a whole number of
+  /// 8-byte blocks, or its pad is wrong, and after [Blowfish.dispose].
+  Uint8List decrypt(List<int> cipherText) {
+    _BlowfishCore.check(_s);
+    final n = cipherText.length;
     if ((n & 7) != 0) {
-      throw StateError('Invalid input size');
+      inputSizeError();
     }
-
-    // process 8-byte blocks
-    for (i = 0; i + 8 <= n; i += 8) {
-      block32[0] = input32[(i >>> 2) + 0];
-      block32[1] = input32[(i >>> 2) + 1];
-
-      BlowfishCore.$decryptLE(block32, xkey32);
-
-      j = i >>> 2;
-      output32[j + 0] = block32[0];
-      output32[j + 1] = block32[1];
-    }
-
+    final output = toUint8List(cipherText);
+    _decrypt(_s, Uint32List.view(output.buffer));
     return padding.unpad(output, n, 8);
   }
 
-  @override
-  Stream<Uint8List> bind(Stream<List<int>> stream) async* {
-    int i;
-    int pos = 0;
-    Uint8List? lastBlock;
+  /// Encodes the [text] with the [encoding], UTF-8 by default, then does
+  /// what [encrypt] does.
+  Uint8List encryptString(String text, {Charset encoding = Codecs.utf8}) =>
+      encrypt(encoding.encode(text));
 
-    final pending = Uint8List(8);
-    final block32 = Uint32List(2); // 64-bit
-    final pending32 = Uint32List.view(pending.buffer);
-    final xkey32 = BlowfishCore.$expandKey(key);
+  /// Does what [decrypt] does, then decodes the message with the
+  /// [encoding], UTF-8 by default.
+  String decryptString(
+    List<int> cipherText, {
+    Charset encoding = Codecs.utf8,
+  }) =>
+      encoding.decode(decrypt(cipherText));
 
-    await for (final chunk in stream) {
-      for (i = 0; i < chunk.length; ++i) {
-        pending[pos++] = chunk[i];
-        if (pos == 8) {
-          if (lastBlock != null) {
-            yield lastBlock;
-          }
-          block32[0] = pending32[0];
-          block32[1] = pending32[1];
-          BlowfishCore.$decryptLE(block32, xkey32);
-          lastBlock = Uint8List.view(block32.buffer).sublist(0);
-          pos = 0;
-        }
-      }
+  /// Returns a converter that does what [encrypt] does. In a stream, each
+  /// input chunk gives the whole blocks it completes, and the padded last
+  /// block comes when the stream ends.
+  ///
+  /// The converter can be used again, for any number of messages.
+  ///
+  /// Throws [StateError] after [Blowfish.dispose], and so does a stream that
+  /// is still running when it is called, at its next chunk.
+  Converter<List<int>, Uint8List> encryptor() {
+    _BlowfishCore.check(_s);
+    return CipherConverter(
+      encrypt,
+      (output) => _BlowfishECBEncryptSink(_s, padding, output),
+    );
+  }
+
+  /// Returns a converter that does what [decrypt] does. In a stream, each
+  /// input chunk gives the whole blocks it completes, except the last
+  /// block, which comes without its pad when the stream ends.
+  ///
+  /// The converter can be used again, for any number of messages.
+  ///
+  /// Throws [StateError] after [Blowfish.dispose], and so does a stream that
+  /// is still running when it is called, at its next chunk.
+  Converter<List<int>, Uint8List> decryptor() {
+    _BlowfishCore.check(_s);
+    return CipherConverter(
+      decrypt,
+      (output) => _BlowfishECBDecryptSink(_s, padding, output),
+    );
+  }
+
+  /// Encrypts the blocks of [words] in place with the state [s].
+  static void _encrypt(Uint32List s, Uint32List words) {
+    for (int i = 0; i < words.length; i += 2) {
+      _BlowfishCore.encryptLE(words, i, s);
     }
+  }
 
-    if (pos != 0) {
-      throw StateError('Invalid input size');
-    }
-
-    if (lastBlock != null) {
-      yield padding.unpad(lastBlock);
+  /// Decrypts the blocks of [words] in place with the state [s].
+  static void _decrypt(Uint32List s, Uint32List words) {
+    for (int i = 0; i < words.length; i += 2) {
+      _BlowfishCore.decryptLE(words, i, s);
     }
   }
 }
 
-/// Provides encryption and decryption for Blowfish cipher in ECB mode.
-final class BlowfishInECBMode extends StreamCipherPair {
-  @override
-  String get name => "Blowfish/ECB/${padding.name}";
+/// One message through [BlowfishECB.encryptor] in chunks.
+final class _BlowfishECBEncryptSink extends BlockEncryptSink {
+  _BlowfishECBEncryptSink(this._s, Padding padding, Sink<Uint8List> output)
+      : super(padding, 8, output);
+
+  final Uint32List _s;
 
   @override
-  final BlowfishInECBModeEncrypt encryptor;
+  void $check() => _BlowfishCore.check(_s);
 
   @override
-  final BlowfishInECBModeDecrypt decryptor;
+  void $run(Uint32List words) => BlowfishECB._encrypt(_s, words);
+}
 
-  const BlowfishInECBMode._({
-    required this.encryptor,
-    required this.decryptor,
-  });
+/// One message through [BlowfishECB.decryptor] in chunks.
+final class _BlowfishECBDecryptSink extends BlockDecryptSink {
+  _BlowfishECBDecryptSink(this._s, Padding padding, Sink<Uint8List> output)
+      : super(padding, 8, output);
 
-  /// Creates Blowfish cipher in ECB mode.
-  ///
-  /// Parameters:
-  /// - [key] The key for encryption and decryption
-  /// - [padding] The padding scheme for the messages
-  factory BlowfishInECBMode(
-    List<int> key, [
-    Padding padding = Padding.pkcs7,
-  ]) {
-    if (key.length < 4 || key.length > 56) {
-      throw StateError('Key must be between 4 and 56 bytes');
-    }
-    final key8 = toUint8List(key);
-    return BlowfishInECBMode._(
-      encryptor: BlowfishInECBModeEncrypt(key8, padding),
-      decryptor: BlowfishInECBModeDecrypt(key8, padding),
-    );
-  }
+  final Uint32List _s;
 
-  /// Padding scheme for the messages
-  Padding get padding => encryptor.padding;
+  @override
+  void $check() => _BlowfishCore.check(_s);
+
+  @override
+  void $run(Uint32List words) => BlowfishECB._decrypt(_s, words);
 }

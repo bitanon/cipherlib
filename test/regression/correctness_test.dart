@@ -17,6 +17,16 @@ class P {
   String toString() => _internal.map((x) => '$x').join('/');
 }
 
+/// A mode that takes an IV in each call, called with one IV, for messages
+/// up to [maxLength] bytes.
+class WithIV {
+  const WithIV(this.name, this.encrypt, this.decrypt, {this.maxLength});
+  final String name;
+  final Uint8List Function(List<int> message) encrypt;
+  final Uint8List Function(List<int> cipherText) decrypt;
+  final int? maxLength;
+}
+
 void main() {
   final ciphers = <P, dynamic>{};
 
@@ -262,16 +272,30 @@ void main() {
   // ------------------------------------------------------------
   for (final p in paddingList) {
     for (final k in [4, 16, 56]) {
+      final cbc = Blowfish(R(k)).cbc(padding: p);
+      final iv = R(8);
       ciphers.addAll({
-        P([k, p.name]): Blowfish(R(k), p).ecb(),
-        P([k, 8, p.name]): Blowfish(R(k), p).cbc(R(8)),
+        P([k, p.name]): Blowfish(R(k)).ecb(padding: p),
+        P([k, 8, p.name]): WithIV(
+          cbc.name,
+          (m) => cbc.encrypt(m, iv: iv),
+          (c) => cbc.decrypt(c, iv: iv),
+        ),
       });
     }
   }
   for (final k in [4, 16, 56]) {
     for (final c in [1, 13, 64]) {
+      final ctr = Blowfish(R(k)).ctr(counterBits: c);
+      final iv = R(8);
       ciphers.addAll({
-        P([k, 8, c]): Blowfish(R(k)).ctr(R(8), c),
+        P([k, 8, c]): WithIV(
+          ctr.name,
+          (m) => ctr.encrypt(m, iv: iv),
+          (t) => ctr.decrypt(t, iv: iv),
+          // 2^c blocks of 8 bytes
+          maxLength: c < 32 ? 8 << c : null,
+        ),
       });
     }
   }
@@ -320,13 +344,22 @@ void main() {
           if (cipher is AESInXTSMode && message.length < 16) {
             continue;
           }
+          // a CTR counter of c bits takes up to 2^c blocks
+          if (cipher is WithIV &&
+              cipher.maxLength != null &&
+              message.length > cipher.maxLength!) {
+            continue;
+          }
           // RFC 3610 limits the message size to 2^(8 * (15 - nonce length))
           if (cipher is AESInCCMMode &&
               BigInt.from(message.length) >=
                   (BigInt.one << (8 * (15 - cipher.iv.length)))) {
             continue;
           }
-          if (cipher is CipherPair || cipher is XOR) {
+          if (cipher is CipherPair ||
+              cipher is XOR ||
+              cipher is BlowfishECB ||
+              cipher is WithIV) {
             encrypted = cipher.encrypt(message);
             decrypted = cipher.decrypt(encrypted);
           } else {

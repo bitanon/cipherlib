@@ -11,7 +11,6 @@ import 'harness.dart';
 Future<void> extending() async {
   section('Extending: block primitives');
   _aesPrimitives();
-  _blowfishPrimitives();
   _twofishPrimitives();
 
   section('Extending: user-defined types');
@@ -45,29 +44,6 @@ void _aesPrimitives() {
   final backBe = Uint32List.fromList(be);
   AESCore.$decrypt(backBe, dk);
   check(r'AESCore.$decrypt', backBe.map(AESCore.$swap32).toList(),
-      Uint32List.view(block.buffer).toList());
-}
-
-void _blowfishPrimitives() {
-  final key = bytes(16);
-  final block = bytes(8, 2);
-  final s = BlowfishCore.$expandKey(key);
-
-  final le = Uint32List.fromList(Uint32List.view(block.buffer));
-  BlowfishCore.$encryptLE(le, s);
-  check(r'BlowfishCore.$encryptLE == ECB', Uint8List.view(le.buffer),
-      Blowfish.noPadding(key).ecb().encrypt(block));
-
-  final be = Uint32List.fromList(
-      Uint32List.view(block.buffer).map(BlowfishCore.$swap32).toList());
-  BlowfishCore.$encrypt(be, s);
-  check(r'BlowfishCore.$encrypt == $encryptLE (swapped)',
-      be.map(BlowfishCore.$swap32).toList(), le.toList());
-
-  BlowfishCore.$decryptLE(le, s);
-  check(r'BlowfishCore.$decryptLE', Uint8List.view(le.buffer), block);
-  BlowfishCore.$decrypt(be, s);
-  check(r'BlowfishCore.$decrypt', be.map(BlowfishCore.$swap32).toList(),
       Uint32List.view(block.buffer).toList());
 }
 

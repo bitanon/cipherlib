@@ -30,7 +30,8 @@ void main() {
         var key = randomBytes(k);
         for (int j = 8; j < 200; j += 8) {
           var text = randomBytes(j);
-          var result = my.Blowfish.noPadding(key).ecb().encrypt(text);
+          var result =
+              my.Blowfish(key).ecb(padding: my.Padding.none).encrypt(text);
           var instance = ECBBlockCipher(BlowfishEngine());
           instance.init(true, pc.KeyParameter(key));
           var out = Uint8List(j);
@@ -49,7 +50,9 @@ void main() {
         for (int j = 8; j < 200; j += 8) {
           var text = randomBytes(j);
           var iv = randomBytes(8);
-          var result = my.Blowfish.noPadding(key).cbc(iv).encrypt(text);
+          var result = my.Blowfish(key)
+              .cbc(padding: my.Padding.none)
+              .encrypt(text, iv: iv);
           var instance = CBCBlockCipher(BlowfishEngine());
           instance.init(true, pc.ParametersWithIV(pc.KeyParameter(key), iv));
           var out = Uint8List(j);
@@ -68,7 +71,7 @@ void main() {
         for (int j = 0; j < 200; ++j) {
           var text = randomBytes(j);
           var iv = randomBytes(8);
-          var result = my.Blowfish(key).ctr(iv).encrypt(text);
+          var result = my.Blowfish(key).ctr().encrypt(text, iv: iv);
           var instance = CTRStreamCipher(BlowfishEngine());
           instance.init(true, pc.ParametersWithIV(pc.KeyParameter(key), iv));
           var out = instance.process(text);

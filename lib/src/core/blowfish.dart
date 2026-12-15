@@ -1,7 +1,7 @@
 // Copyright (c) 2026, Sudipto Chandra
 // All rights reserved. Check LICENSE file for details.
 
-import 'dart:typed_data';
+part of '../blowfish.dart';
 
 const int _mask32 = 0xFFFFFFFF;
 
@@ -9,10 +9,21 @@ const int _mask32 = 0xFFFFFFFF;
 /// Bruce Schneier, with the test vectors by Eric Young.
 ///
 /// [spec]: https://www.schneier.com/academic/blowfish/
-abstract class BlowfishCore {
+abstract class _BlowfishCore {
+  /// The index of the word after the cipher state, which `dispose()` sets
+  /// to 1.
+  static const flag = 1042;
+
+  /// Throws a [StateError] if the state [s] is disposed.
   @pragma('vm:prefer-inline')
   @pragma('dart2js:tryInline')
-  static int $swap32(int x) =>
+  static void check(Uint32List s) {
+    if (s[flag] != 0) disposedError();
+  }
+
+  @pragma('vm:prefer-inline')
+  @pragma('dart2js:tryInline')
+  static int swap32(int x) =>
       ((x << 24) & 0xff000000) ^
       ((x << 8) & 0x00ff0000) ^
       ((x >>> 8) & 0x0000ff00) ^
@@ -29,11 +40,12 @@ abstract class BlowfishCore {
           s[530 + ((x >>> 8) & 0xFF)]) +
       s[786 + (x & 0xFF)];
 
-  /// Expands the [key] of 1 to 56 bytes into the cipher state of 1042 words:
-  /// the 18 P-box entries followed by the 4 x 256 S-box entries.
-  static Uint32List $expandKey(Uint8List key) {
+  /// Expands the [key] of 1 to 56 bytes, each element taken as its low 8
+  /// bits, into the cipher state of 1042 words, the 18 P-box entries
+  /// followed by the 4 x 256 S-box entries, and one more word for [flag].
+  static Uint32List expandKey(List<int> key) {
     int i, j, k, w;
-    final s = Uint32List.fromList(_pi);
+    final s = Uint32List(flag + 1)..setRange(0, flag, _pi);
 
     // XOR the P-box entries with the key bytes in cyclic order
     j = 0;
@@ -43,26 +55,28 @@ abstract class BlowfishCore {
         if (j == key.length) {
           j = 0;
         }
-        w = (w << 8) | key[j];
+        w = (w << 8) | (key[j] & 0xFF);
       }
       s[i] ^= w;
     }
 
     // replace the P-box and S-box entries with the keystream
     final block = Uint32List(2);
-    for (i = 0; i < 1042; i += 2) {
-      $encrypt(block, s);
+    for (i = 0; i < flag; i += 2) {
+      encrypt(block, 0, s);
       s[i] = block[0];
       s[i + 1] = block[1];
     }
+    block[0] = 0;
+    block[1] = 0;
     return s;
   }
 
-  /// Encrypts a 64-bit [block] of two big-endian 32-bit words in-place with
-  /// the expanded state [s].
-  static void $encrypt(Uint32List block, Uint32List s) {
-    int l = block[0] ^ s[0];
-    int r = block[1];
+  /// Encrypts the 64-bit block of [b] at words [i] and `i + 1`, each a
+  /// big-endian 32-bit word, in place with the expanded state [s].
+  static void encrypt(Uint32List b, int i, Uint32List s) {
+    int l = b[i] ^ s[0];
+    int r = b[i + 1];
     r ^= _f(s, l) ^ s[1];
     l ^= _f(s, r) ^ s[2];
     r ^= _f(s, l) ^ s[3];
@@ -80,15 +94,15 @@ abstract class BlowfishCore {
     r ^= _f(s, l) ^ s[15];
     l ^= _f(s, r) ^ s[16];
     r ^= s[17];
-    block[0] = r & _mask32;
-    block[1] = l & _mask32;
+    b[i] = r & _mask32;
+    b[i + 1] = l & _mask32;
   }
 
-  /// Decrypts a 64-bit [block] of two big-endian 32-bit words in-place with
-  /// the expanded state [s].
-  static void $decrypt(Uint32List block, Uint32List s) {
-    int l = block[0] ^ s[17];
-    int r = block[1];
+  /// Decrypts the 64-bit block of [b] at words [i] and `i + 1`, each a
+  /// big-endian 32-bit word, in place with the expanded state [s].
+  static void decrypt(Uint32List b, int i, Uint32List s) {
+    int l = b[i] ^ s[17];
+    int r = b[i + 1];
     r ^= _f(s, l) ^ s[16];
     l ^= _f(s, r) ^ s[15];
     r ^= _f(s, l) ^ s[14];
@@ -106,32 +120,32 @@ abstract class BlowfishCore {
     r ^= _f(s, l) ^ s[2];
     l ^= _f(s, r) ^ s[1];
     r ^= s[0];
-    block[0] = r & _mask32;
-    block[1] = l & _mask32;
+    b[i] = r & _mask32;
+    b[i + 1] = l & _mask32;
   }
 
-  /// Encrypts a 64-bit [block] of two little-endian 32-bit words in-place
-  /// with the expanded state [s].
+  /// Encrypts the 64-bit block of [b] at words [i] and `i + 1`, each a
+  /// little-endian 32-bit word, in place with the expanded state [s].
   @pragma('vm:prefer-inline')
   @pragma('dart2js:tryInline')
-  static void $encryptLE(Uint32List block, Uint32List s) {
-    block[0] = $swap32(block[0]);
-    block[1] = $swap32(block[1]);
-    $encrypt(block, s);
-    block[0] = $swap32(block[0]);
-    block[1] = $swap32(block[1]);
+  static void encryptLE(Uint32List b, int i, Uint32List s) {
+    b[i] = swap32(b[i]);
+    b[i + 1] = swap32(b[i + 1]);
+    encrypt(b, i, s);
+    b[i] = swap32(b[i]);
+    b[i + 1] = swap32(b[i + 1]);
   }
 
-  /// Decrypts a 64-bit [block] of two little-endian 32-bit words in-place
-  /// with the expanded state [s].
+  /// Decrypts the 64-bit block of [b] at words [i] and `i + 1`, each a
+  /// little-endian 32-bit word, in place with the expanded state [s].
   @pragma('vm:prefer-inline')
   @pragma('dart2js:tryInline')
-  static void $decryptLE(Uint32List block, Uint32List s) {
-    block[0] = $swap32(block[0]);
-    block[1] = $swap32(block[1]);
-    $decrypt(block, s);
-    block[0] = $swap32(block[0]);
-    block[1] = $swap32(block[1]);
+  static void decryptLE(Uint32List b, int i, Uint32List s) {
+    b[i] = swap32(b[i]);
+    b[i + 1] = swap32(b[i + 1]);
+    decrypt(b, i, s);
+    b[i] = swap32(b[i]);
+    b[i + 1] = swap32(b[i + 1]);
   }
 }
 

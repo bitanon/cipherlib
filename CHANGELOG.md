@@ -1,7 +1,7 @@
 # _next_
 
 Argument errors no longer hold your key or nonce, and weak keys and nonces of
-the wrong length are rejected. Bump to hashlib `^4.1.0`.
+the wrong length are rejected. Bump to hashlib `^4.2.3`.
 
 - 💥 **Breaking Changes**
   - `Nonce64` and `Nonce128` take exactly 8 and 16 bytes. Their unnamed,
@@ -20,10 +20,49 @@ the wrong length are rejected. Bump to hashlib `^4.1.0`.
     under such a key decrypts only with 0.9.x; re-encrypt it under a new
     key.
   - Blowfish keys must be 4 to 56 bytes (32 to 448 bits, as the
-    specification defines). A key of 1 to 3 bytes now throws a
-    `StateError`, and the message for any bad length is
-    `Key must be between 4 and 56 bytes`. Data encrypted under a shorter
-    key decrypts only with 0.9.x.
+    specification defines). A key of 1 to 3 bytes now throws, and any bad
+    length throws an `ArgumentError` naming its length, such as
+    `Invalid argument (key): length must be 4 to 56 bytes: 3`, where 0.9
+    threw `StateError('Key must be between 1 and 56 bytes')`. Data
+    encrypted under a shorter key decrypts only with 0.9.x.
+  - `Blowfish(key)` checks the key and computes its key schedule once, and
+    every mode made from it shares that schedule. The padding moves to the
+    mode, and the IV to each call:
+    `Blowfish(key, padding).cbc(iv).encrypt(message)` ->
+    `Blowfish(key).cbc(padding: padding).encrypt(message, iv: iv)`, and
+    `ctr(iv, counterBits)` -> `ctr(counterBits: counterBits)`. The modes
+    are `BlowfishECB`, `BlowfishCBC` and `BlowfishCTR`, with private
+    constructors. `encryptor()` and `decryptor()` return a
+    `Converter<List<int>, Uint8List>`:
+    `mode.encryptor.bind(stream)` ->
+    `stream.transform(mode.encryptor(iv: iv))`. An encryptor with an IV
+    encrypts one message, and a second use throws
+    `StateError('The IV of this encryptor was already used')`. `dispose()`
+    zeroes the key schedule, and any later call throws
+    `StateError('The cipher is disposed')`.
+  - A Blowfish IV of the wrong length throws
+    `Invalid argument (iv): length must be 8 bytes: 7`, and a `counterBits`
+    outside 1 to 64 throws
+    `RangeError (counterBits): Invalid value: Not in inclusive range 1..64: 0`,
+    where 0.9 threw a `StateError`.
+  - Blowfish CTR refuses a message longer than 2^`counterBits` blocks, the
+    point where its keystream would repeat, with
+    `Invalid argument (message): longer than 2^13 blocks of the counter: 65537`;
+    a stream refuses the chunk that crosses it, before any of its output.
+    0.9 wrapped the counter and reused the keystream.
+  - Blowfish `encryptString` encodes the text as UTF-8, or the `Charset`
+    you pass as `encoding:`, where 0.9 cut each UTF-16 code unit to 8 bits.
+    `decryptString` takes the ciphertext bytes and returns the text. Text
+    that 0.9 encrypted from Latin-1 characters decrypts with
+    `encoding: Codecs.latin1`.
+  - Removed from Blowfish: the `noPadding`, `byte`, `ansi` and `pkcs7`
+    constructors (pass `padding:` to the mode), the `key` and `padding`
+    fields of `Blowfish`, the random IV of a mode made without one, `iv`
+    and `resetIV()`, the one-direction classes (`BlowfishInECBModeEncrypt`
+    and the others), and `BlowfishCore`.
+  - A padded Blowfish stream decryptor that gets no bytes at all throws
+    `StateError('Invalid padding')`, as a one-shot `decrypt` of no bytes
+    does; 0.9's stream gave an empty message.
   - A one-shot `decrypt` in AES ECB, CBC, PCBC and IGE, and in Blowfish
     and Twofish ECB and CBC, reads the pad from the last block only, as
     the stream decryptors already did. It accepted a PKCS#7 or ANSI pad of
@@ -67,6 +106,12 @@ the wrong length are rejected. Bump to hashlib `^4.1.0`.
     decapsulation about 5% faster with the new hash check included.
   - **XOR** streams about 9x faster: each chunk is XORed a word at a time,
     and gives one output chunk.
+  - **Blowfish**: a new cipher that encrypts 1 KiB or 32 bytes is about
+    1.8-2.1x faster, as the key schedule is computed once instead of twice,
+    and a `Blowfish` object reused for many messages computes it only once.
+    1 MiB is unchanged. CBC streams are about 5.6x faster and CTR streams
+    1.1x: each chunk gives one output chunk, where CBC gave one per 8-byte
+    block.
 - 🐛 **Fixes**
   - An `ArgumentError` for a key, nonce, seed or ML-KEM input of the wrong
     length held the bytes themselves as its `invalidValue`, so logging the
@@ -94,13 +139,16 @@ the wrong length are rejected. Bump to hashlib `^4.1.0`.
     maps every 0.9 call to its 0.10 form and lists which 0.9 data still
     decrypts.
 - 📦 **Dependencies**
-  - Bump `hashlib` to `^4.1.0`. Its re-exports (`hashlib.dart`,
-    `codecs.dart`, `random.dart`) carry its breaking changes: a `String`
-    without an encoding is hashed as UTF-8, Poly1305 takes only a 32-byte
-    key, the non-cryptographic hashes lose `.hmac`, `.pbkdf2` and `.hkdf`,
-    `pbkdf2` and `scrypt` require their work factor, and a bad encoded
-    Argon2 or bcrypt hash throws a `FormatException`. The hashlib 4.1.0
-    changelog lists the rest.
+  - Bump `hashlib` to `^4.2.3`, which needs convertlib `^4.4.2`. Its
+    re-exports (`hashlib.dart`, `codecs.dart`, `random.dart`) carry its
+    breaking changes: a `String` without an encoding is hashed as UTF-8,
+    every `encoding` takes a convertlib `Charset` instead of a
+    `dart:convert` `Encoding`, Poly1305 takes only a 32-byte key, the
+    non-cryptographic hashes lose `.hmac`, `.pbkdf2` and `.hkdf`, `pbkdf2`
+    and `scrypt` require their work factor, `PBKDF2` and `HKDF` refuse
+    `poly1305`, MAC instances keep their own copy of the key, and a bad
+    encoded Argon2 or bcrypt hash throws a `FormatException`. The hashlib
+    4.1.0, 4.2.0 and 4.2.3 changelogs list the rest.
 
 # 0.9.0
 

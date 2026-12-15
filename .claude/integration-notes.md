@@ -20,6 +20,8 @@ src/harness.dart         inputs (text, data, aad, bytes(), chunked()) and
                          helpers: run / runAsync, check (bytes by content),
                          checkThrows / checkThrowsAsync, collect
 src/cipher_api.dart      pairApi(label, CipherPair, input, strings:)
+                         modeApi(label, input, name:, encrypt:, ...) for
+                         a mode of the 0.10 shape, its IV in the closures
                          cipherApi(label, StreamCipher, input, expected)
                          streamCipherApi(label, create, input)
                          aeadPairApi(label, create, input)
@@ -45,9 +47,11 @@ the failed checks.
 ## Where new API goes
 
 - **A new block cipher mode:** a `pairApi` entry through the factory (`AES`,
-  `Blowfish`, `Twofish`), the mode class constructed directly with each
-  option, and a `cipherApi` for each one-direction class built from the
-  pair's own fields.
+  `Twofish`), the mode class constructed directly with each option, and a
+  `cipherApi` for each one-direction class built from the pair's own
+  fields. A mode of the 0.10 shape (`Blowfish`) gets a `modeApi` entry for
+  each option instead, plus checks that its IV-bound encryptor refuses a
+  second use and that `dispose()` stops it.
 - **A new stream cipher:** `streamCipherApi` for every nonce size, and its
   one-shot helper checked against the class.
 - **A new AEAD:** a facade like `ChaCha20Poly1305`: `aeadPairApi` through
@@ -63,7 +67,9 @@ the failed checks.
   counter: passing a counter too throws. Their `iv` is 16 bytes, counter
   included.
 - A block mode without padding takes only whole blocks: pass
-  `strings: false` to `pairApi`.
+  `strings: false` to `pairApi`, or no `encryptString` to `modeApi`.
+- A 0.10 encryptor bound to an IV encrypts one message: `modeApi` takes a
+  function that makes a new one for each use.
 - A GCM or CCM core keeps state: use a fresh one per operation, and call
   `initialize()` on a GCM core first.
 - A user padding or cipher used in agreement checks must be deterministic.
