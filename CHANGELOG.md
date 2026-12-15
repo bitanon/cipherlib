@@ -24,6 +24,10 @@ Argument errors no longer hold your key or nonce. Bump to hashlib `^4.1.0`.
     Poly1305 AEADs and GCM also lost the high bits of a length of 4 GiB or
     more there, so such a tag did not match other implementations. The VM
     and wasm were right.
+- 📝 **Documentation**
+  - Add [guides/migrating-to-0.10.md](guides/migrating-to-0.10.md), which
+    maps every 0.9 call to its 0.10 form and lists which 0.9 data still
+    decrypts.
 - 📦 **Dependencies**
   - Bump `hashlib` to `^4.1.0`. Its re-exports (`hashlib.dart`,
     `codecs.dart`, `random.dart`) carry its breaking changes: a `String`
