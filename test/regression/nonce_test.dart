@@ -7,6 +7,8 @@ import 'package:cipherlib/cipherlib.dart';
 import 'package:cipherlib/codecs.dart';
 import 'package:test/test.dart';
 
+import '../utils.dart';
+
 void main() {
   group('Nonce', () {
     test('Nonce equality should work correctly', () {
@@ -149,10 +151,12 @@ void main() {
       expect(nonce.bytes.length, equals(8));
     });
 
-    test('Nonce64.bytes should handle different byte lengths', () {
+    test('Nonce64.bytes rejects more than 8 bytes', () {
       var data = [1, 2, 3, 4, 5, 6, 7, 8, 9];
-      var nonce = Nonce64.bytes(data);
-      expect(nonce.bytes, equals(([1, 2, 3, 4, 5, 6, 7, 8])));
+      expect(
+          () => Nonce64.bytes(data),
+          throwsWith<ArgumentError>(
+              'Invalid argument (data): length must be 8 bytes: 9'));
     });
 
     test('Nonce64 named constructor forwards to Nonce64.bytes', () {
@@ -171,10 +175,13 @@ void main() {
       expect(n.reverse().reverse().bytes, equals(n.bytes));
     });
 
-    test('Nonce64.bytes should fill remaining bytes with zeros', () {
+    test('Nonce64.bytes rejects fewer than 8 bytes', () {
       var data = [1, 2, 3, 4, 5];
-      var nonce = Nonce64.bytes(data);
-      expect(nonce.bytes, equals(([1, 2, 3, 4, 5, 0, 0, 0])));
+      expect(
+          () => Nonce64.bytes(data),
+          throwsWith<ArgumentError>(
+              'Invalid argument (data): length must be 8 bytes: 5'));
+      expect(() => Nonce64(data), throwsArgumentError);
     });
 
     test('Nonce64.hex creates a 64-bit nonce from hex string', () {
@@ -182,9 +189,11 @@ void main() {
       expect(nonce.bytes, equals(([1, 2, 3, 4, 5, 6, 7, 8])));
     });
 
-    test('Nonce64.hex fills remaining bytes with zeros', () {
-      var nonce = Nonce64.hex('0102030405');
-      expect(nonce.bytes, equals(([1, 2, 3, 4, 5, 0, 0, 0])));
+    test('Nonce64.hex rejects fewer than 8 bytes', () {
+      expect(
+          () => Nonce64.hex('0102030405'),
+          throwsWith<ArgumentError>(
+              'Invalid argument (data): length must be 8 bytes: 5'));
     });
 
     test('Nonce64.int64 creates nonce from 64-bit integer', () {
@@ -276,10 +285,12 @@ void main() {
       expect(Nonce128(data).bytes, equals(Nonce128.bytes(data).bytes));
     });
 
-    test('Nonce128.bytes truncates when more than 16 bytes provided', () {
+    test('Nonce128.bytes rejects more than 16 bytes', () {
       final long = List<int>.generate(20, (i) => i + 1);
-      final nonce = Nonce128.bytes(long);
-      expect(nonce.bytes, equals(Uint8List.fromList(long.sublist(0, 16))));
+      expect(
+          () => Nonce128.bytes(long),
+          throwsWith<ArgumentError>(
+              'Invalid argument (data): length must be 16 bytes: 20'));
     });
 
     test('Nonce128 length and lengthInBits', () {
@@ -293,13 +304,12 @@ void main() {
       expect(n.reverse().reverse().bytes, equals(n.bytes));
     });
 
-    test('Nonce128.bytes fills remaining bytes with zeros', () {
-      final nonce = Nonce128.bytes([1, 2, 3, 4, 5]);
-      final expectedBytes = Uint8List.fromList([
-        1, 2, 3, 4, 5, 0, 0, 0, //
-        0, 0, 0, 0, 0, 0, 0, 0,
-      ]);
-      expect(nonce.bytes, equals(expectedBytes));
+    test('Nonce128.bytes rejects fewer than 16 bytes', () {
+      expect(
+          () => Nonce128.bytes([1, 2, 3, 4, 5]),
+          throwsWith<ArgumentError>(
+              'Invalid argument (data): length must be 16 bytes: 5'));
+      expect(() => Nonce128([1, 2, 3, 4, 5]), throwsArgumentError);
     });
 
     test('Nonce128.hex creates a 128-bit nonce from hex string', () {
@@ -312,14 +322,11 @@ void main() {
       expect(nonce.bytes, equals(expectedBytes));
     });
 
-    test('Nonce128.hex fills remaining bytes with zeros', () {
-      final data = '0102030405';
-      final expectedBytes = Uint8List.fromList([
-        1, 2, 3, 4, 5, 0, 0, 0, //
-        0, 0, 0, 0, 0, 0, 0, 0,
-      ]);
-      final nonce = Nonce128.hex(data);
-      expect(nonce.bytes, equals(expectedBytes));
+    test('Nonce128.hex rejects fewer than 16 bytes', () {
+      expect(
+          () => Nonce128.hex('0102030405'),
+          throwsWith<ArgumentError>(
+              'Invalid argument (data): length must be 16 bytes: 5'));
     });
 
     test('Nonce128.int64 creates a nonce from two 64-bit integers', () {

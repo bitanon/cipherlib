@@ -32,7 +32,7 @@ void main() {
     test('Counter is set correctly when provided with 12-byte nonce', () {
       final key = Uint8List(32);
       final nonce = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1];
-      final counter = Nonce64.bytes([2, 2, 2, 2]);
+      final counter = Nonce64.bytes([2, 2, 2, 2, 0, 0, 0, 0]);
       final algo = ChaCha20(key, nonce, counter);
       expect(algo.iv, equals([2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]));
     });

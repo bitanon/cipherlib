@@ -63,8 +63,10 @@ void _nonces() {
 
   check('Nonce64.int64', Nonce64.int64(0x0102).bytes, [2, 1, 0, 0, 0, 0, 0, 0]);
   check('Nonce64.int32', Nonce64.int32(1, 2).bytes, [1, 0, 0, 0, 2, 0, 0, 0]);
-  check('Nonce64', Nonce64([7]).bytes, [7, 0, 0, 0, 0, 0, 0, 0]);
-  check('Nonce64.bytes', Nonce64.bytes([7]).bytes, Nonce64([7]).bytes);
+  final eight = [7, 6, 5, 4, 3, 2, 1, 0];
+  check('Nonce64', Nonce64(eight).bytes, eight);
+  check('Nonce64.bytes', Nonce64.bytes(eight).bytes, Nonce64(eight).bytes);
+  checkThrows<ArgumentError>('Nonce64([7])', () => Nonce64([7]));
   check('Nonce64.hex', Nonce64.hex('0102030405060708').reverse().bytes,
       [8, 7, 6, 5, 4, 3, 2, 1]);
   check('Nonce64.zero', Nonce64.zero().bytes, Uint8List(8));
@@ -74,9 +76,13 @@ void _nonces() {
       [1, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0]);
   check('Nonce128.int32', Nonce128.int32(1, 2, 3, 4).bytes,
       [1, 0, 0, 0, 2, 0, 0, 0, 3, 0, 0, 0, 4, 0, 0, 0]);
-  check('Nonce128', Nonce128([5]).bytes.length, 16);
-  check('Nonce128.bytes', Nonce128.bytes([5]).bytes, Nonce128([5]).bytes);
-  check('Nonce128.hex', Nonce128.hex('ff').bytes[0], 0xff);
+  final sixteen = List<int>.generate(16, (i) => i + 5);
+  check('Nonce128', Nonce128(sixteen).bytes, sixteen);
+  check(
+      'Nonce128.bytes', Nonce128.bytes(sixteen).bytes, Nonce128(sixteen).bytes);
+  check('Nonce128.hex', Nonce128.hex('ff${'00' * 15}').bytes[0], 0xff);
+  checkThrows<ArgumentError>('Nonce128([5])', () => Nonce128([5]));
+  checkThrows<ArgumentError>('Nonce128.hex(ff)', () => Nonce128.hex('ff'));
   check('Nonce128.zero', Nonce128.zero().bytes, Uint8List(16));
   check('Nonce128.random length', Nonce128.random().length, 16);
   check('Nonce128.reverse', Nonce128.int64(1).reverse().bytes[15], 1);

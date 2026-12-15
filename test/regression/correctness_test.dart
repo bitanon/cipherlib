@@ -252,7 +252,7 @@ void main() {
   // ------------------------------------------------------------
   // AES-XTS
   // ------------------------------------------------------------
-  for (final k in [32, 48, 64]) {
+  for (final k in [32, 64]) {
     ciphers.addAll({
       P([k, 16]): AES(R(k), Padding.none).xts(R(16)),
     });
@@ -261,14 +261,14 @@ void main() {
   // Blowfish
   // ------------------------------------------------------------
   for (final p in paddingList) {
-    for (final k in [1, 4, 16, 56]) {
+    for (final k in [4, 16, 56]) {
       ciphers.addAll({
         P([k, p.name]): Blowfish(R(k), p).ecb(),
         P([k, 8, p.name]): Blowfish(R(k), p).cbc(R(8)),
       });
     }
   }
-  for (final k in [1, 16, 56]) {
+  for (final k in [4, 16, 56]) {
     for (final c in [1, 13, 64]) {
       ciphers.addAll({
         P([k, 8, c]): Blowfish(R(k)).ctr(R(8), c),

@@ -438,8 +438,12 @@ final class AESInXTSMode extends StreamCipherPair with SaltedCipher {
   /// Parameters:
   /// - [key] Combined key for the message and tweak (either 32 or 64 bytes).
   /// - [tweak] The initial tweak value (16-bytes).
+  ///
+  /// IEEE 1619 defines XTS for AES-128 and AES-256 only, so a 48-byte key is
+  /// rejected, and so is a key whose two halves are equal: the tweak would
+  /// then be encrypted under the data key.
   factory AESInXTSMode(List<int> key, [List<int>? tweak]) {
-    if (key.length != 32 && key.length != 48 && key.length != 64) {
+    if (key.length != 32 && key.length != 64) {
       throw StateError('Invalid key size: ${key.length}');
     }
     tweak ??= randomBytes(16);
@@ -448,6 +452,15 @@ final class AESInXTSMode extends StreamCipherPair with SaltedCipher {
     }
     final key8 = toUint8List(key);
     int mid = key8.length >>> 1;
+    // Compared in full whatever the bytes, so the time taken says nothing
+    // about where the halves differ.
+    int diff = 0;
+    for (int i = 0; i < mid; ++i) {
+      diff |= key8[i] ^ key8[mid + i];
+    }
+    if (diff == 0) {
+      throw StateError('The two halves of the key must differ');
+    }
     final iv8 = toUint8List(tweak);
     final ekey = key8.sublist(0, mid);
     final tkey = key8.sublist(mid);

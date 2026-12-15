@@ -78,13 +78,31 @@ void main() {
   });
 
   group('Blowfish known answers: Eric Young set_key test vectors', () {
-    test('variable key lengths of 1 to 24 bytes', () {
+    test('variable key lengths of 4 to 24 bytes', () {
       final plain = fromHex(blowfishSetkeyPlain);
       for (final item in blowfishSetkeyVectors) {
         final key = fromHex(item["key"]!);
+        if (key.length < 4) continue;
         final bf = Blowfish.noPadding(key).ecb();
         expect(toHex(bf.encrypt(plain), upper: true), equals(item["cipher"]),
             reason: '[key: ${item["key"]}]');
+      }
+    });
+
+    // The specification defines keys of 32 to 448 bits, so the vectors for
+    // 1- to 3-byte keys are rejected.
+    test('keys of 1 to 3 bytes are rejected', () {
+      final short = blowfishSetkeyVectors
+          .map((item) => fromHex(item["key"]!))
+          .where((key) => key.length < 4)
+          .toList();
+      expect(short, hasLength(3));
+      for (final key in short) {
+        expect(
+            () => Blowfish.noPadding(key).ecb(),
+            throwsWith<StateError>(
+                'Bad state: Key must be between 4 and 56 bytes'),
+            reason: '[key: ${toHex(key)}]');
       }
     });
   });
@@ -112,7 +130,7 @@ void main() {
   group('Blowfish round trip', () {
     test('encrypt <-> decrypt (ECB)', () {
       for (int j = 0; j < 100; ++j) {
-        final key = randomBytes((j % 56) + 1);
+        final key = randomBytes((j % 53) + 4);
         final bf = Blowfish(key).ecb();
         final inp = randomBytes(j);
         expect(toHex(bf.decrypt(bf.encrypt(inp))), equals(toHex(inp)),
@@ -121,7 +139,7 @@ void main() {
     });
     test('encrypt <-> decrypt (CBC)', () {
       for (int j = 0; j < 100; ++j) {
-        final key = randomBytes((j % 56) + 1);
+        final key = randomBytes((j % 53) + 4);
         final bf = Blowfish(key).cbc(randomBytes(8));
         final inp = randomBytes(j);
         expect(toHex(bf.decrypt(bf.encrypt(inp))), equals(toHex(inp)),
@@ -130,7 +148,7 @@ void main() {
     });
     test('encrypt <-> decrypt (CTR)', () {
       for (int j = 0; j < 100; ++j) {
-        final key = randomBytes((j % 56) + 1);
+        final key = randomBytes((j % 53) + 4);
         final bf = Blowfish(key).ctr(randomBytes(8));
         final inp = randomBytes(j);
         expect(toHex(bf.decrypt(bf.encrypt(inp))), equals(toHex(inp)),
@@ -269,10 +287,10 @@ void main() {
   });
 
   group('Blowfish rejection', () {
-    test('key must be between 1 and 56 bytes', () {
+    test('key must be between 4 and 56 bytes', () {
       for (int i = 0; i < 100; ++i) {
         final k = Uint8List(i);
-        if (i >= 1 && i <= 56) {
+        if (i >= 4 && i <= 56) {
           expect(() => Blowfish(k).ecb().encrypt(input), returnsNormally,
               reason: 'length: $i');
           expect(() => Blowfish(k).cbc(iv).encrypt(input), returnsNormally,
@@ -283,17 +301,17 @@ void main() {
           expect(
               () => Blowfish(k).ecb(),
               throwsWith<StateError>(
-                  'Bad state: Key must be between 1 and 56 bytes'),
+                  'Bad state: Key must be between 4 and 56 bytes'),
               reason: 'length: $i');
           expect(
               () => Blowfish(k).cbc(iv),
               throwsWith<StateError>(
-                  'Bad state: Key must be between 1 and 56 bytes'),
+                  'Bad state: Key must be between 4 and 56 bytes'),
               reason: 'length: $i');
           expect(
               () => Blowfish(k).ctr(iv),
               throwsWith<StateError>(
-                  'Bad state: Key must be between 1 and 56 bytes'),
+                  'Bad state: Key must be between 4 and 56 bytes'),
               reason: 'length: $i');
         }
       }

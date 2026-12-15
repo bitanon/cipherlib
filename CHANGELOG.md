@@ -1,7 +1,29 @@
 # _next_
 
-Argument errors no longer hold your key or nonce. Bump to hashlib `^4.1.0`.
+Argument errors no longer hold your key or nonce, and weak keys and nonces of
+the wrong length are rejected. Bump to hashlib `^4.1.0`.
 
+- 💥 **Breaking Changes**
+  - `Nonce64` and `Nonce128` take exactly 8 and 16 bytes. Their unnamed,
+    `bytes` and `hex` constructors padded shorter input with zeros and cut
+    longer input, so two different values could make the same nonce. They
+    now throw an `ArgumentError`, such as
+    `Invalid argument (data): length must be 8 bytes: 9`. Pad short input
+    yourself: `Nonce64.hex('0102')` -> `Nonce64.hex('0102000000000000')`.
+    `Nonce(data, size)` still pads.
+  - AES-XTS takes only a 32- or 64-byte key (AES-128 or AES-256, the sizes
+    IEEE 1619 defines), and the key's two halves must differ: XTS needs a
+    separate key for its tweak. A 48-byte key throws
+    `StateError('Invalid key size: 48')`, and a key with equal halves, such
+    as all zeros, throws
+    `StateError('The two halves of the key must differ')`. Data encrypted
+    under such a key decrypts only with 0.9.x; re-encrypt it under a new
+    key.
+  - Blowfish keys must be 4 to 56 bytes (32 to 448 bits, as the
+    specification defines). A key of 1 to 3 bytes now throws a
+    `StateError`, and the message for any bad length is
+    `Key must be between 4 and 56 bytes`. Data encrypted under a shorter
+    key decrypts only with 0.9.x.
 - 🐛 **Fixes**
   - An `ArgumentError` for a key, nonce, seed or ML-KEM input of the wrong
     length held the bytes themselves as its `invalidValue`, so logging the

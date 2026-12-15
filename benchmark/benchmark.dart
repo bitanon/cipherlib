@@ -195,9 +195,6 @@ final aesModes = <String, List<Benchmark> Function(int size)>{
   "AES-128 / XTS": (size) => [
         aes_xts.CipherlibBenchmark(size, 16),
       ],
-  "AES-192 / XTS": (size) => [
-        aes_xts.CipherlibBenchmark(size, 24),
-      ],
   "AES-256 / XTS": (size) => [
         aes_xts.CipherlibBenchmark(size, 32),
       ],

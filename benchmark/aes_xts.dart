@@ -17,7 +17,8 @@ class CipherlibBenchmark extends SyncBenchmark {
 
   CipherlibBenchmark(int size, int keySize)
       : input = Uint8List.fromList(List.filled(size >> 1, 0x3f)),
-        key = Uint8List.fromList(List.filled(keySize << 1, 0x9f)),
+        // XTS rejects a key whose two halves are equal.
+        key = Uint8List.fromList(List.generate(keySize << 1, (i) => 0x9f ^ i)),
         iv = Uint8List.fromList(List.filled(16, 0x87)),
         super('cipherlib', size);
 
@@ -31,7 +32,7 @@ class CipherlibBenchmark extends SyncBenchmark {
 
 Future<void> main(List<String> args) => microbench(args, () async {
       await measureSizes('AES / XTS', {
-        for (final keySize in [16, 24, 32])
+        for (final keySize in [16, 32])
           'AES-${keySize * 8} / XTS': (size) => [
                 CipherlibBenchmark(size, keySize),
               ],

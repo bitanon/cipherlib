@@ -935,13 +935,6 @@ deterministic but unrelated secret, so the two sides simply fail to agree.
     <td><code>████████████████</code> <br> <small><b>286 Mbps</b> ±1.6% &#127775;</small></td>
   </tr>
   <tr>
-    <td>AES-192 / XTS</td>
-    <td>cipherlib</td>
-    <td><code>████████████████</code> <br> <small><b>1.11 Gbps</b> ±0.9% &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>1000 Mbps</b> ±2% &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>258 Mbps</b> ±2.1% &#127775;</small></td>
-  </tr>
-  <tr>
     <td>AES-256 / XTS</td>
     <td>cipherlib</td>
     <td><code>████████████████</code> <br> <small><b>993 Mbps</b> ±0.6% &#127775;</small></td>

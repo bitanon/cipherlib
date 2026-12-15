@@ -6,7 +6,7 @@ import 'dart:typed_data';
 import 'package:hashlib/codecs.dart' show ByteCollector, fromHex;
 import 'package:hashlib/random.dart' show randomBytes;
 
-import 'typed_data.dart' show high32;
+import 'typed_data.dart' show high32, validateLength;
 
 @pragma('vm:prefer-inline')
 Uint8List _copyBytes(int size, List<int> data) {
@@ -117,13 +117,20 @@ final class Nonce64 extends Nonce {
   /// Create a random 64-bit nonce
   factory Nonce64.random() => Nonce64._(randomBytes(8));
 
-  /// Create a 64-bit nonce from a list of bytes
-  factory Nonce64.bytes(List<int> data) => Nonce64._(_copyBytes(8, data));
+  /// Create a 64-bit nonce from a copy of the 8 bytes in [data].
+  ///
+  /// Throws an [ArgumentError] if [data] is not 8 bytes long.
+  factory Nonce64.bytes(List<int> data) =>
+      Nonce64._(validateLength('data', data, const {8}));
 
-  /// Create a 64-bit nonce from a list of bytes
+  /// Create a 64-bit nonce from a copy of the 8 bytes in [data].
+  ///
+  /// Throws an [ArgumentError] if [data] is not 8 bytes long.
   factory Nonce64(List<int> data) => Nonce64.bytes(data);
 
-  /// Create a 64-bit nonce from a Base-16 string sequence
+  /// Create a 64-bit nonce from 16 Base-16 digits.
+  ///
+  /// Throws an [ArgumentError] if [data] does not hold 8 bytes.
   factory Nonce64.hex(String data) => Nonce64.bytes(fromHex(data));
 
   /// Create 64-bit nonce from a 64-bit integer in little-endian order
@@ -172,13 +179,20 @@ final class Nonce128 extends Nonce {
   /// Create a random 128-bit nonce
   factory Nonce128.random() => Nonce128._(randomBytes(16));
 
-  /// Create a 128-bit nonce from a list of bytes
-  factory Nonce128.bytes(List<int> data) => Nonce128._(_copyBytes(16, data));
+  /// Create a 128-bit nonce from a copy of the 16 bytes in [data].
+  ///
+  /// Throws an [ArgumentError] if [data] is not 16 bytes long.
+  factory Nonce128.bytes(List<int> data) =>
+      Nonce128._(validateLength('data', data, const {16}));
 
-  /// Create a 128-bit nonce from a list of bytes
+  /// Create a 128-bit nonce from a copy of the 16 bytes in [data].
+  ///
+  /// Throws an [ArgumentError] if [data] is not 16 bytes long.
   factory Nonce128(List<int> data) => Nonce128.bytes(data);
 
-  /// Create a 128-bit nonce from a Base-16 string sequence
+  /// Create a 128-bit nonce from 32 Base-16 digits.
+  ///
+  /// Throws an [ArgumentError] if [data] does not hold 16 bytes.
   factory Nonce128.hex(String data) => Nonce128.bytes(fromHex(data));
 
   /// Create 128-bit nonce from two 64-bit integers in little-endian order.

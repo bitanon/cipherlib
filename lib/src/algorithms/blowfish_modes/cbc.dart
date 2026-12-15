@@ -279,8 +279,8 @@ final class BlowfishInCBCMode extends StreamCipherPair with SaltedCipher {
     List<int>? iv,
     Padding padding = Padding.pkcs7,
   }) {
-    if (key.isEmpty || key.length > 56) {
-      throw StateError('Key must be between 1 and 56 bytes');
+    if (key.length < 4 || key.length > 56) {
+      throw StateError('Key must be between 4 and 56 bytes');
     }
     iv ??= randomBytes(8);
     if (iv.length != 8) {

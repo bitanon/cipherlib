@@ -12,7 +12,7 @@ export 'algorithms/blowfish_modes/ecb.dart';
 export 'core/blowfish.dart';
 
 /// Blowfish is a 64-bit symmetric-key block cipher designed by Bruce Schneier
-/// in 1993. It accepts a variable-length key from 1 to 56 bytes, which is
+/// in 1993. It accepts a variable-length key from 4 to 56 bytes, which is
 /// expanded into 18 P-box entries and four key-dependent S-boxes using the
 /// hexadecimal digits of PI.
 ///
@@ -33,7 +33,8 @@ final class Blowfish {
   final Padding padding;
 
   /// Creates a Blowfish algorithm instance with the [key], where the length
-  /// of the key must be between 1 and 56-bytes. An additional [padding]
+  /// of the key must be between 4 and 56 bytes (32 to 448 bits, as the
+  /// specification defines). An additional [padding]
   /// parameter can be configured for modes that requires a padding scheme.
   const Blowfish(
     this.key, [

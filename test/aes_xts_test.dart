@@ -11,7 +11,7 @@ import 'package:test/test.dart';
 import 'utils.dart';
 
 void main() {
-  final key = Uint8List(32);
+  final key = Uint8List.fromList(List.generate(32, (i) => i));
   final iv = Uint8List(16);
   final input = Uint8List(64);
   group('AES-XTS parameters', () {
@@ -53,36 +53,28 @@ void main() {
 
   // https://standards.ieee.org/ieee/1619/4205/
   group('AES-XTS known answers: IEEE Standard 1619-2007', () {
-    group('Vector 1', () {
+    // Vector 1 uses an all-zero key, whose two halves are equal. Such keys
+    // are rejected, so the vector checks the rejection. Its expected output
+    // was plain 00*32 -> 917cf69ebd68b2ec9b9fe9a3eadda692
+    // cd43d2f59598ed858c02c2652fbf922e.
+    test('Vector 1 key is rejected: equal halves', () {
       var key = fromHex(
         '00000000000000000000000000000000'
         '00000000000000000000000000000000',
       );
       var sector = Nonce64.zero();
-      var plain = fromHex(
-        '00000000000000000000000000000000'
-        '00000000000000000000000000000000',
+      expect(
+        () => AESInXTSMode.fromSector(key, sector),
+        throwsWith<StateError>(
+            'Bad state: The two halves of the key must differ'),
       );
-      var cipher = fromHex(
-        '917cf69ebd68b2ec9b9fe9a3eadda692'
-        'cd43d2f59598ed858c02c2652fbf922e',
-      );
-      var aes = AESInXTSMode.fromSector(key, sector);
-      test('encrypt', () {
-        var actual = aes.encrypt(plain);
-        expect(toHex(actual), equals(toHex(cipher)));
-      });
-      test('decrypt', () {
-        var reverse = aes.decrypt(cipher);
-        expect(toHex(reverse), equals(toHex(plain)));
-      });
     });
     group('Vector 2', () {
       var key = fromHex(
         '11111111111111111111111111111111'
         '22222222222222222222222222222222',
       );
-      var sector = Nonce64.hex('3333333333');
+      var sector = Nonce64.hex('3333333333000000');
       var plain = fromHex(
         '44444444444444444444444444444444'
         '44444444444444444444444444444444',
@@ -106,7 +98,7 @@ void main() {
         'fffefdfcfbfaf9f8f7f6f5f4f3f2f1f0'
         '22222222222222222222222222222222',
       );
-      var sector = Nonce64.hex('3333333333');
+      var sector = Nonce64.hex('3333333333000000');
       var plain = fromHex(
         '44444444444444444444444444444444'
         '44444444444444444444444444444444',
@@ -546,7 +538,7 @@ void main() {
         '2718281828459045235360287471352662497757247093699959574966967627'
         '3141592653589793238462643383279502884197169399375105820974944592',
       );
-      var sector = Nonce64.hex('ffffff');
+      var sector = Nonce64.hex('ffffff0000000000');
       var plain = fromHex(
         '000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f'
         '202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f'
@@ -598,7 +590,7 @@ void main() {
         '2718281828459045235360287471352662497757247093699959574966967627'
         '3141592653589793238462643383279502884197169399375105820974944592',
       );
-      var sector = Nonce64.hex('ffffffff');
+      var sector = Nonce64.hex('ffffffff00000000');
       var plain = fromHex(
         '000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f'
         '202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f'
@@ -650,7 +642,7 @@ void main() {
         '2718281828459045235360287471352662497757247093699959574966967627'
         '3141592653589793238462643383279502884197169399375105820974944592',
       );
-      var sector = Nonce64.hex('ffffffffff');
+      var sector = Nonce64.hex('ffffffffff000000');
       var plain = fromHex(
         '000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f'
         '202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f'
@@ -709,7 +701,7 @@ void main() {
         'bfbebdbcbbbab9b8b7b6b5b4b3b2b1b0',
       );
       var sector = Nonce64.hex(
-        '9a78563412',
+        '9a78563412000000',
       );
       var plain = fromHex(
         '000102030405060708090a0b0c0d0e0f10',
@@ -733,7 +725,7 @@ void main() {
         'bfbebdbcbbbab9b8b7b6b5b4b3b2b1b0',
       );
       var sector = Nonce64.hex(
-        '9a78563412',
+        '9a78563412000000',
       );
       var plain = fromHex(
         '000102030405060708090a0b0c0d0e0f1011',
@@ -757,7 +749,7 @@ void main() {
         'bfbebdbcbbbab9b8b7b6b5b4b3b2b1b0',
       );
       var sector = Nonce64.hex(
-        '9a78563412',
+        '9a78563412000000',
       );
       var plain = fromHex(
         '000102030405060708090a0b0c0d0e0f101112',
@@ -805,7 +797,7 @@ void main() {
         'c0c1c2c3c4c5c6c7c8c9cacbcccdcecf',
       );
       var sector = Nonce64.hex(
-        '21436587a9',
+        '21436587a9000000',
       );
       var plain = fromHex(
         '000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f'
@@ -1492,11 +1484,28 @@ void main() {
     });
 
     test('does not allow invalid key sizes', () {
-      for (int x in [16, 24, 33, 49, 65]) {
+      for (int x in [16, 24, 33, 48, 49, 65]) {
         var key = Uint8List(x);
         var iv = Uint8List(16);
         expect(() => AES(key).xts(iv),
             throwsWith<StateError>('Bad state: Invalid key size: $x'),
+            reason: '[size: $x]');
+      }
+    });
+
+    test('does not allow equal key halves', () {
+      for (int x in [32, 64]) {
+        var half = randomBytes(x >>> 1);
+        var key = Uint8List.fromList([...half, ...half]);
+        var iv = Uint8List(16);
+        expect(
+            () => AESInXTSMode(key, iv),
+            throwsWith<StateError>(
+                'Bad state: The two halves of the key must differ'),
+            reason: '[size: $x]');
+        // One differing byte is enough.
+        key[x - 1] ^= 1;
+        expect(() => AESInXTSMode(key, iv), returnsNormally,
             reason: '[size: $x]');
       }
     });
