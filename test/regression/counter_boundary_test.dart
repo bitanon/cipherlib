@@ -133,8 +133,9 @@ void main() {
       'Twofish/CTR-64',
       16,
       64,
-      (c, b) =>
-          Twofish(key32).ctr(_ctrIV(16, 64, c), 64).encrypt(Uint8List(b * 16)),
+      (c, b) => Twofish(key32)
+          .ctr(counterBits: 64)
+          .encrypt(Uint8List(b * 16), iv: _ctrIV(16, 64, c)),
     ),
     _Subject(
       'Blowfish/CTR-64',

@@ -46,12 +46,12 @@ the failed checks.
 
 ## Where new API goes
 
-- **A new block cipher mode:** a `pairApi` entry through the factory (`AES`,
-  `Twofish`), the mode class constructed directly with each option, and a
+- **A new block cipher mode:** a `pairApi` entry through the factory
+  (`AES`), the mode class constructed directly with each option, and a
   `cipherApi` for each one-direction class built from the pair's own
-  fields. A mode of the 0.10 shape (`Blowfish`) gets a `modeApi` entry for
-  each option instead, plus checks that its IV-bound encryptor refuses a
-  second use and that `dispose()` stops it.
+  fields. A mode of the 0.10 shape (`Blowfish`, `Twofish`) gets a
+  `modeApi` entry for each option instead, plus checks that its IV-bound
+  encryptor refuses a second use and that `dispose()` stops it.
 - **A new stream cipher:** `streamCipherApi` for every nonce size, and its
   one-shot helper checked against the class.
 - **A new AEAD:** a facade like `ChaCha20Poly1305`: `aeadPairApi` through

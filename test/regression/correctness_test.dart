@@ -304,16 +304,30 @@ void main() {
   // ------------------------------------------------------------
   for (final p in paddingList) {
     for (final k in [16, 24, 32]) {
+      final cbc = Twofish(R(k)).cbc(padding: p);
+      final iv = R(16);
       ciphers.addAll({
-        P([k, p.name]): Twofish(R(k), p).ecb(),
-        P([k, 16, p.name]): Twofish(R(k), p).cbc(R(16)),
+        P([k, p.name]): Twofish(R(k)).ecb(padding: p),
+        P([k, 16, p.name]): WithIV(
+          cbc.name,
+          (m) => cbc.encrypt(m, iv: iv),
+          (c) => cbc.decrypt(c, iv: iv),
+        ),
       });
     }
   }
   for (final k in [16, 24, 32]) {
     for (final c in [1, 64, 128]) {
+      final ctr = Twofish(R(k)).ctr(counterBits: c);
+      final iv = R(16);
       ciphers.addAll({
-        P([k, 16, c]): Twofish(R(k)).ctr(R(16), c),
+        P([k, 16, c]): WithIV(
+          ctr.name,
+          (m) => ctr.encrypt(m, iv: iv),
+          (t) => ctr.decrypt(t, iv: iv),
+          // 2^c blocks of 16 bytes
+          maxLength: c < 32 ? 16 << c : null,
+        ),
       });
     }
   }
@@ -359,6 +373,7 @@ void main() {
           if (cipher is CipherPair ||
               cipher is XOR ||
               cipher is BlowfishECB ||
+              cipher is TwofishECB ||
               cipher is WithIV) {
             encrypted = cipher.encrypt(message);
             decrypted = cipher.decrypt(encrypted);

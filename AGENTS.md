@@ -46,12 +46,13 @@ Layout:
 - `lib/src/<family>.dart`: barrel (`export ... show X` + one-shot function);
   `lib/src/cipherlib_base.dart` exports every barrel. A new symbol is public
   only after all three steps; keep `show`/export lists alphabetical.
-  `blowfish.dart`, `mlkem.dart` and `xor.dart` are instead one library
-  each, with parts: `core/blowfish.dart` and
+  `blowfish.dart`, `mlkem.dart`, `twofish.dart` and `xor.dart` are
+  instead one library each, with parts: `core/blowfish.dart` and
   `algorithms/blowfish_modes/{ecb,cbc,ctr}.dart`,
   `algorithms/mlkem/{mlkem,kpke,mlkem_core}.dart` (the arith twins stay
   separate libraries for the conditional import, and tests import its `$`
-  hooks from `src`) and `algorithms/xor.dart`.
+  hooks from `src`), `core/twofish.dart` and
+  `algorithms/twofish_modes/{ecb,cbc,ctr}.dart`, and `algorithms/xor.dart`.
 - `test/` (layout in `.claude/testing-notes.md`; `fixtures/` for bulk
   vectors), `test_integration/` (separate
   package: a consumer app that calls every public API element),
@@ -139,7 +140,7 @@ private helpers (`_rotl32` is duplicated per file on purpose) → the class.
 | Situation | Extend/mix | Example |
 | --- | --- | --- |
 | 0.10 shape: keyed object, `encrypt`/`decrypt`, `encryptor()`/`decryptor()` converters, `dispose()` | nothing; each converter's chunked sink extends `CipherSink` | `XOR` |
-| 0.10 block mode: the IV per call, padding on the mode, a `CipherConverter` (`once: 'IV'` for an IV-bound encryptor) | sinks extend `BlockEncryptSink`/`BlockDecryptSink` (padded) or `CipherSink` (CTR) | `BlowfishECB`, `BlowfishCBC`, `BlowfishCTR` |
+| 0.10 block mode: the IV per call, padding on the mode, a `CipherConverter` (`once: 'IV'` for an IV-bound encryptor) | sinks extend `BlockEncryptSink`/`BlockDecryptSink` (padded) or `CipherSink` (CTR) | `BlowfishECB`, `BlowfishCBC`, `BlowfishCTR`, `TwofishECB`, `TwofishCBC`, `TwofishCTR` |
 | Same transform both ways (keystream XOR) | `StreamCipher` (+ `SaltedCipher` if IV) | `ChaCha20`, AES-CTR/CFB/OFB |
 | Encrypt ≠ decrypt | `CipherPair`/`StreamCipherPair` with `...Encrypt`/`...Decrypt` | AES-CBC/ECB/GCM/IGE/PCBC/XTS |
 | Authenticated | `AEADStreamCipher<Cipher, Poly1305>` | `ChaCha20Poly1305` |

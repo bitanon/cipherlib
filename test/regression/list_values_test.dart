@@ -47,6 +47,11 @@ void main() {
   final bfCbc = blowfish.cbc(padding: Padding.none);
   final bfCtr = blowfish.ctr();
 
+  final twofish = Twofish(key16);
+  final tfEcb = twofish.ecb(padding: Padding.none);
+  final tfCbc = twofish.cbc(padding: Padding.none);
+  final tfCtr = twofish.ctr();
+
   final modes = <String, Mode>{
     'AES/ECB': Mode.pair(AES.noPadding(key16).ecb()),
     'AES/CBC': Mode.pair(AES.noPadding(key16).cbc(iv16)),
@@ -64,9 +69,15 @@ void main() {
       (m) => bfCtr.encrypt(m, iv: iv8),
       (c) => bfCtr.decrypt(c, iv: iv8),
     ),
-    'Twofish/ECB': Mode.pair(Twofish.noPadding(key16).ecb()),
-    'Twofish/CBC': Mode.pair(Twofish.noPadding(key16).cbc(iv16)),
-    'Twofish/CTR': Mode.pair(Twofish.noPadding(key16).ctr(iv16)),
+    'Twofish/ECB': Mode(tfEcb.encrypt, tfEcb.decrypt),
+    'Twofish/CBC': Mode(
+      (m) => tfCbc.encrypt(m, iv: iv16),
+      (c) => tfCbc.decrypt(c, iv: iv16),
+    ),
+    'Twofish/CTR': Mode(
+      (m) => tfCtr.encrypt(m, iv: iv16),
+      (c) => tfCtr.decrypt(c, iv: iv16),
+    ),
   };
 
   // 64 bytes: whole blocks for every mode and block size
@@ -130,6 +141,8 @@ void main() {
   // 32-bit state, where dart2wasm once kept the bits above the low byte.
   final bfEcbPadded = blowfish.ecb();
   final bfCbcPadded = blowfish.cbc();
+  final tfEcbPadded = twofish.ecb();
+  final tfCbcPadded = twofish.cbc();
 
   final padded = <String, Mode>{
     'AES/ECB': Mode.pair(AES(key16).ecb()),
@@ -160,9 +173,24 @@ void main() {
       () => bfCtr.encryptor(iv: iv8),
       () => bfCtr.decryptor(iv: iv8),
     ),
-    'Twofish/ECB': Mode.pair(Twofish(key16).ecb()),
-    'Twofish/CBC': Mode.pair(Twofish(key16).cbc(iv16)),
-    'Twofish/CTR': Mode.pair(Twofish.noPadding(key16).ctr(iv16)),
+    'Twofish/ECB': Mode(
+      tfEcbPadded.encrypt,
+      tfEcbPadded.decrypt,
+      tfEcbPadded.encryptor,
+      tfEcbPadded.decryptor,
+    ),
+    'Twofish/CBC': Mode(
+      (m) => tfCbcPadded.encrypt(m, iv: iv16),
+      (c) => tfCbcPadded.decrypt(c, iv: iv16),
+      () => tfCbcPadded.encryptor(iv: iv16),
+      () => tfCbcPadded.decryptor(iv: iv16),
+    ),
+    'Twofish/CTR': Mode(
+      (m) => tfCtr.encrypt(m, iv: iv16),
+      (c) => tfCtr.decrypt(c, iv: iv16),
+      () => tfCtr.encryptor(iv: iv16),
+      () => tfCtr.decryptor(iv: iv16),
+    ),
   };
 
   for (final entry in padded.entries) {

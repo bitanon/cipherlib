@@ -94,13 +94,17 @@ final class BlowfishCTR {
 
   /// Returns the first counter block of the 8-byte [iv], as two big-endian
   /// words.
+  ///
+  /// The words go in a list of their own, not a view of the IV's buffer:
+  /// each block reads and writes them, and a view costs time on every
+  /// access.
   static Uint32List _counter(List<int> iv) {
-    final counter = Uint32List.view(
+    final words = Uint32List.view(
       validateLength('iv', iv, const {8}).buffer,
     );
-    counter[0] = _BlowfishCore.swap32(counter[0]);
-    counter[1] = _BlowfishCore.swap32(counter[1]);
-    return counter;
+    return Uint32List(2)
+      ..[0] = _BlowfishCore.swap32(words[0])
+      ..[1] = _BlowfishCore.swap32(words[1]);
   }
 
   /// Throws the [ArgumentError] of a message of [length] bytes, over the

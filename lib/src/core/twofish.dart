@@ -1,7 +1,7 @@
 // Copyright (c) 2026, Sudipto Chandra
 // All rights reserved. Check LICENSE file for details.
 
-import 'dart:typed_data';
+part of '../twofish.dart';
 
 const int _mask32 = 0xFFFFFFFF;
 
@@ -21,7 +21,18 @@ const List<int> _rs = <int>[
 /// LibTom implementation.
 ///
 /// [spec]: https://www.schneier.com/academic/twofish/
-abstract class TwofishCore {
+abstract class _TwofishCore {
+  /// The index of the word after the cipher state, which `dispose()` sets
+  /// to 1.
+  static const flag = 1064;
+
+  /// Throws a [StateError] if the state [w] is disposed.
+  @pragma('vm:prefer-inline')
+  @pragma('dart2js:tryInline')
+  static void check(Uint32List w) {
+    if (w[flag] != 0) disposedError();
+  }
+
   /// Returns `a * b` in **GF(`2^8`)** with the primitive polynomial [p]
   static int _gfMult(int a, int b, int p) {
     int i, result = 0;
@@ -64,11 +75,11 @@ abstract class TwofishCore {
 
   /// Expands the [key] of 16, 24, or 32 bytes into the cipher state of 1064
   /// words: 40 round subkeys followed by the 4 x 256 key-dependent S-boxes
-  /// composed with the MDS matrix.
-  static Uint32List $expandKey(Uint8List key) {
+  /// composed with the MDS matrix, and one more word for [flag].
+  static Uint32List expandKey(Uint8List key) {
     int i, j, z, a, b, t;
     final k = key.length >>> 3;
-    final w = Uint32List(40 + 1024);
+    final w = Uint32List(flag + 1);
 
     // compute the RS-derived S-box key bytes
     final s = Uint8List(16);
@@ -115,25 +126,26 @@ abstract class TwofishCore {
       w[808 + i] = _mds3[t];
     }
 
+    wipe(s);
     return w;
   }
 
   @pragma('vm:prefer-inline')
   @pragma('dart2js:tryInline')
-  static int $swap32(int x) =>
+  static int swap32(int x) =>
       ((x << 24) & 0xff000000) ^
       ((x << 8) & 0x00ff0000) ^
       ((x >>> 8) & 0x0000ff00) ^
       ((x >>> 24) & 0x000000ff);
 
-  /// Encrypts a 128-bit [block] of four little-endian 32-bit words in-place
-  /// with the expanded state [w].
-  static void $encrypt(Uint32List block, Uint32List w) {
+  /// Encrypts the 128-bit block of [x] at words [k] to `k + 3`, each a
+  /// little-endian 32-bit word, in place with the expanded state [w].
+  static void encrypt(Uint32List x, int k, Uint32List w) {
     int i, j, t0, t1;
-    int a = block[0] ^ w[0];
-    int b = block[1] ^ w[1];
-    int c = block[2] ^ w[2];
-    int d = block[3] ^ w[3];
+    int a = x[k] ^ w[0];
+    int b = x[k + 1] ^ w[1];
+    int c = x[k + 2] ^ w[2];
+    int d = x[k + 3] ^ w[3];
 
     j = 8;
     for (i = 0; i < 8; ++i) {
@@ -165,20 +177,20 @@ abstract class TwofishCore {
     }
 
     // output whitening with the final swap undone
-    block[0] = c ^ w[4];
-    block[1] = d ^ w[5];
-    block[2] = a ^ w[6];
-    block[3] = b ^ w[7];
+    x[k] = c ^ w[4];
+    x[k + 1] = d ^ w[5];
+    x[k + 2] = a ^ w[6];
+    x[k + 3] = b ^ w[7];
   }
 
-  /// Decrypts a 128-bit [block] of four little-endian 32-bit words in-place
-  /// with the expanded state [w].
-  static void $decrypt(Uint32List block, Uint32List w) {
+  /// Decrypts the 128-bit block of [x] at words [k] to `k + 3`, each a
+  /// little-endian 32-bit word, in place with the expanded state [w].
+  static void decrypt(Uint32List x, int k, Uint32List w) {
     int i, j, t0, t1;
-    int c = block[0] ^ w[4];
-    int d = block[1] ^ w[5];
-    int a = block[2] ^ w[6];
-    int b = block[3] ^ w[7];
+    int c = x[k] ^ w[4];
+    int d = x[k + 1] ^ w[5];
+    int a = x[k + 2] ^ w[6];
+    int b = x[k + 3] ^ w[7];
 
     j = 39;
     for (i = 0; i < 8; ++i) {
@@ -208,10 +220,10 @@ abstract class TwofishCore {
     }
 
     // undo the input whitening
-    block[0] = a ^ w[0];
-    block[1] = b ^ w[1];
-    block[2] = c ^ w[2];
-    block[3] = d ^ w[3];
+    x[k] = a ^ w[0];
+    x[k + 1] = b ^ w[1];
+    x[k + 2] = c ^ w[2];
+    x[k + 3] = d ^ w[3];
   }
 }
 

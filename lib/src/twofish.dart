@@ -1,15 +1,29 @@
 // Copyright (c) 2026, Sudipto Chandra
 // All rights reserved. Check LICENSE file for details.
 
-import 'algorithms/padding.dart';
-import 'algorithms/twofish_modes/cbc.dart';
-import 'algorithms/twofish_modes/ctr.dart';
-import 'algorithms/twofish_modes/ecb.dart';
+import 'dart:convert' show Converter;
+import 'dart:math' show pow;
+import 'dart:typed_data';
 
-export 'algorithms/twofish_modes/cbc.dart';
-export 'algorithms/twofish_modes/ctr.dart';
-export 'algorithms/twofish_modes/ecb.dart';
-export 'core/twofish.dart';
+import 'package:hashlib/codecs.dart' show Charset, Codecs;
+
+import 'algorithms/padding.dart';
+import 'core/cipher.dart'
+    show
+        BlockDecryptSink,
+        BlockEncryptSink,
+        CipherConverter,
+        CipherSink,
+        disposedError,
+        inputSizeError,
+        padMessage;
+import 'utils/typed_data.dart';
+import 'utils/wipe.dart';
+
+part 'algorithms/twofish_modes/cbc.dart';
+part 'algorithms/twofish_modes/ctr.dart';
+part 'algorithms/twofish_modes/ecb.dart';
+part 'core/twofish.dart';
 
 /// Twofish is a 128-bit symmetric-key block cipher designed by Bruce
 /// Schneier, John Kelsey, Doug Whiting, David Wagner, Chris Hall, and Niels
@@ -17,38 +31,42 @@ export 'core/twofish.dart';
 /// remains unbroken. It uses keys of 128, 192, or 256 bits with a Feistel
 /// network structure, key-dependent S-boxes, and an MDS matrix.
 ///
+/// ```dart
+/// final twofish = Twofish(key);
+/// final cbc = twofish.cbc();
+/// final cipherText = cbc.encrypt(message, iv: iv);
+/// final plainText = cbc.decrypt(cipherText, iv: iv);
+/// twofish.dispose();
+/// ```
+///
+/// The key schedule is computed once, when the object is made, and every
+/// mode made from it shares it. [dispose] zeroes it.
+///
 /// This implementation is based on the [Twofish][spec] specification.
 ///
 /// [spec]: https://www.schneier.com/academic/twofish/
 final class Twofish {
-  /// The key for encryption and decryption
-  final List<int> key;
+  /// The key schedule: the 40 round subkeys, the 4 x 256 key-dependent
+  /// S-box entries, then one word that [dispose] sets to 1.
+  final Uint32List _w;
 
-  /// The padding scheme for the messages
-  final Padding padding;
+  const Twofish._(this._w);
 
-  /// Creates a Twofish algorithm instance with the [key], where the length of
-  /// the key must be either 16, 24, or 32-bytes. An additional [padding]
-  /// parameter can be configured for modes that requires a padding scheme.
-  const Twofish(
-    this.key, [
-    this.padding = Padding.pkcs7,
-  ]);
-
-  /// Creates Twofish instances with [Padding.none]
-  factory Twofish.noPadding(List<int> key) => Twofish(key, Padding.none);
-
-  /// Creates Twofish instances with [Padding.byte]
-  factory Twofish.byte(List<int> key) => Twofish(key, Padding.byte);
-
-  /// Creates Twofish instances with [Padding.ansi]
-  factory Twofish.ansi(List<int> key) => Twofish(key, Padding.ansi);
-
-  /// Creates Twofish instances with [Padding.pkcs7]
-  factory Twofish.pkcs7(List<int> key) => Twofish(key, Padding.pkcs7);
+  /// Creates a Twofish cipher with the [key] of 16, 24 or 32 bytes (128,
+  /// 192 or 256 bits), each element taken as its low 8 bits. The key
+  /// schedule is computed from it here; no copy of [key] is kept.
+  ///
+  /// Throws [ArgumentError] if [key] is not 16, 24 or 32 bytes long.
+  factory Twofish(List<int> key) {
+    final key8 = validateLength('key', key, const {16, 24, 32});
+    final w = _TwofishCore.expandKey(key8);
+    wipe(key8);
+    return Twofish._(w);
+  }
 
   /// The Electronic Codeblock (ECB) mode encrypts each block of plaintext
-  /// independently using the same key.
+  /// independently using the same key, with the [padding] on the last
+  /// block.
   ///
   /// **Not Recommended: It is vulnerable to pattern analysis.**
   ///
@@ -63,21 +81,22 @@ final class Twofish {
   /// PT ---> [Twofish] ---> CT
   /// ```
   ///
+  /// Throws [StateError] after [dispose].
+  ///
   /// [spec]: https://csrc.nist.gov/pubs/sp/800/38/a/final
-  TwofishInECBMode ecb() => TwofishInECBMode(key, padding);
+  TwofishECB ecb({Padding padding = Padding.pkcs7}) {
+    _TwofishCore.check(_w);
+    return TwofishECB._(_w, padding);
+  }
 
   /// The Cipher Block Chaining (CBC) mode chains together blocks of plaintext
   /// by XORing each block with the previous ciphertext block before encryption.
-  /// An initialization vector (IV) is used for the first block to ensure unique
-  /// encryption. CBC mode provides better security than ECB but requires
-  /// sequential processing.
+  /// An initialization vector (IV), given to each call, is used for the first
+  /// block to ensure unique encryption. The [padding] fills the last block.
   ///
   /// This implementation follows the specification from [(NIST SP 800-38A) -
   /// Recommendation for Block Cipher Modes of Operation: Methods and
   /// Techniques][spec].
-  ///
-  /// Parameters:
-  /// - [iv] (initialization vector) is the random 16-byte salt.
   ///
   /// ```
   ///           IV          (Key)
@@ -91,12 +110,13 @@ final class Twofish {
   /// PT2 ---> (XOR) ---> [Twofish] ---> CT2
   /// ```
   ///
+  /// Throws [StateError] after [dispose].
+  ///
   /// [spec]: https://csrc.nist.gov/pubs/sp/800/38/a/final
-  TwofishInCBCMode cbc(List<int> iv) => TwofishInCBCMode(
-        key,
-        iv: iv,
-        padding: padding,
-      );
+  TwofishCBC cbc({Padding padding = Padding.pkcs7}) {
+    _TwofishCore.check(_w);
+    return TwofishCBC._(_w, padding);
+  }
 
   /// The Counter (CTR) mode converts a block cipher into a stream cipher by
   /// encrypting a counter value with a nonce. The resulting keystream is then
@@ -104,13 +124,15 @@ final class Twofish {
   /// encryption and decryption, making it efficient for high-performance
   /// applications.
   ///
+  /// The 16-byte IV, given to each call, holds the nonce followed by the
+  /// starting counter: its last [counterBits] bits, from 1 to 128, count the
+  /// blocks, and wrap around without touching the nonce. A message of more
+  /// than 2^[counterBits] blocks would repeat the keystream, so it is
+  /// refused.
+  ///
   /// This implementation follows the specification from [(NIST SP 800-38A) -
   /// Recommendation for Block Cipher Modes of Operation: Methods and
   /// Techniques][spec].
-  ///
-  /// Parameters:
-  /// - [iv] 128-bit salt (combination of nonce and counter)
-  /// - [counterBits] Number of bits to use for the counter (1-128)
   ///
   /// ```
   /// (IV = Nonce + Counter)   (Key)
@@ -128,7 +150,25 @@ final class Twofish {
   /// PT2 ---------------------> (XOR) ---> CT2
   /// ```
   ///
+  /// Throws [RangeError] if [counterBits] is not 1 to 128, and [StateError]
+  /// after [dispose].
+  ///
   /// [spec]: https://csrc.nist.gov/pubs/sp/800/38/a/final
-  TwofishInCTRMode ctr(List<int> iv, [int counterBits = 64]) =>
-      TwofishInCTRMode(key, iv, counterBits);
+  TwofishCTR ctr({int counterBits = 64}) {
+    _TwofishCore.check(_w);
+    if (counterBits < 1 || counterBits > 128) {
+      throw RangeError.range(counterBits, 1, 128, 'counterBits');
+    }
+    // exact as a double for every counterBits, on every platform
+    final limit = 16 * pow(2.0, counterBits).toDouble();
+    return TwofishCTR._(_w, counterBits, limit);
+  }
+
+  /// Zeroes the key schedule. Every later call on this object, or on a mode
+  /// or converter made from it, throws a [StateError], and so does a stream
+  /// that is still running, at its next chunk.
+  void dispose() {
+    wipe(_w);
+    _w[_TwofishCore.flag] = 1;
+  }
 }

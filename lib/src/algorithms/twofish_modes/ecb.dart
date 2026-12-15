@@ -1,252 +1,134 @@
 // Copyright (c) 2026, Sudipto Chandra
 // All rights reserved. Check LICENSE file for details.
 
-import 'dart:async' show Stream;
-import 'dart:typed_data';
+part of '../../twofish.dart';
 
-import '../../core/cipher.dart';
-import '../../core/twofish.dart';
-import '../../utils/typed_data.dart';
-import '../padding.dart';
+/// Twofish in ECB mode, made by [Twofish.ecb]: each 16-byte block is
+/// encrypted alone, with the [padding] on the last one.
+///
+/// **Not Recommended: It is vulnerable to pattern analysis.**
+final class TwofishECB {
+  const TwofishECB._(this._w, this.padding);
 
-/// Provides encryption for Twofish cipher in ECB mode.
-final class TwofishInECBModeEncrypt extends StreamCipher {
-  @override
-  String get name => "Twofish#encrypt/ECB/${padding.name}";
+  /// The key schedule of the [Twofish] object.
+  final Uint32List _w;
 
-  /// Key for the cipher
-  final Uint8List key;
-
-  /// Padding scheme for the input message
+  /// The padding scheme for the messages.
   final Padding padding;
 
-  const TwofishInECBModeEncrypt(
-    this.key, [
-    this.padding = Padding.pkcs7,
-  ]);
+  /// The name of the algorithm.
+  String get name => "Twofish/ECB/${padding.name}";
 
-  @override
-  Uint8List convert(List<int> message) {
-    int i, j, n, m, pos;
-    n = message.length;
-    final input32 = toUint32Words(message);
-    m = n + 16 - (n & 15);
-
-    final output = Uint8List(m);
-    final block32 = Uint32List(4); // 128-bit
-    final block = Uint8List.view(block32.buffer);
-    final output32 = Uint32List.view(output.buffer);
-    final xkey32 = TwofishCore.$expandKey(key);
-
-    // process 16-byte blocks
-    for (i = 0; i + 16 <= n; i += 16) {
-      block32[0] = input32[(i >>> 2) + 0];
-      block32[1] = input32[(i >>> 2) + 1];
-      block32[2] = input32[(i >>> 2) + 2];
-      block32[3] = input32[(i >>> 2) + 3];
-
-      TwofishCore.$encrypt(block32, xkey32);
-
-      j = i >>> 2;
-      output32[j + 0] = block32[0];
-      output32[j + 1] = block32[1];
-      output32[j + 2] = block32[2];
-      output32[j + 3] = block32[3];
-    }
-
-    // process last block
-    for (pos = 0; i + pos < n; ++pos) {
-      block[pos] = message[i + pos] & 0xFF;
-    }
-    if (padding.pad(block, pos)) {
-      TwofishCore.$encrypt(block32, xkey32);
-
-      j = i >>> 2;
-      output32[j + 0] = block32[0];
-      output32[j + 1] = block32[1];
-      output32[j + 2] = block32[2];
-      output32[j + 3] = block32[3];
-
-      i += 16;
-      pos = 0;
-    }
-
-    if (pos != 0) {
-      throw StateError('Invalid input size');
-    }
-
-    if (i == m) {
-      return output;
-    } else {
-      return output.sublist(0, i);
-    }
+  /// Returns the [message] padded and encrypted.
+  ///
+  /// Throws [StateError] if the [padding] adds no pad and the [message] is
+  /// not a whole number of 16-byte blocks, and after [Twofish.dispose].
+  Uint8List encrypt(List<int> message) {
+    _TwofishCore.check(_w);
+    final output = padMessage(message, padding, 16);
+    _encrypt(_w, Uint32List.view(output.buffer));
+    return output;
   }
 
-  @override
-  Stream<Uint8List> bind(Stream<List<int>> stream) async* {
-    int i, j;
-    int pos = 0;
-
-    final pending = Uint8List(16);
-    final block32 = Uint32List(4); // 128-bit
-    final block = Uint8List.view(block32.buffer);
-    final pending32 = Uint32List.view(pending.buffer);
-    final xkey32 = TwofishCore.$expandKey(key);
-
-    await for (final chunk in stream) {
-      for (i = 0; i < chunk.length; ++i) {
-        pending[pos++] = chunk[i];
-        if (pos == 16) {
-          block32[0] = pending32[0];
-          block32[1] = pending32[1];
-          block32[2] = pending32[2];
-          block32[3] = pending32[3];
-          TwofishCore.$encrypt(block32, xkey32);
-          yield block.sublist(0);
-          pos = 0;
-        }
-      }
-    }
-
-    for (j = 0; j < pos; ++j) {
-      block[j] = pending[j];
-    }
-    if (padding.pad(block, pos)) {
-      TwofishCore.$encrypt(block32, xkey32);
-      yield block.sublist(0);
-      pos = 0;
-    }
-
-    if (pos != 0) {
-      throw StateError('Invalid input size');
-    }
-  }
-}
-
-/// Provides decryption for Twofish cipher in ECB mode.
-final class TwofishInECBModeDecrypt extends StreamCipher {
-  @override
-  String get name => "Twofish#decrypt/ECB/${padding.name}";
-
-  /// Key for the cipher
-  final Uint8List key;
-
-  /// Padding scheme for the output message
-  final Padding padding;
-
-  const TwofishInECBModeDecrypt(
-    this.key, [
-    this.padding = Padding.pkcs7,
-  ]);
-
-  @override
-  Uint8List convert(List<int> message) {
-    int i, j, n;
-    n = message.length;
-    final input32 = toUint32Words(message);
-
-    final output = Uint8List(n);
-    final block32 = Uint32List(4); // 128-bit
-    final output32 = Uint32List.view(output.buffer);
-    final xkey32 = TwofishCore.$expandKey(key);
-
+  /// Returns the [cipherText] decrypted, without its pad.
+  ///
+  /// Throws [StateError] if the [cipherText] is not a whole number of
+  /// 16-byte blocks, or its pad is wrong, and after [Twofish.dispose].
+  Uint8List decrypt(List<int> cipherText) {
+    _TwofishCore.check(_w);
+    final n = cipherText.length;
     if ((n & 15) != 0) {
-      throw StateError('Invalid input size');
+      inputSizeError();
     }
-
-    // process 16-byte blocks
-    for (i = 0; i + 16 <= n; i += 16) {
-      block32[0] = input32[(i >>> 2) + 0];
-      block32[1] = input32[(i >>> 2) + 1];
-      block32[2] = input32[(i >>> 2) + 2];
-      block32[3] = input32[(i >>> 2) + 3];
-
-      TwofishCore.$decrypt(block32, xkey32);
-
-      j = i >>> 2;
-      output32[j + 0] = block32[0];
-      output32[j + 1] = block32[1];
-      output32[j + 2] = block32[2];
-      output32[j + 3] = block32[3];
-    }
-
+    final output = toUint8List(cipherText);
+    _decrypt(_w, Uint32List.view(output.buffer));
     return padding.unpad(output, n, 16);
   }
 
-  @override
-  Stream<Uint8List> bind(Stream<List<int>> stream) async* {
-    int i;
-    int pos = 0;
-    Uint8List? lastBlock;
+  /// Encodes the [text] with the [encoding], UTF-8 by default, then does
+  /// what [encrypt] does.
+  Uint8List encryptString(String text, {Charset encoding = Codecs.utf8}) =>
+      encrypt(encoding.encode(text));
 
-    final pending = Uint8List(16);
-    final block32 = Uint32List(4); // 128-bit
-    final pending32 = Uint32List.view(pending.buffer);
-    final xkey32 = TwofishCore.$expandKey(key);
+  /// Does what [decrypt] does, then decodes the message with the
+  /// [encoding], UTF-8 by default.
+  String decryptString(
+    List<int> cipherText, {
+    Charset encoding = Codecs.utf8,
+  }) =>
+      encoding.decode(decrypt(cipherText));
 
-    await for (final chunk in stream) {
-      for (i = 0; i < chunk.length; ++i) {
-        pending[pos++] = chunk[i];
-        if (pos == 16) {
-          if (lastBlock != null) {
-            yield lastBlock;
-          }
-          block32[0] = pending32[0];
-          block32[1] = pending32[1];
-          block32[2] = pending32[2];
-          block32[3] = pending32[3];
-          TwofishCore.$decrypt(block32, xkey32);
-          lastBlock = Uint8List.view(block32.buffer).sublist(0);
-          pos = 0;
-        }
-      }
+  /// Returns a converter that does what [encrypt] does. In a stream, each
+  /// input chunk gives the whole blocks it completes, and the padded last
+  /// block comes when the stream ends.
+  ///
+  /// The converter can be used again, for any number of messages.
+  ///
+  /// Throws [StateError] after [Twofish.dispose], and so does a stream that
+  /// is still running when it is called, at its next chunk.
+  Converter<List<int>, Uint8List> encryptor() {
+    _TwofishCore.check(_w);
+    return CipherConverter(
+      encrypt,
+      (output) => _TwofishECBEncryptSink(_w, padding, output),
+    );
+  }
+
+  /// Returns a converter that does what [decrypt] does. In a stream, each
+  /// input chunk gives the whole blocks it completes, except the last
+  /// block, which comes without its pad when the stream ends.
+  ///
+  /// The converter can be used again, for any number of messages.
+  ///
+  /// Throws [StateError] after [Twofish.dispose], and so does a stream that
+  /// is still running when it is called, at its next chunk.
+  Converter<List<int>, Uint8List> decryptor() {
+    _TwofishCore.check(_w);
+    return CipherConverter(
+      decrypt,
+      (output) => _TwofishECBDecryptSink(_w, padding, output),
+    );
+  }
+
+  /// Encrypts the blocks of [words] in place with the state [w].
+  static void _encrypt(Uint32List w, Uint32List words) {
+    for (int i = 0; i < words.length; i += 4) {
+      _TwofishCore.encrypt(words, i, w);
     }
+  }
 
-    if (pos != 0) {
-      throw StateError('Invalid input size');
-    }
-
-    if (lastBlock != null) {
-      yield padding.unpad(lastBlock);
+  /// Decrypts the blocks of [words] in place with the state [w].
+  static void _decrypt(Uint32List w, Uint32List words) {
+    for (int i = 0; i < words.length; i += 4) {
+      _TwofishCore.decrypt(words, i, w);
     }
   }
 }
 
-/// Provides encryption and decryption for Twofish cipher in ECB mode.
-final class TwofishInECBMode extends StreamCipherPair {
-  @override
-  String get name => "Twofish/ECB/${padding.name}";
+/// One message through [TwofishECB.encryptor] in chunks.
+final class _TwofishECBEncryptSink extends BlockEncryptSink {
+  _TwofishECBEncryptSink(this._w, Padding padding, Sink<Uint8List> output)
+      : super(padding, 16, output);
+
+  final Uint32List _w;
 
   @override
-  final TwofishInECBModeEncrypt encryptor;
+  void $check() => _TwofishCore.check(_w);
 
   @override
-  final TwofishInECBModeDecrypt decryptor;
+  void $run(Uint32List words) => TwofishECB._encrypt(_w, words);
+}
 
-  const TwofishInECBMode._({
-    required this.encryptor,
-    required this.decryptor,
-  });
+/// One message through [TwofishECB.decryptor] in chunks.
+final class _TwofishECBDecryptSink extends BlockDecryptSink {
+  _TwofishECBDecryptSink(this._w, Padding padding, Sink<Uint8List> output)
+      : super(padding, 16, output);
 
-  /// Creates Twofish cipher in ECB mode.
-  ///
-  /// Parameters:
-  /// - [key] The key for encryption and decryption
-  /// - [padding] The padding scheme for the messages
-  factory TwofishInECBMode(
-    List<int> key, [
-    Padding padding = Padding.pkcs7,
-  ]) {
-    if (key.length != 16 && key.length != 24 && key.length != 32) {
-      throw StateError('Key must be 16, 24, or 32 bytes');
-    }
-    final key8 = toUint8List(key);
-    return TwofishInECBMode._(
-      encryptor: TwofishInECBModeEncrypt(key8, padding),
-      decryptor: TwofishInECBModeDecrypt(key8, padding),
-    );
-  }
+  final Uint32List _w;
 
-  /// Padding scheme for the messages
-  Padding get padding => encryptor.padding;
+  @override
+  void $check() => _TwofishCore.check(_w);
+
+  @override
+  void $run(Uint32List words) => TwofishECB._decrypt(_w, words);
 }

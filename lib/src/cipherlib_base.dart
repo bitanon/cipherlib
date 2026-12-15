@@ -21,7 +21,7 @@ export 'mlkem.dart' show MLKEM;
 export 'salsa20.dart';
 export 'salsa20_poly1305.dart';
 export 'stream_extensions.dart';
-export 'twofish.dart';
+export 'twofish.dart' show Twofish, TwofishCBC, TwofishCTR, TwofishECB;
 export 'utils/nonce.dart';
 export 'xchacha20.dart';
 export 'xchacha20_poly1305.dart';

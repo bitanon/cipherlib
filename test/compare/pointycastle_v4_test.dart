@@ -88,7 +88,8 @@ void main() {
         var key = randomBytes(k);
         for (int j = 16; j < 300; j += 16) {
           var text = randomBytes(j);
-          var result = my.Twofish.noPadding(key).ecb().encrypt(text);
+          var result =
+              my.Twofish(key).ecb(padding: my.Padding.none).encrypt(text);
           var instance = ECBBlockCipher(TwofishEngine());
           instance.init(true, pc.KeyParameter(key));
           var out = Uint8List(j);
@@ -106,7 +107,9 @@ void main() {
         for (int j = 16; j < 300; j += 16) {
           var text = randomBytes(j);
           var iv = randomBytes(16);
-          var result = my.Twofish.noPadding(key).cbc(iv).encrypt(text);
+          var result = my.Twofish(key)
+              .cbc(padding: my.Padding.none)
+              .encrypt(text, iv: iv);
           var instance = CBCBlockCipher(TwofishEngine());
           instance.init(true, pc.ParametersWithIV(pc.KeyParameter(key), iv));
           var out = Uint8List(j);
@@ -124,7 +127,8 @@ void main() {
         for (int j = 0; j < 200; ++j) {
           var text = randomBytes(j);
           var iv = randomBytes(16);
-          var result = my.Twofish(key).ctr(iv, 128).encrypt(text);
+          var result =
+              my.Twofish(key).ctr(counterBits: 128).encrypt(text, iv: iv);
           var instance = CTRStreamCipher(TwofishEngine());
           instance.init(true, pc.ParametersWithIV(pc.KeyParameter(key), iv));
           var out = instance.process(text);

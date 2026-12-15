@@ -11,7 +11,6 @@ import 'harness.dart';
 Future<void> extending() async {
   section('Extending: block primitives');
   _aesPrimitives();
-  _twofishPrimitives();
 
   section('Extending: user-defined types');
   await _customPadding();
@@ -47,20 +46,6 @@ void _aesPrimitives() {
       Uint32List.view(block.buffer).toList());
 }
 
-void _twofishPrimitives() {
-  final key = bytes(32);
-  final block = bytes(16, 2);
-  final w = TwofishCore.$expandKey(key);
-
-  final words = Uint32List.fromList(Uint32List.view(block.buffer));
-  TwofishCore.$encrypt(words, w);
-  check(r'TwofishCore.$encrypt == ECB', Uint8List.view(words.buffer),
-      Twofish.noPadding(key).ecb().encrypt(block));
-  TwofishCore.$decrypt(words, w);
-  check(r'TwofishCore.$decrypt', Uint8List.view(words.buffer), block);
-  check(r'TwofishCore.$swap32', TwofishCore.$swap32(0x01020304), 0x04030201);
-}
-
 /// Trailing bit complement padding: fill with 0x00 if the last data bit is
 /// 1, else with 0xFF, so the pad never looks like data.
 class TrailingBitPadding extends Padding {
@@ -93,7 +78,18 @@ class TrailingBitPadding extends Padding {
 Future<void> _customPadding() async {
   const padding = TrailingBitPadding();
   await pairApi('AES/CBC/TBC', AES(bytes(32), padding).cbc(bytes(16)), data);
-  await pairApi('Twofish/ECB/TBC', Twofish(bytes(16), padding).ecb(), data);
+  final ecb = Twofish(bytes(16)).ecb(padding: padding);
+  await modeApi(
+    'Twofish/ECB/TBC',
+    data,
+    name: ecb.name,
+    encrypt: ecb.encrypt,
+    decrypt: ecb.decrypt,
+    encryptor: ecb.encryptor,
+    decryptor: ecb.decryptor,
+    encryptString: ecb.encryptString,
+    decryptString: ecb.decryptString,
+  );
 }
 
 /// A user-defined mode: AES in a 128-bit counter mode built from the

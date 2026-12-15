@@ -48,6 +48,7 @@ void main() {
   // Each one-shot decrypt must read the pad from the last block only, as the
   // stream decryptors do, so a pad is 1 to one block long.
   final blowfish = Blowfish(key16);
+  final twofish = Twofish(key16);
 
   final modes = <String, (int, _Mode Function(Padding))>{
     'AES/ECB': (16, (p) => _Mode.pair(AES(key16, p).ecb())),
@@ -72,8 +73,24 @@ void main() {
         );
       }
     ),
-    'Twofish/ECB': (16, (p) => _Mode.pair(Twofish(key16, p).ecb())),
-    'Twofish/CBC': (16, (p) => _Mode.pair(Twofish(key16, p).cbc(iv16))),
+    'Twofish/ECB': (
+      16,
+      (p) {
+        final ecb = twofish.ecb(padding: p);
+        return _Mode(ecb.encrypt, ecb.decrypt, ecb.decryptor());
+      }
+    ),
+    'Twofish/CBC': (
+      16,
+      (p) {
+        final cbc = twofish.cbc(padding: p);
+        return _Mode(
+          (m) => cbc.encrypt(m, iv: iv16),
+          (c) => cbc.decrypt(c, iv: iv16),
+          cbc.decryptor(iv: iv16),
+        );
+      }
+    ),
   };
 
   for (final MapEntry(key: name, value: (b, make)) in modes.entries) {

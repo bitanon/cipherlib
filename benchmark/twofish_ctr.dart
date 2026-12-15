@@ -26,9 +26,9 @@ class CipherlibBenchmark extends AsyncBenchmark {
 
   @override
   Future<Object?> run() async {
-    final ctr = Twofish.noPadding(key).ctr(iv);
-    final encrypted = ctr.encrypt(input);
-    return ctr.decrypt(encrypted);
+    final ctr = Twofish(key).ctr();
+    final encrypted = ctr.encrypt(input, iv: iv);
+    return ctr.decrypt(encrypted, iv: iv);
   }
 }
 

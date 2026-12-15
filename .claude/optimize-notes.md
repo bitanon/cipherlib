@@ -10,14 +10,16 @@ where the two disagree.
   maintainer asks. Every row returns comparable bytes, so add `--verify`.
 - **Words:** block modes of the 0.9 shape read the message through
   `toUint32Words` (`lib/src/utils/typed_data.dart`). The stream ciphers,
-  XOR and the 0.10 block modes (Blowfish) copy the message once into the
-  output and work on its words in place (section 6). `toUint8List` returns a
-  full-buffer view, so key, IV and state word views are always aligned.
+  XOR and the 0.10 block modes (Blowfish, Twofish) copy the message once
+  into the output and work on its words in place (section 6).
+  `toUint8List` returns a full-buffer view, so key, IV and state word views
+  are always aligned.
 - **GHASH uses the 4-bit table** (`_rem4bit`, section 11): the maintainer
   chose it over the constant-time bit loop.
-- **`$` members keep their signatures.** `AESCore`, `TwofishCore` and the
-  other exported core classes cannot change `$encrypt`/`$decrypt` shape
-  (AGENTS.md). Blowfish's core is private to its library since 0.10, so its
+- **`$` members keep their signatures.** `AESCore` and the other exported
+  core classes cannot change `$encrypt`/`$decrypt` shape (AGENTS.md). The
+  Blowfish and Twofish cores are private to their libraries since 0.10, so
+  their block functions work in place at a word index, and Blowfish's
   S-boxes could be passed as separate views (section 5).
 - **Web-only code** is `mlkem/arith_32bit.dart`; everything else is shared
   and decided on the VM.

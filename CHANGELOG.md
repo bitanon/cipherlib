@@ -25,14 +25,15 @@ the wrong length are rejected. Bump to hashlib `^4.2.3`.
     `Invalid argument (key): length must be 4 to 56 bytes: 3`, where 0.9
     threw `StateError('Key must be between 1 and 56 bytes')`. Data
     encrypted under a shorter key decrypts only with 0.9.x.
-  - `Blowfish(key)` checks the key and computes its key schedule once, and
-    every mode made from it shares that schedule. The padding moves to the
-    mode, and the IV to each call:
+  - `Blowfish(key)` and `Twofish(key)` check the key and compute its key
+    schedule once, and every mode made from one shares that schedule. The
+    padding moves to the mode, and the IV to each call:
     `Blowfish(key, padding).cbc(iv).encrypt(message)` ->
     `Blowfish(key).cbc(padding: padding).encrypt(message, iv: iv)`, and
-    `ctr(iv, counterBits)` -> `ctr(counterBits: counterBits)`. The modes
-    are `BlowfishECB`, `BlowfishCBC` and `BlowfishCTR`, with private
-    constructors. `encryptor()` and `decryptor()` return a
+    `ctr(iv, counterBits)` -> `ctr(counterBits: counterBits)`, the same for
+    Twofish. The modes are `BlowfishECB`, `BlowfishCBC`, `BlowfishCTR`,
+    `TwofishECB`, `TwofishCBC` and `TwofishCTR`, with private constructors.
+    `encryptor()` and `decryptor()` return a
     `Converter<List<int>, Uint8List>`:
     `mode.encryptor.bind(stream)` ->
     `stream.transform(mode.encryptor(iv: iv))`. An encryptor with an IV
@@ -40,29 +41,34 @@ the wrong length are rejected. Bump to hashlib `^4.2.3`.
     `StateError('The IV of this encryptor was already used')`. `dispose()`
     zeroes the key schedule, and any later call throws
     `StateError('The cipher is disposed')`.
-  - A Blowfish IV of the wrong length throws
-    `Invalid argument (iv): length must be 8 bytes: 7`, and a `counterBits`
-    outside 1 to 64 throws
-    `RangeError (counterBits): Invalid value: Not in inclusive range 1..64: 0`,
-    where 0.9 threw a `StateError`.
-  - Blowfish CTR refuses a message longer than 2^`counterBits` blocks, the
-    point where its keystream would repeat, with
+  - A wrong size throws an `ArgumentError` naming the parameter, where 0.9
+    threw a `StateError`: a Twofish key of the wrong length
+    `Invalid argument (key): length must be one of [16, 24, 32] bytes: 20`,
+    an IV of the wrong length
+    `Invalid argument (iv): length must be 8 bytes: 7` (16 bytes for
+    Twofish), and a `counterBits` outside 1 to 64 (1 to 128 for Twofish)
+    `RangeError (counterBits): Invalid value: Not in inclusive range 1..64: 0`.
+  - Blowfish and Twofish CTR refuse a message longer than 2^`counterBits`
+    blocks, the point where the keystream would repeat, with
     `Invalid argument (message): longer than 2^13 blocks of the counter: 65537`;
     a stream refuses the chunk that crosses it, before any of its output.
     0.9 wrapped the counter and reused the keystream.
-  - Blowfish `encryptString` encodes the text as UTF-8, or the `Charset`
-    you pass as `encoding:`, where 0.9 cut each UTF-16 code unit to 8 bits.
-    `decryptString` takes the ciphertext bytes and returns the text. Text
-    that 0.9 encrypted from Latin-1 characters decrypts with
+  - Blowfish and Twofish `encryptString` encode the text as UTF-8, or the
+    `Charset` you pass as `encoding:`, where 0.9 cut each UTF-16 code unit
+    to 8 bits. `decryptString` takes the ciphertext bytes and returns the
+    text. Text that 0.9 encrypted from Latin-1 characters decrypts with
     `encoding: Codecs.latin1`.
-  - Removed from Blowfish: the `noPadding`, `byte`, `ansi` and `pkcs7`
-    constructors (pass `padding:` to the mode), the `key` and `padding`
-    fields of `Blowfish`, the random IV of a mode made without one, `iv`
-    and `resetIV()`, the one-direction classes (`BlowfishInECBModeEncrypt`
-    and the others), and `BlowfishCore`.
-  - A padded Blowfish stream decryptor that gets no bytes at all throws
-    `StateError('Invalid padding')`, as a one-shot `decrypt` of no bytes
-    does; 0.9's stream gave an empty message.
+  - Removed from Blowfish and Twofish: the `noPadding`, `byte`, `ansi` and
+    `pkcs7` constructors (pass `padding:` to the mode), the `key` and
+    `padding` fields, the random IV of a mode made without one, `iv` and
+    `resetIV()`, the one-direction classes (`BlowfishInECBModeEncrypt`,
+    `TwofishInECBModeEncrypt` and the others), `BlowfishCore` and
+    `TwofishCore`. `TwofishInCTRMode.iv(key, nonce: nonce, counter: counter)`
+    -> `Twofish(key).ctr()` with
+    `iv: [...nonce.reverse().bytes, ...counter.reverse().bytes]`.
+  - A padded Blowfish or Twofish stream decryptor that gets no bytes at all
+    throws `StateError('Invalid padding')`, as a one-shot `decrypt` of no
+    bytes does; 0.9's stream gave an empty message.
   - A one-shot `decrypt` in AES ECB, CBC, PCBC and IGE, and in Blowfish
     and Twofish ECB and CBC, reads the pad from the last block only, as
     the stream decryptors already did. It accepted a PKCS#7 or ANSI pad of
@@ -112,6 +118,9 @@ the wrong length are rejected. Bump to hashlib `^4.2.3`.
     1 MiB is unchanged. CBC streams are about 5.6x faster and CTR streams
     1.1x: each chunk gives one output chunk, where CBC gave one per 8-byte
     block.
+  - **Twofish**, for the same reasons: a new cipher that encrypts 1 KiB is
+    about 1.2-1.5x faster and one that encrypts 32 bytes 1.8-2x, and 1 MiB
+    is unchanged. CBC streams are about 4x faster and CTR streams 1.1x.
 - 🐛 **Fixes**
   - An `ArgumentError` for a key, nonce, seed or ML-KEM input of the wrong
     length held the bytes themselves as its `invalidValue`, so logging the
