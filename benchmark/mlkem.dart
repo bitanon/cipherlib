@@ -4,6 +4,7 @@
 import 'dart:typed_data';
 
 import 'package:cipherlib/cipherlib.dart';
+import 'package:cipherlib/src/mlkem.dart' show $encapsInternal;
 import 'package:microbench/microbench.dart';
 import 'package:pqcrypto/pqcrypto.dart' as pqc;
 
@@ -53,7 +54,7 @@ class CipherlibEncapsBenchmark extends SyncBenchmark {
 
   @override
   Object? run() {
-    final secret = kem.$encaps(ek, _message);
+    final secret = $encapsInternal(kem, ek, _message);
     return [secret.cipherText, secret.sharedSecret.bytes];
   }
 }
@@ -88,7 +89,7 @@ class CipherlibDecapsBenchmark extends SyncBenchmark {
   void setup() {
     final keys = kem.keygen(seed: _seed);
     dk = keys.decapsulationKey;
-    ct = kem.$encaps(keys.encapsulationKey, _message).cipherText;
+    ct = $encapsInternal(kem, keys.encapsulationKey, _message).cipherText;
   }
 
   @override
@@ -109,7 +110,7 @@ class PqcryptoDecapsBenchmark extends SyncBenchmark {
   void setup() {
     final keys = other.keygen(seed: _seed);
     dk = keys.decapsulationKey;
-    ct = other.$encaps(keys.encapsulationKey, _message).cipherText;
+    ct = $encapsInternal(other, keys.encapsulationKey, _message).cipherText;
   }
 
   @override

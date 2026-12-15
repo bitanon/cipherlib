@@ -205,7 +205,7 @@ final out = bytes
 | `Salsa20Poly1305`, `salsa20poly1305`                                                  | `XSalsa20Poly1305` or `XChaCha20Poly1305`: no other library makes this one |
 | 16-byte keys, counters and 16-, 28- or 32-byte nonces on the Poly1305 ciphers         | a 32-byte key and the cipher's one nonce size                    |
 | `StreamCipherExtension.stream`                                                        | the batching line in [Large data](#large-data)                   |
-| `MLKEM.$keygen`, `MLKEM.$encaps`                                                      | `keygen(seed: seed)`, `encaps`                                   |
+| `MLKEM.$keygen(d, z)`, `MLKEM.$encaps(ek, m)`                                         | `keygen(seed: [...d, ...z])`; `encaps(ek)`, which draws `m` itself |
 | public `key`, `iv`, `aad`, `cipher`, `algo` and `counterBytes` fields, `$otk`, `$aead`, `XChaCha20.subkey`, `XChaCha20.subnonce`, `Salsa20.convert(otk:)` | none; the authenticated ciphers have `nonceSize` and `tagSize` |
 
 ## Changed behavior

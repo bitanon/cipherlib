@@ -1,8 +1,6 @@
 // Copyright (c) 2026, Sudipto Chandra
 // All rights reserved. Check LICENSE file for details.
 
-import 'dart:typed_data';
-
 // Platform-sensitive leaf primitives for ML-KEM, optimized for the Dart VM
 // where `int` is a native 64-bit integer. The JS-safe mirror of this file is
 // `arith_32bit.dart`; any change here needs the equivalent change there.
@@ -44,15 +42,3 @@ int $compress10(int u) => (((u << 10) + 1665) * 1290167 >> 32) & 0x3FF;
 /// for `u` in `[0, 3329)`. Ported from `polyvec_compress` (polyvec.c).
 @pragma('vm:prefer-inline')
 int $compress11(int u) => (((u << 11) + 1664) * 645084 >> 31) & 0x7FF;
-
-/// Compares `len` bytes of [a] and [b] in constant time.
-///
-/// Returns 0 if they are equal, 1 otherwise. Ported from `verify` (verify.c);
-/// the full-length loop never exits early and the final mask avoids a branch.
-int $verify(Uint8List a, Uint8List b, int len) {
-  int i, r = 0;
-  for (i = 0; i < len; i++) {
-    r |= a[i] ^ b[i];
-  }
-  return (-r) >>> 63;
-}

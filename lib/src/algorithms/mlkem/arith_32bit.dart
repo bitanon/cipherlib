@@ -1,8 +1,6 @@
 // Copyright (c) 2026, Sudipto Chandra
 // All rights reserved. Check LICENSE file for details.
 
-import 'dart:typed_data';
-
 // JS-safe mirror of `arith_64bit.dart`, used when compiling for the web where
 // `int` is an IEEE-754 double (exact up to 2^53) and all bitwise shifts are
 // 32-bit operations. Any change here needs the equivalent change there.
@@ -52,16 +50,3 @@ int $compress10(int u) => (((u << 10) + 1665) * 1290167 ~/ 0x100000000) & 0x3FF;
 /// for `u` in `[0, 3329)`.
 @pragma('dart2js:tryInline')
 int $compress11(int u) => (((u << 11) + 1664) * 645084 ~/ 0x80000000) & 0x7FF;
-
-/// Compares `len` bytes of [a] and [b] in constant time.
-///
-/// Returns 0 if they are equal, 1 otherwise. The full-length loop never exits
-/// early and the final mask avoids a branch; `r | -r` sets bit 31 whenever
-/// `r` is non-zero, which is portable for `r` in `[0, 255]`.
-int $verify(Uint8List a, Uint8List b, int len) {
-  int i, r = 0;
-  for (i = 0; i < len; i++) {
-    r |= a[i] ^ b[i];
-  }
-  return ((r | -r) >> 31) & 1;
-}

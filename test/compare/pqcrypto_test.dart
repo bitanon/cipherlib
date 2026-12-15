@@ -13,6 +13,7 @@ import 'dart:typed_data' show Uint8List;
 import 'package:cipherlib/cipherlib.dart';
 import 'package:cipherlib/codecs.dart';
 import 'package:cipherlib/random.dart';
+import 'package:cipherlib/src/mlkem.dart' show $encapsInternal;
 import 'package:pqcrypto/pqcrypto.dart' as pqc;
 import 'package:test/test.dart';
 
@@ -42,7 +43,7 @@ void main() {
         for (int i = 0; i < 10; ++i) {
           final keys = kem.keygen();
           final m = randomBytes(32);
-          final enc = kem.$encaps(keys.encapsulationKey, m);
+          final enc = $encapsInternal(kem, keys.encapsulationKey, m);
           final (ct, ss) = other.encapsulate(keys.encapsulationKey, m);
           expect(toHex(ct), toHex(enc.cipherText),
               reason: '${kem.name} ct [round: $i]');

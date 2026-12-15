@@ -44,6 +44,17 @@ the wrong length are rejected. Bump to hashlib `^4.1.0`.
     `ArgumentError`) for a `size` outside the block, such as
     `RangeError (size): Invalid value: Not in inclusive range 0..16: 17`,
     where 0.9 threw `StateError('Invalid block size')`.
+  - `MLKEM.decaps` checks the hash of the encapsulation key stored in the
+    decapsulation key, as FIPS 203 Section 7.3 requires, and throws
+    `Invalid argument(s) (decapsulationKey): hash check failed` when it
+    does not match. 0.9 used a corrupted or altered key as it was.
+  - `MLKEM.$keygen(d, z)` and `MLKEM.$encaps(ek, m)` are removed.
+    `keygen(seed: [...d, ...z])` gives the same key pair. `encaps` draws
+    `m` from a secure random generator, as FIPS 203 requires, so
+    encapsulation with a chosen `m` is no longer public.
+- ⚡ **Performance** (on the VM)
+  - **ML-KEM**: key generation and encapsulation about 10% faster,
+    decapsulation about 5% faster with the new hash check included.
 - 🐛 **Fixes**
   - An `ArgumentError` for a key, nonce, seed or ML-KEM input of the wrong
     length held the bytes themselves as its `invalidValue`, so logging the

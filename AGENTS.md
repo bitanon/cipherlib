@@ -46,6 +46,10 @@ Layout:
 - `lib/src/<family>.dart`: barrel (`export ... show X` + one-shot function);
   `lib/src/cipherlib_base.dart` exports every barrel. A new symbol is public
   only after all three steps; keep `show`/export lists alphabetical.
+  `mlkem.dart` is instead one library: its parts are
+  `algorithms/mlkem/{mlkem,kpke,mlkem_core}.dart`, the arith twins stay
+  separate libraries for the conditional import, and tests import its `$`
+  hooks from `src`.
 - `test/` (layout in `.claude/testing-notes.md`; `fixtures/` for bulk
   vectors), `test_integration/` (separate
   package: a consumer app that calls every public API element),
@@ -244,7 +248,7 @@ mode state and auth failure (`'Message authenticity check failed'`, GCM:
 - **D2.** `HashDigest.isEqual` (convertlib's `ByteCollector.isEqual`) is
   constant-time over content, early-exit only on length; recheck after a
   dependency bump. ML-KEM decapsulation keeps its own branch-free
-  `$verify`/`_cmov`.
+  `_verify`/`_cmov`.
 - **D3.** Never log, print or put in an exception any key, nonce, keystream or
   internal state in `lib/`.
 

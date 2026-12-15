@@ -47,21 +47,8 @@ void kemApi() {
         '$name.keygen(short seed)', () => kem.keygen(seed: bytes(10)));
   }
 
-  // The parameters and the deterministic internals of MLKEM.
+  // The parameters of MLKEM.
   final kem = MLKEM.kem768();
   check('MLKEM.kem768 k', kem.k, 3);
-  run('MLKEM.kem768 eta1/du/dv', () => [kem.eta1, kem.du, kem.dv]);
-  final d = bytes(32, 1);
-  final z = bytes(32, 2);
-  final keys = kem.$keygen(d, z);
-  check(r'MLKEM.$keygen == keygen(seed: d || z)', keys.decapsulationKey,
-      kem.keygen(seed: [...d, ...z]).decapsulationKey);
-  final m = bytes(32, 3);
-  final a = kem.$encaps(keys.encapsulationKey, m);
-  final b = kem.$encaps(keys.encapsulationKey, m);
-  check(r'MLKEM.$encaps is deterministic', a.cipherText, b.cipherText);
-  check(
-      r'MLKEM.$encaps decaps',
-      kem.decaps(keys.decapsulationKey, a.cipherText).bytes,
-      a.sharedSecret.bytes);
+  check('MLKEM.kem768 eta1/du/dv', [kem.eta1, kem.du, kem.dv], [2, 10, 4]);
 }

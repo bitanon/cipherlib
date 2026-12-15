@@ -1,226 +1,161 @@
 // Copyright (c) 2026, Sudipto Chandra
 // All rights reserved. Check LICENSE file for details.
 
-import 'dart:typed_data';
+part of '../../mlkem.dart';
 
-import 'package:hashlib/hashlib.dart' show Shake128, Shake256, sha3_512;
-
-import 'mlkem_core.dart';
-
-/// The K-PKE component scheme of FIPS 203 (Section 5).
+/// The K-PKE component scheme of FIPS 203 (Section 5), on the parameters of
+/// its [MLKEM].
 ///
-/// K-PKE is not IND-CCA secure on its own and must only be used through the
-/// ML-KEM layer. Ported from `indcpa.c` of the reference implementation.
-class KPKE {
-  /// The lattice dimension parameter `k`
-  final int k;
+/// K-PKE is not IND-CCA secure on its own and is only used through the
+/// ML-KEM layer. Ported from `indcpa.c` of the reference implementation;
+/// the names follow FIPS 203.
+extension _KPKE on MLKEM {
+  /// `K-PKE.KeyGen(d)`, FIPS 203 Algorithm 13, from `d` = [dz] bytes 0..31:
+  /// writes the encapsulation key into [ek] and `dk_PKE` into the start of
+  /// [dk]. Note the FIPS 203 domain separation `(rho, sigma) = G(d || k)`.
+  void _pkeKeygen(Uint8List dz, Uint8List ek, Uint8List dk) {
+    final seed = Uint8List(34)..setRange(0, 32, dz);
+    seed[32] = k;
+    final g = (sha3_512.createSink()..add(seed, 0, 33)).digest().bytes;
+    seed.setRange(0, 32, g); // rho
+    final a = Int16List((k * k) << 8);
+    _sampleMatrix(a, seed, false);
+    seed.setRange(0, 32, g, 32); // sigma
+    final s = Int16List(k << 8);
+    final e = Int16List(k << 8);
+    _sampleNoise(s, seed, 0, eta1);
+    _sampleNoise(e, seed, k, eta1);
+    _ntt(s);
+    _ntt(e);
+    final t = Int16List(k << 8);
+    _mulMatrix(t, a, s);
+    _toMont(t);
+    _add(t, e);
+    _reduce(t);
+    $polyToBytes(dk, s);
+    $polyToBytes(ek, t);
+    ek.setRange(384 * k, 384 * k + 32, g);
+  }
 
-  /// The eta1 noise parameter for key generation
-  final int eta1;
+  /// `K-PKE.Encrypt(ek, m, r)`, FIPS 203 Algorithm 14, with `ek` read from
+  /// [ek] at [eo], `m` from [mh] bytes 0..31 and `r` from [kr] bytes
+  /// 32..63: writes the cipher text into [ct].
+  void _pkeEncrypt(
+      Uint8List ek, int eo, Uint8List mh, Uint8List kr, Uint8List ct) {
+    final t = Int16List(k << 8);
+    $polyFromBytes(t, ek, eo);
+    final seed = Uint8List(34)..setRange(0, 32, ek, eo + 384 * k); // rho
+    final at = Int16List((k * k) << 8);
+    _sampleMatrix(at, seed, true);
 
-  /// The `d_u` ciphertext compression parameter
-  final int du;
+    // the nonces are KAT-critical: y gets 0..k-1 (eta1), e1 gets k..2k-1
+    // (eta2 = 2), e2 gets 2k (eta2)
+    seed.setRange(0, 32, kr, 32);
+    final y = Int16List(k << 8);
+    final e1 = Int16List(k << 8);
+    final e2 = Int16List(256);
+    _sampleNoise(y, seed, 0, eta1);
+    _sampleNoise(e1, seed, k, 2);
+    _sampleNoise(e2, seed, 2 * k, 2);
+    _ntt(y);
 
-  /// The `d_v` ciphertext compression parameter
-  final int dv;
+    final u = Int16List(k << 8);
+    _mulMatrix(u, at, y);
+    final v = Int16List(256);
+    _basemulAcc(v, 0, t, 0, y);
+    _invntt(u);
+    _invntt(v);
+    _add(u, e1);
+    _add(v, e2);
+    final mu = Int16List(256);
+    $polyFromMsg(mu, mh);
+    _add(v, mu);
+    _reduce(u);
+    _reduce(v);
+    if (du == 10) {
+      $vecCompress10(ct, u);
+      $polyCompress4(ct, 320 * k, v);
+    } else {
+      $vecCompress11(ct, u);
+      $polyCompress5(ct, 352 * k, v);
+    }
+  }
 
-  const KPKE(this.k, this.eta1, this.du, this.dv);
+  /// `K-PKE.Decrypt(dk, c)`, FIPS 203 Algorithm 15, with `dk_PKE` read from
+  /// the start of [dk]: writes the 32-byte message into [m].
+  void _pkeDecrypt(Uint8List dk, Uint8List ct, Uint8List m) {
+    final u = Int16List(k << 8);
+    final v = Int16List(256);
+    if (du == 10) {
+      $vecDecompress10(u, ct);
+      $polyDecompress4(v, ct, 320 * k);
+    } else {
+      $vecDecompress11(u, ct);
+      $polyDecompress5(v, ct, 352 * k);
+    }
+    final s = Int16List(k << 8);
+    $polyFromBytes(s, dk, 0);
+    _ntt(u);
+    final w = Int16List(256);
+    _basemulAcc(w, 0, s, 0, u);
+    _invntt(w);
+    for (int i = 0; i < 256; i++) {
+      w[i] = v[i] - w[i];
+    }
+    _reduce(w);
+    $polyToMsg(m, w);
+  }
 
-  // SHAKE256 as the PRF of FIPS 203: eta * 64 output bytes
-  static const Shake256 _prf128 = Shake256(128);
-  static const Shake256 _prf192 = Shake256(192);
-
-  /// Expands [rho] into the `k x k` matrix A (or its transpose) by rejection
-  /// sampling on SHAKE128 output. Ported from `gen_matrix` (indcpa.c).
+  /// Expands `rho` in [seed] bytes 0..31 into the `k x k` matrix A (or its
+  /// transpose) by rejection sampling on SHAKE128 output: `SampleNTT` of
+  /// FIPS 203 Algorithm 7, ported from `gen_matrix` (indcpa.c).
   ///
-  /// One sink is reused across all entries via `reset()`; each `$update()`
-  /// squeezes the next `blockLength` (168) bytes into `buffer`. Only that
-  /// prefix of the 200-byte state buffer is squeezed output.
-  void _genMatrix(Int16List a, Uint8List rho, bool transposed) {
-    int i, j, ctr, off;
+  /// [seed] holds 34 bytes, the last two set per entry. One sink serves
+  /// every entry through `reset()`; each `$update()` squeezes the next
+  /// `blockLength` (168) bytes into the start of its `buffer`.
+  void _sampleMatrix(Int16List a, Uint8List seed, bool transposed) {
+    int i, j, n, off;
     final xof = const Shake128(0).createSink();
-    final xy = Uint8List(2);
     for (i = 0; i < k; ++i) {
       for (j = 0; j < k; ++j) {
-        if (transposed) {
-          xy[0] = i;
-          xy[1] = j;
-        } else {
-          xy[0] = j;
-          xy[1] = i;
-        }
+        seed[32] = transposed ? i : j;
+        seed[33] = transposed ? j : i;
         xof.reset();
-        xof.add(rho);
-        xof.add(xy);
+        xof.add(seed);
         xof.$finalize();
         off = (i * k + j) << 8;
-        ctr = $rejUniform(a, off, 0, xof.buffer, xof.blockLength);
-        while (ctr < 256) {
+        n = $rejUniform(a, off, 0, xof.buffer, xof.blockLength);
+        while (n < 256) {
           xof.$update();
-          ctr = $rejUniform(a, off, ctr, xof.buffer, xof.blockLength);
+          n = $rejUniform(a, off, n, xof.buffer, xof.blockLength);
         }
       }
     }
   }
+}
 
-  /// Samples a CBD polynomial at [off] using `PRF(seed, nonce)`.
-  /// [seed33] is a 33-byte scratch holding the seed in bytes 0..31;
-  /// byte 32 is overwritten with [nonce].
-  void _getNoise(Int16List r, int off, Uint8List seed33, int nonce, int eta) {
-    seed33[32] = nonce;
-    final buf = (eta == 3 ? _prf192 : _prf128).convert(seed33).bytes;
-    $cbd(r, off, buf, eta);
-  }
-
-  /// K-PKE key generation from the 32-byte seed [d], writing the public key
-  /// into [ek] and the secret key into [dk].
-  ///
-  /// Ported from `indcpa_keypair_derand` (indcpa.c); note the FIPS 203
-  /// domain separation `(rho, sigma) = G(d || k)`.
-  void $keygen(Uint8List d, Uint8List ek, Uint8List dk) {
-    int i, nonce;
-
-    final gin = Uint8List(33);
-    gin.setRange(0, 32, d);
-    gin[32] = k;
-    final g = sha3_512.convert(gin).bytes;
-    final rho = Uint8List.sublistView(g, 0, 32);
-    final seed33 = Uint8List(33); // sigma || nonce
-    seed33.setRange(0, 32, g, 32);
-
-    final a = Int16List((k * k) << 8);
-    _genMatrix(a, rho, false);
-
-    nonce = 0;
-    final skpv = Int16List(k << 8);
-    final e = Int16List(k << 8);
-    for (i = 0; i < k; ++i) {
-      _getNoise(skpv, i << 8, seed33, nonce++, eta1);
+/// Samples every polynomial of [r] from the centered binomial distribution
+/// with parameter [eta], the `i`-th from `PRF(sigma, nonce + i)`:
+/// `SamplePolyCBD` of FIPS 203 Algorithm 8. [seed] holds `sigma` in bytes
+/// 0..31; byte 32 is overwritten with each nonce.
+///
+/// The PRF is SHAKE256 with `64 * eta` output bytes. One sink serves every
+/// polynomial through `reset()`, as in `_sampleMatrix`. The 128 bytes of
+/// eta 2 fit in the first 136-byte block of its `buffer`; the 192 bytes of
+/// eta 3 take a second block.
+void _sampleNoise(Int16List r, Uint8List seed, int nonce, int eta) {
+  final prf = const Shake256(0).createSink();
+  final out = eta == 3 ? Uint8List(192) : prf.buffer;
+  for (int off = 0; off < r.length; off += 256) {
+    seed[32] = nonce++;
+    prf.reset();
+    prf.add(seed, 0, 33);
+    prf.$finalize();
+    if (eta == 3) {
+      out.setRange(0, 136, prf.buffer);
+      prf.$update();
+      out.setRange(136, 192, prf.buffer);
     }
-    for (i = 0; i < k; ++i) {
-      _getNoise(e, i << 8, seed33, nonce++, eta1);
-    }
-
-    for (i = 0; i < k; ++i) {
-      $ntt(skpv, i << 8);
-    }
-    for (i = 0; i < k; ++i) {
-      $ntt(e, i << 8);
-    }
-
-    final pkpv = Int16List(k << 8);
-    for (i = 0; i < k; ++i) {
-      $basemulAcc(pkpv, i << 8, a, (i * k) << 8, skpv, 0, k);
-      $toMont(pkpv, i << 8);
-    }
-    $add(pkpv, 0, e, 0, k << 8);
-    $reduce(pkpv, 0, k << 8);
-
-    for (i = 0; i < k; ++i) {
-      $polyToBytes(dk, i * 384, skpv, i << 8);
-    }
-    for (i = 0; i < k; ++i) {
-      $polyToBytes(ek, i * 384, pkpv, i << 8);
-    }
-    ek.setRange(384 * k, 384 * k + 32, rho);
-  }
-
-  /// K-PKE encryption of the 32-byte message [m] under the public key [ek],
-  /// with all randomness derived from the 32-byte seed [coins]; writes the
-  /// ciphertext into [ct]. Ported from `indcpa_enc` (indcpa.c).
-  void $encrypt(Uint8List ek, Uint8List m, Uint8List coins, Uint8List ct) {
-    int i, nonce;
-
-    final pkpv = Int16List(k << 8);
-    for (i = 0; i < k; ++i) {
-      $polyFromBytes(pkpv, i << 8, ek, i * 384);
-    }
-    final rho = Uint8List.sublistView(ek, 384 * k, 384 * k + 32);
-
-    final kp = Int16List(256);
-    $polyFromMsg(kp, 0, m, 0);
-
-    final at = Int16List((k * k) << 8);
-    _genMatrix(at, rho, true);
-
-    final seed33 = Uint8List(33);
-    seed33.setRange(0, 32, coins);
-
-    // nonce order is KAT-critical: sp gets 0..k-1 (eta1), ep gets k..2k-1
-    // (eta2), epp gets 2k (eta2)
-    nonce = 0;
-    final sp = Int16List(k << 8);
-    final ep = Int16List(k << 8);
-    final epp = Int16List(256);
-    for (i = 0; i < k; ++i) {
-      _getNoise(sp, i << 8, seed33, nonce++, eta1);
-    }
-    for (i = 0; i < k; ++i) {
-      _getNoise(ep, i << 8, seed33, nonce++, 2);
-    }
-    _getNoise(epp, 0, seed33, nonce++, 2);
-
-    for (i = 0; i < k; ++i) {
-      $ntt(sp, i << 8);
-    }
-
-    final b = Int16List(k << 8);
-    for (i = 0; i < k; ++i) {
-      $basemulAcc(b, i << 8, at, (i * k) << 8, sp, 0, k);
-    }
-    final v = Int16List(256);
-    $basemulAcc(v, 0, pkpv, 0, sp, 0, k);
-
-    for (i = 0; i < k; ++i) {
-      $invntt(b, i << 8);
-    }
-    $invntt(v, 0);
-
-    $add(b, 0, ep, 0, k << 8);
-    $add(v, 0, epp, 0, 256);
-    $add(v, 0, kp, 0, 256);
-    $reduce(b, 0, k << 8);
-    $reduce(v, 0, 256);
-
-    if (du == 10) {
-      $vecCompress10(ct, 0, b, k);
-      $polyCompress4(ct, 320 * k, v, 0);
-    } else {
-      $vecCompress11(ct, 0, b, k);
-      $polyCompress5(ct, 352 * k, v, 0);
-    }
-  }
-
-  /// K-PKE decryption of the ciphertext [ct] under the secret key [dk],
-  /// writing the 32-byte message into [m].
-  /// Ported from `indcpa_dec` (indcpa.c).
-  void $decrypt(Uint8List dk, Uint8List ct, Uint8List m) {
-    int i;
-
-    final b = Int16List(k << 8);
-    final v = Int16List(256);
-    if (du == 10) {
-      $vecDecompress10(b, ct, 0, k);
-      $polyDecompress4(v, 0, ct, 320 * k);
-    } else {
-      $vecDecompress11(b, ct, 0, k);
-      $polyDecompress5(v, 0, ct, 352 * k);
-    }
-
-    final skpv = Int16List(k << 8);
-    for (i = 0; i < k; ++i) {
-      $polyFromBytes(skpv, i << 8, dk, i * 384);
-    }
-
-    for (i = 0; i < k; ++i) {
-      $ntt(b, i << 8);
-    }
-    final mp = Int16List(256);
-    $basemulAcc(mp, 0, skpv, 0, b, 0, k);
-    $invntt(mp, 0);
-
-    $subFrom(mp, 0, v, 0, 256); // mp = v - mp
-    $reduce(mp, 0, 256);
-    $polyToMsg(m, 0, mp, 0);
+    _cbd(r, off, out, eta);
   }
 }

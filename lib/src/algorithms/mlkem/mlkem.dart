@@ -1,16 +1,7 @@
 // Copyright (c) 2026, Sudipto Chandra
 // All rights reserved. Check LICENSE file for details.
 
-import 'dart:typed_data';
-
-import 'package:hashlib/hashlib.dart'
-    show HashDigest, Shake256, sha3_256, sha3_512;
-import 'package:hashlib/random.dart' show randomBytes;
-
-import '../../core/kem.dart';
-import '../../utils/typed_data.dart';
-import 'arith.dart';
-import 'kpke.dart';
+part of '../../mlkem.dart';
 
 /// ML-KEM is a Module-Lattice-Based Key Encapsulation Mechanism, the primary
 /// post-quantum key-establishment scheme standardized by NIST. Two parties
@@ -41,18 +32,16 @@ final class MLKEM extends KEMBase {
   /// The `d_v` ciphertext compression parameter
   final int dv;
 
-  final KPKE _pke;
-
-  const MLKEM._(this.k, this.eta1, this.du, this.dv, this._pke);
+  const MLKEM._(this.k, this.eta1, this.du, this.dv);
 
   /// ML-KEM-512 (FIPS 203, security category 1)
-  factory MLKEM.kem512() => const MLKEM._(2, 3, 10, 4, KPKE(2, 3, 10, 4));
+  factory MLKEM.kem512() => const MLKEM._(2, 3, 10, 4);
 
   /// ML-KEM-768 (FIPS 203, security category 3)
-  factory MLKEM.kem768() => const MLKEM._(3, 2, 10, 4, KPKE(3, 2, 10, 4));
+  factory MLKEM.kem768() => const MLKEM._(3, 2, 10, 4);
 
   /// ML-KEM-1024 (FIPS 203, security category 5)
-  factory MLKEM.kem1024() => const MLKEM._(4, 2, 11, 5, KPKE(4, 2, 11, 5));
+  factory MLKEM.kem1024() => const MLKEM._(4, 2, 11, 5);
 
   @override
   String get name => 'ML-KEM-${k << 8}';
@@ -82,28 +71,17 @@ final class MLKEM extends KEMBase {
   /// Throws [ArgumentError] if a provided [seed] is not [seedSize] bytes.
   @override
   KEMKeyPair keygen({List<int>? seed}) {
-    final s = seed == null
+    final dz = seed == null
         ? randomBytes(seedSize)
         : validateLength('seed', seed, {seedSize});
-    return $keygen(
-      Uint8List.sublistView(s, 0, 32),
-      Uint8List.sublistView(s, 32, 64),
-    );
-  }
-
-  /// `ML-KEM.KeyGen_internal(d, z)` of FIPS 203 (Algorithm 16).
-  ///
-  /// Exposed for test vectors; use [keygen] instead.
-  KEMKeyPair $keygen(List<int> d, List<int> z) {
-    final d8 = validateLength('d', d, {32});
-    final z8 = validateLength('z', z, {32});
+    // ML-KEM.KeyGen_internal(d, z), FIPS 203 Algorithm 16:
+    // dk = dk_PKE || ek || H(ek) || z
     final ek = Uint8List(encapsulationKeySize);
     final dk = Uint8List(decapsulationKeySize);
-    // dk = dk_PKE || ek || H(ek) || z
-    _pke.$keygen(d8, ek, dk);
+    _pkeKeygen(dz, ek, dk);
     dk.setRange(384 * k, 768 * k + 32, ek);
     dk.setRange(768 * k + 32, 768 * k + 64, sha3_256.convert(ek).bytes);
-    dk.setRange(768 * k + 64, 768 * k + 96, z8);
+    dk.setRange(768 * k + 64, 768 * k + 96, dz, 32);
     return KEMKeyPair(ek, dk);
   }
 
@@ -115,26 +93,20 @@ final class MLKEM extends KEMBase {
   /// FIPS 203 Section 7.2.
   @override
   KEMSecret encaps(List<int> encapsulationKey) =>
-      $encaps(encapsulationKey, randomBytes(32));
+      _encaps(encapsulationKey, randomBytes(32));
 
-  /// `ML-KEM.Encaps_internal(ek, m)` of FIPS 203 (Algorithm 17).
-  ///
-  /// Exposed for test vectors; use [encaps] instead, which draws [m] from a
-  /// secure random generator as the standard requires.
-  KEMSecret $encaps(List<int> encapsulationKey, List<int> m) {
+  /// `ML-KEM.Encaps_internal(ek, m)`, FIPS 203 Algorithm 17.
+  KEMSecret _encaps(List<int> encapsulationKey, List<int> m) {
     final ek = validateLength(
         'encapsulationKey', encapsulationKey, {encapsulationKeySize});
-    final m8 = validateLength('m', m, {32});
+    final mh = Uint8List(64)..setRange(0, 32, validateLength('m', m, {32}));
     _checkModulus(ek);
     // (K, r) = G(m || H(ek))
-    final buf = Uint8List(64);
-    buf.setRange(0, 32, m8);
-    buf.setRange(32, 64, sha3_256.convert(ek).bytes);
-    final kr = sha3_512.convert(buf).bytes;
+    mh.setRange(32, 64, sha3_256.convert(ek).bytes);
+    final kr = sha3_512.convert(mh).bytes;
     final ct = Uint8List(cipherTextSize);
-    _pke.$encrypt(ek, m8, Uint8List.sublistView(kr, 32, 64), ct);
-    final ss = Uint8List.fromList(Uint8List.sublistView(kr, 0, 32));
-    return KEMSecret(ct, HashDigest(ss));
+    _pkeEncrypt(ek, 0, mh, kr, ct);
+    return KEMSecret(ct, HashDigest(kr.sublist(0, 32)));
   }
 
   /// Recovers the shared secret from the [cipherText] using the
@@ -142,46 +114,45 @@ final class MLKEM extends KEMBase {
   ///
   /// A [cipherText] of valid length that was not produced for this key never
   /// throws; per FIPS 203 implicit rejection it yields a pseudo-random
-  /// secret that does not match the sender's. This method does not perform
-  /// the optional `H(ek)` consistency check of Section 7.1 on imported
-  /// decapsulation keys; validate imported keys separately.
+  /// secret that does not match the sender's.
   ///
   /// Throws [ArgumentError] if the [decapsulationKey] or [cipherText]
-  /// lengths are wrong.
+  /// lengths are wrong, or if the [decapsulationKey] fails the hash check of
+  /// FIPS 203 Section 7.3: the hash of its encapsulation key that it stores
+  /// must match, which a key changed after [keygen] fails.
   @override
   HashDigest decaps(List<int> decapsulationKey, List<int> cipherText) {
-    // TODO: add a key-import validation API covering the H(ek) consistency
-    // and modulus checks of FIPS 203 Section 7.1 in a future release.
     final dk = validateLength(
         'decapsulationKey', decapsulationKey, {decapsulationKeySize});
     final ct = validateLength('cipherText', cipherText, {cipherTextSize});
-    final dkPke = Uint8List.sublistView(dk, 0, 384 * k);
-    final ek = Uint8List.sublistView(dk, 384 * k, 768 * k + 32);
-    final h = Uint8List.sublistView(dk, 768 * k + 32, 768 * k + 64);
-    final z = Uint8List.sublistView(dk, 768 * k + 64, 768 * k + 96);
+    // ML-KEM.Decaps_internal(dk, c), FIPS 203 Algorithm 18, with
+    // dk = dk_PKE || ek || h || z.
+    final ek = 384 * k, h = 768 * k + 32, z = h + 32;
+    if (!(sha3_256.createSink()..add(dk, ek, h))
+        .digest()
+        .isEqual(Uint8List.sublistView(dk, h, z))) {
+      throw ArgumentError('hash check failed', 'decapsulationKey');
+    }
 
     // (K', r') = G(m' || h)
-    final buf = Uint8List(64);
-    _pke.$decrypt(dkPke, ct, buf);
-    buf.setRange(32, 64, h);
-    final kr = sha3_512.convert(buf).bytes;
+    final mh = Uint8List(64);
+    _pkeDecrypt(dk, ct, mh);
+    mh.setRange(32, 64, dk, h);
+    final kr = sha3_512.convert(mh).bytes;
 
     // re-encrypt and compare in constant time
-    final cmp = Uint8List(cipherTextSize);
-    _pke.$encrypt(
-        ek,
-        Uint8List.sublistView(buf, 0, 32), //
-        Uint8List.sublistView(kr, 32, 64),
-        cmp);
-    final fail = $verify(ct, cmp, cipherTextSize);
+    final c = Uint8List(cipherTextSize);
+    _pkeEncrypt(dk, ek, mh, kr, c);
+    final fail = _verify(ct, c);
 
-    // rejection key K-bar = J(z || ct), computed unconditionally; the real
+    // rejection key K-bar = J(z || c), computed unconditionally; the real
     // key overwrites it via a branch-free conditional move on success
-    final sink = const Shake256(32).createSink();
-    sink.add(z);
-    sink.add(ct);
-    final ss = sink.digest().bytes;
-    _cmov(ss, kr, 32, 1 - fail);
+    final ss = (const Shake256(32).createSink()
+          ..add(dk, z)
+          ..add(ct))
+        .digest()
+        .bytes;
+    _cmov(ss, kr, 1 - fail);
     return HashDigest(ss);
   }
 
@@ -199,14 +170,32 @@ final class MLKEM extends KEMBase {
       }
     }
   }
+}
 
-  /// Copies 32 bytes of [x] into [r] if `b` is 1, keeps [r] if `b` is 0,
-  /// without branching on `b`. Ported from `cmov` (verify.c).
-  static void _cmov(Uint8List r, Uint8List x, int len, int b) {
-    int i;
-    b = -b;
-    for (i = 0; i < len; i++) {
-      r[i] ^= b & (r[i] ^ x[i]);
-    }
+/// `ML-KEM.Encaps_internal(ek, m)` of FIPS 203 (Algorithm 17), with the
+/// message [m] given: a hook for known-answer tests. Applications call
+/// [MLKEM.encaps], which draws [m] from a secure random generator as the
+/// standard requires.
+KEMSecret $encapsInternal(MLKEM kem, List<int> encapsulationKey, List<int> m) =>
+    kem._encaps(encapsulationKey, m);
+
+/// Returns 0 if the equal-length [a] and [b] are equal, 1 otherwise, in
+/// constant time. Ported from `verify` (verify.c): the loop never exits
+/// early, and `r | -r` sets the sign bit, read as bit 31 on every platform,
+/// whenever `r` in `[0, 255]` is not zero.
+int _verify(Uint8List a, Uint8List b) {
+  int i, r = 0;
+  for (i = 0; i < a.length; i++) {
+    r |= a[i] ^ b[i];
+  }
+  return ((r | -r) >> 31) & 1;
+}
+
+/// Copies the 32 bytes of [x] into [r] if [b] is 1 and keeps [r] if it is 0,
+/// without branching on [b]. Ported from `cmov` (verify.c).
+void _cmov(Uint8List r, Uint8List x, int b) {
+  b = -b;
+  for (int i = 0; i < 32; i++) {
+    r[i] ^= b & (r[i] ^ x[i]);
   }
 }

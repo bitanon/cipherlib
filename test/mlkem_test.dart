@@ -6,8 +6,9 @@ import 'dart:typed_data';
 import 'package:cipherlib/cipherlib.dart';
 import 'package:cipherlib/codecs.dart';
 import 'package:cipherlib/hashlib.dart' show HashDigest;
-import 'package:cipherlib/src/algorithms/mlkem/mlkem_core.dart'
+import 'package:cipherlib/src/mlkem.dart'
     show
+        $encapsInternal,
         $polyCompress4,
         $polyCompress5,
         $polyDecompress4,
@@ -123,19 +124,14 @@ void main() {
       // (see fixtures/mlkem_keygen_vectors.dart)
       for (final kem in levels) {
         for (final tc in keygenVectors[kem]!) {
+          // KeyGen_internal(d, z) is keygen with seed = d || z
           final d = fromHex(tc['d']!);
           final z = fromHex(tc['z']!);
-          final keys = kem.$keygen(d, z);
+          final keys = kem.keygen(seed: [...d, ...z]);
           expect(toHex(keys.encapsulationKey), equalsIgnoringCase(tc['ek']!),
               reason: '${kem.name} tcId: ${tc['tcId']} (ek)');
           expect(toHex(keys.decapsulationKey), equalsIgnoringCase(tc['dk']!),
               reason: '${kem.name} tcId: ${tc['tcId']} (dk)');
-          // the public API accepts the same vector as seed = d || z
-          final seeded = kem.keygen(seed: [...d, ...z]);
-          expect(seeded.encapsulationKey, equals(keys.encapsulationKey),
-              reason: '${kem.name} tcId: ${tc['tcId']} (seed)');
-          expect(seeded.decapsulationKey, equals(keys.decapsulationKey),
-              reason: '${kem.name} tcId: ${tc['tcId']} (seed)');
         }
       }
     });
@@ -146,7 +142,7 @@ void main() {
         for (final tc in encapsVectors[kem]!) {
           final ek = fromHex(tc['ek']!);
           final m = fromHex(tc['m']!);
-          final enc = kem.$encaps(ek, m);
+          final enc = $encapsInternal(kem, ek, m);
           expect(toHex(enc.cipherText), equalsIgnoringCase(tc['c']!),
               reason: '${kem.name} tcId: ${tc['tcId']} (c)');
           expect(enc.sharedSecret.hex(), equalsIgnoringCase(tc['k']!),
@@ -229,8 +225,8 @@ void main() {
     test('same (ek, m) produces identical encapsulation', () {
       final keys = kem768.keygen();
       final m = List.generate(32, (i) => 32 - i);
-      final a = kem768.$encaps(keys.encapsulationKey, m);
-      final b = kem768.$encaps(keys.encapsulationKey, m);
+      final a = $encapsInternal(kem768, keys.encapsulationKey, m);
+      final b = $encapsInternal(kem768, keys.encapsulationKey, m);
       expect(a.cipherText, equals(b.cipherText));
       expect(a.sharedSecret.isEqual(b.sharedSecret), isTrue);
     });
@@ -315,28 +311,28 @@ void main() {
     }
 
     test('ByteEncode12/ByteDecode12 is lossless over 0..q-1', () {
-      sweep(384, (o, b) => $polyToBytes(b, 0, o, 0),
-          (b, out) => $polyFromBytes(out, 0, b, 0), 0);
+      sweep(384, (o, b) => $polyToBytes(b, o),
+          (b, out) => $polyFromBytes(out, b, 0), 0);
     });
     test('Compress/Decompress d=4 within the error bound', () {
       // ceil(3329 / 2^5) = 105
-      sweep(128, (o, b) => $polyCompress4(b, 0, o, 0),
-          (b, out) => $polyDecompress4(out, 0, b, 0), 105);
+      sweep(128, (o, b) => $polyCompress4(b, 0, o),
+          (b, out) => $polyDecompress4(out, b, 0), 105);
     });
     test('Compress/Decompress d=5 within the error bound', () {
       // ceil(3329 / 2^6) = 53
-      sweep(160, (o, b) => $polyCompress5(b, 0, o, 0),
-          (b, out) => $polyDecompress5(out, 0, b, 0), 53);
+      sweep(160, (o, b) => $polyCompress5(b, 0, o),
+          (b, out) => $polyDecompress5(out, b, 0), 53);
     });
     test('Compress/Decompress d=10 within the error bound', () {
       // ceil(3329 / 2^11) = 2
-      sweep(320, (o, b) => $vecCompress10(b, 0, o, 1),
-          (b, out) => $vecDecompress10(out, b, 0, 1), 2);
+      sweep(320, (o, b) => $vecCompress10(b, o),
+          (b, out) => $vecDecompress10(out, b), 2);
     });
     test('Compress/Decompress d=11 within the error bound', () {
       // ceil(3329 / 2^12) = 1
-      sweep(352, (o, b) => $vecCompress11(b, 0, o, 1),
-          (b, out) => $vecDecompress11(out, b, 0, 1), 1);
+      sweep(352, (o, b) => $vecCompress11(b, o),
+          (b, out) => $vecDecompress11(out, b), 1);
     });
     test('poly message encode/decode round trip', () {
       // FIPS 203 Compress_1 / Decompress_1: a bit maps to 0 or 1665 and back.
@@ -349,8 +345,8 @@ void main() {
         List.generate(32, (i) => (i * i * 91 + 13) & 0xFF),
       ]) {
         final m = Uint8List.fromList(msg);
-        $polyFromMsg(poly, 0, m, 0);
-        $polyToMsg(out, 0, poly, 0);
+        $polyFromMsg(poly, m);
+        $polyToMsg(out, poly);
         expect(out, equals(m), reason: toHex(m));
       }
     });
@@ -372,36 +368,15 @@ void main() {
       }
     });
 
-    test('The d and z seeds should be 32 bytes each', () {
-      final ok = Uint8List(32);
-      expect(() => kem512.$keygen(ok, ok), returnsNormally);
-      expect(
-          () => kem512.$keygen(Uint8List(31), ok),
-          throwsWith<ArgumentError>(
-              'Invalid argument (d): length must be 32 bytes: 31'));
-      expect(
-          () => kem512.$keygen(Uint8List(33), ok),
-          throwsWith<ArgumentError>(
-              'Invalid argument (d): length must be 32 bytes: 33'));
-      expect(
-          () => kem512.$keygen(ok, Uint8List(31)),
-          throwsWith<ArgumentError>(
-              'Invalid argument (z): length must be 32 bytes: 31'));
-      expect(
-          () => kem512.$keygen(ok, Uint8List(33)),
-          throwsWith<ArgumentError>(
-              'Invalid argument (z): length must be 32 bytes: 33'));
-    });
-
     test('The m seed should be 32 bytes', () {
       final ek = kem512.keygen().encapsulationKey;
-      expect(() => kem512.$encaps(ek, Uint8List(32)), returnsNormally);
+      expect(() => $encapsInternal(kem512, ek, Uint8List(32)), returnsNormally);
       expect(
-          () => kem512.$encaps(ek, Uint8List(31)),
+          () => $encapsInternal(kem512, ek, Uint8List(31)),
           throwsWith<ArgumentError>(
               'Invalid argument (m): length must be 32 bytes: 31'));
       expect(
-          () => kem512.$encaps(ek, Uint8List(33)),
+          () => $encapsInternal(kem512, ek, Uint8List(33)),
           throwsWith<ArgumentError>(
               'Invalid argument (m): length must be 32 bytes: 33'));
     });
@@ -467,6 +442,31 @@ void main() {
           () => kem512.encaps(keys.encapsulationKey),
           throwsWith<ArgumentError>(
               'Invalid argument (encapsulationKey): length must be 800 bytes: 1184'));
+    });
+
+    test('decaps rejects a key that fails the hash check (FIPS 203, 7.3)', () {
+      for (final kem in levels) {
+        final k = kem.k;
+        final keys = kem.keygen();
+        final enc = kem.encaps(keys.encapsulationKey);
+        // dk = dk_PKE || ek || H(ek) || z: flip one bit at each end of ek
+        // and of the stored hash
+        for (final at in [384 * k, 768 * k + 31, 768 * k + 32, 768 * k + 63]) {
+          final dk = Uint8List.fromList(keys.decapsulationKey);
+          dk[at] ^= 1;
+          expect(
+              () => kem.decaps(dk, enc.cipherText),
+              throwsWith<ArgumentError>(
+                  'Invalid argument(s) (decapsulationKey): hash check failed'),
+              reason: '${kem.name} [byte: $at]');
+        }
+        // dk_PKE is outside the hash: a change there is implicit rejection
+        final dk = Uint8List.fromList(keys.decapsulationKey);
+        dk[0] ^= 1;
+        expect(
+            kem.decaps(dk, enc.cipherText).isEqual(enc.sharedSecret), isFalse,
+            reason: kem.name);
+      }
     });
 
     test('encaps rejects a coefficient >= q (FIPS 203, section 7.2)', () {
