@@ -220,8 +220,8 @@ class ContextKem extends KEMBase {
   @override
   int get seedSize => inner.seedSize;
 
-  HashDigest _bind(HashDigest secret) =>
-      HashDigest(Uint8List.fromList(xor(secret.bytes, context.codeUnits)));
+  HashDigest _bind(HashDigest secret) => HashDigest(
+      Uint8List.fromList(XOR(context.codeUnits).encrypt(secret.bytes)));
 
   @override
   KEMKeyPair keygen({List<int>? seed}) {

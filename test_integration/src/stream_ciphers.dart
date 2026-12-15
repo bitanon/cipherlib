@@ -6,7 +6,8 @@ import 'cipher_api.dart';
 import 'harness.dart';
 
 /// ChaCha20, XChaCha20, Salsa20, XSalsa20 and XOR: every nonce size, the
-/// one-shot helper against the class, and the extended-nonce internals.
+/// one-shot helper against the class, and the extended-nonce internals. XOR
+/// has the 0.10 shape: `encrypt`, converters and `dispose`.
 Future<void> streamCiphersApi() async {
   await _chacha20();
   await _xchacha20();
@@ -131,8 +132,23 @@ Future<void> _xsalsa20() async {
 
 Future<void> _xor() async {
   section('XOR');
-  final key = bytes(7);
-  final ct = await streamCipherApi('XOR', () => XOR(key), data);
-  check('xor() == XOR', xor(data, key), ct);
-  check('XOR.key', XOR(key).key, key);
+  final cipher = XOR(bytes(7));
+  run('XOR.name', () => cipher.name);
+  final ct = run('XOR.encrypt', () => cipher.encrypt(data));
+  if (ct == null) return;
+  check('XOR.decrypt', cipher.decrypt(ct), data);
+  check('XOR.encryptor().convert', cipher.encryptor().convert(data), ct);
+  check('XOR.decryptor().convert', cipher.decryptor().convert(ct), data);
+  check(
+    'XOR.encryptor() (stream)',
+    await collect(chunked(data).transform(cipher.encryptor())),
+    ct,
+  );
+  check(
+    'XOR.decryptor() (stream)',
+    await collect(chunked(ct).transform(cipher.decryptor())),
+    data,
+  );
+  cipher.dispose();
+  checkThrows<StateError>('XOR.dispose', () => cipher.encrypt(data));
 }

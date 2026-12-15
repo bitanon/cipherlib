@@ -140,7 +140,7 @@ Blowfish and Twofish support 3 modes:
 
 | Algorithm | Public class and methods |    Source    |
 | --------- | ------------------------ | :----------: |
-| XOR       | `XOR`, `xor`             |  Wikipedia   |
+| XOR       | `XOR`                    |  Wikipedia   |
 | ChaCha20  | `ChaCha20`, `chacha20`   |   RFC-8439   |
 | XChaCha20 | `XChaCha20`, `xchacha20` |  libsodium   |
 | Salsa20   | `Salsa20`, `salsa20`     | Snuffle-2005 |

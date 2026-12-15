@@ -8,7 +8,14 @@ export 'blowfish.dart';
 export 'chacha20.dart';
 export 'chacha20_poly1305.dart';
 export 'core/aes.dart';
-export 'core/cipher.dart';
+export 'core/cipher.dart'
+    show
+        Cipher,
+        CipherBase,
+        CipherPair,
+        SaltedCipher,
+        StreamCipher,
+        StreamCipherPair;
 export 'core/kem.dart';
 export 'mlkem.dart' show MLKEM;
 export 'salsa20.dart';
@@ -18,6 +25,6 @@ export 'twofish.dart';
 export 'utils/nonce.dart';
 export 'xchacha20.dart';
 export 'xchacha20_poly1305.dart';
-export 'xor.dart';
+export 'xor.dart' show XOR;
 export 'xsalsa20.dart';
 export 'xsalsa20_poly1305.dart';

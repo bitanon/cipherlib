@@ -326,7 +326,7 @@ void main() {
                   (BigInt.one << (8 * (15 - cipher.iv.length)))) {
             continue;
           }
-          if (cipher is CipherPair) {
+          if (cipher is CipherPair || cipher is XOR) {
             encrypted = cipher.encrypt(message);
             decrypted = cipher.decrypt(encrypted);
           } else {

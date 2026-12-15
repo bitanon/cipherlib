@@ -109,3 +109,46 @@ abstract class StreamCipherPair<E extends StreamCipher, D extends StreamCipher>
     extends CipherPair<E, D> {
   const StreamCipherPair();
 }
+
+// ------------------------------------------------------------
+// CipherSink
+// ------------------------------------------------------------
+
+/// One message run through a cipher's `Converter` in chunks: what its
+/// `startChunkedConversion` returns, and so what `bind` and
+/// `Stream.transform` feed.
+///
+/// [add] passes the output of each input chunk to the sink it writes to, as
+/// one list, and skips an empty one. [close] passes the output that ends
+/// the message, if there is any, then closes that sink. A cipher's sink
+/// keeps only what the message needs between chunks, such as a key
+/// position, a partial block or a running tag.
+abstract class CipherSink implements Sink<List<int>> {
+  CipherSink(this._output);
+
+  final Sink<Uint8List> _output;
+
+  /// Returns the output for [chunk], which may be empty.
+  Uint8List $process(List<int> chunk);
+
+  /// Returns the output that ends the message, such as a padded last block
+  /// or a tag, or `null` if there is none.
+  Uint8List? $finish() => null;
+
+  @override
+  void add(List<int> chunk) {
+    final out = $process(chunk);
+    if (out.isNotEmpty) _output.add(out);
+  }
+
+  @override
+  void close() {
+    final out = $finish();
+    if (out != null && out.isNotEmpty) _output.add(out);
+    _output.close();
+  }
+}
+
+/// Throws the [StateError] of a keyed object used after its `dispose()`.
+@pragma('vm:never-inline')
+Never disposedError() => throw StateError('The cipher is disposed');

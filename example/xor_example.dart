@@ -6,8 +6,10 @@ void main() {
   final key = randomBytes(16);
   final plain = toUtf8('quick reversible masking');
 
-  final masked = xor(plain, key);
-  final unmasked = xor(masked, key);
+  final cipher = XOR(key);
+  final masked = cipher.encrypt(plain);
+  final unmasked = cipher.decrypt(masked);
+  cipher.dispose();
 
   print('XOR');
   print('key    : ${toHex(key)}');

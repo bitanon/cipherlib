@@ -1,16 +1,10 @@
 // Copyright (c) 2023, Sudipto Chandra
 // All rights reserved. Check LICENSE file for details.
 
-import 'dart:typed_data' show Uint8List;
+import 'dart:convert' show Converter;
+import 'dart:typed_data';
 
-import 'algorithms/xor.dart';
+import 'core/cipher.dart' show CipherSink, disposedError;
+import 'utils/wipe.dart';
 
-export 'algorithms/xor.dart' show XOR;
-
-/// Apply [XOR] cipher to the [message] using the [key].
-///
-/// Both the encryption and decryption can be done using this same method.
-///
-/// **WARNING**: This is not intended to be used for security purposes.
-@pragma('vm:prefer-inline')
-Uint8List xor(List<int> message, List<int> key) => XOR(key).convert(message);
+part 'algorithms/xor.dart';

@@ -14,6 +14,7 @@ where the two disagree.
 | AES mode | `benchmark/aes_cbc.dart` | size + key size arguments |
 | Blowfish / Twofish mode | `benchmark/blowfish_cbc.dart`, `twofish_cbc.dart` | size + key size arguments |
 | KEM | `benchmark/mlkem.dart` | one class per operation (keygen, encaps, decaps) |
+| Stream path | `benchmark/streams.dart` | a suite per cipher on the 0.10 converters: `one-shot` and `stream` rows, 1 MiB in 64 KiB chunks; not in BENCHMARK.md |
 
 - **Peers:** `pointycastle`, `cryptography` (async: every class in that
   file is an `AsyncBenchmark`), `pqcrypto`. XOR, the Salsa20 family, PCBC
@@ -80,6 +81,8 @@ maintainer asks.
 - **Signal:** beyond ±5% on 1 MiB inputs is signal; 32 B numbers are noisy.
 - **Shared code:** a change to `lib/src/utils/` or a block-mode base class
   affects every mode on it; benchmark AES-CBC, AES-GCM and ChaCha20 at least.
+- **Streams:** a change to a converter or `CipherSink` also runs
+  `benchmark/streams.dart`; the stream row stays within 15% of one-shot.
 - **Web-only code:** the ML-KEM 32-bit arithmetic (`mlkem/arith_32bit.dart`)
   runs only on the web; for a change there, measure on node.
 - **Proof:** `dart test -p vm` (every KAT) and `dart test -p node`.

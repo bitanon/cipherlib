@@ -19,7 +19,7 @@ class CipherlibBenchmark extends SyncBenchmark {
 
   @override
   Object? run() {
-    return XOR(key).convert(input);
+    return XOR(key).encrypt(input);
   }
 }
 

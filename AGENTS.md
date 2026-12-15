@@ -46,10 +46,10 @@ Layout:
 - `lib/src/<family>.dart`: barrel (`export ... show X` + one-shot function);
   `lib/src/cipherlib_base.dart` exports every barrel. A new symbol is public
   only after all three steps; keep `show`/export lists alphabetical.
-  `mlkem.dart` is instead one library: its parts are
-  `algorithms/mlkem/{mlkem,kpke,mlkem_core}.dart`, the arith twins stay
+  `mlkem.dart` and `xor.dart` are instead one library each, with parts:
+  `algorithms/mlkem/{mlkem,kpke,mlkem_core}.dart` (the arith twins stay
   separate libraries for the conditional import, and tests import its `$`
-  hooks from `src`.
+  hooks from `src`) and `algorithms/xor.dart`.
 - `test/` (layout in `.claude/testing-notes.md`; `fixtures/` for bulk
   vectors), `test_integration/` (separate
   package: a consumer app that calls every public API element),
@@ -136,7 +136,8 @@ private helpers (`_rotl32` is duplicated per file on purpose) → the class.
 
 | Situation | Extend/mix | Example |
 | --- | --- | --- |
-| Same transform both ways (keystream XOR) | `StreamCipher` (+ `SaltedCipher` if IV) | `ChaCha20`, `XOR`, AES-CTR/CFB/OFB |
+| 0.10 shape: keyed object, `encrypt`/`decrypt`, `encryptor()`/`decryptor()` converters, `dispose()` | nothing; each converter's chunked sink extends `CipherSink` | `XOR` |
+| Same transform both ways (keystream XOR) | `StreamCipher` (+ `SaltedCipher` if IV) | `ChaCha20`, AES-CTR/CFB/OFB |
 | Encrypt ≠ decrypt | `CipherPair`/`StreamCipherPair` with `...Encrypt`/`...Decrypt` | AES-CBC/ECB/GCM/IGE/PCBC/XTS |
 | Authenticated | `AEADStreamCipher<Cipher, Poly1305>` | `ChaCha20Poly1305` |
 

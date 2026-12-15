@@ -52,9 +52,21 @@ the wrong length are rejected. Bump to hashlib `^4.1.0`.
     `keygen(seed: [...d, ...z])` gives the same key pair. `encaps` draws
     `m` from a secure random generator, as FIPS 203 requires, so
     encapsulation with a chosen `m` is no longer public.
+  - `XOR` is a keyed object with `encrypt` and `decrypt`:
+    `XOR(key).convert(message)` and `xor(message, key)` ->
+    `XOR(key).encrypt(message)`. For streams, `encryptor()` and
+    `decryptor()` return a `Converter<List<int>, Uint8List>`:
+    `XOR(key).bind(stream)` -> `stream.transform(XOR(key).encryptor())`.
+    `dispose()` zeroes the cipher's copy of the key, and any later call
+    throws `StateError('The cipher is disposed')`. Removed: the `xor` function,
+    the `key` field, and the `kPos` argument of `convert`, which counted
+    32-bit words for a long message and bytes for a short one. `XOR` is no
+    longer a `StreamCipher`, so it has no `stream` extension.
 - ⚡ **Performance** (on the VM)
   - **ML-KEM**: key generation and encapsulation about 10% faster,
     decapsulation about 5% faster with the new hash check included.
+  - **XOR** streams about 9x faster: each chunk is XORed a word at a time,
+    and gives one output chunk.
 - 🐛 **Fixes**
   - An `ArgumentError` for a key, nonce, seed or ML-KEM input of the wrong
     length held the bytes themselves as its `invalidValue`, so logging the
