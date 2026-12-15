@@ -77,8 +77,8 @@ dart run tool/<cipher>_cache_gen.dart          # regenerate tables (stdout)
 ```
 
 Plain `dart test` adds node. Every `scripts/*.sh` has a `.bat` twin; change
-both. First coverage run: `sh scripts/globals.sh`. pana runs only in CI's
-release matrix. Tests needing `dart:io` get `@Tags(['vm-only'])`; tests that
+both. First coverage run: `sh scripts/globals.sh`. pana runs only in CI,
+on pushes and pull requests to main, not in the release run. Tests needing `dart:io` get `@Tags(['vm-only'])`; tests that
 need the stable SDK get `@Tags(['stable-only'])` (CI excludes them on 3.0
 and beta). Put `@Tags`/`@TestOn` on a `library;` directive.
 
