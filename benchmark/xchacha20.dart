@@ -52,7 +52,7 @@ class CryptographyBenchmark extends AsyncBenchmark {
   }
 }
 
-void main(List<String> args) => runMain(args, () async {
+Future<void> main(List<String> args) => microbench(args, () async {
       await measureSizes('XChaCha20', {
         'XChaCha20': (size) => [
               CipherlibBenchmark(size),

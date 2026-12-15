@@ -64,7 +64,7 @@ class PointyCastleBenchmark extends AsyncBenchmark {
   }
 }
 
-void main(List<String> args) => runMain(args, () async {
+Future<void> main(List<String> args) => microbench(args, () async {
       await measureSizes('Twofish / CBC', {
         for (final keySize in [16, 24, 32])
           'Twofish-${keySize * 8} / CBC': (size) => [

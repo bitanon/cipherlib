@@ -73,7 +73,7 @@ class PointyCastleBenchmark extends AsyncBenchmark {
   }
 }
 
-void main(List<String> args) => runMain(args, () async {
+Future<void> main(List<String> args) => microbench(args, () async {
       await measureSizes('ChaCha20', {
         'ChaCha20': (size) => [
               CipherlibBenchmark(size),

@@ -57,7 +57,7 @@ class PointyCastleBenchmark extends AsyncBenchmark {
   }
 }
 
-void main(List<String> args) => runMain(args, () async {
+Future<void> main(List<String> args) => microbench(args, () async {
       await measureSizes('Blowfish / CTR', {
         for (final keySize in [16, 32, 56])
           'Blowfish-${keySize * 8} / CTR': (size) => [

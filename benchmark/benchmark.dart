@@ -1,8 +1,6 @@
 // Copyright (c) 2023, Sudipto Chandra
 // All rights reserved. Check LICENSE file for details.
 
-import 'dart:io';
-
 import 'package:microbench/microbench.dart';
 
 import '_common.dart';
@@ -37,10 +35,10 @@ import 'xsalsa20_poly1305.dart' as xsalsa20poly1305;
 // Symmetric Cipher benchmarks
 // ---------------------------------------------------------------------
 
-/// The stream ciphers and their Poly1305 AEAD variants, each group with its
+/// The stream ciphers and their Poly1305 AEAD variants, each suite with its
 /// rows for a message of `size` bytes. cipherlib comes first in each, so it is
-/// the baseline of the ratios. A group is built only when its column is
-/// measured, so other groups' inputs do not stay live.
+/// the baseline of the ratios. A suite is built only when its column is
+/// measured, so other suites' inputs do not stay live.
 final streamCiphers = <String, List<Benchmark> Function(int size)>{
   "XOR": (size) => [
         xor.CipherlibBenchmark(size),
@@ -78,7 +76,7 @@ final streamCiphers = <String, List<Benchmark> Function(int size)>{
       ],
 };
 
-/// The AES modes, one group per key size, rows for a message of `size` bytes.
+/// The AES modes, one suite per key size, rows for a message of `size` bytes.
 final aesModes = <String, List<Benchmark> Function(int size)>{
   "AES-128 / CBC": (size) => [
         aes_cbc.CipherlibBenchmark(size, 16),
@@ -205,7 +203,7 @@ final aesModes = <String, List<Benchmark> Function(int size)>{
       ],
 };
 
-/// Blowfish and Twofish, one group per key size and mode.
+/// Blowfish and Twofish, one suite per key size and mode.
 final blockCiphers = <String, List<Benchmark> Function(int size)>{
   "Twofish-128 / ECB": (size) => [
         twofish_ecb.CipherlibBenchmark(size, 16),
@@ -300,9 +298,9 @@ void writeHeaders(StringSink out) {
 /// Writes every table. `scripts/benchmark.sh` runs it compiled, as
 /// `benchmark --full --format=html --out=BENCHMARK.md`; while developing,
 /// try `dart run benchmark/benchmark.dart --quick --filter=ChaCha20`, and
-/// `--verify` to check that the rows of each group return the same bytes.
-Future<void> main(List<String> args) => runMain(args, () async {
-      writeHeaders(BenchmarkSettings.current.out ?? stdout);
+/// `--verify` to check that the rows of each suite return the same bytes.
+Future<void> main(List<String> args) => microbench(args, () async {
+      writeHeaders(RunSettings.current.out!);
       await measureSizes('Stream Ciphers', streamCiphers);
       await measureSizes('AES', aesModes);
       await measureSizes('Blowfish & Twofish', blockCiphers);
@@ -310,7 +308,7 @@ Future<void> main(List<String> args) => runMain(args, () async {
         'Key Encapsulation',
         [0, 1, 2],
         (op) => mlkem.operations[op],
-        mlkem.kemGroups,
+        mlkem.kemSuites,
         metric: Metric.rate,
       );
     });

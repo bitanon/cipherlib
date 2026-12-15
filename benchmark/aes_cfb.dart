@@ -60,7 +60,7 @@ class PointyCastleBenchmark extends SyncBenchmark {
   }
 }
 
-void main(List<String> args) => runMain(args, () async {
+Future<void> main(List<String> args) => microbench(args, () async {
       await measureSizes('AES / CFB', {
         for (final keySize in [16, 24, 32])
           'AES-${keySize * 8} / CFB': (size) => [

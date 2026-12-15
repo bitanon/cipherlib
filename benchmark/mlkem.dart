@@ -121,9 +121,9 @@ class PqcryptoDecapsBenchmark extends SyncBenchmark {
 /// The table columns, one per KEM operation.
 const operations = ['Key Generation', 'Encapsulation', 'Decapsulation'];
 
-/// One group per ML-KEM parameter set, with its rows for one operation (an
+/// One suite per ML-KEM parameter set, with its rows for one operation (an
 /// index into [operations]). cipherlib comes first, the baseline.
-final Map<String, List<Benchmark> Function(int op)> kemGroups = {
+final Map<String, List<Benchmark> Function(int op)> kemSuites = {
   for (final entry in {
     MLKEM.kem512(): pqc.PqcKem.kyber512,
     MLKEM.kem768(): pqc.PqcKem.kyber768,
@@ -152,12 +152,12 @@ final Map<String, List<Benchmark> Function(int op)> kemGroups = {
     },
 };
 
-void main(List<String> args) => runMain(args, () async {
+Future<void> main(List<String> args) => microbench(args, () async {
       await measureTable<int>(
         'Key Encapsulation',
         [0, 1, 2],
         (op) => operations[op],
-        kemGroups,
+        kemSuites,
         metric: Metric.rate,
       );
     });

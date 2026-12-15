@@ -38,7 +38,7 @@ where the two disagree.
   half the payload (`List.filled(size >> 1, ...)`) and return the decrypted
   bytes, so one run processes `size` bytes and stays comparable with the
   stream ciphers.
-- **Keyed families** make one group per key size:
+- **Keyed families** make one suite per key size:
   `for (final keySize in [16, 24, 32]) 'AES-${keySize * 8} / CBC': (size) => [...]`.
   KEMs call `measureTable` with a column per operation and
   `metric: Metric.rate`.
@@ -59,10 +59,10 @@ Traps found in review:
 ### Registration
 
 - `streamCiphers`: `"ChaCha20"`, `"ChaCha20 / Poly1305"`, ...
-- `aesModes`: one group per key size, `"AES-128 / <MODE>"`,
+- `aesModes`: one suite per key size, `"AES-128 / <MODE>"`,
   `"AES-192 / <MODE>"`, `"AES-256 / <MODE>"`, in mode order.
 - `blockCiphers`: `"<Cipher>-<bits> / <MODE>"` per key size.
-- KEMs: `mlkem.kemGroups`, one entry per parameter set.
+- KEMs: `mlkem.kemSuites`, one entry per parameter set.
 - A package that does not support Dart 3.0 needs the CI step that removes
   it on 3.0 (see `pqcrypto` in `.github/workflows/test.yml`).
 
@@ -74,10 +74,10 @@ maintainer asks.
 ## Measuring a change
 
 - **Files:** one `benchmark/<name>.dart` per cipher, mode, AEAD or KEM,
-  over 1 MB, 1 KB and 32 B inputs. Run the matching
+  over 1 MiB, 1 KiB and 32 B inputs. Run the matching
   KAT test first, then iterate with
   `dart run microbench benchmark/<name>.dart --quick`.
-- **Signal:** beyond ±5% on 1 MB inputs is signal; 32 B numbers are noisy.
+- **Signal:** beyond ±5% on 1 MiB inputs is signal; 32 B numbers are noisy.
 - **Shared code:** a change to `lib/src/utils/` or a block-mode base class
   affects every mode on it; benchmark AES-CBC, AES-GCM and ChaCha20 at least.
 - **Web-only code:** the ML-KEM 32-bit arithmetic (`mlkem/arith_32bit.dart`)
@@ -94,3 +94,7 @@ from `benchmark/benchmark.dart` and saves the run to `build/benchmark.jsonl`;
 then `dart run tool/sync_benchmark_readme.dart` re-embeds it in README
 between `<!-- file: BENCHMARK.md -->` and `<!-- end BENCHMARK.md -->`.
 Other embeds (`<!-- file: example/... -->`) are separate.
+
+Use a fresh saved run after upgrading from microbench 0.9. The payload labels
+now use IEC units (`1 MiB message`, `1 KiB message`), and comparisons match
+columns by label.

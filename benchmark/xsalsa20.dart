@@ -25,7 +25,7 @@ class CipherlibBenchmark extends SyncBenchmark {
   }
 }
 
-void main(List<String> args) => runMain(args, () async {
+Future<void> main(List<String> args) => microbench(args, () async {
       await measureSizes('XSalsa20', {
         'XSalsa20': (size) => [
               CipherlibBenchmark(size),
