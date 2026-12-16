@@ -69,7 +69,7 @@ final class AESXTS {
     String text, {
     List<int>? tweak,
     int? sector,
-    Charset encoding = Codecs.utf8,
+    Charset encoding = Charset.utf8,
   }) =>
       encrypt(encoding.encode(text), tweak: tweak, sector: sector);
 
@@ -79,7 +79,7 @@ final class AESXTS {
     List<int> cipherText, {
     List<int>? tweak,
     int? sector,
-    Charset encoding = Codecs.utf8,
+    Charset encoding = Charset.utf8,
   }) =>
       encoding.decode(decrypt(cipherText, tweak: tweak, sector: sector));
 

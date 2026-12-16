@@ -47,14 +47,17 @@ final class BlowfishECB {
 
   /// Encodes the [text] with the [encoding], UTF-8 by default, then does
   /// what [encrypt] does.
-  Uint8List encryptString(String text, {Charset encoding = Codecs.utf8}) =>
+  Uint8List encryptString(
+    String text, {
+    Charset encoding = Charset.utf8,
+  }) =>
       encrypt(encoding.encode(text));
 
   /// Does what [decrypt] does, then decodes the message with the
   /// [encoding], UTF-8 by default.
   String decryptString(
     List<int> cipherText, {
-    Charset encoding = Codecs.utf8,
+    Charset encoding = Charset.utf8,
   }) =>
       encoding.decode(decrypt(cipherText));
 

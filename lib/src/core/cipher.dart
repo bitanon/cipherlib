@@ -95,17 +95,15 @@ abstract class CipherPair<E extends Cipher, D extends Cipher>
   @pragma('vm:prefer-inline')
   Uint8List decrypt(List<int> message) => decryptor.convert(message);
 
-  /// Encrypts the [message] using the algorithm. With no [encoding], each
-  /// UTF-16 code unit is one input byte.
+  /// Encrypts the [message] encoded with the [encoding], UTF-8 by default.
   @pragma('vm:prefer-inline')
-  Uint8List encryptString(String message, [Charset? encoding]) =>
-      encrypt(encoding == null ? message.codeUnits : encoding.encode(message));
+  Uint8List encryptString(String message, [Charset encoding = Charset.utf8]) =>
+      encrypt(encoding.encode(message));
 
-  /// Decrypts the [message] using the algorithm. With no [encoding], each
-  /// UTF-16 code unit is one input byte.
+  /// Decrypts the [message] encoded with the [encoding], UTF-8 by default.
   @pragma('vm:prefer-inline')
-  Uint8List decryptString(String message, [Charset? encoding]) =>
-      decrypt(encoding == null ? message.codeUnits : encoding.encode(message));
+  Uint8List decryptString(String message, [Charset encoding = Charset.utf8]) =>
+      decrypt(encoding.encode(message));
 }
 
 /// Template for symmetric cipher algorithms which does not use the same logic

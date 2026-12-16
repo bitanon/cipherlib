@@ -1538,7 +1538,7 @@ void main() {
 
     test('encrypts UTF-8 by default', () {
       final xts = AES.xts(key);
-      final bytes = Codecs.utf8.encode(text);
+      final bytes = Charset.utf8.encode(text);
       expect(xts.encryptString(text, tweak: tweak),
           equals(xts.encrypt(bytes, tweak: tweak)));
       expect(xts.encryptString(text, sector: 9),
@@ -1559,10 +1559,10 @@ void main() {
       final xts = AES.xts(key);
       const latin = 'déjà vu, encore une fois';
       final cipherText =
-          xts.encryptString(latin, tweak: tweak, encoding: Codecs.latin1);
+          xts.encryptString(latin, tweak: tweak, encoding: Charset.latin1);
       expect(cipherText, equals(xts.encrypt(latin.codeUnits, tweak: tweak)));
       expect(
-          xts.decryptString(cipherText, tweak: tweak, encoding: Codecs.latin1),
+          xts.decryptString(cipherText, tweak: tweak, encoding: Charset.latin1),
           equals(latin));
     });
   });

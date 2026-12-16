@@ -454,7 +454,7 @@ void main() {
 
     test('encrypts UTF-8 by default', () {
       final bf = Blowfish(key);
-      final bytes = Codecs.utf8.encode(text);
+      final bytes = Charset.utf8.encode(text);
       expect(bf.ecb().encryptString(text), equals(bf.ecb().encrypt(bytes)));
       expect(bf.cbc().encryptString(text, iv: iv),
           equals(bf.cbc().encrypt(bytes, iv: iv)));
@@ -478,9 +478,9 @@ void main() {
       final cbc = Blowfish(key).cbc();
       const latin = 'déjà vu';
       final cipherText =
-          cbc.encryptString(latin, iv: iv, encoding: Codecs.latin1);
+          cbc.encryptString(latin, iv: iv, encoding: Charset.latin1);
       expect(cipherText, equals(cbc.encrypt(latin.codeUnits, iv: iv)));
-      expect(cbc.decryptString(cipherText, iv: iv, encoding: Codecs.latin1),
+      expect(cbc.decryptString(cipherText, iv: iv, encoding: Charset.latin1),
           equals(latin));
     });
   });

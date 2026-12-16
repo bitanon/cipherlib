@@ -6,7 +6,7 @@
 import 'dart:typed_data';
 
 import 'package:cipherlib/cipherlib.dart';
-import 'package:cipherlib/codecs.dart' show Codecs;
+import 'package:cipherlib/codecs.dart' show Charset;
 import 'package:cipherlib/src/core/checks.dart' show disposedError;
 import 'package:cipherlib/src/core/converter.dart' show CipherSink;
 import 'package:test/test.dart';
@@ -219,15 +219,22 @@ void main() {
     test('encryptString method with encoding should encrypt string correctly',
         () {
       final message = 'abc';
-      final encrypted = cipher.encryptString(message, Codecs.utf8);
+      final encrypted = cipher.encryptString(message, Charset.utf8);
       expect(encrypted, [98, 99, 100]); // 'bcd'
     });
 
     test('decryptString method with encoding should decrypt string correctly',
         () {
       final message = 'abc';
-      final decrypted = cipher.decryptString(message, Codecs.utf8);
+      final decrypted = cipher.decryptString(message, Charset.utf8);
       expect(decrypted, [98, 99, 100]); // 'bcd'
+    });
+
+    test('encryptString and decryptString encode UTF-8 by default', () {
+      // 'é' is C3 A9 in UTF-8, and E9 in Latin-1
+      expect(cipher.encryptString('é'), [0xC4, 0xAA]);
+      expect(cipher.decryptString('é'), [0xC4, 0xAA]);
+      expect(cipher.encryptString('é', Charset.latin1), [0xEA]);
     });
   });
 

@@ -6,7 +6,7 @@ import 'dart:math' show pow;
 import 'dart:typed_data';
 
 import 'package:hashlib/codecs.dart'
-    show Charset, Codecs, asUint8List, fromNumber, readUint32, toUint8List;
+    show Charset, asUint8List, fromNumber, readUint32, toUint8List;
 
 import 'algorithms/aes_modes/ccm.dart';
 import 'algorithms/aes_modes/gcm.dart';

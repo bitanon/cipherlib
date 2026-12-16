@@ -45,7 +45,7 @@ final class BlowfishCTR {
   Uint8List encryptString(
     String text, {
     required List<int> iv,
-    Charset encoding = Codecs.utf8,
+    Charset encoding = Charset.utf8,
   }) =>
       encrypt(encoding.encode(text), iv: iv);
 
@@ -54,7 +54,7 @@ final class BlowfishCTR {
   String decryptString(
     List<int> cipherText, {
     required List<int> iv,
-    Charset encoding = Codecs.utf8,
+    Charset encoding = Charset.utf8,
   }) =>
       encoding.decode(decrypt(cipherText, iv: iv));
 

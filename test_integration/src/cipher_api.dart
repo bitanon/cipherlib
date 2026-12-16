@@ -2,7 +2,7 @@ import 'dart:convert' show Converter;
 import 'dart:typed_data';
 
 import 'package:cipherlib/cipherlib.dart';
-import 'package:cipherlib/codecs.dart' show Codecs, fromUtf8, toUtf8;
+import 'package:cipherlib/codecs.dart' show Charset, fromUtf8, toUtf8;
 
 import 'harness.dart';
 
@@ -84,16 +84,17 @@ Future<Uint8List?> modeApi(
   return ct;
 }
 
-/// Strings: code units by default, or any Charset.
+/// Strings: UTF-8 by default, or any Charset.
 void _stringApi(String label, CipherPair pair) {
   final st = pair.encryptString(text);
-  check('$label.encryptString', pair.decrypt(st), text.codeUnits);
-  final su = pair.encryptString(text, Codecs.utf8);
-  check('$label.encryptString(utf8)', fromUtf8(pair.decrypt(su)), text);
+  check('$label.encryptString', fromUtf8(pair.decrypt(st)), text);
+  final sl = pair.encryptString(text, Charset.latin1);
+  check('$label.encryptString(latin1)', pair.decrypt(sl),
+      Charset.latin1.encode(text));
   check(
     '$label.decryptString',
-    pair.decryptString(String.fromCharCodes(st)),
-    text.codeUnits,
+    pair.decryptString(String.fromCharCodes(st), Charset.latin1),
+    toUtf8(text),
   );
 }
 

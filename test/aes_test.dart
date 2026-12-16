@@ -420,7 +420,7 @@ void main() {
     const text = 'AES: déjà vu, 世界 🔐';
 
     test('encrypts UTF-8 by default', () {
-      final bytes = Codecs.utf8.encode(text);
+      final bytes = Charset.utf8.encode(text);
       for (final mode in allModesOf(AES(key), iv)) {
         expect(mode.encryptString(text), equals(mode.encrypt(bytes)),
             reason: mode.name);
@@ -438,9 +438,9 @@ void main() {
       final cbc = AES(key).cbc();
       const latin = 'déjà vu';
       final cipherText =
-          cbc.encryptString(latin, iv: iv, encoding: Codecs.latin1);
+          cbc.encryptString(latin, iv: iv, encoding: Charset.latin1);
       expect(cipherText, equals(cbc.encrypt(latin.codeUnits, iv: iv)));
-      expect(cbc.decryptString(cipherText, iv: iv, encoding: Codecs.latin1),
+      expect(cbc.decryptString(cipherText, iv: iv, encoding: Charset.latin1),
           equals(latin));
     });
   });

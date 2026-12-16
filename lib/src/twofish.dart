@@ -5,7 +5,7 @@ import 'dart:convert' show Converter;
 import 'dart:math' show pow;
 import 'dart:typed_data';
 
-import 'package:hashlib/codecs.dart' show Charset, Codecs, toUint8List;
+import 'package:hashlib/codecs.dart' show Charset, toUint8List;
 
 import 'algorithms/padding.dart';
 import 'core/block_modes.dart'

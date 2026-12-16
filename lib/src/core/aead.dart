@@ -6,7 +6,7 @@
 
 import 'dart:typed_data' show Uint8List;
 
-import 'package:hashlib/codecs.dart' show Charset, Codecs;
+import 'package:hashlib/codecs.dart' show Charset;
 
 /// Thrown when an authenticated cipher cannot confirm that a message is the
 /// one that was encrypted: its ciphertext, tag, nonce or additional data was
@@ -106,7 +106,7 @@ abstract interface class AEAD {
   Uint8List sealString(
     String text, {
     List<int>? aad,
-    Charset encoding = Codecs.utf8,
+    Charset encoding = Charset.utf8,
   });
 
   /// Does what [open] does, then decodes the message with the [encoding],
@@ -114,6 +114,6 @@ abstract interface class AEAD {
   String openString(
     List<int> box, {
     List<int>? aad,
-    Charset encoding = Codecs.utf8,
+    Charset encoding = Charset.utf8,
   });
 }
