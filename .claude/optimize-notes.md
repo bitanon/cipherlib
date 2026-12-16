@@ -35,6 +35,15 @@ where the two disagree.
   and every AES mode benchmarked after ECB slowed down. Over the 42 cells
   of the AES block-mode benchmarks, the geomean against 0.9 went from
   +1.1% with the view to -2.3% once ECB copied too.
+- **Bounds checks** (section 11): `AESCore.$encrypt`, `$encryptAt`,
+  `$decrypt` and `$decryptAt` call `_checkBlock` once (round keys of 44,
+  52 or 60 words, a block of 4 words at `k`) and then run under
+  `vm:unsafe:no-bounds-checks`: every AES mode 5-12% faster on the VM,
+  each function ~15% smaller. GHASH's `_multiply128` runs under the same
+  pragma, since its state and table are always lists this library made
+  (4 and 64 words): GCM and GCM-SIV another 8-13%, each GHASH site ~25%
+  smaller. In a quick A/B, CFB and AES-256 XTS read 7-23% slower once;
+  standard runs put both at 4-11% faster, as the streams benchmark did.
 - **Cold code stays out of line:** `wipe`'s loops and every
   `AEADMessage.erase()` are `vm:never-inline`. Inlined, they made
   `_decrypt` 4x and `_openChunk` 7x larger and a program with every AEAD

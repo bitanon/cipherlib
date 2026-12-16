@@ -601,7 +601,13 @@ void _xor128(Uint32List T, int a, int b) {
 /// are processed from the last, shifting the product right by 4 bits after
 /// each one and folding the bits shifted out back in with [_rem4bit].
 @pragma('vm:prefer-inline')
+@pragma('vm:unsafe:no-bounds-checks')
 void _multiply128(Uint32List M, Uint32List H) {
+  // In range: [M] is always a Uint32List(4) this library made (a GHASH or
+  // POLYVAL state, or a counter block), read at j from 3 to 0; [H] is
+  // always a Uint32List(64) table this library made (AES._ghash, or the
+  // per-message table of GCM-SIV), read at n + 3 <= 0x3C + 3 = 63; and
+  // [_rem4bit] has 16 entries, read at r = z3 & 0xF.
   int j, x, n, r;
   int z0, z1, z2, z3;
   z0 = z1 = z2 = z3 = 0;

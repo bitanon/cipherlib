@@ -340,7 +340,11 @@ abstract class AESCore {
   /// Parameters:
   /// - [box] : plaintext as 32-bit words
   /// - [rk] : expanded key for encryption as 32-bit words
+  @pragma('vm:unsafe:no-bounds-checks')
   static void $encrypt(Uint32List box, Uint32List rk) {
+    // In range: [_checkBlock] holds [rk] to 44, 52 or 60 words, which the
+    // rounds read from 0 to `n + 3`, and [box] to at least 4 words.
+    _checkBlock(box, 0, rk);
     int p, n, s0, s1, s2, s3, t0, t1, t2, t3;
     n = rk.length - 4;
     // s = AddRoundKey(box)
@@ -400,7 +404,11 @@ abstract class AESCore {
   /// - [x] : the blocks as 32-bit little-endian words
   /// - [k] : the index of the block's first word
   /// - [rk] : expanded key for encryption as 32-bit words
+  @pragma('vm:unsafe:no-bounds-checks')
   static void $encryptAt(Uint32List x, int k, Uint32List rk) {
+    // In range: [_checkBlock] holds [rk] to 44, 52 or 60 words, which the
+    // rounds read from 0 to `n + 3`, and words [k] to `k + 3` to [x].
+    _checkBlock(x, k, rk);
     int p, n, s0, s1, s2, s3, t0, t1, t2, t3;
     n = rk.length - 4;
     // s = AddRoundKey(block)
@@ -458,7 +466,11 @@ abstract class AESCore {
   /// Parameters:
   /// - [box] : ciphertext as 32-bit words
   /// - [rk] : expanded key for decryption as 32-bit words
+  @pragma('vm:unsafe:no-bounds-checks')
   static void $decrypt(Uint32List box, Uint32List rk) {
+    // In range: [_checkBlock] holds [rk] to 44, 52 or 60 words, which the
+    // rounds read from `rk.length - 1` down to 0, and [box] to at least 4.
+    _checkBlock(box, 0, rk);
     int n, s0, s1, s2, s3, t0, t1, t2, t3;
     n = rk.length - 1;
     // s = AddRoundKey(box)
@@ -517,7 +529,12 @@ abstract class AESCore {
   /// - [x] : the blocks as 32-bit little-endian words
   /// - [k] : the index of the block's first word
   /// - [rk] : expanded key for decryption as 32-bit words
+  @pragma('vm:unsafe:no-bounds-checks')
   static void $decryptAt(Uint32List x, int k, Uint32List rk) {
+    // In range: [_checkBlock] holds [rk] to 44, 52 or 60 words, which the
+    // rounds read from `rk.length - 1` down to 0, and words [k] to `k + 3`
+    // to [x].
+    _checkBlock(x, k, rk);
     int n, s0, s1, s2, s3, t0, t1, t2, t3;
     n = rk.length - 1;
     // s = AddRoundKey(block)
@@ -547,6 +564,23 @@ abstract class AESCore {
     x[k + 1] = $swap32(_byteSubInv(t1, t0, t3, t2) ^ rk[n - 2]);
     x[k] = $swap32(_byteSubInv(t0, t3, t2, t1) ^ rk[n - 3]);
   }
+
+  /// Throws an [ArgumentError] unless [rk] holds the round keys of an AES
+  /// key, 44, 52 or 60 words, and [x] has a block at words [k] to `k + 3`.
+  /// The block functions read no word outside them, without a check.
+  @pragma('vm:prefer-inline')
+  static void _checkBlock(Uint32List x, int k, Uint32List rk) {
+    final r = rk.length;
+    if ((r != 44 && r != 52 && r != 60) || k < 0 || k > x.length - 4) {
+      _blockError(x.length, k, r);
+    }
+  }
+
+  @pragma('vm:never-inline')
+  static Never _blockError(int length, int k, int r) => throw ArgumentError(
+        'AES needs 44, 52 or 60 words of round keys and a block of 4 words; '
+        'got $r words of round keys and a block at word $k of $length',
+      );
 }
 
 /// power of 2

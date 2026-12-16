@@ -409,6 +409,11 @@ the wrong length are rejected. Bump to hashlib `^4.2.3`.
     size. GCM is about 1.4x faster at 32 bytes and up to 1.1x at 1 KiB,
     and 1 MiB is unchanged; its streams are as fast as one-shot. The GHASH
     table is built once per `AES` object, by its first `gcm()`.
+  - **AES**, on top of the above: every mode is another 5-12% faster at
+    every size, AES-GCM about 15-20% and AES-GCM-SIV up to 20%. The block
+    functions check their round keys and block once per call, then read
+    them without a check at every word, and GHASH and POLYVAL read their
+    table the same way.
   - **Salsa20** and **XSalsa20** streams are about 3x faster, as fast as
     one-shot: each chunk gives one output chunk, where 0.9 gave one per
     64-byte block. One-shot is unchanged at 1 MiB and 1 KiB, and 32 bytes

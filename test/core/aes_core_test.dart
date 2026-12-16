@@ -39,6 +39,36 @@ void main() {
     }
   });
 
+  // The block functions read without bounds checks, so each checks its
+  // round keys and block once
+  test('block functions refuse wrong round keys and blocks', () {
+    final rk = AESCore.$expandEncryptionKey(Uint32List(4));
+    final dk = AESCore.$expandDecryptionKey(Uint32List(4));
+    final wrong = Uint32List(rk.length + 1);
+    final calls = <void Function()>[
+      () => AESCore.$encrypt(Uint32List(3), rk),
+      () => AESCore.$decrypt(Uint32List(3), dk),
+      () => AESCore.$encrypt(Uint32List(4), wrong),
+      () => AESCore.$decrypt(Uint32List(4), wrong),
+      () => AESCore.$encryptAt(Uint32List(8), 5, rk),
+      () => AESCore.$decryptAt(Uint32List(8), 5, dk),
+      () => AESCore.$encryptAt(Uint32List(8), -1, rk),
+      () => AESCore.$decryptAt(Uint32List(8), -4, dk),
+    ];
+    for (int i = 0; i < calls.length; ++i) {
+      expect(calls[i], throwsArgumentError, reason: '$i');
+    }
+    expect(
+      () => AESCore.$encryptAt(Uint32List(8), 5, rk),
+      throwsA(isA<ArgumentError>().having(
+        (e) => e.message,
+        'message',
+        'AES needs 44, 52 or 60 words of round keys and a block of 4 words; '
+            'got 44 words of round keys and a block at word 5 of 8',
+      )),
+    );
+  });
+
   test('throws error on invalid key size', () {
     expect(
         () => AESCore.$expandEncryptionKey(Uint32List(0)),
