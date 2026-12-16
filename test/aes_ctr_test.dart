@@ -30,8 +30,10 @@ void main() {
     });
 
     test('an IV from a 64-bit nonce and a 64-bit counter', () {
-      final nonce = Nonce64.int64(0x0102030405060708);
-      final counter = Nonce64.int64(0x1112131415161718);
+      // 0x0102030405060708 and 0x1112131415161718, in 32-bit halves that
+      // dart2js can represent
+      final nonce = Nonce64.int32(0x05060708, 0x01020304);
+      final counter = Nonce64.int32(0x15161718, 0x11121314);
       final ctr = AES(key).ctr();
       final expected = ctr.encrypt(input,
           iv: fromHex('0102030405060708' '1112131415161718'));

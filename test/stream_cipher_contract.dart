@@ -74,9 +74,10 @@ void expectStreamCipherContract({
     if (nonce32Size != null) nonce32Size,
   ]..sort();
 
-  /// [c] as 8 bytes, least significant first; exact up to 2^53.
+  /// [c] as 8 bytes, least significant first; exact up to 2^53. The divisor
+  /// is multiplied, not shifted: on dart2js `1 << 32` is 0.
   List<int> le64(int c) => [
-        for (int i = 0; i < 8; ++i) (c ~/ (1 << (i * 8)).toDouble()) & 0xFF,
+        for (int i = 0, d = 1; i < 8; ++i, d *= 256) (c ~/ d) & 0xFF,
       ];
 
   group('$name parameters', () {
@@ -113,7 +114,7 @@ void expectStreamCipherContract({
 
     test('the long nonce holds the counter', () {
       final cipher = create(key);
-      for (final c in [1, 255, 256, 0xFFFFFFFF, 0x100000000, 1 << 40]) {
+      for (final c in [1, 255, 256, 0xFFFFFFFF, 0x100000000, 0x10000000000]) {
         expect(cipher.encrypt(message, nonce: longNonce(nonce, le64(c))),
             equals(cipher.encrypt(message, nonce: nonce, counter: c)),
             reason: 'counter $c');
@@ -123,7 +124,7 @@ void expectStreamCipherContract({
     test('the counter counts 64-byte blocks', () {
       final cipher = create(key);
       final zeros = Uint8List(256);
-      for (final c in [0, 0xFFFFFFFE, (1 << 48) - 2]) {
+      for (final c in [0, 0xFFFFFFFE, 0xFFFFFFFFFFFE]) {
         final run = cipher.encrypt(zeros, nonce: nonce, counter: c);
         for (int j = 1; j < 4; ++j) {
           expect(
@@ -581,7 +582,7 @@ void expectStreamCipherContract({
 
     test('a counter past 32 bits or negative is refused', () {
       final cipher = create(key);
-      for (final c in [-1, 0x100000000, 1 << 40]) {
+      for (final c in [-1, 0x100000000, 0x10000000000]) {
         final message = 'RangeError (counter): Invalid value: '
             'Not in inclusive range 0..4294967295: $c';
         final calls = <String, Object? Function()>{
