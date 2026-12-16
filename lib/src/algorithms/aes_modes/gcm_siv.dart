@@ -339,7 +339,7 @@ final class _GCMSIVMessage extends AEADMessage {
   /// Makes the next block of keystream: encrypts the counter block, and
   /// moves the counter on.
   @pragma('vm:prefer-inline')
-  @pragma('dart2js:tryInline')
+  @pragma('dart2js:prefer-inline')
   void _next() {
     final c = _counter;
     final b = _block;

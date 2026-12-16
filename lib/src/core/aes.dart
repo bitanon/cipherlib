@@ -10,7 +10,7 @@ import 'package:hashlib/codecs.dart' show readUint32;
 /// [nist]: https://doi.org/10.6028/NIST.FIPS.197-upd1
 abstract class AESCore {
   @pragma('vm:prefer-inline')
-  @pragma('dart2js:tryInline')
+  @pragma('dart2js:prefer-inline')
   static int $swap32(int x) =>
       ((x << 24) & 0xff000000) ^
       ((x << 8) & 0x00ff0000) ^
@@ -18,7 +18,7 @@ abstract class AESCore {
       ((x >>> 24) & 0x000000ff);
 
   @pragma('vm:prefer-inline')
-  @pragma('dart2js:tryInline')
+  @pragma('dart2js:prefer-inline')
   static int _wordSub(int x) =>
       (_sbox[(x >>> 24)] << 24) ^
       (_sbox[(x >>> 16) & 0xFF] << 16) ^
@@ -26,7 +26,7 @@ abstract class AESCore {
       (_sbox[(x) & 0xFF]);
 
   @pragma('vm:prefer-inline')
-  @pragma('dart2js:tryInline')
+  @pragma('dart2js:prefer-inline')
   static int _wordSubRot(int x) =>
       (_sbox[(x >>> 16) & 0xFF] << 24) ^
       (_sbox[(x >>> 8) & 0xFF] << 16) ^
@@ -34,7 +34,7 @@ abstract class AESCore {
       (_sbox[(x >>> 24)]);
 
   @pragma('vm:prefer-inline')
-  @pragma('dart2js:tryInline')
+  @pragma('dart2js:prefer-inline')
   static int _wordMixInv(int x) =>
       _dmix0[_sbox[(x >>> 24)]] ^
       _dmix1[_sbox[(x >>> 16) & 0xFF]] ^
@@ -42,7 +42,7 @@ abstract class AESCore {
       _dmix3[_sbox[(x) & 0xFF]];
 
   @pragma('vm:prefer-inline')
-  @pragma('dart2js:tryInline')
+  @pragma('dart2js:prefer-inline')
   static int _byteSub(int s0, int s1, int s2, int s3) =>
       (_sbox[(s0 >>> 24)] << 24) ^
       (_sbox[(s1 >>> 16) & 0xFF] << 16) ^
@@ -50,7 +50,7 @@ abstract class AESCore {
       (_sbox[(s3) & 0xFF]);
 
   @pragma('vm:prefer-inline')
-  @pragma('dart2js:tryInline')
+  @pragma('dart2js:prefer-inline')
   static int _byteMix(int s0, int s1, int s2, int s3) =>
       _mix0[(s0 >>> 24)] ^
       _mix1[(s1 >>> 16) & 0xFF] ^
@@ -58,7 +58,7 @@ abstract class AESCore {
       _mix3[(s3) & 0xFF];
 
   @pragma('vm:prefer-inline')
-  @pragma('dart2js:tryInline')
+  @pragma('dart2js:prefer-inline')
   static int _byteSubInv(int s0, int s1, int s2, int s3) =>
       (_dsbox[(s0 >>> 24)] << 24) ^
       (_dsbox[(s1 >>> 16) & 0xFF] << 16) ^
@@ -66,7 +66,7 @@ abstract class AESCore {
       (_dsbox[(s3) & 0xFF]);
 
   @pragma('vm:prefer-inline')
-  @pragma('dart2js:tryInline')
+  @pragma('dart2js:prefer-inline')
   static int _byteMixInv(int s0, int s1, int s2, int s3) =>
       _dmix0[(s0 >>> 24)] ^
       _dmix1[(s1 >>> 16) & 0xFF] ^
@@ -381,7 +381,7 @@ abstract class AESCore {
   /// - [box] : plaintext as 32-bit words
   /// - [rk] : expanded key for encryption as 32-bit words
   @pragma('vm:prefer-inline')
-  @pragma('dart2js:tryInline')
+  @pragma('dart2js:prefer-inline')
   static void $encryptLE(Uint32List box, Uint32List rk) {
     box[0] = $swap32(box[0]);
     box[1] = $swap32(box[1]);
@@ -507,7 +507,7 @@ abstract class AESCore {
   /// - [box] : ciphertext as 32-bit words
   /// - [rk] : expanded key for decryption as 32-bit words
   @pragma('vm:prefer-inline')
-  @pragma('dart2js:tryInline')
+  @pragma('dart2js:prefer-inline')
   static void $decryptLE(Uint32List box, Uint32List rk) {
     box[0] = $swap32(box[0]);
     box[1] = $swap32(box[1]);

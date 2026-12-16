@@ -318,7 +318,7 @@ final class _GCMMessage extends AEADMessage {
   /// Makes the next block of keystream: moves the counter on, and encrypts
   /// it.
   @pragma('vm:prefer-inline')
-  @pragma('dart2js:tryInline')
+  @pragma('dart2js:prefer-inline')
   void _next() {
     final c = _counter;
     final b = _block;
@@ -578,7 +578,7 @@ void _ghashAbsorb(Uint32List y, Uint32List h, List<int> data, int n) {
 /// XORs the bit lengths `a << 3` and `b << 3`, each as 64 big-endian bits,
 /// into [T], whose words are little-endian.
 @pragma('vm:prefer-inline')
-@pragma('dart2js:tryInline')
+@pragma('dart2js:prefer-inline')
 void _xor128(Uint32List T, int a, int b) {
   if (_isJS) {
     // coverage:ignore-start

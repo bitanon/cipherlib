@@ -17,7 +17,7 @@
 /// under dart2js. `a - t * 3329` is exactly divisible by 2^16 by the
 /// Montgomery construction, so `~/` equals the arithmetic shift without
 /// shifting a negative value.
-@pragma('dart2js:tryInline')
+@pragma('dart2js:prefer-inline')
 int $montgomeryReduce(int a) {
   int t = (a * -3327) & 0xFFFF;
   t = (t ^ 0x8000) - 0x8000;
@@ -30,23 +30,23 @@ int $montgomeryReduce(int a) {
 /// `20159 = round(2^26 / 3329)`. The bias `2^31` (a multiple of 2^26,
 /// removed again as 32 after the division) keeps the numerator positive, so
 /// the floor division is portable; it stays below 2^32, exact in a double.
-@pragma('dart2js:tryInline')
+@pragma('dart2js:prefer-inline')
 int $barrett(int a) {
   int t = (20159 * a + 2181038080) ~/ 67108864 - 32;
   return a - t * 3329;
 }
 
 /// Multiplication followed by Montgomery reduction: `a * b * 2^-16 mod 3329`
-@pragma('dart2js:tryInline')
+@pragma('dart2js:prefer-inline')
 int $fqmul(int a, int b) => $montgomeryReduce(a * b);
 
 /// The division-free 10-bit compression step: `round(u * 2^10 / 3329) & 0x3FF`
 /// for `u` in `[0, 3329)`. The product stays below 2^43, exact in a double,
 /// but too wide for a dart2js shift, hence the division by 2^32.
-@pragma('dart2js:tryInline')
+@pragma('dart2js:prefer-inline')
 int $compress10(int u) => (((u << 10) + 1665) * 1290167 ~/ 0x100000000) & 0x3FF;
 
 /// The division-free 11-bit compression step: `round(u * 2^11 / 3329) & 0x7FF`
 /// for `u` in `[0, 3329)`.
-@pragma('dart2js:tryInline')
+@pragma('dart2js:prefer-inline')
 int $compress11(int u) => (((u << 11) + 1664) * 645084 ~/ 0x80000000) & 0x7FF;

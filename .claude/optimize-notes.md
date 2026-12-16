@@ -44,6 +44,18 @@ where the two disagree.
   (4 and 64 words): GCM and GCM-SIV another 8-13%, each GHASH site ~25%
   smaller. In a quick A/B, CFB and AES-256 XTS read 7-23% slower once;
   standard runs put both at 4-11% faster, as the streams benchmark did.
+  The Twofish block functions check the same way (a state of 1065 words):
+  4-7% faster at 1 MiB and up to 7% at 1 KiB, as each half-round makes 8
+  independent S-box lookups. The ChaCha and Salsa keystreams check their
+  range once with `RangeError.checkValidRange`, and their rounds take only
+  blocks this library made: 1-9% faster. The pragma gained nothing in
+  Blowfish, whose F-function chains each lookup into the next, or in
+  ML-KEM's `_basemulAcc` (0-5% slower), so neither carries it.
+- **Decide small inputs in `benchmark/benchmark.dart`.** In the one-file
+  XSalsa20-Poly1305 benchmark, the two Salsa pragmas together read 15-24%
+  slower at 32 bytes and 1 KiB, though each alone was 2-5% faster and only
+  those two functions changed size; the full program put the pair at 1-4%
+  faster.
 - **Cold code stays out of line:** `wipe`'s loops and every
   `AEADMessage.erase()` are `vm:never-inline`. Inlined, they made
   `_decrypt` 4x and `_openChunk` 7x larger and a program with every AEAD

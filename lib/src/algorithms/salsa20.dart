@@ -381,7 +381,12 @@ final class _SalsaStream implements Keystream {
   /// XORs the next `end - start` bytes of the keystream into [data] from
   /// [start]. [data] starts at a whole word of its buffer.
   @override
+  @pragma('vm:unsafe:no-bounds-checks')
   void xor(Uint8List data, int start, int end) {
+    // In range: [data] from [start] to [end], once checked here; [_block]
+    // at `p >>> 2` for `p` below 64; `data32` at `j` to `j + 15`, where
+    // `j` is `i / 4` and `i + 64 <= end`, so below `data.length / 4`.
+    RangeError.checkValidRange(start, end, data.length);
     final b = _block;
     int i = start;
     int p = _pos;
@@ -432,7 +437,7 @@ final class _SalsaStream implements Keystream {
 }
 
 @pragma('vm:prefer-inline')
-@pragma('dart2js:tryInline')
+@pragma('dart2js:prefer-inline')
 int _rotl32(int x, int n) =>
     (((x << n) & _mask32) ^ ((x & _mask32) >>> (32 - n)));
 
@@ -443,6 +448,10 @@ int _rotl32(int x, int n) =>
 /// 15 of the result to words 1 to 4 of [output], and words 6 to 9 to words
 /// 11 to 14, where a 32-byte key goes in an input block. [output] may be
 /// the [input].
+///
+/// In range: words 0 to 15 of both, and every caller passes lists this
+/// library made, an input block of 16 words and [_SalsaStream._block] of 16.
+@pragma('vm:unsafe:no-bounds-checks')
 void _rounds(Uint32List input, Uint32List output, bool hsalsa) {
   int s0 = input[0];
   int s1 = input[1];

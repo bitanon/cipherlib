@@ -185,7 +185,7 @@ private helpers (`_rotl32` is duplicated per file on purpose) → the class.
 - Hot state: `Uint32List` aliased via `Uint8List.view(state32.buffer)`; rounds
   hand-unrolled with locals `s0..s15`; C-style loops with pre-declared ints;
   small hot functions carry both `@pragma('vm:prefer-inline')` and
-  `@pragma('dart2js:tryInline')`. Don't roll loops back up.
+  `@pragma('dart2js:prefer-inline')`. Don't roll loops back up.
 - `_name` = file-private; `$name` = package-internal (`AESCore.$encrypt`,
   the ML-KEM hooks): never document or rename them.
 - Names: modes are `<Cipher><MODE>` (`AESCBC`, `TwofishCTR`, `AESGCM`).

@@ -394,6 +394,9 @@ the wrong length are rejected. Bump to hashlib `^4.2.3`.
   - **Twofish**, for the same reasons: a new cipher that encrypts 1 KiB is
     about 1.2-1.5x faster and one that encrypts 32 bytes 1.8-2x, and 1 MiB
     is unchanged. CBC streams are about 4x faster and CTR streams 1.1x.
+    The block functions now check the state and block once per call, then
+    read them without a check: another 4-7% at 1 MiB and up to 7% at
+    1 KiB.
   - **AES** ECB, CBC, PCBC, IGE and XTS streams are about 5x faster, as
     fast as one-shot: each chunk gives one output chunk, where 0.9 gave
     one per 16-byte block. One-shot is 2% faster overall: a new cipher
@@ -417,11 +420,15 @@ the wrong length are rejected. Bump to hashlib `^4.2.3`.
   - **Salsa20** and **XSalsa20** streams are about 3x faster, as fast as
     one-shot: each chunk gives one output chunk, where 0.9 gave one per
     64-byte block. One-shot is unchanged at 1 MiB and 1 KiB, and 32 bytes
-    is about 18% faster for Salsa20 and 24% for XSalsa20Poly1305.
+    is about 18% faster for Salsa20 and 24% for XSalsa20Poly1305. The
+    keystream checks its range once per call, and it and the rounds then
+    read their blocks without a check: another 1-9%.
   - **ChaCha20**, **XChaCha20** and their Poly1305 AEADs: streams are
     about 3x faster, as fast as one-shot: each chunk gives one output
     chunk, where 0.9 gave one per 64-byte block. One-shot is unchanged at
-    1 MiB and 1 KiB, and ChaCha20 at 32 bytes is about 17% faster.
+    1 MiB and 1 KiB, and ChaCha20 at 32 bytes is about 17% faster. The
+    keystream and rounds read their blocks without a check, as in Salsa20:
+    up to another 7%.
 - 🐛 **Fixes**
   - An `ArgumentError` for a key, nonce, seed or ML-KEM input of the wrong
     length held the bytes themselves as its `invalidValue`, so logging the

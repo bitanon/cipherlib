@@ -59,9 +59,10 @@ The guides state each one (`guides/nonces-and-limits.md`,
 - AGENTS.md D3 bans keys and nonces in exceptions: a breach is a finding.
 - The chunked format v1 is frozen (AGENTS.md B9): a fix that changes its
   bytes needs a new version, not an edit.
-- Functions under `vm:unsafe:no-bounds-checks` (the AES core, GHASH, XOR,
-  the ML-KEM core, `wipe`) corrupt memory on a bad index instead of
-  throwing, and only in AOT code. Check each against the proof in its
+- Functions under `vm:unsafe:no-bounds-checks` (the AES and Twofish cores,
+  GHASH, the ChaCha and Salsa rounds and keystreams, XOR, the ML-KEM core,
+  `wipe`) corrupt memory on a bad index instead of throwing, and only in
+  AOT code. Check each against the proof in its
   comment, and run its tests with `dart test -p vm -c exe`.
 - A keystream, counter or tag finding needs a known answer from a
   reference (`.claude/testing-notes.md`).

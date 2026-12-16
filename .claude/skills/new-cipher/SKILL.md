@@ -96,7 +96,7 @@ House rules that apply here (from AGENTS.md §3.3, §4):
   the nonce, IV and AAD into copies when a call or converter starts.
 - Hot state: `Uint32List` words; unrolled rounds with locals `s0..s15`;
   C-style loops with pre-declared ints; `@pragma('vm:prefer-inline')` +
-  `@pragma('dart2js:tryInline')` on small hot functions. Copy the style of
+  `@pragma('dart2js:prefer-inline')` on small hot functions. Copy the style of
   `algorithms/chacha20.dart` line by line.
 - Package-internal names get the `$` prefix; file-private gets `_`.
 - One engine per mode: the converter's sink runs each chunk in one pass,

@@ -435,7 +435,12 @@ final class _ChaChaStream implements Keystream {
   /// XORs the next `end - start` bytes of the keystream into [data] from
   /// [start]. [data] starts at a whole word of its buffer.
   @override
+  @pragma('vm:unsafe:no-bounds-checks')
   void xor(Uint8List data, int start, int end) {
+    // In range: [data] from [start] to [end], once checked here; [_block]
+    // at `p >>> 2` for `p` below 64; `data32` at `j` to `j + 15`, where
+    // `j` is `i / 4` and `i + 64 <= end`, so below `data.length / 4`.
+    RangeError.checkValidRange(start, end, data.length);
     final b = _block;
     int i = start;
     int p = _pos;
@@ -486,7 +491,7 @@ final class _ChaChaStream implements Keystream {
 }
 
 @pragma('vm:prefer-inline')
-@pragma('dart2js:tryInline')
+@pragma('dart2js:prefer-inline')
 int _rotl32(int x, int n) =>
     (((x << n) & _mask32) ^ ((x & _mask32) >>> (32 - n)));
 
@@ -496,6 +501,11 @@ int _rotl32(int x, int n) =>
 /// the [input]. With [hchacha], writes HChaCha20 instead: words 0 to 3 and
 /// 12 to 15 of the result to words 4 to 11 of [output], where the key goes
 /// in an input block. [output] may be the [input].
+///
+/// In range: words 0 to 15 of both, and every caller passes lists this
+/// library made, an input block of 17 words and [_ChaChaStream._block] of
+/// 16.
+@pragma('vm:unsafe:no-bounds-checks')
 void _rounds(Uint32List input, Uint32List output, bool hchacha) {
   int s0 = input[0];
   int s1 = input[1];

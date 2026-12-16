@@ -16,7 +16,7 @@ Never disposedError() => throw StateError('The cipher is disposed');
 ///
 /// Throws the [ArgumentError] of [lengthError], naming [name], if it is not.
 @pragma('vm:prefer-inline')
-@pragma('dart2js:tryInline')
+@pragma('dart2js:prefer-inline')
 Uint8List validateLength(String name, List<int> data, Set<int> allowedSizes) {
   if (!allowedSizes.contains(data.length)) {
     lengthError(name, data.length, allowedSizes);

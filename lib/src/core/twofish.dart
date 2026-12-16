@@ -28,7 +28,7 @@ abstract class _TwofishCore {
 
   /// Throws a [StateError] if the state [w] is disposed.
   @pragma('vm:prefer-inline')
-  @pragma('dart2js:tryInline')
+  @pragma('dart2js:prefer-inline')
   static void check(Uint32List w) {
     if (w[flag] != 0) disposedError();
   }
@@ -131,7 +131,7 @@ abstract class _TwofishCore {
   }
 
   @pragma('vm:prefer-inline')
-  @pragma('dart2js:tryInline')
+  @pragma('dart2js:prefer-inline')
   static int swap32(int x) =>
       ((x << 24) & 0xff000000) ^
       ((x << 8) & 0x00ff0000) ^
@@ -140,7 +140,14 @@ abstract class _TwofishCore {
 
   /// Encrypts the 128-bit block of [x] at words [k] to `k + 3`, each a
   /// little-endian 32-bit word, in place with the expanded state [w].
+  @pragma('vm:unsafe:no-bounds-checks')
   static void encrypt(Uint32List x, int k, Uint32List w) {
+    // In range: [_checkBlock] holds [w] to [flag] + 1 words, of which the
+    // rounds read the subkeys 0 to 39 and the S-boxes at 40, 296, 552 or
+    // 808 plus a byte, at most word 1063, and words [k] to `k + 3` to [x].
+    // `a >>> 24` and the like are bytes: a, b, c and d start as words of a
+    // Uint32List and every update masks them to 32 bits.
+    _checkBlock(x, k, w);
     int i, j, t0, t1;
     int a = x[k] ^ w[0];
     int b = x[k + 1] ^ w[1];
@@ -185,7 +192,10 @@ abstract class _TwofishCore {
 
   /// Decrypts the 128-bit block of [x] at words [k] to `k + 3`, each a
   /// little-endian 32-bit word, in place with the expanded state [w].
+  @pragma('vm:unsafe:no-bounds-checks')
   static void decrypt(Uint32List x, int k, Uint32List w) {
+    // In range: as in [encrypt].
+    _checkBlock(x, k, w);
     int i, j, t0, t1;
     int c = x[k] ^ w[4];
     int d = x[k + 1] ^ w[5];
@@ -225,6 +235,29 @@ abstract class _TwofishCore {
     x[k + 2] = c ^ w[2];
     x[k + 3] = d ^ w[3];
   }
+
+  /// Throws an [ArgumentError] unless [w] is a state of [flag] + 1 words and
+  /// [x] has a block at words [k] to `k + 3`. The block functions read no
+  /// word outside them, without a check.
+  @pragma('vm:prefer-inline')
+  static void _checkBlock(Uint32List x, int k, Uint32List w) {
+    if (w.length != flag + 1 || k < 0 || k > x.length - 4) {
+      // Only a bug in this library gets here: the core is private, and
+      // every caller passes the state of [expandKey] and a block inside
+      // its words
+      // coverage:ignore-start
+      _blockError(x.length, k, w.length);
+      // coverage:ignore-end
+    }
+  }
+
+  // coverage:ignore-start
+  @pragma('vm:never-inline')
+  static Never _blockError(int length, int k, int n) => throw ArgumentError(
+        'Twofish needs a state of 1065 words and a block of 4 words; '
+        'got $n words of state and a block at word $k of $length',
+      );
+  // coverage:ignore-end
 }
 
 // Output from `dart run tool/twofish_cache_gen.dart`

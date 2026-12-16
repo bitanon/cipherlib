@@ -298,7 +298,7 @@ final class _CCMMessage extends AEADMessage {
   /// encrypts it. The counter field ends the block; a carry past word 3
   /// stays inside it, as the message limit keeps the counter in range.
   @pragma('vm:prefer-inline')
-  @pragma('dart2js:tryInline')
+  @pragma('dart2js:prefer-inline')
   void _next() {
     final c = _counter;
     final b = _block;

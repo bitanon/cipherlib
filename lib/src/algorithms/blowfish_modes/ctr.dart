@@ -132,7 +132,7 @@ final class BlowfishCTR {
   }
 
   @pragma('vm:prefer-inline')
-  @pragma('dart2js:tryInline')
+  @pragma('dart2js:prefer-inline')
   static int _splitMerge32(int a, int b, int s) {
     return ((a >>> s) << s) | (b & ((1 << s) - 1));
   }
@@ -140,7 +140,7 @@ final class BlowfishCTR {
   /// Adds 1 to the last [bits] bits of the [counter], wrapping around
   /// within them.
   @pragma('vm:prefer-inline')
-  @pragma('dart2js:tryInline')
+  @pragma('dart2js:prefer-inline')
   static void _increment(Uint32List counter, int bits) {
     int s0, s1;
     int t0, t1;
@@ -166,7 +166,7 @@ final class BlowfishCTR {
   /// Puts the keystream block of the [counter] in [block], as two
   /// little-endian words, and moves the [counter] on.
   @pragma('vm:prefer-inline')
-  @pragma('dart2js:tryInline')
+  @pragma('dart2js:prefer-inline')
   static void _next(
     Uint32List s,
     int bits,

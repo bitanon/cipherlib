@@ -252,7 +252,7 @@ The VM comes first: a change that makes the VM faster is wanted even when
 the web gets slower, as long as the web stays correct. Hot state lives in
 `Uint32List` words, rounds are unrolled into local variables, and small hot
 functions carry both `@pragma('vm:prefer-inline')` and
-`@pragma('dart2js:tryInline')`. The AES modes copy each block into a plain
+`@pragma('dart2js:prefer-inline')`. The AES modes copy each block into a plain
 `Uint32List` before the block function, because one mode that passed a view
 made every AES mode slower. Duplicated helpers, such as `_rotl32` in each
 file, are on purpose too.

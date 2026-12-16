@@ -16,13 +16,13 @@ abstract class _BlowfishCore {
 
   /// Throws a [StateError] if the state [s] is disposed.
   @pragma('vm:prefer-inline')
-  @pragma('dart2js:tryInline')
+  @pragma('dart2js:prefer-inline')
   static void check(Uint32List s) {
     if (s[flag] != 0) disposedError();
   }
 
   @pragma('vm:prefer-inline')
-  @pragma('dart2js:tryInline')
+  @pragma('dart2js:prefer-inline')
   static int swap32(int x) =>
       ((x << 24) & 0xff000000) ^
       ((x << 8) & 0x00ff0000) ^
@@ -34,7 +34,7 @@ abstract class _BlowfishCore {
   /// The sums are not masked: only their low 32 bits are ever used, by the
   /// XORs, the byte-masked indices and the final 32-bit stores.
   @pragma('vm:prefer-inline')
-  @pragma('dart2js:tryInline')
+  @pragma('dart2js:prefer-inline')
   static int _f(Uint32List s, int x) =>
       ((s[18 + ((x >>> 24) & 0xFF)] + s[274 + ((x >>> 16) & 0xFF)]) ^
           s[530 + ((x >>> 8) & 0xFF)]) +
@@ -127,7 +127,7 @@ abstract class _BlowfishCore {
   /// Encrypts the 64-bit block of [b] at words [i] and `i + 1`, each a
   /// little-endian 32-bit word, in place with the expanded state [s].
   @pragma('vm:prefer-inline')
-  @pragma('dart2js:tryInline')
+  @pragma('dart2js:prefer-inline')
   static void encryptLE(Uint32List b, int i, Uint32List s) {
     b[i] = swap32(b[i]);
     b[i + 1] = swap32(b[i + 1]);
@@ -139,7 +139,7 @@ abstract class _BlowfishCore {
   /// Decrypts the 64-bit block of [b] at words [i] and `i + 1`, each a
   /// little-endian 32-bit word, in place with the expanded state [s].
   @pragma('vm:prefer-inline')
-  @pragma('dart2js:tryInline')
+  @pragma('dart2js:prefer-inline')
   static void decryptLE(Uint32List b, int i, Uint32List s) {
     b[i] = swap32(b[i]);
     b[i + 1] = swap32(b[i + 1]);

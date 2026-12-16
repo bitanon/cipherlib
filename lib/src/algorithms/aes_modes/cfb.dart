@@ -144,7 +144,7 @@ final class AESCFB {
   /// The block holds the last ciphertext segment by then in CFB, and the
   /// last keystream block in OFB.
   @pragma('vm:prefer-inline')
-  @pragma('dart2js:tryInline')
+  @pragma('dart2js:prefer-inline')
   static void _next(Uint32List rk, int s, Uint32List x) {
     final q = s >>> 2;
     final r = (s & 3) << 3;
@@ -170,7 +170,7 @@ final class AESCFB {
   /// Encrypts byte [i] of [output] in place with byte [k] of the block in
   /// [x], and leaves the ciphertext byte in its place in the block.
   @pragma('vm:prefer-inline')
-  @pragma('dart2js:tryInline')
+  @pragma('dart2js:prefer-inline')
   static void _encryptByte(Uint32List x, Uint8List output, int i, int k) {
     final t = 4 + (k >>> 2);
     final r = (k & 3) << 3;
@@ -182,7 +182,7 @@ final class AESCFB {
   /// Decrypts byte [i] of [output] in place with byte [k] of the block in
   /// [x], and leaves the ciphertext byte in its place in the block.
   @pragma('vm:prefer-inline')
-  @pragma('dart2js:tryInline')
+  @pragma('dart2js:prefer-inline')
   static void _decryptByte(Uint32List x, Uint8List output, int i, int k) {
     final t = 4 + (k >>> 2);
     final r = (k & 3) << 3;
