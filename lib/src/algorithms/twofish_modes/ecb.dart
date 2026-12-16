@@ -69,7 +69,7 @@ final class TwofishECB {
   ///
   /// Throws [StateError] after [Twofish.dispose], and so does a stream that
   /// is still running when it is called, at its next chunk.
-  Converter<List<int>, Uint8List> encryptor() {
+  Converter<List<int>, List<int>> encryptor() {
     _TwofishCore.check(_w);
     return CipherConverter(
       encrypt,
@@ -85,7 +85,7 @@ final class TwofishECB {
   ///
   /// Throws [StateError] after [Twofish.dispose], and so does a stream that
   /// is still running when it is called, at its next chunk.
-  Converter<List<int>, Uint8List> decryptor() {
+  Converter<List<int>, List<int>> decryptor() {
     _TwofishCore.check(_w);
     return CipherConverter(
       decrypt,
@@ -110,7 +110,7 @@ final class TwofishECB {
 
 /// One message through [TwofishECB.encryptor] in chunks.
 final class _TwofishECBEncryptSink extends BlockEncryptSink {
-  _TwofishECBEncryptSink(this._w, Padding padding, Sink<Uint8List> output)
+  _TwofishECBEncryptSink(this._w, Padding padding, Sink<List<int>> output)
       : super(padding, 16, output);
 
   final Uint32List _w;
@@ -124,7 +124,7 @@ final class _TwofishECBEncryptSink extends BlockEncryptSink {
 
 /// One message through [TwofishECB.decryptor] in chunks.
 final class _TwofishECBDecryptSink extends BlockDecryptSink {
-  _TwofishECBDecryptSink(this._w, Padding padding, Sink<Uint8List> output)
+  _TwofishECBDecryptSink(this._w, Padding padding, Sink<List<int>> output)
       : super(padding, 16, output);
 
   final Uint32List _w;

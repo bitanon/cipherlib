@@ -20,7 +20,7 @@ typedef Crypt = Uint8List Function(
   int? counter,
 });
 
-typedef MakeConverter = Converter<List<int>, Uint8List> Function({
+typedef MakeConverter = Converter<List<int>, List<int>> Function({
   required List<int> nonce,
   int? counter,
 });

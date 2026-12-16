@@ -15,7 +15,7 @@ class _Mode {
 
   final Uint8List Function(List<int> message) encrypt;
   final Uint8List Function(List<int> cipherText) decrypt;
-  final StreamTransformer<List<int>, Uint8List> decryptor;
+  final StreamTransformer<List<int>, List<int>> decryptor;
 }
 
 /// Records the size of the block it is asked to read a pad from.

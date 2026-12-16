@@ -107,7 +107,7 @@ void expectAEADChunkedContract({
   final aad = takesAAD ? randomBytes(19) : null;
 
   /// The stream of [message] under the salt of [sealed], built by hand
-  Uint8List expected(Uint8List sealed, List<int> message, {List<int>? aad}) =>
+  Uint8List expected(List<int> sealed, List<int> message, {List<int>? aad}) =>
       buildStream(
         key: key,
         streamName: streamName,

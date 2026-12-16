@@ -129,7 +129,7 @@ final class AESCCM implements AEAD {
   /// [AES.dispose]; so does a stream that is still running when it is
   /// called, at its next chunk.
   @override
-  Converter<List<int>, Uint8List> sealer({List<int>? aad}) => _box.sealer(aad);
+  Converter<List<int>, List<int>> sealer({List<int>? aad}) => _box.sealer(aad);
 
   /// Returns a converter that decrypts what [sealer] made: each chunk goes
   /// out only once its tag matches. It can be used again.
@@ -140,7 +140,7 @@ final class AESCCM implements AEAD {
   /// [AES.dispose]; so does a stream that is still running when it is
   /// called, at its next chunk.
   @override
-  Converter<List<int>, Uint8List> opener({List<int>? aad}) => _box.opener(aad);
+  Converter<List<int>, List<int>> opener({List<int>? aad}) => _box.opener(aad);
 }
 
 /// The work of an [AESCCM].

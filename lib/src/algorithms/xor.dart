@@ -78,14 +78,14 @@ final class XOR {
   ///
   /// Throws [StateError] after [dispose], and so does a stream that is
   /// still running when [dispose] is called, at its next chunk.
-  Converter<List<int>, Uint8List> encryptor() {
+  Converter<List<int>, List<int>> encryptor() {
     if (_pad[_pad.length - 1] != 0) disposedError();
     return _XORConverter(this);
   }
 
   /// Returns a converter that does what [decrypt] does, in the same way as
   /// [encryptor].
-  Converter<List<int>, Uint8List> decryptor() => encryptor();
+  Converter<List<int>, List<int>> decryptor() => encryptor();
 
   /// Zeroes this cipher's copy of the key. Every later call throws a
   /// [StateError].
@@ -145,7 +145,7 @@ final class XOR {
 }
 
 /// [XOR.encryptor] and [XOR.decryptor].
-final class _XORConverter extends Converter<List<int>, Uint8List> {
+final class _XORConverter extends Converter<List<int>, List<int>> {
   const _XORConverter(this._cipher);
 
   final XOR _cipher;
@@ -154,7 +154,7 @@ final class _XORConverter extends Converter<List<int>, Uint8List> {
   Uint8List convert(List<int> input) => _cipher._convert(input, 0);
 
   @override
-  Sink<List<int>> startChunkedConversion(Sink<Uint8List> sink) =>
+  Sink<List<int>> startChunkedConversion(Sink<List<int>> sink) =>
       _XORSink(_cipher, sink);
 }
 

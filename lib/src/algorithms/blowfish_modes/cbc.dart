@@ -71,7 +71,7 @@ final class BlowfishCBC {
   /// Throws [ArgumentError] if the [iv] is not 8 bytes, and [StateError]
   /// after [Blowfish.dispose], and so does a stream that is still running
   /// when it is called, at its next chunk.
-  Converter<List<int>, Uint8List> encryptor({required List<int> iv}) {
+  Converter<List<int>, List<int>> encryptor({required List<int> iv}) {
     _BlowfishCore.check(_s);
     final chain = _chain(iv);
     return CipherConverter(
@@ -90,7 +90,7 @@ final class BlowfishCBC {
   /// Throws [ArgumentError] if the [iv] is not 8 bytes, and [StateError]
   /// after [Blowfish.dispose], and so does a stream that is still running
   /// when it is called, at its next chunk.
-  Converter<List<int>, Uint8List> decryptor({required List<int> iv}) {
+  Converter<List<int>, List<int>> decryptor({required List<int> iv}) {
     _BlowfishCore.check(_s);
     final chain = _chain(iv);
     return CipherConverter(
@@ -170,7 +170,7 @@ final class _BlowfishCBCEncryptSink extends BlockEncryptSink {
     this._s,
     Padding padding,
     this._chain,
-    Sink<Uint8List> output,
+    Sink<List<int>> output,
   ) : super(padding, 8, output);
 
   final Uint32List _s;
@@ -189,7 +189,7 @@ final class _BlowfishCBCDecryptSink extends BlockDecryptSink {
     this._s,
     Padding padding,
     this._chain,
-    Sink<Uint8List> output,
+    Sink<List<int>> output,
   ) : super(padding, 8, output);
 
   final Uint32List _s;

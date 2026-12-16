@@ -185,7 +185,7 @@ abstract class AEADCore {
   /// whose MAC reads the ciphertext. In a stream, each input chunk gives
   /// its ciphertext, and the tag comes when the message ends. It can be
   /// used once.
-  Converter<List<int>, Uint8List> encryptor(List<int> nonce, List<int>? aad) {
+  Converter<List<int>, List<int>> encryptor(List<int> nonce, List<int>? aad) {
     check();
     checkAAD(aad);
     final nonce8 = _nonce(nonce);
@@ -210,7 +210,7 @@ abstract class AEADCore {
   /// [tagSize] bytes, which may be the tag, and checks the tag when it
   /// ends: it ends with an [AuthenticationException] if the tag does not
   /// match. It can be used again.
-  Converter<List<int>, Uint8List> unverifiedDecryptor(
+  Converter<List<int>, List<int>> unverifiedDecryptor(
     List<int> nonce,
     List<int>? aad,
   ) {
@@ -237,7 +237,7 @@ abstract class AEADCore {
   /// The stream format has chunks of 64 KiB and at most 2^32 of them; a
   /// test may give a smaller [chunkSize], a multiple of 16, and a smaller
   /// [lastChunk], the number of the last chunk allowed.
-  Converter<List<int>, Uint8List> sealer(
+  Converter<List<int>, List<int>> sealer(
     List<int>? aad, [
     int chunkSize = _chunkSize,
     int lastChunk = _lastChunk,
@@ -261,7 +261,7 @@ abstract class AEADCore {
   /// each one only once its tag matches. It can be used again.
   ///
   /// [chunkSize] and [lastChunk] are those of [sealer].
-  Converter<List<int>, Uint8List> opener(
+  Converter<List<int>, List<int>> opener(
     List<int>? aad, [
     int chunkSize = _chunkSize,
     int lastChunk = _lastChunk,

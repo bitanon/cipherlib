@@ -89,7 +89,7 @@ final class ChaCha20 {
   /// Throws what [encrypt] throws for the [nonce] and the [counter], and
   /// [StateError] after [dispose]; so does a stream that is still running
   /// when [dispose] is called, at its next chunk.
-  Converter<List<int>, Uint8List> encryptor({
+  Converter<List<int>, List<int>> encryptor({
     required List<int> nonce,
     int? counter,
   }) =>
@@ -98,7 +98,7 @@ final class ChaCha20 {
   /// Returns a converter that does what [decrypt] does, as [encryptor]
   /// does, except that it can be used again: each message starts from the
   /// [nonce] and the [counter].
-  Converter<List<int>, Uint8List> decryptor({
+  Converter<List<int>, List<int>> decryptor({
     required List<int> nonce,
     int? counter,
   }) =>
@@ -291,7 +291,7 @@ Uint8List _chachaRun(Uint32List input, List<int> message) {
 /// Returns the converter of a cipher with the [state], whose messages start
 /// from the [input] block. With [once], the name of what binds it, it can
 /// be used once.
-Converter<List<int>, Uint8List> _chachaConverter(
+Converter<List<int>, List<int>> _chachaConverter(
   Uint32List state,
   Uint32List input,
   String? once,

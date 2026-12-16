@@ -54,8 +54,8 @@ Future<Uint8List?> modeApi(
   required String name,
   required Uint8List Function(List<int> message) encrypt,
   required Uint8List Function(List<int> cipherText) decrypt,
-  required Converter<List<int>, Uint8List> Function() encryptor,
-  required Converter<List<int>, Uint8List> Function() decryptor,
+  required Converter<List<int>, List<int>> Function() encryptor,
+  required Converter<List<int>, List<int>> Function() decryptor,
   Uint8List Function(String text)? encryptString,
   String Function(List<int> cipherText)? decryptString,
 }) async {
@@ -223,8 +223,8 @@ Future<void> singleTagApi(
   AEAD aead,
   List<int> input, {
   required List<int> nonce,
-  required Converter<List<int>, Uint8List> Function() encryptor,
-  required Converter<List<int>, Uint8List> Function() unverifiedDecryptor,
+  required Converter<List<int>, List<int>> Function() encryptor,
+  required Converter<List<int>, List<int>> Function() unverifiedDecryptor,
   List<int>? aad,
 }) async {
   final sealed = aead.encrypt(input, nonce: nonce, aad: aad);

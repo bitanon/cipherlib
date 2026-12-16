@@ -69,7 +69,7 @@ final class BlowfishECB {
   ///
   /// Throws [StateError] after [Blowfish.dispose], and so does a stream that
   /// is still running when it is called, at its next chunk.
-  Converter<List<int>, Uint8List> encryptor() {
+  Converter<List<int>, List<int>> encryptor() {
     _BlowfishCore.check(_s);
     return CipherConverter(
       encrypt,
@@ -85,7 +85,7 @@ final class BlowfishECB {
   ///
   /// Throws [StateError] after [Blowfish.dispose], and so does a stream that
   /// is still running when it is called, at its next chunk.
-  Converter<List<int>, Uint8List> decryptor() {
+  Converter<List<int>, List<int>> decryptor() {
     _BlowfishCore.check(_s);
     return CipherConverter(
       decrypt,
@@ -110,7 +110,7 @@ final class BlowfishECB {
 
 /// One message through [BlowfishECB.encryptor] in chunks.
 final class _BlowfishECBEncryptSink extends BlockEncryptSink {
-  _BlowfishECBEncryptSink(this._s, Padding padding, Sink<Uint8List> output)
+  _BlowfishECBEncryptSink(this._s, Padding padding, Sink<List<int>> output)
       : super(padding, 8, output);
 
   final Uint32List _s;
@@ -124,7 +124,7 @@ final class _BlowfishECBEncryptSink extends BlockEncryptSink {
 
 /// One message through [BlowfishECB.decryptor] in chunks.
 final class _BlowfishECBDecryptSink extends BlockDecryptSink {
-  _BlowfishECBDecryptSink(this._s, Padding padding, Sink<Uint8List> output)
+  _BlowfishECBDecryptSink(this._s, Padding padding, Sink<List<int>> output)
       : super(padding, 8, output);
 
   final Uint32List _s;

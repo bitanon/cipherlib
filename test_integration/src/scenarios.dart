@@ -12,6 +12,7 @@ import 'harness.dart';
 Future<void> scenarios() async {
   _sealedEnvelope();
   await _passwordProtectedFile();
+  await _encryptedBackup();
   _postQuantumKeyExchange();
   await _authenticatedUpload();
   _diskSectors();
@@ -77,6 +78,42 @@ Future<void> _passwordProtectedFile() async {
           .openRead(28)
           .transform(gcm.unverifiedDecryptor(nonce: stored.sublist(16, 28)))),
     );
+  } finally {
+    dir.deleteSync(recursive: true);
+  }
+}
+
+/// A backup too large for memory: the file pipes through the chunked
+/// sealer straight into the encrypted file, and back through the opener,
+/// which checks each 64 KiB chunk before it writes it.
+Future<void> _encryptedBackup() async {
+  section('Scenario: encrypted backup (XChaCha20-Poly1305 sealer and opener)');
+  final dir = Directory.systemTemp.createTempSync('cipherlib_');
+  try {
+    final aead = XChaCha20Poly1305(randomBytes(32));
+    final backup = File('${dir.path}/backup.tar');
+    final sealed = File('${dir.path}/backup.tar.enc');
+    final restored = File('${dir.path}/restored.tar');
+    final content = List<int>.generate(200000, (i) => (i * 13) & 0xFF);
+    backup.writeAsBytesSync(content);
+
+    await backup
+        .openRead()
+        .transform(aead.sealer(aad: aad))
+        .pipe(sealed.openWrite());
+    await sealed
+        .openRead()
+        .transform(aead.opener(aad: aad))
+        .pipe(restored.openWrite());
+    check('restored backup', restored.readAsBytesSync(), content);
+
+    final stored = sealed.readAsBytesSync()..[100000] ^= 1;
+    sealed.writeAsBytesSync(stored);
+    await checkThrowsAsync<AuthenticationException>(
+      'restored backup (changed)',
+      () => collect(sealed.openRead().transform(aead.opener(aad: aad))),
+    );
+    aead.dispose();
   } finally {
     dir.deleteSync(recursive: true);
   }

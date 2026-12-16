@@ -20,7 +20,7 @@ Uint8List message(int size) => Uint8List.fromList(List.filled(size, 0x3f));
 /// so that a row that seals and one that opens can both return the message.
 Iterable<int> openLater(
   Iterable<int> output,
-  Uint8List Function(Uint8List output) open,
+  List<int> Function(Uint8List output) open,
 ) sync* {
   yield* open(Uint8List.fromList(output.toList()));
 }
@@ -29,7 +29,7 @@ Iterable<int> openLater(
 /// [open], a run returns what it gives for the output.
 class OneShotBenchmark extends SyncBenchmark {
   final Uint8List Function(Uint8List message) encrypt;
-  final Uint8List Function(Uint8List output)? open;
+  final List<int> Function(Uint8List output)? open;
   final Uint8List input;
 
   OneShotBenchmark(this.encrypt, int size, {this.open})
@@ -48,8 +48,8 @@ class OneShotBenchmark extends SyncBenchmark {
 /// the `input` given. With [open], a run returns what it gives for the
 /// output.
 class StreamBenchmark extends AsyncBenchmark {
-  final Converter<List<int>, Uint8List> Function() encryptor;
-  final Uint8List Function(Uint8List output)? open;
+  final Converter<List<int>, List<int>> Function() encryptor;
+  final List<int> Function(Uint8List output)? open;
   final List<Uint8List> chunks;
 
   StreamBenchmark(
@@ -103,7 +103,7 @@ List<Benchmark> chunkedRows(AEAD Function() make, int size) {
       () => make().opener(),
       size,
       name: 'opener',
-      input: make().sealer().convert(message(size)),
+      input: Uint8List.fromList(make().sealer().convert(message(size))),
     ),
   ];
 }

@@ -30,7 +30,7 @@ List<List<int>> chunked(Uint8List message, List<int> sizes) {
 
 /// [chunks] through [converter] as a stream, joined
 Future<List<int>> transform(
-  Converter<List<int>, Uint8List> converter,
+  Converter<List<int>, List<int>> converter,
   List<List<int>> chunks,
 ) =>
     Stream<List<int>>.fromIterable(chunks)

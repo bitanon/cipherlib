@@ -126,9 +126,7 @@ abstract interface class AEAD {
   /// out of [opener] before its tag matches.
   ///
   /// ```dart
-  /// final out = sealedFile.openWrite();
-  /// await out.addStream(file.openRead().transform(aead.sealer()));
-  /// await out.close();
+  /// await file.openRead().transform(aead.sealer()).pipe(out.openWrite());
   /// ```
   ///
   /// Each conversion picks a new random salt, so the converter can be used
@@ -153,7 +151,7 @@ abstract interface class AEAD {
   /// Throws [ArgumentError] if the data grows longer than 2^48 bytes, and
   /// [UnsupportedError] for `ChaCha20Poly1305.original`, whose 8-byte nonce
   /// the format does not take.
-  Converter<List<int>, Uint8List> sealer({List<int>? aad});
+  Converter<List<int>, List<int>> sealer({List<int>? aad});
 
   /// Returns a converter that decrypts what [sealer] made, under the same
   /// key and additional data [aad].
@@ -164,5 +162,5 @@ abstract interface class AEAD {
   /// stream that ends early, throw an [AuthenticationException]: the output
   /// is the whole data only once the stream ends cleanly. It can be used
   /// again.
-  Converter<List<int>, Uint8List> opener({List<int>? aad});
+  Converter<List<int>, List<int>> opener({List<int>? aad});
 }

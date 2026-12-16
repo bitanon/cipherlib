@@ -16,8 +16,8 @@ class Mode {
 
   final Uint8List Function(List<int> message) encrypt;
   final Uint8List Function(List<int> cipherText) decrypt;
-  final StreamTransformer<List<int>, Uint8List> Function()? encryptor;
-  final StreamTransformer<List<int>, Uint8List> Function()? decryptor;
+  final StreamTransformer<List<int>, List<int>> Function()? encryptor;
+  final StreamTransformer<List<int>, List<int>> Function()? decryptor;
 }
 
 /// Every value of a `List<int>` message is read as its low byte, and the
@@ -122,7 +122,7 @@ void main() {
 
   /// [data] through [cipher] in chunks of 5 elements, as hex.
   Future<String> streamed(
-    StreamTransformer<List<int>, Uint8List> cipher,
+    StreamTransformer<List<int>, List<int>> cipher,
     List<int> data,
   ) async {
     final chunks = [

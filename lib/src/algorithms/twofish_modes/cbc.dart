@@ -71,7 +71,7 @@ final class TwofishCBC {
   /// Throws [ArgumentError] if the [iv] is not 16 bytes, and [StateError]
   /// after [Twofish.dispose], and so does a stream that is still running
   /// when it is called, at its next chunk.
-  Converter<List<int>, Uint8List> encryptor({required List<int> iv}) {
+  Converter<List<int>, List<int>> encryptor({required List<int> iv}) {
     _TwofishCore.check(_w);
     final chain = _chain(iv);
     return CipherConverter(
@@ -90,7 +90,7 @@ final class TwofishCBC {
   /// Throws [ArgumentError] if the [iv] is not 16 bytes, and [StateError]
   /// after [Twofish.dispose], and so does a stream that is still running
   /// when it is called, at its next chunk.
-  Converter<List<int>, Uint8List> decryptor({required List<int> iv}) {
+  Converter<List<int>, List<int>> decryptor({required List<int> iv}) {
     _TwofishCore.check(_w);
     final chain = _chain(iv);
     return CipherConverter(
@@ -188,7 +188,7 @@ final class _TwofishCBCEncryptSink extends BlockEncryptSink {
     this._w,
     Padding padding,
     this._chain,
-    Sink<Uint8List> output,
+    Sink<List<int>> output,
   ) : super(padding, 16, output);
 
   final Uint32List _w;
@@ -207,7 +207,7 @@ final class _TwofishCBCDecryptSink extends BlockDecryptSink {
     this._w,
     Padding padding,
     this._chain,
-    Sink<Uint8List> output,
+    Sink<List<int>> output,
   ) : super(padding, 16, output);
 
   final Uint32List _w;

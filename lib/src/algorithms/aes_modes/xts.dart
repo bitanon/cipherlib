@@ -94,7 +94,7 @@ final class AESXTS {
   /// Throws [ArgumentError] if both or neither are given, or if the
   /// [tweak] is not 16 bytes, and [StateError] after [dispose], and so does
   /// a stream that is still running when it is called, at its next chunk.
-  Converter<List<int>, Uint8List> encryptor({List<int>? tweak, int? sector}) {
+  Converter<List<int>, List<int>> encryptor({List<int>? tweak, int? sector}) {
     _data._check();
     final start = _start(tweak, sector);
     return CipherConverter(
@@ -119,7 +119,7 @@ final class AESXTS {
   /// Throws [ArgumentError] if both or neither are given, or if the
   /// [tweak] is not 16 bytes, and [StateError] after [dispose], and so does
   /// a stream that is still running when it is called, at its next chunk.
-  Converter<List<int>, Uint8List> decryptor({List<int>? tweak, int? sector}) {
+  Converter<List<int>, List<int>> decryptor({List<int>? tweak, int? sector}) {
     _data._decryption();
     final start = _start(tweak, sector);
     return CipherConverter(

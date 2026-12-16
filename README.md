@@ -301,10 +301,11 @@ void main() {
 
 ### Streaming large data
 
-Every `encryptor` and `decryptor` is a `Converter<List<int>, Uint8List>`, so a
-`Stream<List<int>>` can be piped through `stream.transform(...)` and processed
-chunk by chunk without buffering the whole message in memory. Each input
-chunk gives one output chunk:
+Every `encryptor` and `decryptor` is a `Converter<List<int>, List<int>>` whose
+lists are `Uint8List`s, so a `Stream<List<int>>` can be piped through
+`stream.transform(...)`, and on into a file's `openWrite()`, chunk by chunk
+without buffering the whole message in memory. Each input chunk gives one
+output chunk:
 
 ```dart
 import 'package:cipherlib/cipherlib.dart';
@@ -336,8 +337,7 @@ Every AEAD's `sealer` and `opener` split the data into chunks of 64 KiB, each
 with its own tag: the opener gives out a chunk only once its tag matches,
 holds at most one chunk in memory, and throws `AuthenticationException` if a
 chunk was changed, moved, added or taken away, or the stream ends early. To
-seal a file, write `file.openRead().transform(gcm.sealer())` to
-`out.openWrite()` with `addStream`, then close it.
+seal a file: `await file.openRead().transform(gcm.sealer()).pipe(out.openWrite())`.
 
 <!-- file: example/sealer_example.dart -->
 

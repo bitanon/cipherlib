@@ -38,10 +38,12 @@ the wrong length are rejected. Bump to hashlib `^4.2.3`.
     `AESCBC`, `AESPCBC`, `AESIGE`, `AESCTR`, `AESCFB`, `AESOFB`,
     `BlowfishECB`, `BlowfishCBC`, `BlowfishCTR`, `TwofishECB`, `TwofishCBC`
     and `TwofishCTR`, with private constructors. `encryptor()` and
-    `decryptor()` return a `Converter<List<int>, Uint8List>`:
+    `decryptor()` return a `Converter<List<int>, List<int>>`:
     `mode.encryptor.bind(stream)` ->
-    `stream.transform(mode.encryptor(iv: iv))`. An encryptor with an IV
-    encrypts one message, and a second use throws
+    `stream.transform(mode.encryptor(iv: iv))`. Every converter's lists
+    are `Uint8List`s, and its stream pipes straight into an `IOSink`:
+    `stream.transform(mode.encryptor(iv: iv)).pipe(file.openWrite())`.
+    An encryptor with an IV encrypts one message, and a second use throws
     `StateError('The IV of this encryptor was already used')`. `dispose()`
     zeroes the key and its schedule, and any later call throws
     `StateError('The cipher is disposed')`.
@@ -133,7 +135,7 @@ the wrong length are rejected. Bump to hashlib `^4.2.3`.
   - `XOR` is a keyed object with `encrypt` and `decrypt`:
     `XOR(key).convert(message)` and `xor(message, key)` ->
     `XOR(key).encrypt(message)`. For streams, `encryptor()` and
-    `decryptor()` return a `Converter<List<int>, Uint8List>`:
+    `decryptor()` return a `Converter<List<int>, List<int>>`:
     `XOR(key).bind(stream)` -> `stream.transform(XOR(key).encryptor())`.
     `dispose()` zeroes the cipher's copy of the key, and any later call
     throws `StateError('The cipher is disposed')`. Removed: the `xor` function,
@@ -149,7 +151,7 @@ the wrong length are rejected. Bump to hashlib `^4.2.3`.
     still starts at 0; a 16-byte Salsa20 nonce and a 32-byte XSalsa20 nonce
     still hold it. Every key size and nonce length of 0.9 gives the same
     output. For streams, `encryptor()` and `decryptor()` return a
-    `Converter<List<int>, Uint8List>`: `Salsa20(key, nonce).bind(stream)` ->
+    `Converter<List<int>, List<int>>`: `Salsa20(key, nonce).bind(stream)` ->
     `stream.transform(Salsa20(key).encryptor(nonce: nonce))`. An encryptor
     encrypts one message, and a second use throws
     `StateError('The nonce of this encryptor was already used')`.
@@ -208,7 +210,7 @@ the wrong length are rejected. Bump to hashlib `^4.2.3`.
     ChaCha20 nonce and a 32-byte XChaCha20 nonce still hold the counter.
     Every key size and nonce length of 0.9 gives the same output from the
     same counter. For streams, `encryptor()` and `decryptor()` return a
-    `Converter<List<int>, Uint8List>`: `ChaCha20(key, nonce).bind(stream)`
+    `Converter<List<int>, List<int>>`: `ChaCha20(key, nonce).bind(stream)`
     -> `stream.transform(ChaCha20(key).encryptor(nonce: nonce, counter: 1))`.
     An encryptor encrypts one message, and a second use throws
     `StateError('The nonce of this encryptor was already used')`.

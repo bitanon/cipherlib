@@ -18,8 +18,8 @@ typedef Mode = ({
   String name,
   Uint8List Function(List<int> message) encrypt,
   Uint8List Function(List<int> cipherText) decrypt,
-  Converter<List<int>, Uint8List> Function() encryptor,
-  Converter<List<int>, Uint8List> Function() decryptor,
+  Converter<List<int>, List<int>> Function() encryptor,
+  Converter<List<int>, List<int>> Function() decryptor,
   Uint8List Function(String text) encryptString,
   String Function(List<int> cipherText) decryptString,
 });

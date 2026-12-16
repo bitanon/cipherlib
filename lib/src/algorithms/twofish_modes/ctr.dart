@@ -69,7 +69,7 @@ final class TwofishCTR {
   /// grows longer than 2^[counterBits] blocks, and [StateError] after
   /// [Twofish.dispose], and so does a stream that is still running when it
   /// is called, at its next chunk.
-  Converter<List<int>, Uint8List> encryptor({required List<int> iv}) {
+  Converter<List<int>, List<int>> encryptor({required List<int> iv}) {
     _TwofishCore.check(_w);
     final counter = _counter(iv);
     return CipherConverter(
@@ -83,7 +83,7 @@ final class TwofishCTR {
   /// the same way as [encryptor].
   ///
   /// The converter can be used again: each message starts from the [iv].
-  Converter<List<int>, Uint8List> decryptor({required List<int> iv}) {
+  Converter<List<int>, List<int>> decryptor({required List<int> iv}) {
     _TwofishCore.check(_w);
     final counter = _counter(iv);
     return CipherConverter(

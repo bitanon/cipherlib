@@ -74,7 +74,7 @@ final class AESCFB {
   /// Throws [ArgumentError] if the [iv] is not 16 bytes, and [StateError]
   /// after [AES.dispose], and so does a stream that is still running when
   /// it is called, at its next chunk.
-  Converter<List<int>, Uint8List> encryptor({required List<int> iv}) {
+  Converter<List<int>, List<int>> encryptor({required List<int> iv}) {
     _aes._check();
     final x = _register(iv, sbyte);
     return CipherConverter(
@@ -88,7 +88,7 @@ final class AESCFB {
   /// the same way as [encryptor].
   ///
   /// The converter can be used again: each message starts from the [iv].
-  Converter<List<int>, Uint8List> decryptor({required List<int> iv}) {
+  Converter<List<int>, List<int>> decryptor({required List<int> iv}) {
     _aes._check();
     final x = _register(iv, sbyte);
     return CipherConverter(

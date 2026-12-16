@@ -21,16 +21,20 @@ List<List<int>> chunked(List<int> message, List<int> sizes) {
   return chunks;
 }
 
-/// [chunks] through [converter] as a stream, one list per output chunk
+/// [chunks] through [converter] as a stream, one list per output chunk.
+/// Each must be a `Uint8List`, as every cipher's converter gives.
 Future<List<Uint8List>> transform(
-  Converter<List<int>, Uint8List> converter,
+  Converter<List<int>, List<int>> converter,
   List<List<int>> chunks,
 ) =>
-    Stream<List<int>>.fromIterable(chunks).transform(converter).toList();
+    Stream<List<int>>.fromIterable(chunks)
+        .transform(converter)
+        .map((chunk) => chunk as Uint8List)
+        .toList();
 
 /// [chunks] through [converter] as a stream, joined
 Future<List<int>> joined(
-  Converter<List<int>, Uint8List> converter,
+  Converter<List<int>, List<int>> converter,
   List<List<int>> chunks,
 ) async =>
     (await transform(converter, chunks)).expand<int>((c) => c).toList();

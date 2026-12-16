@@ -19,7 +19,7 @@ import 'dart:typed_data' show Uint8List;
 abstract class CipherSink implements Sink<List<int>> {
   CipherSink(this._output);
 
-  final Sink<Uint8List> _output;
+  final Sink<List<int>> _output;
 
   /// Returns the output for [chunk], which may be empty.
   Uint8List $process(List<int> chunk);
@@ -45,14 +45,17 @@ abstract class CipherSink implements Sink<List<int>> {
 /// A cipher's `Converter`: [convert] runs a whole message through one
 /// function, and each chunked conversion gets a new sink from another.
 ///
+/// Its lists are `Uint8List`s, typed as `List<int>` so that its stream
+/// pipes into an `IOSink`, which takes `List<int>`.
+///
 /// A converter bound to an IV or a nonce is made with its name as `once`,
 /// and can be used once: a second [convert] or chunked conversion throws a
 /// [StateError], so one IV never encrypts two messages.
-final class CipherConverter extends Converter<List<int>, Uint8List> {
+final class CipherConverter extends Converter<List<int>, List<int>> {
   CipherConverter(this._convert, this._start, {String? once}) : _once = once;
 
   final Uint8List Function(List<int> message) _convert;
-  final Sink<List<int>> Function(Sink<Uint8List> output) _start;
+  final Sink<List<int>> Function(Sink<List<int>> output) _start;
   final String? _once;
   bool _used = false;
 
@@ -73,7 +76,7 @@ final class CipherConverter extends Converter<List<int>, Uint8List> {
   }
 
   @override
-  Sink<List<int>> startChunkedConversion(Sink<Uint8List> sink) {
+  Sink<List<int>> startChunkedConversion(Sink<List<int>> sink) {
     _use();
     return _start(sink);
   }

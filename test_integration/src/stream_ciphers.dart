@@ -196,10 +196,10 @@ Future<void> _rawApi(
   required Uint8List Function(List<int>,
           {required List<int> nonce, int? counter})
       decrypt,
-  required Converter<List<int>, Uint8List> Function(
+  required Converter<List<int>, List<int>> Function(
           {required List<int> nonce, int? counter})
       encryptor,
-  required Converter<List<int>, Uint8List> Function(
+  required Converter<List<int>, List<int>> Function(
           {required List<int> nonce, int? counter})
       decryptor,
   required List<int> nonce,

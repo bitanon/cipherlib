@@ -133,7 +133,7 @@ final class XSalsa20Poly1305 implements AEAD {
   /// than 2^48 bytes, and [StateError] after [dispose]; so does a stream
   /// that is still running when it is called, at its next chunk.
   @override
-  Converter<List<int>, Uint8List> sealer({List<int>? aad}) => _box.sealer(aad);
+  Converter<List<int>, List<int>> sealer({List<int>? aad}) => _box.sealer(aad);
 
   /// Returns a converter that decrypts what [sealer] made: each chunk goes
   /// out only once its tag matches. It can be used again.
@@ -143,7 +143,7 @@ final class XSalsa20Poly1305 implements AEAD {
   /// [aad] is not empty; and [StateError] after [dispose]; so does a stream
   /// that is still running when it is called, at its next chunk.
   @override
-  Converter<List<int>, Uint8List> opener({List<int>? aad}) => _box.opener(aad);
+  Converter<List<int>, List<int>> opener({List<int>? aad}) => _box.opener(aad);
 
   /// Zeroes this cipher's copy of the key. Every later call throws a
   /// [StateError].

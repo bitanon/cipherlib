@@ -81,7 +81,8 @@ final class <Name> {
   }
 
   // decrypt, the same; encryptor() through CipherConverter with
-  // once: 'nonce'; decryptor() reusable; dispose() wipes _state.
+  // once: 'nonce', returning Converter<List<int>, List<int>> (its lists
+  // are Uint8List); decryptor() reusable; dispose() wipes _state.
 }
 ```
 
@@ -123,6 +124,8 @@ House rules that apply here (from AGENTS.md §3.3, §4):
   `expectAEADChunkedContract` (`test/aead_chunked_contract.dart`), plus
   `expectAEADStreamContract` (with its `tagSize`) when it has `encryptor`
   and `unverifiedDecryptor`.
+- Add each converter method to the pipes of
+  `test/regression/converter_output_test.dart`.
 
 ## Step 2 — Barrel wiring
 

@@ -165,25 +165,23 @@ works the same way in 0.10.
 
 ## Large data
 
-Every encryptor and decryptor is a `Converter<List<int>, Uint8List>`, so
-one object serves `convert`, `Stream.transform` and chunked conversion. It
-writes one output chunk per input chunk: 0.9 wrote one per 16- or 64-byte
-block.
+Every encryptor and decryptor is a `Converter<List<int>, List<int>>`, so
+one object serves `convert`, `Stream.transform` and chunked conversion, and
+its stream pipes into an `IOSink`. Its lists are `Uint8List`s. It writes one
+output chunk per input chunk: 0.9 wrote one per 16- or 64-byte block.
 
 For new data that does not fit in memory, every authenticated cipher except
 `ChaCha20Poly1305.original` has `sealer` and `opener`. They split the data
-into 64 KiB chunks and check each chunk before they release it. A converter
-gives a `Stream<Uint8List>`, which an `IOSink` takes through `addStream`
-(`pipe` needs `.cast<List<int>>()` first):
+into 64 KiB chunks and check each chunk before they release it:
 
 ```dart
 final gcm = AES(key).gcm();
-final sealed = File('report.pdf.enc').openWrite();
-await sealed.addStream(File('report.pdf').openRead().transform(gcm.sealer()));
-await sealed.close();
-final copy = File('report-copy.pdf').openWrite();
-await copy.addStream(File('report.pdf.enc').openRead().transform(gcm.opener()));
-await copy.close();
+await File('report.pdf').openRead().transform(gcm.sealer()).pipe(
+      File('report.pdf.enc').openWrite(),
+    );
+await File('report.pdf.enc').openRead().transform(gcm.opener()).pipe(
+      File('report-copy.pdf').openWrite(),
+    );
 ```
 
 The `stream` extension on single bytes is removed. To encrypt a
@@ -200,7 +198,7 @@ final out = bytes
 
 | 0.9                                                                                   | 0.10                                                            |
 | ------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
-| `CipherBase`, `Cipher`, `StreamCipher`, `CipherPair`, `StreamCipherPair`, `SaltedCipher` | implement `Converter<List<int>, Uint8List>` for a cipher of your own |
+| `CipherBase`, `Cipher`, `StreamCipher`, `CipherPair`, `StreamCipherPair`, `SaltedCipher` | implement `Converter<List<int>, List<int>>` for a cipher of your own |
 | `AEADCipher`, `AEADStreamCipher`                                                      | the `AEAD` interface, which the authenticated ciphers implement  |
 | `AEADResult`, `AEADResultWithIV`, `AEADStreamResult`, `AEADStreamResultWithIV`        | the record from `encryptDetached`                                |
 | `AESInCBCModeEncrypt`, `AESInCBCModeDecrypt`, `AESInCTRModeCipher` and the other per-direction classes | the converters from `encryptor()` and `decryptor()` |

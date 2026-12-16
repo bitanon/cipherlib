@@ -71,7 +71,7 @@ final class AESCBC {
   /// Throws [ArgumentError] if the [iv] is not 16 bytes, and [StateError]
   /// after [AES.dispose], and so does a stream that is still running when
   /// it is called, at its next chunk.
-  Converter<List<int>, Uint8List> encryptor({required List<int> iv}) {
+  Converter<List<int>, List<int>> encryptor({required List<int> iv}) {
     _aes._check();
     final chain = _chain(iv);
     return CipherConverter(
@@ -90,7 +90,7 @@ final class AESCBC {
   /// Throws [ArgumentError] if the [iv] is not 16 bytes, and [StateError]
   /// after [AES.dispose], and so does a stream that is still running when
   /// it is called, at its next chunk.
-  Converter<List<int>, Uint8List> decryptor({required List<int> iv}) {
+  Converter<List<int>, List<int>> decryptor({required List<int> iv}) {
     _aes._decryption();
     final chain = _chain(iv);
     return CipherConverter(
@@ -194,7 +194,7 @@ final class _AESCBCEncryptSink extends BlockEncryptSink {
     this._aes,
     Padding padding,
     this._chain,
-    Sink<Uint8List> output,
+    Sink<List<int>> output,
   )   : _rk = _aes._encryption(),
         super(padding, 16, output);
 
@@ -215,7 +215,7 @@ final class _AESCBCDecryptSink extends BlockDecryptSink {
     this._aes,
     Padding padding,
     this._chain,
-    Sink<Uint8List> output,
+    Sink<List<int>> output,
   )   : _rk = _aes._decryption(),
         super(padding, 16, output);
 

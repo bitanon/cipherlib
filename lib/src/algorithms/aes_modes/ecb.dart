@@ -69,7 +69,7 @@ final class AESECB {
   ///
   /// Throws [StateError] after [AES.dispose], and so does a stream that is
   /// still running when it is called, at its next chunk.
-  Converter<List<int>, Uint8List> encryptor() {
+  Converter<List<int>, List<int>> encryptor() {
     _aes._check();
     return CipherConverter(
       encrypt,
@@ -85,7 +85,7 @@ final class AESECB {
   ///
   /// Throws [StateError] after [AES.dispose], and so does a stream that is
   /// still running when it is called, at its next chunk.
-  Converter<List<int>, Uint8List> decryptor() {
+  Converter<List<int>, List<int>> decryptor() {
     _aes._decryption();
     return CipherConverter(
       decrypt,
@@ -130,7 +130,7 @@ final class AESECB {
 
 /// One message through [AESECB.encryptor] in chunks.
 final class _AESECBEncryptSink extends BlockEncryptSink {
-  _AESECBEncryptSink(this._aes, Padding padding, Sink<Uint8List> output)
+  _AESECBEncryptSink(this._aes, Padding padding, Sink<List<int>> output)
       : _rk = _aes._encryption(),
         super(padding, 16, output);
 
@@ -146,7 +146,7 @@ final class _AESECBEncryptSink extends BlockEncryptSink {
 
 /// One message through [AESECB.decryptor] in chunks.
 final class _AESECBDecryptSink extends BlockDecryptSink {
-  _AESECBDecryptSink(this._aes, Padding padding, Sink<Uint8List> output)
+  _AESECBDecryptSink(this._aes, Padding padding, Sink<List<int>> output)
       : _rk = _aes._decryption(),
         super(padding, 16, output);
 

@@ -131,7 +131,7 @@ final class XChaCha20Poly1305 implements AEAD {
   /// [dispose]; so does a stream that is still running when [dispose] is
   /// called, at its next chunk. A stream that grows longer than 2^38 - 64
   /// bytes throws [ArgumentError].
-  Converter<List<int>, Uint8List> encryptor({
+  Converter<List<int>, List<int>> encryptor({
     required List<int> nonce,
     List<int>? aad,
   }) =>
@@ -153,7 +153,7 @@ final class XChaCha20Poly1305 implements AEAD {
   /// Throws what [decrypt] throws for the [nonce], and [StateError] after
   /// [dispose]; so does a stream that is still running when [dispose] is
   /// called, at its next chunk.
-  Converter<List<int>, Uint8List> unverifiedDecryptor({
+  Converter<List<int>, List<int>> unverifiedDecryptor({
     required List<int> nonce,
     List<int>? aad,
   }) =>
@@ -167,7 +167,7 @@ final class XChaCha20Poly1305 implements AEAD {
   /// [StateError] after [dispose]; so does a stream that is still running
   /// when it is called, at its next chunk.
   @override
-  Converter<List<int>, Uint8List> sealer({List<int>? aad}) => _box.sealer(aad);
+  Converter<List<int>, List<int>> sealer({List<int>? aad}) => _box.sealer(aad);
 
   /// Returns a converter that decrypts what [sealer] made: each chunk goes
   /// out only once its tag matches. It can be used again.
@@ -177,7 +177,7 @@ final class XChaCha20Poly1305 implements AEAD {
   /// [dispose]; so does a stream that is still running when it is called,
   /// at its next chunk.
   @override
-  Converter<List<int>, Uint8List> opener({List<int>? aad}) => _box.opener(aad);
+  Converter<List<int>, List<int>> opener({List<int>? aad}) => _box.opener(aad);
 
   /// Zeroes this cipher's copy of the key. Every later call throws a
   /// [StateError].

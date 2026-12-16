@@ -161,6 +161,10 @@ private helpers (`_rotl32` is duplicated per file on purpose) → the class.
 | 0.10 block mode: the IV per call, padding on the mode, a `CipherConverter` (`once: 'IV'` for an IV-bound encryptor) | sinks extend `BlockEncryptSink`/`BlockDecryptSink` (padded) or `CipherSink` (CTR, CFB, OFB, XTS) | `AESECB`, `AESCBC`, `AESPCBC`, `AESIGE`, `AESCTR`, `AESCFB`, `AESOFB`, `AESXTS`, `BlowfishECB`, `BlowfishCBC`, `BlowfishCTR`, `TwofishECB`, `TwofishCBC`, `TwofishCTR` |
 | 0.9: encrypt ≠ decrypt | `CipherPair`/`StreamCipherPair` with `...Encrypt`/`...Decrypt`, each a `StreamCipher` with `SaltedCipher` | none left in `lib/`: the bases stay only for user subclasses |
 
+- Every converter is a `Converter<List<int>, List<int>>` whose lists are
+  `Uint8List`s, never `Converter<List<int>, Uint8List>`: a
+  `Stream<Uint8List>` does not `pipe` into an `IOSink`
+  (`test/regression/converter_output_test.dart` pipes each one inline).
 - A public class nothing subclasses is `final` (modifiers are per file, so
   a class extended from another file stays open). Open on purpose: the bases
   in `lib/src/core/` and `Padding`.

@@ -350,7 +350,7 @@ void expectAEADContract({
 }
 
 /// Makes the encryptor or the unverified decryptor of an [AEAD].
-typedef MakeAEADConverter = Converter<List<int>, Uint8List> Function({
+typedef MakeAEADConverter = Converter<List<int>, List<int>> Function({
   required List<int> nonce,
   List<int>? aad,
 });
