@@ -264,7 +264,10 @@ final class _CCMMessage extends AEADMessage {
     final b = _block;
     c[3] = (c[3] + 1) & _mask32;
     if (c[3] == 0) {
+      // Only after 2^32 blocks, 64 GiB, more than a test can encrypt
+      // coverage:ignore-start
       c[2] = (c[2] + 1) & _mask32;
+      // coverage:ignore-end
     }
     b[0] = c[0];
     b[1] = c[1];

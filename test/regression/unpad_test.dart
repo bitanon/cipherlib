@@ -173,6 +173,13 @@ void main() {
         expect(make(padding).decrypt(cipher), equals(Uint8List(3 * b)));
         expect(padding.seen, equals(b));
       });
+
+      test('streams give a custom padding only the last block', () async {
+        final padding = _RecordingPadding();
+        final cipher = seal(Uint8List(3 * b));
+        expect(await streamed(padding, cipher), equals(Uint8List(3 * b)));
+        expect(padding.seen, equals(b));
+      });
     });
   }
 }

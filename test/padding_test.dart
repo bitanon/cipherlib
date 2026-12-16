@@ -483,6 +483,18 @@ void main() {
             reason: 'length: $n');
       }
     });
+
+    test('reads a custom pad of a single block in place', () {
+      final block = Uint8List(16);
+      expect(const _FixedPadding(4).unpad(block), equals(Uint8List(12)));
+      expect(
+          const _FixedPadding(16).unpad(block, null, 16), equals(Uint8List(0)));
+      for (final n in [-1, 17]) {
+        expect(() => _FixedPadding(n).unpad(block, null, 16),
+            throwsWith<StateError>('Bad state: Invalid padding'),
+            reason: 'length: $n');
+      }
+    });
   });
 }
 
