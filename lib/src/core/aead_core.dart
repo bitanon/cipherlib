@@ -2,19 +2,23 @@
 // All rights reserved. Check LICENSE file for details.
 
 // The work every authenticated cipher of this library shares: the checks,
-// the framing of the nonce and the tag, and the check of the tag in
-// constant time. A cipher gives the keystream and the MAC of one message.
+// the framing of the nonce and the tag, the check of the tag in constant
+// time, and the chunked stream. A cipher gives the keystream and the MAC
+// of one message.
 
 import 'dart:convert' show Converter;
 import 'dart:typed_data';
 
 import 'package:hashlib/codecs.dart' show toUint8List;
+import 'package:hashlib/hashlib.dart' show hkdf;
 import 'package:hashlib/random.dart' show randomBytes;
 
 import '../utils/wipe.dart';
 import 'aead.dart' show AuthenticationException, authenticationError;
 import 'checks.dart' show lengthError;
 import 'converter.dart' show CipherConverter, CipherSink;
+
+part 'aead_stream.dart';
 
 /// One message of an [AEADCore] in progress: its keystream, and the MAC
 /// that makes its tag.
@@ -86,6 +90,22 @@ abstract class AEADCore {
   /// feeds the additional data [aad] to its MAC. [length] is the length of
   /// the message, or -1 in a stream, where it is not known yet.
   AEADMessage begin(Uint8List nonce, List<int>? aad, int length);
+
+  /// The name of the algorithm in the key derivation of the chunked stream,
+  /// such as `AES-GCM`: the same whatever the nonce and tag sizes.
+  String get streamName;
+
+  /// Returns a copy of the key, from which the chunked stream derives the
+  /// key of each stream.
+  Uint8List streamKey();
+
+  /// Returns a cipher of the same algorithm under [key], a key of the
+  /// length [streamKey] gives, with the nonce of the chunked stream, 12 or
+  /// 24 bytes, and a 16-byte tag.
+  AEADCore streamCore(Uint8List key);
+
+  /// Throws an [UnsupportedError] if the cipher has no chunked stream.
+  void checkStream() {}
 
   /// Returns the [message] encrypted under the [nonce], with its tag.
   Uint8List encrypt(List<int> message, List<int> nonce, List<int>? aad) {
@@ -207,6 +227,57 @@ abstract class AEADCore {
         check();
         return _UnverifiedSink(this, begin(nonce8, aad8, -1), sink);
       },
+    );
+  }
+
+  /// Returns a converter that seals a message of any size in the chunked
+  /// stream format, under a new random salt for each conversion. It can be
+  /// used again.
+  ///
+  /// The stream format has chunks of 64 KiB and at most 2^32 of them; a
+  /// test may give a smaller [chunkSize], a multiple of 16, and a smaller
+  /// [lastChunk], the number of the last chunk allowed.
+  Converter<List<int>, Uint8List> sealer(
+    List<int>? aad, [
+    int chunkSize = _chunkSize,
+    int lastChunk = _lastChunk,
+  ]) {
+    check();
+    checkStream();
+    checkAAD(aad);
+    final aad8 = _copyAAD(aad);
+    _Sealer start() {
+      check();
+      return _Sealer(this, aad8, chunkSize, lastChunk);
+    }
+
+    return CipherConverter(
+      (message) => start()._seal(message, true),
+      (sink) => _SealSink(start(), sink),
+    );
+  }
+
+  /// Returns a converter that opens what [sealer] made, a chunk at a time,
+  /// each one only once its tag matches. It can be used again.
+  ///
+  /// [chunkSize] and [lastChunk] are those of [sealer].
+  Converter<List<int>, Uint8List> opener(
+    List<int>? aad, [
+    int chunkSize = _chunkSize,
+    int lastChunk = _lastChunk,
+  ]) {
+    check();
+    checkStream();
+    checkAAD(aad);
+    final aad8 = _copyAAD(aad);
+    _Opener start() {
+      check();
+      return _Opener(this, aad8, chunkSize, lastChunk);
+    }
+
+    return CipherConverter(
+      (box) => start()._open(box, true),
+      (sink) => _OpenSink(start(), sink),
     );
   }
 

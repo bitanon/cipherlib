@@ -24,6 +24,9 @@ final data = Uint8List.fromList(
 /// Associated data for the AEADs.
 final aad = Uint8List.fromList('header: v1'.codeUnits);
 
+/// 70,000 bytes: more than one chunk of 64 KiB of the chunked stream.
+final large = bytes(70000, 5);
+
 /// Deterministic bytes of [length], so a failed run can be repeated.
 Uint8List bytes(int length, [int seed = 1]) => Uint8List.fromList(
       List<int>.generate(length, (i) => (i * 31 + seed * 97 + 7) & 0xFF),

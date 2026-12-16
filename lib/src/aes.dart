@@ -113,6 +113,23 @@ final class AES {
     return _enc;
   }
 
+  /// Returns a copy of the key, read back from the round keys for
+  /// encryption, whose first words are the key itself, or throws after
+  /// [dispose].
+  Uint8List _key() {
+    final rk = _encryption();
+    final n = rk.length == 44 ? 4 : (rk.length == 52 ? 6 : 8);
+    final key = Uint8List(n << 2);
+    for (int i = 0; i < n; ++i) {
+      final w = rk[i];
+      key[i << 2] = w >>> 24;
+      key[(i << 2) + 1] = w >>> 16;
+      key[(i << 2) + 2] = w >>> 8;
+      key[(i << 2) + 3] = w;
+    }
+    return key;
+  }
+
   /// Returns the round keys for decryption, made on the first call, or
   /// throws after [dispose].
   @pragma('vm:prefer-inline')

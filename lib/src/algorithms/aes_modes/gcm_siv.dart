@@ -25,7 +25,8 @@ part of '../../aes.dart';
 /// 2^32 messages of up to 8 GiB under one key, or 2^48 of up to 32 MiB.
 ///
 /// The tag is made from the whole message before any of it is encrypted,
-/// so AES-GCM-SIV has no single-tag stream: encrypt and decrypt in memory.
+/// so AES-GCM-SIV has no single-tag stream: encrypt and decrypt in memory,
+/// or use [sealer] and [opener] for data too large for memory.
 ///
 /// This implementation follows the specification from [RFC 8452 -
 /// AES-GCM-SIV: Nonce Misuse-Resistant Authenticated Encryption][spec].
@@ -123,6 +124,28 @@ final class AESGCMSIV implements AEAD {
     Charset encoding = Charset.utf8,
   }) =>
       encoding.decode(_box.open(box, aad));
+
+  /// Returns a converter that encrypts data of any size in chunks of 64
+  /// KiB, each checked on its own by [opener], in the format that
+  /// [AEAD.sealer] describes. It can be used again.
+  ///
+  /// Throws [ArgumentError] if the data grows longer than 2^48 bytes or the
+  /// [aad] is longer than 2^36 bytes, and [StateError] after [AES.dispose];
+  /// so does a stream that is still running when it is called, at its next
+  /// chunk.
+  @override
+  Converter<List<int>, Uint8List> sealer({List<int>? aad}) => _box.sealer(aad);
+
+  /// Returns a converter that decrypts what [sealer] made: each chunk goes
+  /// out only once its tag matches. It can be used again.
+  ///
+  /// Throws [AuthenticationException] if a chunk was changed, moved, cut,
+  /// added or taken away, or the stream ends early; [ArgumentError] if the
+  /// [aad] is longer than 2^36 bytes; and [StateError] after [AES.dispose];
+  /// so does a stream that is still running when it is called, at its next
+  /// chunk.
+  @override
+  Converter<List<int>, Uint8List> opener({List<int>? aad}) => _box.opener(aad);
 }
 
 /// The work of an [AESGCMSIV].
@@ -147,6 +170,16 @@ final class _GCMSIVBox extends AEADCore {
 
   @override
   void check() => _aes._check();
+
+  @override
+  String get streamName => 'AES-GCM-SIV';
+
+  @override
+  Uint8List streamKey() => _aes._key();
+
+  @override
+  AEADCore streamCore(Uint8List key) =>
+      AES._from(key, 0, key.length).gcmSiv()._box;
 
   /// A_MAX of RFC 8452: 2^36 bytes.
   @override

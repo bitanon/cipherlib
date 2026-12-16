@@ -51,6 +51,8 @@ Future<void> aeadsApi() async {
       encryptor: () => encryptor(nonce: nonce, aad: aad),
       unverifiedDecryptor: () => unverifiedDecryptor(nonce: nonce, aad: aad),
     );
+    await chunkedApi(label, aead, large,
+        aad: aad, streams: aead.nonceSize != 8);
   }
   checkThrows<ArgumentError>(
       'ChaCha20Poly1305: 16-byte key', () => ChaCha20Poly1305(bytes(16)));
@@ -73,8 +75,11 @@ Future<void> aeadsApi() async {
     Uint8List.fromList(
         List<int>.generate(data.length, (i) => data[i] ^ keystream[32 + i])),
   );
+  await chunkedApi('XSalsa20Poly1305', box, large);
   checkThrows<ArgumentError>(
       'XSalsa20Poly1305 refuses aad', () => box.seal(data, aad: aad));
+  checkThrows<ArgumentError>(
+      'XSalsa20Poly1305.sealer refuses aad', () => box.sealer(aad: aad));
   run('AuthenticationException.message',
       () => const AuthenticationException().message);
   box.dispose();

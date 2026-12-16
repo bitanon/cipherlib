@@ -9,6 +9,7 @@ import 'package:cipherlib/codecs.dart';
 import 'package:cipherlib/random.dart';
 import 'package:test/test.dart';
 
+import 'aead_chunked_contract.dart';
 import 'aead_contract.dart';
 import 'utils.dart';
 
@@ -398,6 +399,44 @@ void main() {
     nonceSize: 20,
     tagSize: 14,
     create: () => make(nonceSize: 20, tagSize: 14),
+    dispose: dispose,
+  );
+
+  expectAEADChunkedContract(
+    name: 'AES-GCM',
+    streamName: 'AES-GCM',
+    key: key,
+    create: make,
+    chunkCipher: (key) => AES(key).gcm(),
+    nonceSize: 12,
+    dispose: dispose,
+  );
+
+  // The stream key comes from the round keys, for every key size
+  final key192 = fromHex(_k192);
+  expectAEADChunkedContract(
+    name: 'AES-192-GCM',
+    streamName: 'AES-GCM',
+    key: key192,
+    create: () {
+      final aes = AES(key192);
+      final gcm = aes.gcm();
+      owners[gcm] = aes;
+      return gcm;
+    },
+    chunkCipher: (key) => AES(key).gcm(),
+    nonceSize: 12,
+    dispose: dispose,
+  );
+
+  // The nonce and tag sizes of the object do not change the stream
+  expectAEADChunkedContract(
+    name: 'AES-GCM, 8-byte nonce and 12-byte tag',
+    streamName: 'AES-GCM',
+    key: key,
+    create: () => make(nonceSize: 8, tagSize: 12),
+    chunkCipher: (key) => AES(key).gcm(),
+    nonceSize: 12,
     dispose: dispose,
   );
 

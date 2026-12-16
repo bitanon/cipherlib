@@ -159,6 +159,26 @@ final class XChaCha20Poly1305 implements AEAD {
   }) =>
       _box.unverifiedDecryptor(nonce, aad);
 
+  /// Returns a converter that encrypts data of any size in chunks of 64
+  /// KiB, each checked on its own by [opener], in the format that
+  /// [AEAD.sealer] describes. It can be used again.
+  ///
+  /// Throws [ArgumentError] if the data grows longer than 2^48 bytes, and
+  /// [StateError] after [dispose]; so does a stream that is still running
+  /// when it is called, at its next chunk.
+  @override
+  Converter<List<int>, Uint8List> sealer({List<int>? aad}) => _box.sealer(aad);
+
+  /// Returns a converter that decrypts what [sealer] made: each chunk goes
+  /// out only once its tag matches. It can be used again.
+  ///
+  /// Throws [AuthenticationException] if a chunk was changed, moved, cut,
+  /// added or taken away, or the stream ends early, and [StateError] after
+  /// [dispose]; so does a stream that is still running when it is called,
+  /// at its next chunk.
+  @override
+  Converter<List<int>, Uint8List> opener({List<int>? aad}) => _box.opener(aad);
+
   /// Zeroes this cipher's copy of the key. Every later call throws a
   /// [StateError].
   void dispose() => _chachaDispose(_box._state);

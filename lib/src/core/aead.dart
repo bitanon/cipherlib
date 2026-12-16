@@ -4,6 +4,7 @@
 // What every authenticated cipher shares: its interface, and the exception
 // of a failed check.
 
+import 'dart:convert' show Converter;
 import 'dart:typed_data' show Uint8List;
 
 import 'package:hashlib/codecs.dart' show Charset;
@@ -40,6 +41,9 @@ Never authenticationError() => throw const AuthenticationException();
 ///
 /// The additional data `aad` is authenticated but not encrypted, such as a
 /// header sent in the clear. Decrypting needs the same bytes.
+///
+/// For data too large for memory, such as a file, [sealer] and [opener]
+/// encrypt and decrypt in chunks, each checked on its own.
 ///
 /// A failed check throws an [AuthenticationException].
 abstract interface class AEAD {
@@ -116,4 +120,49 @@ abstract interface class AEAD {
     List<int>? aad,
     Charset encoding = Charset.utf8,
   });
+
+  /// Returns a converter that encrypts data of any size, such as a file,
+  /// in chunks that [opener] checks one at a time: no byte of a chunk comes
+  /// out of [opener] before its tag matches.
+  ///
+  /// ```dart
+  /// final out = sealedFile.openWrite();
+  /// await out.addStream(file.openRead().transform(aead.sealer()));
+  /// await out.close();
+  /// ```
+  ///
+  /// Each conversion picks a new random salt, so the converter can be used
+  /// again. Its output is the chunked stream format of cipherlib, version 1:
+  ///
+  /// - a random 16-byte salt;
+  /// - then the data in chunks of 64 KiB, the last one shorter, and empty
+  ///   only when the whole data is. Each chunk is encrypted by this
+  ///   algorithm with a 16-byte tag, as [encrypt] lays it out, under:
+  ///   - the stream key: HKDF-SHA256 of the key, with the salt and the
+  ///     info `cipherlib/stream/v1/` followed by the name of the algorithm,
+  ///     as long as the key: `AES-GCM`, `AES-CCM`, `AES-GCM-SIV`,
+  ///     `ChaCha20-Poly1305`, `XChaCha20-Poly1305` or `XSalsa20-Poly1305`;
+  ///   - a nonce of 12 bytes, or 24 for XChaCha20-Poly1305 and
+  ///     XSalsa20-Poly1305: the number of the chunk from 0, big-endian, then
+  ///     a byte that is 1 for the last chunk and 0 for the others;
+  ///   - the additional data [aad], the same for every chunk.
+  ///
+  /// The format is the same whatever the [nonceSize] and [tagSize] of this
+  /// object. A stream holds at most 2^32 chunks: 2^48 bytes of data.
+  ///
+  /// Throws [ArgumentError] if the data grows longer than 2^48 bytes, and
+  /// [UnsupportedError] for `ChaCha20Poly1305.original`, whose 8-byte nonce
+  /// the format does not take.
+  Converter<List<int>, Uint8List> sealer({List<int>? aad});
+
+  /// Returns a converter that decrypts what [sealer] made, under the same
+  /// key and additional data [aad].
+  ///
+  /// It gives out each chunk only once its tag matches, and holds back at
+  /// most one chunk, so a stream needs about 64 KiB of memory whatever its
+  /// size. A chunk that was changed, moved, cut, added or taken away, and a
+  /// stream that ends early, throw an [AuthenticationException]: the output
+  /// is the whole data only once the stream ends cleanly. It can be used
+  /// again.
+  Converter<List<int>, Uint8List> opener({List<int>? aad});
 }

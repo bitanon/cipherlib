@@ -322,8 +322,9 @@ the wrong length are rejected. Bump to hashlib `^4.2.3`.
     one message, and `gcm.decryptor.bind(stream)` ->
     `stream.transform(gcm.unverifiedDecryptor(nonce: iv, aad: aad))`, which
     gives the message before it checks the tag, as 0.9's did. AES-CCM has
-    no stream any more, as its MAC needs the length of the message before
-    it starts: decrypt in memory. Removed: `AESInGCMMode`,
+    no single-tag stream any more, as its MAC needs the length of the
+    message before it starts: decrypt in memory, or use the new `sealer`
+    and `opener` for data too large for it. Removed: `AESInGCMMode`,
     `AESInCCMMode`, `AESInGCMModeEncrypt`, `AESInGCMModeDecrypt`,
     `AESInCCMModeEncrypt`, `AESInCCMModeDecrypt`,
     `AESInGCMModeCipherCore` and `AESInCCMModeCipherCore`, with their
@@ -345,13 +346,24 @@ the wrong length are rejected. Bump to hashlib `^4.2.3`.
     message before it checks the tag, and throws `AuthenticationException`
     when the stream ends if the tag does not match: use its output only
     after a clean end.
+  - `sealer(aad:)` and `opener(aad:)` on every `AEAD`, for data too large
+    for memory, such as a file: a chunked format, the same for every AEAD,
+    of a random 16-byte salt, then chunks of 64 KiB, each with its own
+    16-byte tag, under a key derived for the stream with HKDF-SHA256. The
+    opener gives out a chunk only once its tag matches, holds at most one
+    chunk in memory, and throws `AuthenticationException` if a chunk was
+    changed, moved, added or taken away, or the stream ends early. A
+    stream holds at most 2^48 bytes, and more throws
+    `Invalid argument (message): longer than 281474976710656 bytes: 281474976710657`.
+    `ChaCha20Poly1305.original` throws `UnsupportedError` from both. The
+    README describes the format.
   - **AES-GCM-SIV** (RFC 8452): `AES(key).gcmSiv()` gives an `AESGCMSIV`,
     an `AEAD` with a 12-byte nonce and a 16-byte tag, for a key whose
     nonces might repeat. A repeated nonce reveals only whether two
     messages, with their additional data, are the same. It takes a 16- or
     32-byte key, and throws `UnsupportedError` for a 24-byte one, which
     the RFC does not define. It reads a message twice, so it works in
-    memory and has no `encryptor`.
+    memory, or through `sealer` and `opener`, and has no `encryptor`.
 - ⚡ **Performance** (on the VM)
   - **ML-KEM**: key generation and encapsulation about 10% faster,
     decapsulation about 5% faster with the new hash check included.

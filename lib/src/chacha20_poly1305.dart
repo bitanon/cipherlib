@@ -183,6 +183,27 @@ final class ChaCha20Poly1305 implements AEAD {
   }) =>
       _box.unverifiedDecryptor(nonce, aad);
 
+  /// Returns a converter that encrypts data of any size in chunks of 64
+  /// KiB, each checked on its own by [opener], in the format that
+  /// [AEAD.sealer] describes. It can be used again.
+  ///
+  /// Throws [ArgumentError] if the data grows longer than 2^48 bytes,
+  /// [UnsupportedError] for [ChaCha20Poly1305.original], and [StateError]
+  /// after [dispose]; so does a stream that is still running when it is
+  /// called, at its next chunk.
+  @override
+  Converter<List<int>, Uint8List> sealer({List<int>? aad}) => _box.sealer(aad);
+
+  /// Returns a converter that decrypts what [sealer] made: each chunk goes
+  /// out only once its tag matches. It can be used again.
+  ///
+  /// Throws [AuthenticationException] if a chunk was changed, moved, cut,
+  /// added or taken away, or the stream ends early; [UnsupportedError] for
+  /// [ChaCha20Poly1305.original]; and [StateError] after [dispose]; so does
+  /// a stream that is still running when it is called, at its next chunk.
+  @override
+  Converter<List<int>, Uint8List> opener({List<int>? aad}) => _box.opener(aad);
+
   /// Zeroes this cipher's copy of the key. Every later call throws a
   /// [StateError].
   void dispose() => _chachaDispose(_box._state);
@@ -222,6 +243,37 @@ final class _ChaChaBox extends Poly1305AEAD {
       disposedError();
     }
   }
+
+  @override
+  String get streamName =>
+      nonceSize == 24 ? 'XChaCha20-Poly1305' : 'ChaCha20-Poly1305';
+
+  /// The key, from words 4 to 11 of the state.
+  @override
+  Uint8List streamKey() {
+    final key = Uint8List(32);
+    for (int i = 0; i < 32; ++i) {
+      key[i] = _state[4 + (i >>> 2)] >>> ((i & 3) << 3);
+    }
+    return key;
+  }
+
+  @override
+  AEADCore streamCore(Uint8List key) =>
+      _ChaChaBox(_aeadState(key), nonceSize, Poly1305Layout.padded);
+
+  /// The chunked stream is defined for the nonces of 12 and 24 bytes.
+  @override
+  void checkStream() {
+    if (nonceSize == 8) {
+      _noStream();
+    }
+  }
+
+  @pragma('vm:never-inline')
+  static Never _noStream() => throw UnsupportedError(
+      'ChaCha20Poly1305.original has no sealer or opener: '
+      'use ChaCha20Poly1305 or XChaCha20Poly1305');
 
   /// Block 0 makes the one-time key, and the message starts at block 1.
   ///

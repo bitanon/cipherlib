@@ -45,7 +45,8 @@ Layout:
   errors), `converter.dart` (`CipherConverter`, `CipherSink`), `aead.dart`
   (`AEAD`, `AuthenticationException`), `aead_core.dart` (`AEADCore` and
   `AEADMessage`: the checks, the nonce and tag framing, the constant-time
-  tag check and the single-tag stream sinks every AEAD shares),
+  tag check and the single-tag stream sinks every AEAD shares; its part
+  `aead_stream.dart` holds the chunked stream of `sealer` and `opener`),
   `block_modes.dart` (the padded block sinks), `poly1305_aead.dart` (the
   Poly1305 AEADs on `AEADCore`), `cipher.dart` (the 0.9 base classes),
   `aes.dart`, `blowfish.dart`, `twofish.dart` (GENERATED tables, §4 F4),
@@ -196,7 +197,8 @@ for a failed tag, or input shorter than one, in every AEAD; `StateError`
 for a disposed cipher, a reused encryptor and invalid AES mode state;
 `UnsupportedError` for `StreamCipher.cast`, for the `seal` family of an
 AEAD whose nonce is too short to pick at random
-(`ChaCha20Poly1305.original`, GCM and CCM under 12 bytes), and for
+(`ChaCha20Poly1305.original`, GCM and CCM under 12 bytes), for the
+`sealer` and `opener` of `ChaCha20Poly1305.original`, and for
 `gcmSiv()` on a 24-byte AES key, which RFC 8452 does not define; never
 `throw 'string'`.
 
@@ -224,14 +226,19 @@ AEAD whose nonce is too short to pick at random
 - **A1.** There are no top-level `*Stream` helpers (the README once claimed
   them). Streaming is `stream.transform(cipher.encryptor(nonce: nonce))`;
   `bind` and `StreamCipherExtension.stream()` remain only on the 0.9
-  `StreamCipher` base. CCM and GCM-SIV have no stream. Grep `lib/` before
-  using or documenting any symbol.
+  `StreamCipher` base. Only GCM and the ChaCha AEADs have the single-tag
+  `encryptor` and `unverifiedDecryptor`; every AEAD has the chunked
+  `sealer` and `opener`, which `ChaCha20Poly1305.original` refuses. Grep
+  `lib/` before using or documenting any symbol.
 - **A2.** `encrypt` returns ciphertext‖tag, except `XSalsa20Poly1305`,
   which puts the tag first as secretbox does; `seal` puts the nonce in
   front. `encryptDetached` returns the record `(:cipherText, :tag)`.
 - **A3.** `ChaCha20Poly1305.original` has an 8-byte nonce, so its `seal`,
   `open`, `sealString` and `openString` throw `UnsupportedError` by design;
-  so do GCM and CCM made with a nonce under 12 bytes.
+  so do GCM and CCM made with a nonce under 12 bytes. Its `sealer` and
+  `opener` throw too, as the chunked format has nonces of 12 and 24 bytes
+  only; GCM and CCM with a short nonce still have them, since the chunks
+  take a 12-byte nonce whatever the object's.
 - **A4.** `StreamCipher.cast()` throws `UnsupportedError` by design.
 
 **B. Wrong output that still round-trips**
@@ -275,6 +282,14 @@ AEAD whose nonce is too short to pick at random
   counter is the first 32 bits, little-endian, and wraps; decrypt starts
   the keystream from the received tag (`AEADMessage.decrypt`). Its tests
   check POLYVAL against a BigInt reference and RFC 8452 Appendix A.
+- **B9.** The chunked stream format (`core/aead_stream.dart`, the
+  `AEAD.sealer` dartdoc and the README) is frozen: data sealed by one
+  release must open in every later one, and any change still round-trips.
+  Salt, HKDF info (`cipherlib/stream/v1/` + `AEADCore.streamName`), chunk
+  size, the 16-byte tag, and the nonce (zeros, the 4-byte big-endian chunk
+  number, the last-chunk flag) change only with a new version string.
+  `test/aead_chunked_contract.dart` builds the stream by hand from the
+  one-shot `encrypt`; never loosen it.
 
 **C. Buffers and aliasing**
 
@@ -312,7 +327,9 @@ AEAD whose nonce is too short to pick at random
 
 - **E1.** The tag covers the CIPHERTEXT: `encrypt` MACs its output,
   `decrypt` its input, and checks the tag before it releases a byte.
-  `unverifiedDecryptor` alone releases first, and throws at close. CCM and
+  `unverifiedDecryptor` alone releases first, and throws at close.
+  `opener` releases a chunk only once its tag matches and the next byte,
+  or the end, shows whether it was the last. CCM and
   GCM-SIV are the exceptions (`AEADCore.macsMessage`): their MAC covers
   the message, so `decrypt` makes the message first, checks, and zeroes it
   on failure.

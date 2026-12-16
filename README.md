@@ -47,7 +47,7 @@ primitives it is built on, and that is its only runtime dependency.
 | 🌍  | **Runs on every Dart platform**    | Pure Dart runs on the VM, on Flutter mobile and desktop, and on the web via dart2js or dart2wasm.                                                |
 | ⚛️  | **Post-quantum key establishment** | Establish a shared secret with ML-KEM-512, ML-KEM-768, or ML-KEM-1024, the three parameter sets standardized in FIPS 203.                        |
 | 🧱  | **Broad AES coverage**             | Choose from eleven AES modes, including GCM, CCM, and GCM-SIV for authenticated encryption, XTS for storage, and CBC and ECB.                    |
-| 🌊  | **One-shot or streaming**          | Encrypt a buffer in one call or pipe a `Stream<List<int>>` through any cipher using its `StreamTransformer` interface.                           |
+| 🌊  | **One-shot or streaming**          | Encrypt a buffer in one call or pipe a `Stream<List<int>>` through any cipher; `sealer` and `opener` check large data chunk by chunk.            |
 
 ## 📦 Install
 
@@ -327,6 +327,85 @@ Future<void> main() async {
   chacha.dispose();
 }
 ```
+
+### Large files, checked chunk by chunk
+
+An AEAD's single tag can be checked only at the end of the message, so a
+stream decrypted that way gives out bytes before it knows they are genuine.
+Every AEAD's `sealer` and `opener` split the data into chunks of 64 KiB, each
+with its own tag: the opener gives out a chunk only once its tag matches,
+holds at most one chunk in memory, and throws `AuthenticationException` if a
+chunk was changed, moved, added or taken away, or the stream ends early. To
+seal a file, write `file.openRead().transform(gcm.sealer())` to
+`out.openWrite()` with `addStream`, then close it.
+
+<!-- file: example/sealer_example.dart -->
+
+```dart
+import 'package:cipherlib/cipherlib.dart';
+import 'package:cipherlib/codecs.dart';
+import 'package:cipherlib/random.dart';
+
+Future<void> main() async {
+  final aes = AES(randomBytes(32));
+  final gcm = aes.gcm();
+  final aad = toUtf8('backup-2026-12.tar');
+
+  // 200 KiB in pieces of 64 KiB, as File.openRead gives them
+  final data = randomBytes(200 * 1024);
+  final pieces = [
+    for (int i = 0; i < data.length; i += 65536)
+      data.sublist(i, i + 65536 < data.length ? i + 65536 : data.length),
+  ];
+
+  // Each chunk of 64 KiB is sealed on its own, under a key derived for this
+  // stream from a new random salt.
+  final sealed = await Stream<List<int>>.fromIterable(pieces)
+      .transform(gcm.sealer(aad: aad))
+      .expand((chunk) => chunk)
+      .toList();
+
+  // The opener gives out a chunk only once its tag matches.
+  final opened = await Stream<List<int>>.value(sealed)
+      .transform(gcm.opener(aad: aad))
+      .expand((chunk) => chunk)
+      .toList();
+
+  print('AES-256-GCM sealer and opener');
+  print('message: ${data.length} bytes');
+  print('sealed : ${sealed.length} bytes (16 salt, 4 tags of 16)');
+  print('opened : ${toHex(opened) == toHex(data)}');
+
+  // A stream cut at a chunk boundary does not open.
+  try {
+    gcm.opener(aad: aad).convert(sealed.sublist(0, 16 + 65536 + 16));
+    print('cut    : opened (unexpected)');
+  } on AuthenticationException {
+    print('cut    : rejected');
+  }
+  aes.dispose();
+}
+```
+
+The format, version 1, is cipherlib's own, and the same for every AEAD
+except `ChaCha20Poly1305.original`, which has no `sealer` or `opener`:
+
+- a random 16-byte salt;
+- then the data in chunks of 64 KiB, the last one shorter, and empty only
+  when the whole data is empty. Each chunk is what the AEAD's `encrypt`
+  gives, with a 16-byte tag whatever `tagSize` the object has, under:
+  - the stream key: HKDF-SHA256 of the object's key, with the salt and the
+    info `cipherlib/stream/v1/` followed by the AEAD's name (`AES-GCM`,
+    `AES-CCM`, `AES-GCM-SIV`, `ChaCha20-Poly1305`, `XChaCha20-Poly1305` or
+    `XSalsa20-Poly1305`), as long as the object's key;
+  - a nonce of 12 bytes, or 24 for `XChaCha20Poly1305` and
+    `XSalsa20Poly1305`, whatever `nonceSize` the object has: zeros, then
+    the chunk's number from 0 in 4 bytes, big-endian, then a byte that is 1
+    for the last chunk and 0 for the others;
+  - the additional data, the same for every chunk.
+
+A stream holds at most 2^32 chunks, 256 TiB. The salt makes a new key for
+every stream, so the chunk nonces never repeat under one key.
 
 ### Detecting tampering
 

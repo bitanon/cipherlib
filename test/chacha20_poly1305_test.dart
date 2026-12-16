@@ -9,6 +9,7 @@ import 'package:cipherlib/hashlib.dart' show poly1305auth;
 import 'package:cipherlib/random.dart';
 import 'package:test/test.dart';
 
+import 'aead_chunked_contract.dart';
 import 'aead_contract.dart';
 import 'fixtures/chacha20_family_vectors.dart';
 import 'utils.dart';
@@ -72,6 +73,25 @@ void main() {
         (aead as ChaCha20Poly1305).unverifiedDecryptor,
     dispose: (aead) => (aead as ChaCha20Poly1305).dispose(),
   );
+
+  expectAEADChunkedContract(
+    name: 'ChaCha20-Poly1305',
+    streamName: 'ChaCha20-Poly1305',
+    key: key,
+    create: () => ChaCha20Poly1305(key),
+    chunkCipher: ChaCha20Poly1305.new,
+    nonceSize: 12,
+    dispose: (aead) => (aead as ChaCha20Poly1305).dispose(),
+  );
+
+  test('ChaCha20Poly1305.original has no chunked stream', () {
+    final aead = ChaCha20Poly1305.original(key);
+    final refused = throwsWith<UnsupportedError>(
+        'Unsupported operation: ChaCha20Poly1305.original has no sealer or '
+        'opener: use ChaCha20Poly1305 or XChaCha20Poly1305');
+    expect(() => aead.sealer(), refused);
+    expect(() => aead.opener(aad: [1]), refused);
+  });
 
   group('ChaCha20-Poly1305 known answers', () {
     // https://www.rfc-editor.org/rfc/rfc8439.html#section-2.8.2

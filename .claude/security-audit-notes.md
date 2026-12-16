@@ -24,9 +24,10 @@ SECURITY.md.
 
 ## Accepted risks
 
-- The streaming AEAD decryptors (`decryptor`, `opener`) release plaintext
-  before the tag is checked. They end with a `StateError`, and the docs
-  say to use none of the output until the stream ends.
+- `unverifiedDecryptor` releases plaintext before the tag is checked. It
+  ends with an `AuthenticationException`, and the docs say to use none of
+  the output until the stream ends. `opener` releases each chunk only
+  after its tag, but its output is whole only after a clean end.
 - Raw ciphers keep their key in a public `key` field, and an AEAD object
   holds its key as long as it lives, with no `destroy()`. The docs say so.
 - Poly1305's `r` and `s` stay in hashlib's sink until garbage collection;

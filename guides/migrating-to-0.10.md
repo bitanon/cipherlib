@@ -172,16 +172,18 @@ block.
 
 For new data that does not fit in memory, every authenticated cipher except
 `ChaCha20Poly1305.original` has `sealer` and `opener`. They split the data
-into 64 KiB chunks and check each chunk before they release it:
+into 64 KiB chunks and check each chunk before they release it. A converter
+gives a `Stream<Uint8List>`, which an `IOSink` takes through `addStream`
+(`pipe` needs `.cast<List<int>>()` first):
 
 ```dart
 final gcm = AES(key).gcm();
-await File('report.pdf').openRead().transform(gcm.sealer()).pipe(
-      File('report.pdf.enc').openWrite(),
-    );
-await File('report.pdf.enc').openRead().transform(gcm.opener()).pipe(
-      File('report-copy.pdf').openWrite(),
-    );
+final sealed = File('report.pdf.enc').openWrite();
+await sealed.addStream(File('report.pdf').openRead().transform(gcm.sealer()));
+await sealed.close();
+final copy = File('report-copy.pdf').openWrite();
+await copy.addStream(File('report.pdf.enc').openRead().transform(gcm.opener()));
+await copy.close();
 ```
 
 The `stream` extension on single bytes is removed. To encrypt a

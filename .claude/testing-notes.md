@@ -27,6 +27,11 @@ test/
   aead_contract.dart   expectAEADContract, run by every 0.10 AEAD, and
                        expectAEADStreamContract, run by those with
                        encryptor and unverifiedDecryptor
+  aead_chunked_contract.dart
+                       expectAEADChunkedContract, run by every AEAD with
+                       sealer and opener: the stream built by hand from
+                       the one-shot encrypt; core/aead_stream_test.dart
+                       covers small chunks and the chunk limit
   stream_cipher_contract.dart
                        expectStreamCipherContract, run by every 0.10
                        stream cipher (ChaCha20, XChaCha20, Salsa20,
@@ -46,4 +51,4 @@ test/
 - **No KAT, no claim:** a keystream, counter, state layout, tag or padding
   path without a spec KAT is unproven (`AGENTS.md` §0, Stop-1).
 - **Error types and messages** are asserted exactly (`AGENTS.md` §3.5).
-- **Traps that still round-trip:** `AGENTS.md` §4 B1-B7.
+- **Traps that still round-trip:** `AGENTS.md` §4 B1-B9.

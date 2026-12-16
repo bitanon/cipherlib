@@ -20,7 +20,8 @@ part of '../../aes.dart';
 /// the 12-byte default, 65,535 bytes with a 13-byte nonce.
 ///
 /// CCM needs the length of the message before its MAC can start, so it has
-/// no single-tag stream: decrypt in memory.
+/// no single-tag stream: decrypt in memory, or use [sealer] and [opener]
+/// for data too large for memory.
 ///
 /// This implementation follows the specification from
 /// [RFC 3610 - Counter with CBC-MAC (CCM)][spec].
@@ -116,6 +117,30 @@ final class AESCCM implements AEAD {
     Charset encoding = Charset.utf8,
   }) =>
       encoding.decode(_box.open(box, aad));
+
+  /// Returns a converter that encrypts data of any size in chunks of 64
+  /// KiB, each checked on its own by [opener], in the format that
+  /// [AEAD.sealer] describes. Its chunks take a 12-byte nonce and a 16-byte
+  /// tag, whatever the [nonceSize] and [tagSize] of this object. It can be
+  /// used again.
+  ///
+  /// Throws [ArgumentError] if the data grows longer than 2^48 bytes or the
+  /// [aad] is longer than 2^32 - 1 bytes, and [StateError] after
+  /// [AES.dispose]; so does a stream that is still running when it is
+  /// called, at its next chunk.
+  @override
+  Converter<List<int>, Uint8List> sealer({List<int>? aad}) => _box.sealer(aad);
+
+  /// Returns a converter that decrypts what [sealer] made: each chunk goes
+  /// out only once its tag matches. It can be used again.
+  ///
+  /// Throws [AuthenticationException] if a chunk was changed, moved, cut,
+  /// added or taken away, or the stream ends early; [ArgumentError] if the
+  /// [aad] is longer than 2^32 - 1 bytes; and [StateError] after
+  /// [AES.dispose]; so does a stream that is still running when it is
+  /// called, at its next chunk.
+  @override
+  Converter<List<int>, Uint8List> opener({List<int>? aad}) => _box.opener(aad);
 }
 
 /// The work of an [AESCCM].
@@ -149,6 +174,16 @@ final class _CCMBox extends AEADCore {
 
   @override
   void check() => _aes._check();
+
+  @override
+  String get streamName => 'AES-CCM';
+
+  @override
+  Uint8List streamKey() => _aes._key();
+
+  @override
+  AEADCore streamCore(Uint8List key) =>
+      AES._from(key, 0, key.length).ccm()._box;
 
   /// RFC 3610 encodes a length of 2^32 or more in 10 bytes; this
   /// implementation stops at the 6-byte form.

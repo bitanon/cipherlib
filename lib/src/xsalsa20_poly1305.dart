@@ -124,6 +124,27 @@ final class XSalsa20Poly1305 implements AEAD {
   }) =>
       encoding.decode(_box.open(box, aad));
 
+  /// Returns a converter that encrypts data of any size in chunks of 64
+  /// KiB, each checked on its own by [opener], in the format that
+  /// [AEAD.sealer] describes: each chunk is a secretbox, the tag then the
+  /// ciphertext. It can be used again.
+  ///
+  /// Throws [ArgumentError] if [aad] is not empty or the data grows longer
+  /// than 2^48 bytes, and [StateError] after [dispose]; so does a stream
+  /// that is still running when it is called, at its next chunk.
+  @override
+  Converter<List<int>, Uint8List> sealer({List<int>? aad}) => _box.sealer(aad);
+
+  /// Returns a converter that decrypts what [sealer] made: each chunk goes
+  /// out only once its tag matches. It can be used again.
+  ///
+  /// Throws [AuthenticationException] if a chunk was changed, moved, cut,
+  /// added or taken away, or the stream ends early; [ArgumentError] if
+  /// [aad] is not empty; and [StateError] after [dispose]; so does a stream
+  /// that is still running when it is called, at its next chunk.
+  @override
+  Converter<List<int>, Uint8List> opener({List<int>? aad}) => _box.opener(aad);
+
   /// Zeroes this cipher's copy of the key. Every later call throws a
   /// [StateError].
   void dispose() => _salsaDispose(_box._state);
@@ -155,6 +176,23 @@ final class _Secretbox extends Poly1305AEAD {
       _aadError();
     }
   }
+
+  @override
+  String get streamName => 'XSalsa20-Poly1305';
+
+  /// The key, from words 1 to 4 and 11 to 14 of the state.
+  @override
+  Uint8List streamKey() {
+    final key = Uint8List(32);
+    for (int i = 0; i < 32; ++i) {
+      final w = (i < 16 ? 1 : 7) + (i >>> 2);
+      key[i] = _state[w] >>> ((i & 3) << 3);
+    }
+    return key;
+  }
+
+  @override
+  AEADCore streamCore(Uint8List key) => _Secretbox(_salsaState(key));
 
   @pragma('vm:never-inline')
   static Never _aadError() =>

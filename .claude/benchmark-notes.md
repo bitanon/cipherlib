@@ -14,7 +14,7 @@ where the two disagree.
 | AES mode | `benchmark/aes_cbc.dart` | size + key size arguments |
 | Blowfish / Twofish mode | `benchmark/blowfish_cbc.dart`, `twofish_cbc.dart` | size + key size arguments |
 | KEM | `benchmark/mlkem.dart` | one class per operation (keygen, encaps, decaps) |
-| Stream path | `benchmark/streams.dart` | a suite per cipher on the 0.10 converters: `one-shot` and `stream` rows, 1 MiB in 64 KiB chunks; not in BENCHMARK.md |
+| Stream path | `benchmark/streams.dart` | a suite per cipher on the 0.10 converters: `one-shot` and `stream` rows, 1 MiB in 64 KiB chunks; a second table per AEAD: `one-shot`, `sealer` and `opener`, each returning the message, opened only under `--verify`; not in BENCHMARK.md |
 
 - **Peers:** `pointycastle`, `cryptography` (async: every class in that
   file is an `AsyncBenchmark`), `pqcrypto`. XOR, the Salsa20 family, PCBC

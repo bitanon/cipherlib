@@ -9,6 +9,7 @@ import 'package:cipherlib/hashlib.dart' show poly1305auth;
 import 'package:cipherlib/random.dart';
 import 'package:test/test.dart';
 
+import 'aead_chunked_contract.dart';
 import 'aead_contract.dart';
 import 'fixtures/chacha20_family_vectors.dart';
 import 'fixtures/xchacha20_vectors.dart';
@@ -46,6 +47,16 @@ void main() {
     encryptor: (aead) => (aead as XChaCha20Poly1305).encryptor,
     unverifiedDecryptor: (aead) =>
         (aead as XChaCha20Poly1305).unverifiedDecryptor,
+    dispose: (aead) => (aead as XChaCha20Poly1305).dispose(),
+  );
+
+  expectAEADChunkedContract(
+    name: 'XChaCha20-Poly1305',
+    streamName: 'XChaCha20-Poly1305',
+    key: key,
+    create: () => XChaCha20Poly1305(key),
+    chunkCipher: XChaCha20Poly1305.new,
+    nonceSize: 24,
     dispose: (aead) => (aead as XChaCha20Poly1305).dispose(),
   );
 

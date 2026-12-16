@@ -174,6 +174,28 @@ final class AESGCM implements AEAD {
     List<int>? aad,
   }) =>
       _box.unverifiedDecryptor(nonce, aad);
+
+  /// Returns a converter that encrypts data of any size in chunks of 64
+  /// KiB, each checked on its own by [opener], in the format that
+  /// [AEAD.sealer] describes. Its chunks take a 12-byte nonce and a 16-byte
+  /// tag, whatever the [nonceSize] and [tagSize] of this object. It can be
+  /// used again.
+  ///
+  /// Throws [ArgumentError] if the data grows longer than 2^48 bytes, and
+  /// [StateError] after [AES.dispose]; so does a stream that is still
+  /// running when it is called, at its next chunk.
+  @override
+  Converter<List<int>, Uint8List> sealer({List<int>? aad}) => _box.sealer(aad);
+
+  /// Returns a converter that decrypts what [sealer] made: each chunk goes
+  /// out only once its tag matches. It can be used again.
+  ///
+  /// Throws [AuthenticationException] if a chunk was changed, moved, cut,
+  /// added or taken away, or the stream ends early, and [StateError] after
+  /// [AES.dispose]; so does a stream that is still running when it is
+  /// called, at its next chunk.
+  @override
+  Converter<List<int>, Uint8List> opener({List<int>? aad}) => _box.opener(aad);
 }
 
 /// The work of an [AESGCM].
@@ -196,6 +218,16 @@ final class _GCMBox extends AEADCore {
 
   @override
   void check() => _aes._check();
+
+  @override
+  String get streamName => 'AES-GCM';
+
+  @override
+  Uint8List streamKey() => _aes._key();
+
+  @override
+  AEADCore streamCore(Uint8List key) =>
+      AES._from(key, 0, key.length).gcm()._box;
 
   /// Derives the first counter block from the nonce, and the block that
   /// masks the tag from it.

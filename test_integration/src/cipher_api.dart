@@ -138,6 +138,49 @@ Uint8List? aeadInterfaceApi(
   return sealed;
 }
 
+/// The chunked stream of an [AEAD]: what `sealer` makes, one-shot or
+/// streamed, `opener` gives back, one-shot or streamed, and a changed stream
+/// fails to open. [input] should be longer than one chunk of 64 KiB. With
+/// [streams] false the AEAD has no chunked stream, and both must refuse.
+Future<void> chunkedApi(
+  String label,
+  AEAD aead,
+  List<int> input, {
+  List<int>? aad,
+  bool streams = true,
+}) async {
+  if (!streams) {
+    checkThrows<UnsupportedError>('$label.sealer', () => aead.sealer(aad: aad));
+    checkThrows<UnsupportedError>('$label.opener', () => aead.opener(aad: aad));
+    return;
+  }
+  final sealer = aead.sealer(aad: aad);
+  final opener = aead.opener(aad: aad);
+  final sealed = sealer.convert(input);
+  // The salt, then each chunk with a 16-byte tag
+  check('$label.sealer().convert length', sealed.length,
+      16 + input.length + 16 * ((input.length + 65535) ~/ 65536));
+  check('$label.opener().convert', opener.convert(sealed), input);
+  final streamed = await runAsync(
+    '$label.sealer() (stream)',
+    () => collect(chunked(input).transform(sealer)),
+  );
+  if (streamed != null) {
+    check('$label.opener() of the streamed sealer', opener.convert(streamed),
+        input);
+  }
+  check(
+    '$label.opener() (stream)',
+    await collect(chunked(sealed).transform(opener)),
+    input,
+  );
+  final bad = Uint8List.fromList(sealed)..[sealed.length - 1] ^= 1;
+  await checkThrowsAsync<AuthenticationException>(
+    '$label.opener() (changed)',
+    () => collect(chunked(bad).transform(opener)),
+  );
+}
+
 /// Strings: UTF-8 by default, or any Charset.
 void _stringApi(String label, CipherPair pair) {
   final st = pair.encryptString(text);

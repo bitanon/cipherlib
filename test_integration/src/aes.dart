@@ -76,6 +76,7 @@ Future<void> aesApi() async {
       unverifiedDecryptor: () =>
           gcm.unverifiedDecryptor(nonce: nonce, aad: aad),
     );
+    await chunkedApi(label, gcm, large, aad: aad);
   }
   // With a 12-byte nonce, the message starts at counter 2 of the nonce
   final gcmNonce = bytes(12, 9);
@@ -93,9 +94,12 @@ Future<void> aesApi() async {
     final ccm = e.value;
     aeadInterfaceApi('AES/${e.key}', ccm, data,
         aad: aad, seals: ccm.nonceSize >= 12);
+    await chunkedApi('AES/${e.key}', ccm, large, aad: aad);
   }
   aeadInterfaceApi('AES/GCM-SIV', aes.gcmSiv(), data, aad: aad);
   aeadInterfaceApi('AES-128/GCM-SIV', AES(bytes(16)).gcmSiv(), data, aad: aad);
+  await chunkedApi('AES/GCM-SIV', aes.gcmSiv(), large, aad: aad);
+  await chunkedApi('AES-128/GCM-SIV', AES(bytes(16)).gcmSiv(), large, aad: aad);
 
   // Padding: every scheme on the block modes. PKCS#5 is defined for 8-byte
   // blocks only.

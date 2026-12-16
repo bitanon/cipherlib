@@ -9,6 +9,7 @@ import 'package:cipherlib/hashlib.dart' show poly1305auth;
 import 'package:cipherlib/random.dart';
 import 'package:test/test.dart';
 
+import 'aead_chunked_contract.dart';
 import 'aead_contract.dart';
 import 'fixtures/secretbox_vectors.dart';
 import 'utils.dart';
@@ -26,6 +27,17 @@ void main() {
     dispose: (aead) => (aead as XSalsa20Poly1305).dispose(),
     takesAAD: false,
     tagFirst: true,
+  );
+
+  expectAEADChunkedContract(
+    name: 'XSalsa20-Poly1305',
+    streamName: 'XSalsa20-Poly1305',
+    key: key,
+    create: () => XSalsa20Poly1305(key),
+    chunkCipher: XSalsa20Poly1305.new,
+    nonceSize: 24,
+    dispose: (aead) => (aead as XSalsa20Poly1305).dispose(),
+    takesAAD: false,
   );
 
   group('XSalsa20-Poly1305 known answers', () {

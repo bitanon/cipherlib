@@ -8,6 +8,7 @@ import 'package:cipherlib/codecs.dart';
 import 'package:cipherlib/random.dart';
 import 'package:test/test.dart';
 
+import 'aead_chunked_contract.dart';
 import 'aead_contract.dart';
 import 'utils.dart';
 
@@ -107,6 +108,27 @@ void main() {
     create: () => make(nonceSize: 7, tagSize: 4),
     dispose: dispose,
     canSeal: false,
+  );
+
+  expectAEADChunkedContract(
+    name: 'AES-CCM',
+    streamName: 'AES-CCM',
+    key: key,
+    create: make,
+    chunkCipher: (key) => AES(key).ccm(),
+    nonceSize: 12,
+    dispose: dispose,
+  );
+
+  // The nonce and tag sizes of the object do not change the stream
+  expectAEADChunkedContract(
+    name: 'AES-CCM, 7-byte nonce and 4-byte tag',
+    streamName: 'AES-CCM',
+    key: key,
+    create: () => make(nonceSize: 7, tagSize: 4),
+    chunkCipher: (key) => AES(key).ccm(),
+    nonceSize: 12,
+    dispose: dispose,
   );
 
   // RFC 3610 test vectors use:

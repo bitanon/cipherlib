@@ -111,8 +111,16 @@ House rules that apply here (from AGENTS.md §3.3, §4):
   `encryptor` or `unverifiedDecryptor`. One whose decrypt needs the
   received tag first, as a synthetic-IV mode does, overrides
   `AEADMessage.decrypt` (model: `AESGCMSIV`).
+  Every AEAD has the chunked `sealer` and `opener`: the class delegates
+  them to the core, which gives the format its `streamName` (a new name,
+  never one in use), `streamKey()` (a copy of the key) and
+  `streamCore(key)` (the same algorithm under a key, with a 12- or 24-byte
+  nonce and a 16-byte tag). A form the format cannot take throws from
+  `checkStream()` (model: `ChaCha20Poly1305.original`). Document the new
+  name in the README format section.
   Show only the class in the export, and run it through
-  `expectAEADContract` (`test/aead_contract.dart`), plus
+  `expectAEADContract` (`test/aead_contract.dart`) and
+  `expectAEADChunkedContract` (`test/aead_chunked_contract.dart`), plus
   `expectAEADStreamContract` (with its `tagSize`) when it has `encryptor`
   and `unverifiedDecryptor`.
 
@@ -158,7 +166,9 @@ A stream cipher of the 0.10 shape runs `expectStreamCipherContract`
 `nonce32Size`. Model: `test/chacha20_test.dart`. AEAD test files run
 `expectAEADContract` (`test/aead_contract.dart`: round trips, seal and
 open, a change at every byte, a cut input, a wrong or short tag, nonce
-rejection and `dispose()`), and `expectAEADStreamContract` when the AEAD
+rejection and `dispose()`), `expectAEADChunkedContract`
+(`test/aead_chunked_contract.dart`: `sealer` and `opener` against the
+stream built by hand), and `expectAEADStreamContract` when the AEAD
 has `encryptor` and `unverifiedDecryptor`. They check combined and
 detached known answers from both references, the construction from the
 raw cipher and `poly1305auth`, and key rejection. Model:

@@ -8,6 +8,7 @@ import 'package:cipherlib/codecs.dart';
 import 'package:cipherlib/random.dart';
 import 'package:test/test.dart';
 
+import 'aead_chunked_contract.dart';
 import 'aead_contract.dart';
 import 'fixtures/aes_gcm_siv_vectors.dart';
 import 'utils.dart';
@@ -145,6 +146,15 @@ void main() {
       nonceSize: 12,
       tagSize: 16,
       create: () => make(key),
+      dispose: dispose,
+    );
+    expectAEADChunkedContract(
+      name: 'AES-GCM-SIV, ${n * 8}-bit key',
+      streamName: 'AES-GCM-SIV',
+      key: key,
+      create: () => make(key),
+      chunkCipher: (key) => AES(key).gcmSiv(),
+      nonceSize: 12,
       dispose: dispose,
     );
   }
