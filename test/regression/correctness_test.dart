@@ -428,11 +428,15 @@ void main() {
       test('seal and open: ${cipher.name}: ${entry.key}', () {
         // secretbox takes no additional data
         final aads = cipher is XSalsa20Poly1305 ? [null] : [null, ...aadsList];
+        // RFC 3610 limits the message size to 2^(8 * (15 - nonce length)).
+        // Found before the loop: dart2js 3.0 moved the guarded
+        // `cipher.nonceSize` out of the loop, above its `is AESCCM` check,
+        // and read a CCM field from every other cipher.
+        final ccmLimit = cipher is AESCCM
+            ? BigInt.one << (8 * (15 - cipher.nonceSize))
+            : null;
         for (final message in messages) {
-          // RFC 3610 limits the message size to 2^(8 * (15 - nonce length))
-          if (cipher is AESCCM &&
-              BigInt.from(message.length) >=
-                  (BigInt.one << (8 * (15 - cipher.nonceSize)))) {
+          if (ccmLimit != null && BigInt.from(message.length) >= ccmLimit) {
             continue;
           }
           final reason = '[size: ${message.length}]';

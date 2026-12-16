@@ -105,6 +105,7 @@ final class XOR {
     final p = pad.length - 1;
     if (pad[p] != 0) disposedError();
     final n = message.length;
+    checkWebLength(n);
     final output = Uint8List(n);
 
     // Copy the message

@@ -477,4 +477,7 @@ final class _AESXTSSink extends CipherSink {
       wipe(_t);
     }
   }
+
+  @override
+  void $erase() => wipe(_t);
 }

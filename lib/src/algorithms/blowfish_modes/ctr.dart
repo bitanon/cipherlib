@@ -121,6 +121,7 @@ final class BlowfishCTR {
   Uint8List _convert(List<int> message, Uint32List counter) {
     _BlowfishCore.check(_s);
     final n = message.length;
+    checkWebLength(n);
     if (n > _limit) {
       _tooLong(n);
     }
@@ -268,4 +269,7 @@ final class _BlowfishCTRSink extends CipherSink {
     wipe(_block);
     return null;
   }
+
+  @override
+  void $erase() => wipe(_block);
 }

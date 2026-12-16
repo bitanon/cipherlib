@@ -30,13 +30,17 @@ aead.open(box); // the message
 
 Each call copies the nonce when it starts, and a converter copies its nonce
 or IV and its additional data when you make it. A message is copied once
-into the output, which is then encrypted in place. Your lists can change, or
-be zeroed, while a stream runs, and cipherlib zeroes only its own copies,
-never a list of yours.
+into the output, which is then encrypted or decrypted in place. The modes
+that pad (ECB, CBC, PCBC and IGE) make one more copy, which they do not
+zero: encryption copies a message that is not a `Uint8List` before it pads
+it, and decryption with a padding other than `Padding.none` returns the
+message without its pad as a copy of the blocks it decrypted. Your lists can
+change, or be zeroed, while a stream runs, and cipherlib zeroes only its own
+copies, never a list of yours.
 
 ## What each call zeroes
 
-Each call, and each stream once it ends or fails, zeroes the memory it
+Each call, and each stream once its message ends, zeroes the memory it
 worked in:
 
 - the blocks of keystream, and the masks of AES-XTS;
@@ -51,6 +55,19 @@ the Poly1305 AEADs check the tag before they decrypt. AES-CCM and
 AES-GCM-SIV make the tag from the message, so they decrypt first, and zero
 the output when the tag does not match. An `opener` zeroes the chunk that
 failed.
+
+A stream zeroes its state when its message ends, and only then. Through
+`stream.transform(converter)`, the message ends when the source ends, when
+it fails, or when you cancel the subscription. A source that fails, or a
+cancel, ends the message unfinished: no last chunk and no tag come out, so
+what came out so far never passes for a whole message. `XOR`'s converter,
+which holds no key of its own, keeps Dart's own `transform`.
+
+A sink you take from `startChunkedConversion` ends only at `close()`, and
+until then keeps its state, the keystream or the stream key included. So
+does a converter you `fuse` with another: Dart's own `transform` for it
+closes the sink at the end of the source even after the source failed,
+which gives the message its tag, and never reaches the sink on a cancel.
 
 A stream that has ended has zeroed its state, and a chunk after `close()`
 would be encrypted with a keystream anyone can work out. So a converter's

@@ -39,6 +39,7 @@ final class TwofishECB {
   Uint8List decrypt(List<int> cipherText) {
     _TwofishCore.check(_w);
     final n = cipherText.length;
+    checkWebLength(n);
     if ((n & 15) != 0) {
       inputSizeError();
     }

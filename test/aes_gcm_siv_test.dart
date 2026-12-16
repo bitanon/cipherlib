@@ -326,17 +326,22 @@ void main() {
     final nonce = Uint8List(12);
 
     test('a message may be up to 2^36 bytes', () {
-      final tooLong = throwsWith<ArgumentError>(
-          'Invalid argument (message): longer than $max bytes: ${max + 1}');
+      // On JavaScript, every list here is longer than one call takes there,
+      // which is refused first (test/regression/web_length_test.dart)
+      final tooLong = isJS
+          ? throwsWebTooLong(max + 1)
+          : throwsWith<ArgumentError>(
+              'Invalid argument (message): longer than $max bytes: ${max + 1}');
       expect(() => siv.encrypt(HugeList(max + 1), nonce: nonce), tooLong);
       expect(
           () => siv.encryptDetached(HugeList(max + 1), nonce: nonce), tooLong);
       expect(() => siv.seal(HugeList(max + 1)), tooLong);
-      expect(() => siv.decrypt(HugeList(max + 17), nonce: nonce), failed);
+      expect(() => siv.decrypt(HugeList(max + 17), nonce: nonce),
+          isJS ? throwsWebTooLong(max + 17) : failed);
       expect(
           () =>
               siv.decrypt(HugeList(max + 1), nonce: nonce, tag: Uint8List(16)),
-          failed);
+          isJS ? throwsWebTooLong(max + 1) : failed);
     });
 
     test('the additional data may be up to 2^36 bytes', () {

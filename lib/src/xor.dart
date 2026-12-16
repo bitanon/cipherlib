@@ -4,7 +4,7 @@
 import 'dart:convert' show Converter;
 import 'dart:typed_data';
 
-import 'core/checks.dart' show disposedError;
+import 'core/checks.dart' show checkWebLength, disposedError;
 import 'core/converter.dart' show CipherSink;
 import 'utils/wipe.dart';
 

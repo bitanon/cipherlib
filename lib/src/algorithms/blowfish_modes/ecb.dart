@@ -39,6 +39,7 @@ final class BlowfishECB {
   Uint8List decrypt(List<int> cipherText) {
     _BlowfishCore.check(_s);
     final n = cipherText.length;
+    checkWebLength(n);
     if ((n & 7) != 0) {
       inputSizeError();
     }

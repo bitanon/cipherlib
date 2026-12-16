@@ -157,11 +157,11 @@ Uint32List _salsaInput(Uint32List state, List<int> nonce, int? counter) {
   if (n != 8 && n != 16) {
     lengthError('nonce', n, const {8, 16});
   }
+  _checkCounter(counter, n);
   final input = Uint32List(16)..setRange(0, 16, state);
   input[6] = readUint32(nonce, 0);
   input[7] = readUint32(nonce, 4);
   if (n == 16) {
-    _noCounter(counter, 16);
     input[8] = readUint32(nonce, 8);
     input[9] = readUint32(nonce, 12);
   } else {
@@ -183,9 +183,7 @@ Uint32List _xsalsaInput(Uint32List state, List<int> nonce, int? counter) {
   if (n != 24 && n != 32) {
     lengthError('nonce', n, const {24, 32});
   }
-  if (n == 32) {
-    _noCounter(counter, 32);
-  }
+  _checkCounter(counter, n);
   final input = Uint32List(16)..setRange(0, 16, state);
   input[6] = readUint32(nonce, 0);
   input[7] = readUint32(nonce, 4);
@@ -218,14 +216,24 @@ void _noCounter(int? counter, int n) {
   }
 }
 
+/// Throws if the nonce of [n] bytes cannot take the [counter]: 16 and 32
+/// bytes hold the counter, and take none; 8 and 24 take one from 0.
+///
+/// It runs before the key goes into a block, so that a call it refuses
+/// leaves no copy of the key behind.
+void _checkCounter(int? counter, int n) {
+  if (n == 16 || n == 32) {
+    _noCounter(counter, n);
+  } else if (counter != null && counter < 0) {
+    throw RangeError.range(counter, 0, null, 'counter');
+  }
+}
+
 /// Puts the [counter] in words 8 and 9 of the [input] block, which are
-/// zero: the low 32 bits first.
+/// zero: the low 32 bits first. The counter is checked ([_checkCounter]).
 void _setCounter(Uint32List input, int? counter) {
   if (counter == null || counter == 0) {
     return;
-  }
-  if (counter < 0) {
-    throw RangeError.range(counter, 0, null, 'counter');
   }
   final c = fromNumber(counter, 8);
   input[8] = readUint32(c, 0);
@@ -249,19 +257,23 @@ Never _tooLong(int length) => throw ArgumentError.value(
     length, 'message', 'needs more blocks than the 64-bit counter has left');
 
 /// Returns the [message] XORed with the keystream of the [input] block,
-/// and zeroes the block.
+/// and zeroes the block, also when the [message] is refused or cannot be
+/// read.
 Uint8List _salsaRun(Uint32List input, List<int> message) {
-  final n = message.length;
-  final room = _room(input);
-  if (room >= 0 && n > room) {
-    wipe(input);
-    _tooLong(n);
-  }
-  final output = toUint8List(message);
   final stream = _SalsaStream(input);
-  stream.xor(output, 0, n);
-  stream.erase();
-  return output;
+  try {
+    final n = message.length;
+    checkWebLength(n);
+    final room = _room(input);
+    if (room >= 0 && n > room) {
+      _tooLong(n);
+    }
+    final output = toUint8List(message);
+    stream.xor(output, 0, n);
+    return output;
+  } finally {
+    stream.erase();
+  }
 }
 
 /// Makes the input block of a cipher with the [state] for the [nonce] and
@@ -342,6 +354,9 @@ final class _SalsaSink extends CipherSink {
     _stream?.erase();
     return null;
   }
+
+  @override
+  void $erase() => _stream?.erase();
 }
 
 /// The keystream of one message: the Salsa20 input block, whose counter

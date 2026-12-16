@@ -135,6 +135,7 @@ final class AESCBC {
   Uint8List _decryptFrom(List<int> cipherText, Uint32List chain) {
     final rk = _aes._decryption();
     final n = cipherText.length;
+    checkWebLength(n);
     if ((n & 15) != 0) {
       inputSizeError();
     }

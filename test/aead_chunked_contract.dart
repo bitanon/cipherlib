@@ -346,6 +346,33 @@ void expectAEADChunkedContract({
       expect(sink.close, failed);
     });
 
+    // A last chunk after a source failed would make what came before it
+    // open as the whole stream.
+    test('a source that fails leaves the stream unended', () async {
+      final aead = create();
+      final (out, errors) = await afterSourceError(aead.sealer(aad: aad), [
+        randomBytes(chunkSize + 100)
+      ], after: [
+        [1]
+      ]);
+      expect(errors, [
+        isA<FormatException>(),
+        isA<StateError>().having((e) => '$e', 'toString()',
+            'Bad state: The message was already closed'),
+      ]);
+      expect(out, hasLength(16 + chunkSize + 16));
+      expect(() => aead.opener(aad: aad).convert(out), failed);
+    });
+
+    test('a source that fails ends the opener without a check', () async {
+      final aead = create();
+      final sealed = aead.sealer(aad: aad).convert(randomBytes(100));
+      final (out, errors) = await afterSourceError(
+          aead.opener(aad: aad), [sealed.sublist(0, 50)]);
+      expect(errors, [isA<FormatException>()]);
+      expect(out, isEmpty);
+    });
+
     test('dispose stops new and running streams', () {
       const disposed = 'Bad state: The cipher is disposed';
       final aead = create();

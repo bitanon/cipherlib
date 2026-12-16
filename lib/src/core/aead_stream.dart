@@ -192,12 +192,13 @@ final class _Sealer {
     final p = _p;
     final total = p + n;
     final length = _counter * size + total;
-    if (length > _max) {
+    if (length > _max || isWebTooLong(n)) {
       // A stream can still end after a chunk it refused, but not after its
       // end failed
       if (end) {
         _cipher.eraseKey();
       }
+      checkWebLength(n);
       AEADCore._tooLong(length, _max);
     }
     // The whole chunks that more bytes follow, so not the last; at the end,
@@ -240,6 +241,13 @@ final class _Sealer {
       _p = n - from;
     }
     return output;
+  }
+
+  /// Zeroes the message held back and the key of the stream, which ends
+  /// unfinished.
+  void _erase() {
+    wipe(_pending);
+    _cipher.eraseKey();
   }
 }
 
@@ -294,6 +302,7 @@ final class _Opener {
       _fail();
     }
     final n = chunk.length;
+    checkWebLength(n);
     int from = 0;
     var cipher = _cipher;
     if (cipher == null) {
@@ -368,6 +377,12 @@ final class _Opener {
     _cipher?.eraseKey();
     authenticationError();
   }
+
+  /// Zeroes the key of the stream, which ends unfinished.
+  void _erase() {
+    _failed = true;
+    _cipher?.eraseKey();
+  }
 }
 
 /// The sink of a [_Sealer] in a chunked conversion.
@@ -381,6 +396,9 @@ final class _SealSink extends CipherSink {
 
   @override
   Uint8List? $finish() => _sealer._seal(const <int>[], true);
+
+  @override
+  void $erase() => _sealer._erase();
 }
 
 /// The sink of an [_Opener] in a chunked conversion.
@@ -394,4 +412,7 @@ final class _OpenSink extends CipherSink {
 
   @override
   Uint8List? $finish() => _opener._open(const <int>[], true);
+
+  @override
+  void $erase() => _opener._erase();
 }

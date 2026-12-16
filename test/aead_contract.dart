@@ -501,6 +501,17 @@ void expectAEADStreamContract({
       expect(dec.convert(expected), equals(message));
     });
 
+    // A tag after a source failed would make what came before it decrypt
+    // as the whole message.
+    test('a source that fails gives no tag', () async {
+      final aead = create();
+      final (out, errors) = await afterSourceError(
+          encryptor(aead)(nonce: nonce, aad: aad), [message]);
+      expect(errors, [isA<FormatException>()]);
+      expect(out, hasLength(message.length));
+      expect(() => aead.decrypt(out, nonce: nonce, aad: aad), failed);
+    });
+
     test('source errors reach the output', () async {
       final aead = create();
       Stream<List<int>> failing() =>
@@ -605,6 +616,16 @@ void expectAEADStreamContract({
       expect(out.closed, isFalse);
     });
 
+    test('a source that fails ends without a check', () async {
+      final aead = create();
+      final sealed = aead.encrypt(message, nonce: nonce, aad: aad);
+      final (out, errors) = await afterSourceError(
+          unverifiedDecryptor(aead)(nonce: nonce, aad: aad),
+          [sealed.sublist(0, 40)]);
+      expect(errors, [isA<FormatException>()]);
+      expect(out, equals(message.sublist(0, 40 - tagSize)));
+    });
+
     test('it can be used again', () async {
       final aead = create();
       final sealed = aead.encrypt(message, nonce: nonce, aad: aad);
@@ -620,29 +641,35 @@ void expectAEADStreamContract({
     if (maxLength >= 0) {
       test('a message past the limit is refused before any work', () {
         final aead = create();
-        final tooLong = throwsWith<ArgumentError>(
-            'Invalid argument (message): longer than $maxLength bytes: '
-            '${maxLength + 1}');
         final message = HugeList(maxLength + 1);
         // the ciphertext also holds the tag
         final cipherText = HugeList(maxLength + tagSize + 1);
+        // On JavaScript, both lists are longer than one call takes there,
+        // which is refused first (test/regression/web_length_test.dart)
+        final tooLong = isJS
+            ? throwsWebTooLong(message.length)
+            : throwsWith<ArgumentError>(
+                'Invalid argument (message): longer than $maxLength bytes: '
+                '${maxLength + 1}');
+        final cutOff = isJS ? throwsWebTooLong(cipherText.length) : failed;
+        final tagged = isJS ? throwsWebTooLong(message.length) : failed;
         expect(() => aead.encrypt(message, nonce: nonce), tooLong);
         expect(() => aead.encryptDetached(message, nonce: nonce), tooLong);
-        expect(() => aead.decrypt(cipherText, nonce: nonce), failed);
+        expect(() => aead.decrypt(cipherText, nonce: nonce), cutOff);
         expect(
             () => aead.decrypt(message, nonce: nonce, tag: Uint8List(tagSize)),
-            failed);
+            tagged);
         expect(() => encryptor(aead)(nonce: nonce).convert(message), tooLong);
         expect(
             () => unverifiedDecryptor(aead)(nonce: nonce).convert(cipherText),
-            failed);
+            cutOff);
         final enc = encryptor(aead)(nonce: nonce).startChunkedConversion(
           _Collect(),
         );
         expect(() => enc.add(message), tooLong);
         final dec = unverifiedDecryptor(aead)(nonce: nonce)
             .startChunkedConversion(_Collect());
-        expect(() => dec.add(cipherText), failed);
+        expect(() => dec.add(cipherText), cutOff);
       });
     }
 

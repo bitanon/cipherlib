@@ -125,6 +125,7 @@ final class BlowfishCBC {
   Uint8List _decryptFrom(List<int> cipherText, Uint32List chain) {
     _BlowfishCore.check(_s);
     final n = cipherText.length;
+    checkWebLength(n);
     if ((n & 7) != 0) {
       inputSizeError();
     }

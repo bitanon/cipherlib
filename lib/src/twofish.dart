@@ -10,7 +10,7 @@ import 'package:hashlib/codecs.dart' show Charset, toUint8List;
 import 'algorithms/padding.dart';
 import 'core/block_modes.dart'
     show BlockDecryptSink, BlockEncryptSink, inputSizeError, padMessage;
-import 'core/checks.dart' show disposedError, validateLength;
+import 'core/checks.dart' show checkWebLength, disposedError, validateLength;
 import 'core/converter.dart' show CipherConverter, CipherSink;
 import 'utils/wipe.dart';
 

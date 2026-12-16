@@ -99,6 +99,7 @@ final class AESOFB {
   /// and zeroes the state, which holds keystream.
   Uint8List _convert(List<int> message, Uint32List x) {
     final rk = _aes._encryption();
+    checkWebLength(message.length);
     final output = toUint8List(message);
     _run(rk, sbyte, x, output, sbyte);
     wipe(x);
@@ -177,4 +178,7 @@ final class _AESOFBSink extends CipherSink {
     wipe(_x);
     return null;
   }
+
+  @override
+  void $erase() => wipe(_x);
 }

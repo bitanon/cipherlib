@@ -9,7 +9,7 @@ import 'package:hashlib/codecs.dart'
 
 import 'core/aead.dart' show AEAD, AuthenticationException;
 import 'core/aead_core.dart' show AEADCore;
-import 'core/checks.dart' show disposedError, lengthError;
+import 'core/checks.dart' show checkWebLength, disposedError, lengthError;
 import 'core/converter.dart' show CipherConverter, CipherSink;
 import 'core/poly1305_aead.dart' show Keystream, Poly1305AEAD, Poly1305Layout;
 import 'utils/wipe.dart';

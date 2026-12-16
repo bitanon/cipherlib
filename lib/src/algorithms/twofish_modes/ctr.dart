@@ -122,6 +122,7 @@ final class TwofishCTR {
   Uint8List _convert(List<int> message, Uint32List counter) {
     _TwofishCore.check(_w);
     final n = message.length;
+    checkWebLength(n);
     if (n > _limit) {
       _tooLong(n);
     }
@@ -285,4 +286,7 @@ final class _TwofishCTRSink extends CipherSink {
     wipe(_block);
     return null;
   }
+
+  @override
+  void $erase() => wipe(_block);
 }

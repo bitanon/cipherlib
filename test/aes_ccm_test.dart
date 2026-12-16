@@ -293,10 +293,14 @@ void main() {
       for (int n = 9; n <= 13; ++n) {
         final ccm = AES(key).ccm(nonceSize: n);
         final max = _pow256(15 - n) - 1;
+        // On JavaScript, a list longer than one call takes there is
+        // refused first (test/regression/web_length_test.dart)
         expect(
             () => ccm.encrypt(HugeList(max + 1), nonce: Uint8List(n)),
-            throwsWith<ArgumentError>('Invalid argument (message): '
-                'longer than $max bytes: ${max + 1}'),
+            isJS && max + 1 > webMaxLength
+                ? throwsWebTooLong(max + 1)
+                : throwsWith<ArgumentError>('Invalid argument (message): '
+                    'longer than $max bytes: ${max + 1}'),
             reason: '[nonce: $n]');
       }
     });

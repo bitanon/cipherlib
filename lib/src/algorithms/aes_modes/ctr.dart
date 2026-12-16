@@ -122,6 +122,7 @@ final class AESCTR {
   Uint8List _convert(List<int> message, Uint32List counter) {
     final rk = _aes._encryption();
     final n = message.length;
+    checkWebLength(n);
     if (n > _limit) {
       _tooLong(n);
     }
@@ -280,4 +281,7 @@ final class _AESCTRSink extends CipherSink {
     wipe(_block);
     return null;
   }
+
+  @override
+  void $erase() => wipe(_block);
 }

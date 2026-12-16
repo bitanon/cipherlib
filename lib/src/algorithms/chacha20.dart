@@ -169,6 +169,7 @@ Uint32List _chachaInput(Uint32List state, List<int> nonce, int? counter) {
   if (n != 8 && n != 12 && n != 16) {
     lengthError('nonce', n, const {8, 12, 16});
   }
+  _checkCounter(counter, n, 0);
   final input = Uint32List(17)..setRange(0, 12, state);
   _setNonce(input, nonce, 0, n, counter);
   return input;
@@ -188,9 +189,7 @@ Uint32List _xchachaInput(Uint32List state, List<int> nonce, int? counter) {
   if (n != 24 && n != 28 && n != 32) {
     lengthError('nonce', n, const {24, 28, 32});
   }
-  if (n == 32) {
-    _noCounter(counter, 32);
-  }
+  _checkCounter(counter, n - 16, 16);
   final input = Uint32List(17)..setRange(0, 12, state);
   input[12] = readUint32(nonce, 0);
   input[13] = readUint32(nonce, 4);
@@ -203,9 +202,30 @@ Uint32List _xchachaInput(Uint32List state, List<int> nonce, int? counter) {
   return input;
 }
 
+/// Throws if the nonce of [n] bytes, from byte [at] of the nonce given,
+/// cannot take the [counter]: 16 bytes hold the counter, and take none; 12
+/// take one from 0 to 2^32 - 1, and 8 one from 0.
+///
+/// It runs before the key goes into a block, so that a call it refuses
+/// leaves no copy of the key behind.
+void _checkCounter(int? counter, int n, int at) {
+  if (n == 16) {
+    _noCounter(counter, at + 16);
+  } else if (counter != null) {
+    if (n == 12) {
+      if (counter < 0 || counter > _mask32) {
+        throw RangeError.range(counter, 0, _mask32, 'counter');
+      }
+    } else if (counter < 0) {
+      throw RangeError.range(counter, 0, null, 'counter');
+    }
+  }
+}
+
 /// Puts the [n] bytes of the [nonce] from [at] in words 12 to 15 of the
 /// [input] block: after the [counter] as 32 bits for 12 bytes, or as 64
-/// bits for 8, and as they are for 16, which hold the counter.
+/// bits for 8, and as they are for 16, which hold the counter. The counter
+/// is checked ([_checkCounter]).
 void _setNonce(
   Uint32List input,
   List<int> nonce,
@@ -214,20 +234,12 @@ void _setNonce(
   int? counter,
 ) {
   if (n == 16) {
-    _noCounter(counter, at + 16);
     input[12] = readUint32(nonce, at);
     input[13] = readUint32(nonce, at + 4);
     input[14] = readUint32(nonce, at + 8);
     input[15] = readUint32(nonce, at + 12);
   } else if (n == 12) {
-    int c = 0;
-    if (counter != null) {
-      if (counter < 0 || counter > _mask32) {
-        throw RangeError.range(counter, 0, _mask32, 'counter');
-      }
-      c = counter;
-    }
-    input[12] = c;
+    input[12] = counter ?? 0;
     input[13] = readUint32(nonce, at);
     input[14] = readUint32(nonce, at + 4);
     input[15] = readUint32(nonce, at + 8);
@@ -236,9 +248,6 @@ void _setNonce(
     input[12] = 0;
     input[13] = 0;
     if (counter != null && counter != 0) {
-      if (counter < 0) {
-        throw RangeError.range(counter, 0, null, 'counter');
-      }
       final c = fromNumber(counter, 8);
       input[12] = readUint32(c, 0);
       input[13] = readUint32(c, 4);
@@ -272,14 +281,10 @@ int _room(Uint32List input) {
 }
 
 /// Throws the [ArgumentError] of a message of [length] bytes that needs
-/// more blocks than the counter of the [input] block has left; with
-/// [erase], it zeroes the block first.
+/// more blocks than the counter of the [input] block has left.
 @pragma('vm:never-inline')
-Never _tooLong(int length, Uint32List input, bool erase) {
+Never _tooLong(int length, Uint32List input) {
   final bits = input[16] != 0 ? 32 : 64;
-  if (erase) {
-    wipe(input);
-  }
   throw ArgumentError.value(
     length,
     'message',
@@ -288,18 +293,23 @@ Never _tooLong(int length, Uint32List input, bool erase) {
 }
 
 /// Returns the [message] XORed with the keystream of the [input] block,
-/// and zeroes the block.
+/// and zeroes the block, also when the [message] is refused or cannot be
+/// read.
 Uint8List _chachaRun(Uint32List input, List<int> message) {
-  final n = message.length;
-  final room = _room(input);
-  if (room >= 0 && n > room) {
-    _tooLong(n, input, true);
-  }
-  final output = toUint8List(message);
   final stream = _ChaChaStream(input);
-  stream.xor(output, 0, n);
-  stream.erase();
-  return output;
+  try {
+    final n = message.length;
+    checkWebLength(n);
+    final room = _room(input);
+    if (room >= 0 && n > room) {
+      _tooLong(n, input);
+    }
+    final output = toUint8List(message);
+    stream.xor(output, 0, n);
+    return output;
+  } finally {
+    stream.erase();
+  }
 }
 
 /// Makes the input block of a cipher with the [state] for the [nonce] and
@@ -367,7 +377,7 @@ final class _ChaChaSink extends CipherSink {
     final n = chunk.length;
     final length = _length + n;
     if (_left >= 0 && length > _left) {
-      _tooLong(length, stream._input, false);
+      _tooLong(length, stream._input);
     }
     _length = length;
     final output = toUint8List(chunk);
@@ -380,6 +390,9 @@ final class _ChaChaSink extends CipherSink {
     _stream?.erase();
     return null;
   }
+
+  @override
+  void $erase() => _stream?.erase();
 }
 
 /// The keystream of one message: the ChaCha20 input block, whose counter

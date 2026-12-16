@@ -15,7 +15,7 @@ import 'package:hashlib/random.dart' show randomBytes;
 
 import '../utils/wipe.dart';
 import 'aead.dart' show AuthenticationException, authenticationError;
-import 'checks.dart' show lengthError;
+import 'checks.dart' show checkWebLength, isWebTooLong, lengthError;
 import 'converter.dart' show CipherConverter, CipherSink;
 
 part 'aead_stream.dart';
@@ -183,6 +183,7 @@ abstract class AEADCore {
       _sealError(nonceSize);
     }
     checkAAD(aad);
+    checkWebLength(box.length);
     final p = nonceSize;
     if (box.length < p + tagSize) {
       authenticationError();
@@ -316,9 +317,11 @@ abstract class AEADCore {
   Uint8List _tag(Uint8List tag) =>
       tag.length == tagSize ? tag : tag.sublist(0, tagSize);
 
-  /// Throws if a message of [n] bytes is longer than [maxLength].
+  /// Throws if a message of [n] bytes is longer than [maxLength], or than
+  /// one call takes on the web.
   @pragma('vm:prefer-inline')
   void _checkLength(int n) {
+    checkWebLength(n);
     final max = maxLength;
     if (max >= 0 && n > max) {
       _tooLong(n, max);
@@ -387,6 +390,7 @@ abstract class AEADCore {
     List<int> tag,
     int t,
   ) {
+    checkWebLength(input.length);
     final max = maxLength;
     if (max >= 0 && n > max) {
       authenticationError();
@@ -417,11 +421,15 @@ abstract class AEADCore {
   /// Whether the first [tagSize] bytes of [tag] equal the [tagSize] bytes
   /// from [t] of [data], each read as its low 8 bits. Takes the same time
   /// either way.
+  ///
+  /// Then zeroes [tag], the tag the cipher made for the data: it would pass
+  /// for that data, which may be a forgery that was just refused.
   bool _sameTag(Uint8List tag, List<int> data, int t) {
     int d = 0;
     for (int i = 0, s = tagSize; i < s; ++i) {
       d |= tag[i] ^ (data[t + i] & 0xFF);
     }
+    wipe(tag);
     return d == 0;
   }
 }
@@ -475,6 +483,9 @@ final class _EncryptSink extends CipherSink {
     _message.erase();
     return tag;
   }
+
+  @override
+  void $erase() => _message.erase();
 }
 
 /// Checks that [aead] is not disposed, and if it is, zeroes the [message]
@@ -548,4 +559,7 @@ final class _UnverifiedSink extends CipherSink {
       _message.erase();
     }
   }
+
+  @override
+  void $erase() => _message.erase();
 }

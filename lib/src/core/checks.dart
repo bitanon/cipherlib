@@ -7,6 +7,57 @@ import 'dart:typed_data' show Uint8List;
 
 import 'package:hashlib/codecs.dart' show toUint8List;
 
+/// Whether this runs as JavaScript, where an `int` is a double: the VM and
+/// dart2wasm compile the checks on it away.
+const bool _isJS = identical(1, 1.0);
+
+/// The most bytes one call or chunk takes on JavaScript: 2^32 - 2^21.
+///
+/// There, a list position past 2^32 - 1 fails, and a bitwise operator on a
+/// length keeps only its low 32 bits. This leaves room for what a call adds
+/// to its input, such as a nonce, the tags of a sealed stream, a salt or a
+/// pad, so that no list it reads or makes reaches 2^32 bytes.
+const int _webMaxLength = 0xFFE00000;
+
+/// Whether a message or chunk of [n] bytes is longer than one call takes on
+/// JavaScript: always `false` elsewhere, where it compiles to a constant.
+@pragma('vm:prefer-inline')
+@pragma('dart2js:prefer-inline')
+bool isWebTooLong(int n) {
+  if (_isJS) {
+    // coverage:ignore-start
+    return n > _webMaxLength;
+    // coverage:ignore-end
+  }
+  return false;
+}
+
+/// Throws an [ArgumentError] on JavaScript if a message or chunk of [n]
+/// bytes is longer than one call takes there. Compiled away elsewhere.
+///
+/// It comes before any element of the list is read, and before a cipher's
+/// own length limit: on the web, a longer list fails here first.
+@pragma('vm:prefer-inline')
+@pragma('dart2js:prefer-inline')
+void checkWebLength(int n) {
+  if (isWebTooLong(n)) {
+    // coverage:ignore-start
+    _webTooLong(n);
+    // coverage:ignore-end
+  }
+}
+
+// Reached only on JavaScript, which the coverage run does not use
+// coverage:ignore-start
+@pragma('vm:never-inline')
+Never _webTooLong(int n) => throw ArgumentError.value(
+      n,
+      'message',
+      'longer than $_webMaxLength bytes, the most a call or chunk takes on '
+          'the web',
+    );
+// coverage:ignore-end
+
 /// Throws the [StateError] of a keyed object used after its `dispose()`.
 @pragma('vm:never-inline')
 Never disposedError() => throw StateError('The cipher is disposed');

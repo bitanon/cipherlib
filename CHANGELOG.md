@@ -369,17 +369,31 @@ the wrong length are rejected. Bump to hashlib `^4.2.3`.
     32-byte key, and throws `UnsupportedError` for a 24-byte one, which
     the RFC does not define. It reads a message twice, so it works in
     memory, or through `sealer` and `opener`, and has no `encryptor`.
-  - Each call, and each stream once it ends or fails, zeroes the memory
-    it worked in: keystream blocks, Poly1305 one-time keys, MAC and GHASH
-    state, the keys XChaCha20, XSalsa20 and AES-GCM-SIV derive for each
-    nonce, the masks of AES-XTS, the key of each `sealer` and `opener`
-    stream, and ML-KEM's seeds, messages, keys and secret polynomials and
-    its copy of the decapsulation key. The converters of the raw stream
-    ciphers no longer keep a copy of the key. Zeroing is best effort: the
-    garbage collector may leave copies it made. So that a stream never
-    runs on zeroed state, a converter's sink throws
+  - Each call, and each stream once its message ends, zeroes the memory
+    it worked in, when it fails too: keystream blocks, Poly1305 one-time
+    keys, MAC and GHASH state, the tag made to check a message, the keys
+    XChaCha20, XSalsa20 and AES-GCM-SIV derive for each nonce, the masks of
+    AES-XTS, the key of each `sealer` and `opener` stream, and ML-KEM's
+    seeds, messages, keys and secret polynomials and its copy of the
+    decapsulation key. A raw ChaCha20 or Salsa20 call checks its counter
+    before it copies the key. The converters of the raw stream ciphers no
+    longer keep a copy of the key. Zeroing is best effort: the garbage
+    collector may leave copies it made, and the padded block modes leave
+    one more copy of the message, as
+    [guides/secrets-and-memory.md](guides/secrets-and-memory.md) says. So
+    that a stream never runs on zeroed state, a converter's sink throws
     `StateError('The message was already closed')` for a chunk after
     `close()`, and a second `close()` does nothing.
+  - `stream.transform(converter)` ends the message unfinished when the
+    source fails or the subscription is cancelled, and zeroes its state,
+    for every converter but `XOR`'s, which holds no key of its own.
+    The error goes on, and no last chunk or tag comes out, so a stream cut
+    short never passes for whole, even under a listener that keeps its
+    subscription after an error, which is Dart's default. A chunk after a
+    source error gives a `StateError('The message was already closed')`
+    error, and the output ends with the source. An error at the end of the
+    message, such as an `opener` given a stream cut short, goes on, then
+    the output ends.
 - ⚡ **Performance** (on the VM)
   - **ML-KEM**: key generation and encapsulation about 10% faster,
     decapsulation about 5% faster with the new hash check included.
@@ -449,6 +463,17 @@ the wrong length are rejected. Bump to hashlib `^4.2.3`.
     Poly1305 AEADs and GCM also lost the high bits of a length of 4 GiB or
     more there, so such a tag did not match other implementations. The VM
     and wasm were right.
+  - On the web (dart2js), ChaCha20, XChaCha20, Salsa20, XSalsa20 and their
+    Poly1305 AEADs took the length of a message of 4 GiB or more modulo
+    2^32. In an optimized build (`-O4`, the default of a Flutter web
+    release), of a message of 2^32 + k bytes only about the first k bytes
+    were encrypted, and the rest came out as the plaintext; other builds
+    threw an error. On the web, one call or one stream chunk of any cipher
+    or mode now takes at most 4292870144 bytes (2^32 - 2^21), and more
+    throws an `ArgumentError` before any output:
+    `Invalid argument (message): longer than 4292870144 bytes, the most a call or chunk takes on the web: 4294967296`.
+    Send larger data as a stream of smaller chunks. The VM and wasm were
+    right.
 - 📝 **Documentation**
   - Add [guides/migrating-to-0.10.md](guides/migrating-to-0.10.md), which
     maps every 0.9 call to its 0.10 form and lists which 0.9 data still

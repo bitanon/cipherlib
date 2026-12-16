@@ -3,6 +3,7 @@
 
 // Helpers shared by the tests.
 
+import 'dart:async' show Completer, StreamController;
 import 'dart:convert' show Converter;
 import 'dart:typed_data';
 
@@ -38,6 +39,32 @@ Future<List<int>> joined(
   List<List<int>> chunks,
 ) async =>
     (await transform(converter, chunks)).expand<int>((c) => c).toList();
+
+/// [chunks] through [converter] as a stream whose source then fails, gives
+/// the chunks [after], and ends, as a listener sees it that keeps its
+/// subscription after an error, which is Dart's default. Returns the
+/// output, joined, and the errors in order.
+Future<(List<int>, List<Object>)> afterSourceError(
+  Converter<List<int>, List<int>> converter,
+  List<List<int>> chunks, {
+  List<List<int>> after = const [],
+}) async {
+  final source = StreamController<List<int>>();
+  final out = <int>[];
+  final errors = <Object>[];
+  final done = Completer<void>();
+  source.stream.transform(converter).listen(
+        out.addAll,
+        onError: (Object e) => errors.add(e),
+        onDone: done.complete,
+      );
+  chunks.forEach(source.add);
+  source.addError(const FormatException('source failed'));
+  after.forEach(source.add);
+  await source.close();
+  await done.future;
+  return (out, errors);
+}
 
 /// The same [bytes] in every list type an algorithm can get: a `Uint8List`,
 /// views into a larger buffer at offsets 1 to 7, a growable `List<int>`, a
@@ -77,3 +104,17 @@ void expectInputTypesAgree(
 /// Matches a call that throws a [T] whose `toString()` matches [message].
 Matcher throwsWith<T>(Object message) =>
     throwsA(isA<T>().having((e) => '$e', 'toString()', message));
+
+/// Whether the tests run as JavaScript, where one call or stream chunk
+/// takes at most [webMaxLength] bytes.
+const bool isJS = identical(1, 1.0);
+
+/// The most bytes one call or stream chunk takes on JavaScript: 2^32 - 2^21.
+const int webMaxLength = 4292870144;
+
+/// Matches a call refused on JavaScript for a list of [n] bytes, more than
+/// one call or chunk takes there. It is refused before any other length
+/// check, so a list past a cipher's own limit gets this error there.
+Matcher throwsWebTooLong(int n) => throwsWith<ArgumentError>(
+    'Invalid argument (message): longer than $webMaxLength bytes, '
+    'the most a call or chunk takes on the web: $n');

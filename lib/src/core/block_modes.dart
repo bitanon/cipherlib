@@ -9,6 +9,7 @@ import 'dart:typed_data' show Uint32List, Uint8List;
 import 'package:hashlib/codecs.dart' show asUint8List;
 
 import '../algorithms/padding.dart';
+import 'checks.dart' show checkWebLength;
 import 'converter.dart';
 
 /// Throws the [StateError] of a message that is not a whole number of
@@ -20,8 +21,10 @@ Never inputSizeError() => throw StateError('Invalid input size');
 /// then the pad [padding] adds to make whole blocks of [blockSize] bytes.
 ///
 /// A [padding] that adds none, such as [Padding.none], needs a [message] of
-/// whole blocks, and throws a [StateError] for any other.
+/// whole blocks, and throws a [StateError] for any other. On the web, a
+/// [message] longer than one call takes throws an [ArgumentError].
 Uint8List padMessage(List<int> message, Padding padding, int blockSize) {
+  checkWebLength(message.length);
   final bytes = asUint8List(message);
   final n = bytes.length;
   final rest = n % blockSize;

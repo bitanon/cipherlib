@@ -109,6 +109,10 @@ VM. What differs:
   compiled.
 - The `counter` of ChaCha20, XChaCha20, Salsa20 and XSalsa20, and the
   `sector` of AES-XTS, are exact only up to 2^53.
+- One call or one stream chunk takes at most 4292870144 bytes, just under
+  4 GiB, and throws an `ArgumentError` for more before any output: the
+  bitwise operators would see only the low 32 bits of its length.
+  [Nonces and limits](nonces-and-limits.md#length-limits) gives the error.
 
 Speed on the web comes second: a change that makes the VM faster is taken
 even when it makes the web slower, as long as the web stays correct. The

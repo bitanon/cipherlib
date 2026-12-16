@@ -476,14 +476,16 @@ final class _GCMSIVMessage extends AEADMessage {
   }
 
   /// Zeroes the round keys of the message-encryption key, the GHASH table
-  /// of the message-authentication key, POLYVAL so far, the counter block
-  /// and the current block of keystream.
+  /// of the message-authentication key, POLYVAL so far, the tag, the
+  /// counter block and the current block of keystream.
   @override
   @pragma('vm:never-inline')
   void erase() {
     wipe(_rk);
     wipe(_h);
     wipe(_y);
+    final tag = _tag;
+    if (tag != null) wipe(tag);
     wipe(_counter);
     wipe(_block);
   }

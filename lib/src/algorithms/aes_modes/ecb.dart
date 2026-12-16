@@ -39,6 +39,7 @@ final class AESECB {
   Uint8List decrypt(List<int> cipherText) {
     final rk = _aes._decryption();
     final n = cipherText.length;
+    checkWebLength(n);
     if ((n & 15) != 0) {
       inputSizeError();
     }
