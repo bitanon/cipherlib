@@ -153,10 +153,14 @@ final class AESXTS {
       if (tweak.length != 16) {
         lengthError('tweak', tweak.length, const {16});
       }
-      copyBytes(Uint8List.view(start.buffer), 0, tweak, 0, 16);
+      start[0] = readUint32(tweak, 0);
+      start[1] = readUint32(tweak, 4);
+      start[2] = readUint32(tweak, 8);
+      start[3] = readUint32(tweak, 12);
     } else if (sector != null) {
-      start[0] = sector & 0xFFFFFFFF;
-      start[1] = high32(sector);
+      final bytes = fromNumber(sector, 8);
+      start[0] = readUint32(bytes, 0);
+      start[1] = readUint32(bytes, 4);
     } else {
       _tweakOrSector();
     }
@@ -406,12 +410,13 @@ final class _AESXTSSink extends CipherSink {
       AESXTS._tooLong(length);
     }
     _length = length;
+    final bytes = asUint8List(chunk);
     final p = _pos;
     final total = p + n;
     // hold back the last whole block and the bytes after it
     final keep = (total & 15) + 16;
     if (total <= keep) {
-      copyBytes(_pending, p, chunk, 0, n);
+      _pending.setRange(p, total, bytes);
       _pos = total;
       return Uint8List(0);
     }
@@ -420,11 +425,11 @@ final class _AESXTSSink extends CipherSink {
     if (m <= p) {
       output.setRange(0, m, _pending);
       _pending.setRange(0, p - m, _pending, m);
-      copyBytes(_pending, p - m, chunk, 0, n);
+      _pending.setRange(p - m, keep, bytes);
     } else {
       output.setRange(0, p, _pending);
-      copyBytes(output, p, chunk, 0, m - p);
-      copyBytes(_pending, 0, chunk, m - p, n);
+      output.setRange(p, m, bytes);
+      _pending.setRange(0, keep, bytes, m - p);
     }
     _pos = keep;
     final words = Uint32List.view(output.buffer);

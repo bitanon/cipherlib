@@ -46,7 +46,6 @@ Create `lib/src/algorithms/<name>.dart` (or `aes_modes/<name>.dart`):
 import 'dart:typed_data';
 
 import 'package:cipherlib/src/core/cipher.dart';
-import 'package:cipherlib/src/utils/typed_data.dart';
 
 const int _mask32 = 0xFFFFFFFF;
 

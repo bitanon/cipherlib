@@ -111,9 +111,11 @@ final class AESCBC {
     if (iv.length != 16) {
       lengthError('iv', iv.length, const {16});
     }
-    final chain = Uint32List(4);
-    copyBytes(Uint8List.view(chain.buffer), 0, iv, 0, 16);
-    return chain;
+    return Uint32List(4)
+      ..[0] = readUint32(iv, 0)
+      ..[1] = readUint32(iv, 4)
+      ..[2] = readUint32(iv, 8)
+      ..[3] = readUint32(iv, 12);
   }
 
   Uint8List _encryptFrom(List<int> message, Uint32List chain) {

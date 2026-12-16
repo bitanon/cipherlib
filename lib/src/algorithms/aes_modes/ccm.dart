@@ -3,11 +3,11 @@
 
 import 'dart:typed_data';
 
+import 'package:hashlib/codecs.dart' show toUint8List;
 import 'package:hashlib/random.dart' show randomBytes;
 
 import '../../core/aes.dart';
 import '../../core/cipher.dart';
-import '../../utils/typed_data.dart';
 import '../padding.dart';
 
 /// This implementation is derived from [RFC 3610 - Counter with CBC-MAC][rfc].

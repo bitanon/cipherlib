@@ -5,7 +5,7 @@ import 'dart:convert' show Converter;
 import 'dart:math' show pow;
 import 'dart:typed_data';
 
-import 'package:hashlib/codecs.dart' show Charset, Codecs;
+import 'package:hashlib/codecs.dart' show Charset, Codecs, toUint8List;
 
 import 'algorithms/padding.dart';
 import 'core/cipher.dart'
@@ -16,8 +16,8 @@ import 'core/cipher.dart'
         CipherSink,
         disposedError,
         inputSizeError,
-        padMessage;
-import 'utils/typed_data.dart';
+        padMessage,
+        validateLength;
 import 'utils/wipe.dart';
 
 part 'algorithms/blowfish_modes/cbc.dart';

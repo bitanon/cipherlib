@@ -5,10 +5,10 @@ import 'dart:async' show StreamTransformer;
 import 'dart:convert' show Converter, Encoding;
 import 'dart:typed_data' show Uint32List, Uint8List;
 
+import 'package:hashlib/codecs.dart' show asUint8List, toUint8List;
 import 'package:hashlib/random.dart' show fillRandom;
 
 import '../algorithms/padding.dart';
-import '../utils/typed_data.dart' show copyBytes;
 
 // ------------------------------------------------------------
 // CipherBase
@@ -157,6 +157,36 @@ abstract class CipherSink implements Sink<List<int>> {
 Never disposedError() => throw StateError('The cipher is disposed');
 
 // ------------------------------------------------------------
+// Length checks
+// ------------------------------------------------------------
+
+/// Returns a copy of [data], each element as its low 8 bits, after checking
+/// that its length is one of the [allowedSizes].
+///
+/// Throws the [ArgumentError] of [lengthError], naming [name], if it is not.
+@pragma('vm:prefer-inline')
+@pragma('dart2js:tryInline')
+Uint8List validateLength(String name, List<int> data, Set<int> allowedSizes) {
+  if (!allowedSizes.contains(data.length)) {
+    lengthError(name, data.length, allowedSizes);
+  }
+  return toUint8List(data);
+}
+
+/// Throws an [ArgumentError] for a list [name] of [length] elements, which
+/// is not one of the [allowedSizes], such as
+/// `Invalid argument (key): length must be one of [16, 24, 32] bytes: 20`.
+@pragma('vm:never-inline')
+Never lengthError(String name, int length, Set<int> allowedSizes) {
+  final sizes = allowedSizes.toList();
+  sizes.sort((a, b) => a - b);
+  final text = sizes.length == 1
+      ? '${sizes[0]} bytes'
+      : 'one of [${sizes.join(', ')}] bytes';
+  throw ArgumentError.value(length, name, 'length must be $text');
+}
+
+// ------------------------------------------------------------
 // CipherConverter
 // ------------------------------------------------------------
 
@@ -212,17 +242,18 @@ Never inputSizeError() => throw StateError('Invalid input size');
 /// A [padding] that adds none, such as [Padding.none], needs a [message] of
 /// whole blocks, and throws a [StateError] for any other.
 Uint8List padMessage(List<int> message, Padding padding, int blockSize) {
-  final n = message.length;
+  final bytes = asUint8List(message);
+  final n = bytes.length;
   final rest = n % blockSize;
   final whole = n - rest;
   final last = Uint8List(blockSize);
-  copyBytes(last, 0, message, whole, n);
+  last.setRange(0, rest, bytes, whole);
   final padded = padding.pad(last, rest);
   if (!padded && rest != 0) {
     inputSizeError();
   }
   final output = Uint8List(padded ? whole + blockSize : whole);
-  copyBytes(output, 0, message, 0, whole);
+  output.setRange(0, whole, bytes);
   if (padded) {
     output.setRange(whole, whole + blockSize, last);
   }
@@ -254,21 +285,21 @@ abstract class BlockEncryptSink extends CipherSink {
   @override
   Uint8List $process(List<int> chunk) {
     $check();
+    final bytes = asUint8List(chunk);
     final b = _pending.length;
     final p = _pos;
-    final n = chunk.length;
-    final total = p + n;
+    final total = p + bytes.length;
     final rest = total % b;
     final m = total - rest;
     if (m == 0) {
-      copyBytes(_pending, p, chunk, 0, n);
+      _pending.setRange(p, total, bytes);
       _pos = total;
       return Uint8List(0);
     }
     final output = Uint8List(m);
     output.setRange(0, p, _pending);
-    copyBytes(output, p, chunk, 0, m - p);
-    copyBytes(_pending, 0, chunk, m - p, n);
+    output.setRange(p, m, bytes);
+    _pending.setRange(0, rest, bytes, m - p);
     _pos = rest;
     $run(Uint32List.view(output.buffer));
     return output;
@@ -313,12 +344,12 @@ abstract class BlockDecryptSink extends CipherSink {
   @override
   Uint8List $process(List<int> chunk) {
     $check();
+    final bytes = asUint8List(chunk);
     final b = _pending.length;
     final p = _pos;
-    final n = chunk.length;
-    final total = p + n;
+    final total = p + bytes.length;
     if (total <= b) {
-      copyBytes(_pending, p, chunk, 0, n);
+      _pending.setRange(p, total, bytes);
       _pos = total;
       return Uint8List(0);
     }
@@ -330,8 +361,8 @@ abstract class BlockDecryptSink extends CipherSink {
     final m = total - keep;
     final output = Uint8List(m);
     output.setRange(0, p, _pending);
-    copyBytes(output, p, chunk, 0, m - p);
-    copyBytes(_pending, 0, chunk, m - p, n);
+    output.setRange(p, m, bytes);
+    _pending.setRange(0, keep, bytes, m - p);
     _pos = keep;
     $run(Uint32List.view(output.buffer));
     return output;

@@ -4,7 +4,8 @@
 import 'dart:convert' show Converter;
 import 'dart:typed_data';
 
-import 'package:hashlib/codecs.dart' show Charset, Codecs;
+import 'package:hashlib/codecs.dart'
+    show Charset, Codecs, asUint8List, fromNumber, readUint32, toUint8List;
 
 import 'algorithms/aes_modes/ccm.dart';
 import 'algorithms/aes_modes/cfb.dart';
@@ -21,8 +22,8 @@ import 'core/cipher.dart'
         CipherSink,
         disposedError,
         inputSizeError,
+        lengthError,
         padMessage;
-import 'utils/typed_data.dart';
 import 'utils/wipe.dart';
 
 part 'algorithms/aes_modes/cbc.dart';
@@ -92,7 +93,7 @@ final class AES {
   /// once, into the state.
   factory AES._from(List<int> key, int start, int n) {
     final state = Uint8List(4 + n);
-    copyBytes(state, 4, key, start, start + n);
+    state.setRange(4, 4 + n, asUint8List(key), start);
     final enc = AESCore.$expandEncryptionKey(
       Uint32List.view(state.buffer, 4, n >>> 2),
     );

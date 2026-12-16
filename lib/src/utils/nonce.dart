@@ -3,10 +3,11 @@
 
 import 'dart:typed_data';
 
-import 'package:hashlib/codecs.dart' show ByteCollector, fromHex;
+import 'package:hashlib/codecs.dart'
+    show ByteCollector, fromHex, fromNumber, writeUint64;
 import 'package:hashlib/random.dart' show randomBytes;
 
-import 'typed_data.dart' show high32, validateLength;
+import '../core/cipher.dart' show validateLength;
 
 @pragma('vm:prefer-inline')
 Uint8List _copyBytes(int size, List<int> data) {
@@ -136,7 +137,7 @@ final class Nonce64 extends Nonce {
   /// Create 64-bit nonce from a 64-bit integer in little-endian order
   ///
   /// To get it in big-endian order use the [reverse] method.
-  factory Nonce64.int64(int value) => Nonce64.int32(value, high32(value));
+  factory Nonce64.int64(int value) => Nonce64._(fromNumber(value, 8));
 
   /// Create 64-bit nonce from two 32-bit integers in little-endian order.
   ///
@@ -209,8 +210,12 @@ final class Nonce128 extends Nonce {
   /// ```
   ///
   /// To get it in big-endian order use the [reverse] method.
-  factory Nonce128.int64(int low, [int high = 0]) =>
-      Nonce128.int32(low, high32(low), high, high32(high));
+  factory Nonce128.int64(int low, [int high = 0]) {
+    final bytes = Uint8List(16);
+    writeUint64(bytes, 0, low);
+    writeUint64(bytes, 8, high);
+    return Nonce128._(bytes);
+  }
 
   /// Create 128-bit nonce from four 32-bit integers in little-endian order.
   ///

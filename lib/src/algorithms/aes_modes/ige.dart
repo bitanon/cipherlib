@@ -115,7 +115,9 @@ final class AESIGE {
       lengthError('iv', n, const {16, 32});
     }
     final chain = Uint32List(8);
-    copyBytes(Uint8List.view(chain.buffer), 0, iv, 0, n);
+    for (int i = 0; i < n; i += 4) {
+      chain[i >>> 2] = readUint32(iv, i);
+    }
     return chain;
   }
 

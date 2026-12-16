@@ -8,13 +8,13 @@ where the two disagree.
 - **Measure** with the `benchmark` skill (`dart run microbench
   benchmark/<algo>.dart --quick`), and run benchmarks only when the
   maintainer asks. Every row returns comparable bytes, so add `--verify`.
-- **Words:** block modes of the 0.9 shape (AES CTR, CFB, OFB, GCM, CCM)
-  read the message through `toUint32Words`
-  (`lib/src/utils/typed_data.dart`). The stream ciphers, XOR and the 0.10
-  block modes (AES ECB, CBC, PCBC, IGE, XTS; Blowfish, Twofish) copy the
-  message once into the output and work on its words in place (section 6).
-  `toUint8List` returns a full-buffer view, so key, IV and state word views
-  are always aligned.
+- **Words:** AES CTR, still of the 0.9 shape, reads the message through
+  convertlib's `asUint32List`, a view when the bytes start 4-aligned; AES
+  CFB, OFB, GCM and CCM read it byte by byte. The stream ciphers, XOR and
+  the 0.10 block modes (AES ECB, CBC, PCBC, IGE, XTS; Blowfish, Twofish)
+  copy the message once into the output and work on its words in place
+  (section 6). `toUint8List` copies into a new buffer at offset 0, so key,
+  IV and state word views are always aligned.
 - **GHASH uses the 4-bit table** (`_rem4bit`, section 11): the maintainer
   chose it over the constant-time bit loop.
 - **No core is exported since 0.10.** The Blowfish and Twofish cores are

@@ -241,6 +241,46 @@ void main() {
     ),
   };
 
+  // A key, IV or tweak is copied into a view of 32-bit words, where
+  // dart2wasm keeps the bits above the low byte unless they are cut first.
+  List<int> widen(List<int> data) => [
+        for (int i = 0; i < data.length; i++)
+          data[i] + (i.isOdd ? 0x100 : 0) - (i % 3 == 0 ? 0x200 : 0),
+      ];
+  group('keys, IVs and tweaks: values outside 0..255', () {
+    final message = Uint8List.fromList(List.generate(37, (i) => i * 7 + 3));
+    final keys = <String, Uint8List Function(List<int> key, List<int> iv)>{
+      'AES/ECB': (k, iv) => AES(k).ecb().encrypt(message),
+      'AES/CBC': (k, iv) => AES(k).cbc().encrypt(message, iv: iv),
+      'AES/PCBC': (k, iv) => AES(k).pcbc().encrypt(message, iv: iv),
+      'AES/IGE': (k, iv) => AES(k).ige().encrypt(message, iv: [...iv, ...iv]),
+      'AES/XTS': (k, iv) => AES.xts([...k, ...k.reversed]).encrypt(
+            message,
+            tweak: iv,
+          ),
+      'Blowfish/CBC': (k, iv) =>
+          Blowfish(k).cbc().encrypt(message, iv: iv.sublist(0, 8)),
+      'Blowfish/CTR': (k, iv) =>
+          Blowfish(k).ctr().encrypt(message, iv: iv.sublist(0, 8)),
+      'Twofish/CBC': (k, iv) => Twofish(k).cbc().encrypt(message, iv: iv),
+      'Twofish/CTR': (k, iv) => Twofish(k).ctr().encrypt(message, iv: iv),
+    };
+    keys.forEach((name, encrypt) {
+      test(name, () {
+        final expected = toHex(encrypt(key16, iv16));
+        expect(toHex(encrypt(widen(key16), iv16)), equals(expected),
+            reason: 'key');
+        expect(toHex(encrypt(key16, widen(iv16))), equals(expected),
+            reason: 'IV or tweak');
+        expect(
+          toHex(encrypt(Int8List.fromList(key16), Int8List.fromList(iv16))),
+          equals(expected),
+          reason: 'Int8List',
+        );
+      });
+    });
+  });
+
   for (final entry in padded.entries) {
     final cipher = entry.value;
     final tagged = entry.key == 'AES/GCM' || entry.key == 'AES/CCM';

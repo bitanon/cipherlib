@@ -13,8 +13,8 @@ import 'package:hashlib/random.dart' show randomBytes;
 
 import 'algorithms/mlkem/arith_64bit.dart'
     if (dart.library.js_interop) 'algorithms/mlkem/arith_32bit.dart';
+import 'core/cipher.dart' show validateLength;
 import 'core/kem.dart';
-import 'utils/typed_data.dart';
 
 part 'algorithms/mlkem/kpke.dart';
 part 'algorithms/mlkem/mlkem.dart';

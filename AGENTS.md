@@ -244,14 +244,19 @@ mode state and auth failure (`'Message authenticity check failed'`, GCM:
 
 **C. Buffers and aliasing**
 
-- **C1.** `toUint8List` aliases a full-view `Uint8List`; where a copy matters
-  the code says `.sublist(0)`. Never delete one, never mutate a caller's
-  buffer (test: `'constructor should not mutate caller key buffer'`).
+- **C1.** `toUint8List` (convertlib) always copies; `asUint8List` returns a
+  `Uint8List` as is, so use it only for bytes read during the call. Where a
+  copy matters the code says `.sublist(0)`. Never delete one, never mutate a
+  caller's buffer (test: `'constructor should not mutate caller key buffer'`).
 - **C2.** `SaltedCipher.resetIV()` only re-randomizes IV bytes. Any cipher
   with derived keys/subnonces (X-variants, AEADs) overrides it to re-derive
   everything, with a `'reset iv'` test. Forgetting = keystream reuse.
 - **C3.** `bind()` yields `result.sublist(0)`, never the reused buffer (test:
   `'bind emits independent full chunks'`).
+- **C4.** Fill a new `Uint32List` word by word with `readUint32`, never by
+  writing through a local `Uint8List.view` of it: on Dart 3.14.3 a
+  `setRange` into such a view crashed the optimizing JIT in allocation
+  sinking (`AESXTS._start`, only after the earlier benchmark rows had run).
 
 **D. Constant time and secrets**
 

@@ -4,11 +4,11 @@
 import 'dart:async' show Stream;
 import 'dart:typed_data';
 
+import 'package:hashlib/codecs.dart' show asUint32List, toUint8List;
 import 'package:hashlib/random.dart' show randomBytes;
 
 import '../../core/aes.dart';
 import '../../core/cipher.dart';
-import '../../utils/typed_data.dart';
 import '../../utils/nonce.dart';
 import '../padding.dart';
 
@@ -101,7 +101,7 @@ final class AESInCTRModeCipher extends StreamCipher with SaltedCipher {
     int i, j, n;
     int b0, b1, b2, b3;
     n = message.length;
-    final input32 = toUint32Words(message);
+    final input32 = asUint32List(message);
 
     final output = Uint8List(n);
     final block32 = Uint32List(4); // 128-bit
