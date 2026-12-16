@@ -57,11 +57,20 @@ class StreamBenchmark extends AsyncBenchmark {
 /// Each cipher with a stream engine: its one-shot call and its stream, both
 /// making a new keyed object per run, as the other tables do.
 final streams = <String, List<Benchmark> Function(int size)>{
-  "XOR": (size) {
-    final key = Uint8List.fromList(List.filled(100, 0x9f));
+  "AES-128 / CBC": (size) {
+    final key = Uint8List.fromList(List.filled(16, 0x9f));
+    final iv = Uint8List.fromList(List.filled(16, 0x87));
     return [
-      OneShotBenchmark((m) => XOR(key).encrypt(m), size),
-      StreamBenchmark(() => XOR(key).encryptor(), size),
+      OneShotBenchmark((m) => AES(key).cbc().encrypt(m, iv: iv), size),
+      StreamBenchmark(() => AES(key).cbc().encryptor(iv: iv), size),
+    ];
+  },
+  "AES-128 / XTS": (size) {
+    final key = Uint8List.fromList(List.generate(32, (i) => 0x9f ^ i));
+    final iv = Uint8List.fromList(List.filled(16, 0x87));
+    return [
+      OneShotBenchmark((m) => AES.xts(key).encrypt(m, tweak: iv), size),
+      StreamBenchmark(() => AES.xts(key).encryptor(tweak: iv), size),
     ];
   },
   "Blowfish-128 / CBC": (size) {
@@ -94,6 +103,13 @@ final streams = <String, List<Benchmark> Function(int size)>{
     return [
       OneShotBenchmark((m) => Twofish(key).ctr().encrypt(m, iv: iv), size),
       StreamBenchmark(() => Twofish(key).ctr().encryptor(iv: iv), size),
+    ];
+  },
+  "XOR": (size) {
+    final key = Uint8List.fromList(List.filled(100, 0x9f));
+    return [
+      OneShotBenchmark((m) => XOR(key).encrypt(m), size),
+      StreamBenchmark(() => XOR(key).encryptor(), size),
     ];
   },
 };

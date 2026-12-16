@@ -14,61 +14,84 @@ the wrong length are rejected. Bump to hashlib `^4.2.3`.
   - AES-XTS takes only a 32- or 64-byte key (AES-128 or AES-256, the sizes
     IEEE 1619 defines), and the key's two halves must differ: XTS needs a
     separate key for its tweak. A 48-byte key throws
-    `StateError('Invalid key size: 48')`, and a key with equal halves, such
-    as all zeros, throws
-    `StateError('The two halves of the key must differ')`. Data encrypted
-    under such a key decrypts only with 0.9.x; re-encrypt it under a new
-    key.
+    `Invalid argument (key): length must be one of [32, 64] bytes: 48`, and
+    a key with equal halves, such as all zeros, throws
+    `Invalid argument(s) (key): The two halves of the key must differ`,
+    both `ArgumentError`s. Data encrypted under such a key decrypts only
+    with 0.9.x; re-encrypt it under a new key.
   - Blowfish keys must be 4 to 56 bytes (32 to 448 bits, as the
     specification defines). A key of 1 to 3 bytes now throws, and any bad
     length throws an `ArgumentError` naming its length, such as
     `Invalid argument (key): length must be 4 to 56 bytes: 3`, where 0.9
     threw `StateError('Key must be between 1 and 56 bytes')`. Data
     encrypted under a shorter key decrypts only with 0.9.x.
-  - `Blowfish(key)` and `Twofish(key)` check the key and compute its key
-    schedule once, and every mode made from one shares that schedule. The
-    padding moves to the mode, and the IV to each call:
-    `Blowfish(key, padding).cbc(iv).encrypt(message)` ->
-    `Blowfish(key).cbc(padding: padding).encrypt(message, iv: iv)`, and
-    `ctr(iv, counterBits)` -> `ctr(counterBits: counterBits)`, the same for
-    Twofish. The modes are `BlowfishECB`, `BlowfishCBC`, `BlowfishCTR`,
-    `TwofishECB`, `TwofishCBC` and `TwofishCTR`, with private constructors.
-    `encryptor()` and `decryptor()` return a
-    `Converter<List<int>, Uint8List>`:
+  - `AES(key)`, `Blowfish(key)` and `Twofish(key)` check the key and
+    compute its key schedule once, and every mode made from one shares
+    that schedule. The padding moves to the mode, and the IV to each call:
+    `AES(key, padding).cbc(iv).encrypt(message)` ->
+    `AES(key).cbc(padding: padding).encrypt(message, iv: iv)`, the same for
+    every ECB, CBC, PCBC and IGE mode (`ecb()` takes no IV), and Blowfish
+    and Twofish `ctr(iv, counterBits)` -> `ctr(counterBits: counterBits)`.
+    The modes are `AESECB`, `AESCBC`, `AESPCBC`, `AESIGE`, `BlowfishECB`,
+    `BlowfishCBC`, `BlowfishCTR`, `TwofishECB`, `TwofishCBC` and
+    `TwofishCTR`, with private constructors. `encryptor()` and
+    `decryptor()` return a `Converter<List<int>, Uint8List>`:
     `mode.encryptor.bind(stream)` ->
     `stream.transform(mode.encryptor(iv: iv))`. An encryptor with an IV
     encrypts one message, and a second use throws
     `StateError('The IV of this encryptor was already used')`. `dispose()`
-    zeroes the key schedule, and any later call throws
-    `StateError('The cipher is disposed')`.
+    zeroes the key and its schedule, and any later call throws
+    `StateError('The cipher is disposed')`. AES `ctr`, `cfb`, `ofb`, `gcm`
+    and `ccm` keep their 0.9 form, each on its own copy of the key, which
+    `dispose()` does not reach.
+  - AES-XTS moves to `AES.xts(key)`, with the tweak or the sector number
+    in each call: `AES(key).xts(tweak).encrypt(unit)` ->
+    `AES.xts(key).encrypt(unit, tweak: tweak)`, and
+    `AESInXTSMode.fromSector(key, Nonce64.int64(n)).encrypt(unit)` ->
+    `AES.xts(key).encrypt(unit, sector: n)`. `AES(key)` takes only 16, 24
+    or 32 bytes, so it no longer takes a 64-byte XTS key. Passing both a
+    tweak and a sector, or neither, throws
+    `Invalid argument(s): Pass a tweak or a sector, not both`. The mode is
+    `AESXTS`; its `encryptor()` and `decryptor()` converters can be reused,
+    each conversion one data unit, and `dispose()` zeroes both keys.
+  - AES-XTS refuses a data unit longer than 2^20 blocks (16 MiB), the
+    most IEEE 1619 allows, with
+    `Invalid argument (message): longer than 2^20 blocks: 16777217`; a
+    stream refuses the chunk that crosses it, before any of its output.
+    0.9 encrypted any length.
   - A wrong size throws an `ArgumentError` naming the parameter, where 0.9
-    threw a `StateError`: a Twofish key of the wrong length
+    threw a `StateError`: an AES or Twofish key of the wrong length
     `Invalid argument (key): length must be one of [16, 24, 32] bytes: 20`,
-    an IV of the wrong length
-    `Invalid argument (iv): length must be 8 bytes: 7` (16 bytes for
-    Twofish), and a `counterBits` outside 1 to 64 (1 to 128 for Twofish)
+    from `AES(key)` for every AES mode, GCM and CCM included; an IV of the
+    wrong length `Invalid argument (iv): length must be 8 bytes: 7` (16
+    bytes for AES and Twofish, 16 or 32 for AES IGE); an XTS tweak that is
+    not 16 bytes; and a `counterBits` outside 1 to 64 (1 to 128 for
+    Twofish)
     `RangeError (counterBits): Invalid value: Not in inclusive range 1..64: 0`.
   - Blowfish and Twofish CTR refuse a message longer than 2^`counterBits`
     blocks, the point where the keystream would repeat, with
     `Invalid argument (message): longer than 2^13 blocks of the counter: 65537`;
     a stream refuses the chunk that crosses it, before any of its output.
     0.9 wrapped the counter and reused the keystream.
-  - Blowfish and Twofish `encryptString` encode the text as UTF-8, or the
-    `Charset` you pass as `encoding:`, where 0.9 cut each UTF-16 code unit
-    to 8 bits. `decryptString` takes the ciphertext bytes and returns the
+  - AES ECB, CBC, PCBC, IGE and XTS, Blowfish and Twofish `encryptString`
+    encode the text as UTF-8, or the `Charset` you pass as `encoding:`,
+    where 0.9 cut each UTF-16 code unit to 8 bits. `decryptString` takes the ciphertext bytes and returns the
     text. Text that 0.9 encrypted from Latin-1 characters decrypts with
     `encoding: Codecs.latin1`.
-  - Removed from Blowfish and Twofish: the `noPadding`, `byte`, `ansi` and
-    `pkcs7` constructors (pass `padding:` to the mode), the `key` and
-    `padding` fields, the random IV of a mode made without one, `iv` and
-    `resetIV()`, the one-direction classes (`BlowfishInECBModeEncrypt`,
-    `TwofishInECBModeEncrypt` and the others), `BlowfishCore` and
-    `TwofishCore`. `TwofishInCTRMode.iv(key, nonce: nonce, counter: counter)`
+  - Removed from AES, Blowfish and Twofish: the `noPadding`, `byte`,
+    `ansi` and `pkcs7` constructors (pass `padding:` to the mode), the
+    `key` and `padding` fields, the random IV of a mode made without one,
+    `iv` and `resetIV()`, the mode classes `AESInECBMode`, `AESInCBCMode`,
+    `AESInPCBCMode`, `AESInIGEMode` and `AESInXTSMode`, the one-direction
+    classes (`AESInCBCModeEncrypt`, `BlowfishInECBModeEncrypt`,
+    `TwofishInECBModeEncrypt` and the others), `AESCore`, `BlowfishCore`
+    and `TwofishCore`.
+    `TwofishInCTRMode.iv(key, nonce: nonce, counter: counter)`
     -> `Twofish(key).ctr()` with
     `iv: [...nonce.reverse().bytes, ...counter.reverse().bytes]`.
-  - A padded Blowfish or Twofish stream decryptor that gets no bytes at all
-    throws `StateError('Invalid padding')`, as a one-shot `decrypt` of no
-    bytes does; 0.9's stream gave an empty message.
+  - A padded AES, Blowfish or Twofish stream decryptor that gets no bytes
+    at all throws `StateError('Invalid padding')`, as a one-shot `decrypt`
+    of no bytes does; 0.9's stream gave an empty message.
   - A one-shot `decrypt` in AES ECB, CBC, PCBC and IGE, and in Blowfish
     and Twofish ECB and CBC, reads the pad from the last block only, as
     the stream decryptors already did. It accepted a PKCS#7 or ANSI pad of
@@ -121,6 +144,12 @@ the wrong length are rejected. Bump to hashlib `^4.2.3`.
   - **Twofish**, for the same reasons: a new cipher that encrypts 1 KiB is
     about 1.2-1.5x faster and one that encrypts 32 bytes 1.8-2x, and 1 MiB
     is unchanged. CBC streams are about 4x faster and CTR streams 1.1x.
+  - **AES** ECB, CBC, PCBC, IGE and XTS streams are about 5x faster, as
+    fast as one-shot: each chunk gives one output chunk, where 0.9 gave
+    one per 16-byte block. One-shot is 2% faster overall: a new cipher
+    that encrypts 32 bytes is about 5-12% faster in CBC, IGE and XTS, 1 MiB
+    stays within 6% of 0.9, and a reused `AES` object computes its round
+    keys only once.
 - 🐛 **Fixes**
   - An `ArgumentError` for a key, nonce, seed or ML-KEM input of the wrong
     length held the bytes themselves as its `invalidValue`, so logging the

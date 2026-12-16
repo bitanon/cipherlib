@@ -259,9 +259,10 @@ void main() {
 
 ### AES-CBC with PKCS#7 padding
 
-For interoperability with systems that expect classic block modes. `AES.pkcs7`
-adds and strips padding automatically, and `encryptString`/`decrypt` handle the
-UTF-8 conversion.
+For interoperability with systems that expect classic block modes. `AES(key)`
+schedules the key once, and `cbc()` adds and strips PKCS#7 padding unless
+another `padding:` is given. The IV goes in each call, and
+`encryptString`/`decryptString` handle the UTF-8 conversion.
 
 <!-- file: example/aes_cbc_example.dart -->
 
@@ -272,19 +273,19 @@ import 'package:cipherlib/random.dart';
 
 void main() {
   final key = randomBytes(32);
-  final iv = randomBytes(16);
+  final iv = randomBytes(16); // a new IV for every message
   final plain = 'Confidential invoice payload';
 
-  // PKCS7 is the common padding choice for block modes like CBC.
-  final cbc = AES.pkcs7(key).cbc(iv);
-  final cipher = cbc.encryptString(plain);
-  final opened = cbc.decrypt(cipher);
+  // PKCS7 is the default padding for block modes like CBC.
+  final cbc = AES(key).cbc();
+  final cipher = cbc.encryptString(plain, iv: iv);
+  final opened = cbc.decryptString(cipher, iv: iv);
 
   print('AES-256-CBC + PKCS7');
   print('key   : ${toHex(key)}');
   print('iv    : ${toHex(iv)}');
   print('cipher: ${toHex(cipher)}');
-  print('plain : ${fromUtf8(opened)}');
+  print('plain : $opened');
 }
 ```
 

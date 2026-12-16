@@ -3,10 +3,37 @@
 
 // Helpers shared by the tests.
 
+import 'dart:convert' show Converter;
 import 'dart:typed_data';
 
 import 'package:cipherlib/random.dart' show randomBytes;
 import 'package:test/test.dart';
+
+/// [message] cut into chunks of the [sizes], used in turn
+List<List<int>> chunked(List<int> message, List<int> sizes) {
+  final chunks = <List<int>>[];
+  for (int i = 0, k = 0; i < message.length; ++k) {
+    final end = i + sizes[k % sizes.length];
+    final stop = end < message.length ? end : message.length;
+    chunks.add(message.sublist(i, stop));
+    i = stop;
+  }
+  return chunks;
+}
+
+/// [chunks] through [converter] as a stream, one list per output chunk
+Future<List<Uint8List>> transform(
+  Converter<List<int>, Uint8List> converter,
+  List<List<int>> chunks,
+) =>
+    Stream<List<int>>.fromIterable(chunks).transform(converter).toList();
+
+/// [chunks] through [converter] as a stream, joined
+Future<List<int>> joined(
+  Converter<List<int>, Uint8List> converter,
+  List<List<int>> chunks,
+) async =>
+    (await transform(converter, chunks)).expand<int>((c) => c).toList();
 
 /// The same [bytes] in every list type an algorithm can get: a `Uint8List`,
 /// views into a larger buffer at offsets 1 to 7, a growable `List<int>`, a

@@ -13,10 +13,6 @@ import '../utils.dart';
 class _Mode {
   const _Mode(this.encrypt, this.decrypt, this.decryptor);
 
-  /// A mode of the 0.9 API.
-  _Mode.pair(StreamCipherPair cipher)
-      : this(cipher.encrypt, cipher.decrypt, cipher.decryptor);
-
   final Uint8List Function(List<int> message) encrypt;
   final Uint8List Function(List<int> cipherText) decrypt;
   final StreamTransformer<List<int>, Uint8List> decryptor;
@@ -47,14 +43,51 @@ void main() {
 
   // Each one-shot decrypt must read the pad from the last block only, as the
   // stream decryptors do, so a pad is 1 to one block long.
+  final aes = AES(key16);
   final blowfish = Blowfish(key16);
   final twofish = Twofish(key16);
 
   final modes = <String, (int, _Mode Function(Padding))>{
-    'AES/ECB': (16, (p) => _Mode.pair(AES(key16, p).ecb())),
-    'AES/CBC': (16, (p) => _Mode.pair(AES(key16, p).cbc(iv16))),
-    'AES/PCBC': (16, (p) => _Mode.pair(AES(key16, p).pcbc(iv16))),
-    'AES/IGE': (16, (p) => _Mode.pair(AES(key16, p).ige(iv32))),
+    'AES/ECB': (
+      16,
+      (p) {
+        final ecb = aes.ecb(padding: p);
+        return _Mode(ecb.encrypt, ecb.decrypt, ecb.decryptor());
+      }
+    ),
+    'AES/CBC': (
+      16,
+      (p) {
+        final cbc = aes.cbc(padding: p);
+        return _Mode(
+          (m) => cbc.encrypt(m, iv: iv16),
+          (c) => cbc.decrypt(c, iv: iv16),
+          cbc.decryptor(iv: iv16),
+        );
+      }
+    ),
+    'AES/PCBC': (
+      16,
+      (p) {
+        final pcbc = aes.pcbc(padding: p);
+        return _Mode(
+          (m) => pcbc.encrypt(m, iv: iv16),
+          (c) => pcbc.decrypt(c, iv: iv16),
+          pcbc.decryptor(iv: iv16),
+        );
+      }
+    ),
+    'AES/IGE': (
+      16,
+      (p) {
+        final ige = aes.ige(padding: p);
+        return _Mode(
+          (m) => ige.encrypt(m, iv: iv32),
+          (c) => ige.decrypt(c, iv: iv32),
+          ige.decryptor(iv: iv32),
+        );
+      }
+    ),
     'Blowfish/ECB': (
       8,
       (p) {

@@ -5,7 +5,7 @@ import 'dart:typed_data';
 
 import 'package:cipherlib/codecs.dart';
 import 'package:cipherlib/random.dart';
-import 'package:cipherlib/src/aes.dart';
+import 'package:cipherlib/cipherlib.dart';
 import 'package:test/test.dart';
 
 import 'utils.dart';
@@ -245,7 +245,7 @@ void main() {
       var iv = Uint8List(16);
       var plain = 'A not very secret message'.codeUnits;
       var cipher = fromBase64('tEUQSPkqjLK6MZkW7O9DujeXuxsUiJtfyA==');
-      var aes = AES.pkcs7(key).cfb(iv);
+      var aes = AES(key).cfb(iv);
       test('encrypt', () {
         var actual = aes.encrypt(plain);
         expect(toHex(actual), equals(toHex(cipher)));
@@ -260,7 +260,7 @@ void main() {
       var iv = Uint8List(16);
       var plain = 'A not very secret message'.codeUnits;
       var cipher = fromBase64('umoiqsbvbhRFB+FVYdGjuwfCo5rQFz/uQw==');
-      var aes = AES.pkcs7(key).cfb(iv);
+      var aes = AES(key).cfb(iv);
       test('encrypt', () {
         var actual = aes.encrypt(plain);
         expect(toHex(actual), equals(toHex(cipher)));
@@ -275,7 +275,7 @@ void main() {
       var plain = 'A not very secret message'.codeUnits;
       var iv = Uint8List(16);
       var cipher = fromBase64('gQOajlfwdgmrSB/mIVYUl1zCxL6F050zRw==');
-      var aes = AES.pkcs7(key).cfb(iv);
+      var aes = AES(key).cfb(iv);
       test('encrypt', () {
         var actual = aes.encrypt(plain);
         expect(toHex(actual), equals(toHex(cipher)));

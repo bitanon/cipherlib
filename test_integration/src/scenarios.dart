@@ -115,19 +115,18 @@ Future<void> _authenticatedUpload() async {
 /// own sector number, so any sector decrypts on its own.
 void _diskSectors() {
   section('Scenario: disk sectors (AES-XTS)');
-  final key = randomBytes(64);
+  final xts = AES.xts(randomBytes(64));
   final disk = List.generate(4, (s) => bytes(512, s));
   final encrypted = [
-    for (var s = 0; s < disk.length; s++)
-      AESInXTSMode.fromSector(key, Nonce64.int64(s)).encrypt(disk[s]),
+    for (var s = 0; s < disk.length; s++) xts.encrypt(disk[s], sector: s),
   ];
+  check('sector 2 alone', xts.decrypt(encrypted[2], sector: 2), disk[2]);
   check(
-    'sector 2 alone',
-    AESInXTSMode.fromSector(key, Nonce64.int64(2)).decrypt(encrypted[2]),
-    disk[2],
+    'same content, different sectors',
+    toHex(xts.encrypt(disk[0], sector: 0)) ==
+        toHex(xts.encrypt(disk[0], sector: 1)),
+    false,
   );
-  check('same content, different sectors',
-      toHex(encrypted[0]) == toHex(encrypted[1]), false);
 }
 
 /// A request body bound to its request ID: the ID is the associated data,

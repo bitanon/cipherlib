@@ -610,7 +610,7 @@ void main() {
       // NIST SP 800-38D, Appendix B, Test Case 2 key/IV
       final key = fromHex('feffe9928665731c6d6a8f9467308308');
       final iv = fromHex('cafebabefacedbaddecaf888');
-      final ecb = AES.noPadding(key).ecb();
+      final ecb = AES(key).ecb(padding: Padding.none);
 
       const boundaries = <String, String>{
         '000000fe': '000000ff', // no carry
@@ -655,7 +655,7 @@ void main() {
     test('keystream stays aligned past the 1 MiB counter carry', () {
       final key = fromHex('feffe9928665731c6d6a8f9467308308');
       final iv = fromHex('cafebabefacedbaddecaf888');
-      final ecb = AES.noPadding(key).ecb();
+      final ecb = AES(key).ecb(padding: Padding.none);
 
       final cipher = AES(key).gcm(iv).encrypt(Uint8List(1048576));
       expect(cipher.length, equals(1048576 + 16));
@@ -1191,23 +1191,37 @@ void main() {
 
   group('AES-GCM rejection', () {
     test("key must be 16, 24, or 32 bytes", () {
-      expect(() => AES(Uint8List(0)).gcm(iv),
-          throwsWith<StateError>('Bad state: Key must be 16, 24, or 32 bytes'));
-      expect(() => AES(Uint8List(15)).gcm(iv),
-          throwsWith<StateError>('Bad state: Key must be 16, 24, or 32 bytes'));
+      expect(
+          () => AES(Uint8List(0)).gcm(iv),
+          throwsWith<ArgumentError>(
+              'Invalid argument (key): length must be one of [16, 24, 32] bytes: 0'));
+      expect(
+          () => AES(Uint8List(15)).gcm(iv),
+          throwsWith<ArgumentError>(
+              'Invalid argument (key): length must be one of [16, 24, 32] bytes: 15'));
       expect(() => AES(Uint8List(16)).gcm(iv), returnsNormally);
-      expect(() => AES(Uint8List(17)).gcm(iv),
-          throwsWith<StateError>('Bad state: Key must be 16, 24, or 32 bytes'));
-      expect(() => AES(Uint8List(23)).gcm(iv),
-          throwsWith<StateError>('Bad state: Key must be 16, 24, or 32 bytes'));
+      expect(
+          () => AES(Uint8List(17)).gcm(iv),
+          throwsWith<ArgumentError>(
+              'Invalid argument (key): length must be one of [16, 24, 32] bytes: 17'));
+      expect(
+          () => AES(Uint8List(23)).gcm(iv),
+          throwsWith<ArgumentError>(
+              'Invalid argument (key): length must be one of [16, 24, 32] bytes: 23'));
       expect(() => AES(Uint8List(24)).gcm(iv), returnsNormally);
-      expect(() => AES(Uint8List(25)).gcm(iv),
-          throwsWith<StateError>('Bad state: Key must be 16, 24, or 32 bytes'));
-      expect(() => AES(Uint8List(31)).gcm(iv),
-          throwsWith<StateError>('Bad state: Key must be 16, 24, or 32 bytes'));
+      expect(
+          () => AES(Uint8List(25)).gcm(iv),
+          throwsWith<ArgumentError>(
+              'Invalid argument (key): length must be one of [16, 24, 32] bytes: 25'));
+      expect(
+          () => AES(Uint8List(31)).gcm(iv),
+          throwsWith<ArgumentError>(
+              'Invalid argument (key): length must be one of [16, 24, 32] bytes: 31'));
       expect(() => AES(Uint8List(32)).gcm(iv), returnsNormally);
-      expect(() => AES(Uint8List(33)).gcm(iv),
-          throwsWith<StateError>('Bad state: Key must be 16, 24, or 32 bytes'));
+      expect(
+          () => AES(Uint8List(33)).gcm(iv),
+          throwsWith<ArgumentError>(
+              'Invalid argument (key): length must be one of [16, 24, 32] bytes: 33'));
     });
 
     test("tagSize must be between 1 and 16", () {

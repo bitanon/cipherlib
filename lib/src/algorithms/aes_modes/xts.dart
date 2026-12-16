@@ -1,490 +1,454 @@
 // Copyright (c) 2024, Sudipto Chandra
 // All rights reserved. Check LICENSE file for details.
 
-import 'dart:async' show Stream;
-import 'dart:typed_data';
+part of '../../aes.dart';
 
-import 'package:hashlib/random.dart' show randomBytes;
-
-import '../../core/aes.dart';
-import '../../core/cipher.dart';
-import '../../utils/nonce.dart';
-import '../../utils/typed_data.dart';
-import '../padding.dart';
-
-/// Multiply by `alpha` = `0x87` in 128-bit Galois Field
-@pragma('vm:prefer-inline')
-@pragma('dart2js:tryInline')
-void _multiplyAlpha(Uint32List T) {
-  int t0, t1, t2, t3, p;
-
-  t0 = T[0];
-  t1 = T[1];
-  t2 = T[2];
-  t3 = T[3];
-
-  p = t3 >>> 31;
-  t3 = (t3 << 1) ^ (t2 >>> 31);
-  t2 = (t2 << 1) ^ (t1 >>> 31);
-  t1 = (t1 << 1) ^ (t0 >>> 31);
-  t0 = (t0 << 1) ^ (p * 0x87);
-
-  T[0] = t0;
-  T[1] = t1;
-  T[2] = t2;
-  T[3] = t3;
-}
-
-/// Provides encryption for AES cipher in XTS mode.
+/// AES in XTS mode, made by [AES.xts]: each 16-byte block of a data unit,
+/// such as a disk sector, is XORed with a mask before and after it is
+/// encrypted. The masks come from the unit's tweak, encrypted with the
+/// second half of the key, and change from block to block. A last partial
+/// block borrows bytes from the block before it (ciphertext stealing), so
+/// the output is as long as the input.
+///
+/// Every call takes the unit's 16-byte tweak, or its sector number, which
+/// is the tweak as a little-endian number. XTS is deterministic: the same
+/// data under the same tweak always gives the same ciphertext, as a disk
+/// rewriting a sector needs, and it has no tag, so a change to the
+/// ciphertext goes unnoticed.
+///
+/// A unit must be 16 bytes to 2^20 blocks (16 MiB) long.
 ///
 /// This implementation is derived from [1619-2018 - IEEE Standard for
 /// Cryptographic Protection of Data on Block-Oriented Storage Devices][spec].
 ///
 /// [spec]: https://ieeexplore.ieee.org/document/8637988
-final class AESInXTSModeEncrypt extends StreamCipher with SaltedCipher {
-  @override
-  String get name => "AES#encrypt/XTS/${Padding.none.name}";
+final class AESXTS {
+  const AESXTS._(this._data, this._tweak);
 
-  /// Key for the plaintext encryption
-  final Uint8List key1; // 16, 24, or 32-bytes
+  /// The [AES] object of the first half of the key, for the data.
+  final AES _data;
 
-  /// Key for the tweak encryption
-  final Uint8List key2; // 16, 24, or 32-bytes
+  /// The [AES] object of the second half of the key, for the tweak.
+  final AES _tweak;
 
-  /// The tweak for the XTS mode
-  @override
-  final Uint8List iv; // 16-bytes
+  /// The longest unit in bytes: 2^20 blocks, as NIST SP 800-38E and IEEE
+  /// 1619-2018 require.
+  static const int _limit = 16 << 20;
 
-  const AESInXTSModeEncrypt(
-    this.key1,
-    this.key2,
-    this.iv,
-  );
-
-  @pragma('vm:prefer-inline')
-  @pragma('dart2js:tryInline')
-  static void _encryptBlock(
-    Uint32List key32,
-    Uint32List block32,
-    Uint32List tweak32,
-  ) {
-    block32[0] ^= tweak32[0];
-    block32[1] ^= tweak32[1];
-    block32[2] ^= tweak32[2];
-    block32[3] ^= tweak32[3];
-    AESCore.$encryptLE(block32, key32);
-    block32[0] ^= tweak32[0];
-    block32[1] ^= tweak32[1];
-    block32[2] ^= tweak32[2];
-    block32[3] ^= tweak32[3];
-  }
-
-  @override
-  Uint8List convert(List<int> message) {
-    int i, j, n, pos;
-    n = message.length;
-    final input32 = toUint32Words(message);
-    if (n < 16) {
-      throw StateError('The message must be at least 16 bytes');
-    }
-
-    final output = Uint8List(n);
-    final tweak32 = Uint32List(4);
-    final block32 = Uint32List(4); // 128-bit
-    final iv32 = Uint32List.view(iv.buffer);
-    final ekey32 = Uint32List.view(key1.buffer);
-    final tkey32 = Uint32List.view(key2.buffer);
-    final block = Uint8List.view(block32.buffer);
-    final output32 = Uint32List.view(output.buffer);
-    final xtkey32 = AESCore.$expandEncryptionKey(tkey32);
-    final xekey32 = AESCore.$expandEncryptionKey(ekey32);
-
-    // encrypt tweak
-    tweak32[0] = iv32[0];
-    tweak32[1] = iv32[1];
-    tweak32[2] = iv32[2];
-    tweak32[3] = iv32[3];
-    AESCore.$encryptLE(tweak32, xtkey32);
-
-    // process 16-byte blocks
-    for (i = 0; i + 16 <= n; i += 16) {
-      block32[0] = input32[(i >>> 2) + 0];
-      block32[1] = input32[(i >>> 2) + 1];
-      block32[2] = input32[(i >>> 2) + 2];
-      block32[3] = input32[(i >>> 2) + 3];
-
-      _encryptBlock(xekey32, block32, tweak32);
-
-      j = i >>> 2;
-      output32[j + 0] = block32[0];
-      output32[j + 1] = block32[1];
-      output32[j + 2] = block32[2];
-      output32[j + 3] = block32[3];
-
-      _multiplyAlpha(tweak32);
-    }
-
-    // ciphertext stealing for partial final block
-    if (i < n) {
-      for (pos = 0; i + pos < n; pos++) {
-        output[i + pos] = block[pos];
-        block[pos] = message[i + pos] & 0xFF;
-      }
-
-      _encryptBlock(xekey32, block32, tweak32);
-
-      j = (i >>> 2) - 4;
-      output32[j + 0] = block32[0];
-      output32[j + 1] = block32[1];
-      output32[j + 2] = block32[2];
-      output32[j + 3] = block32[3];
-    }
-
-    return output;
-  }
-
-  @override
-  Stream<Uint8List> bind(Stream<List<int>> stream) async* {
-    int i;
-    int pos = 0;
-
-    final pending = Uint8List(32);
-    final tweak32 = Uint32List(4);
-    final block32 = Uint32List(4); // 128-bit
-    final iv32 = Uint32List.view(iv.buffer);
-    final ekey32 = Uint32List.view(key1.buffer);
-    final tkey32 = Uint32List.view(key2.buffer);
-    final block = Uint8List.view(block32.buffer);
-    final pending32 = Uint32List.view(pending.buffer);
-    final xtkey32 = AESCore.$expandEncryptionKey(tkey32);
-    final xekey32 = AESCore.$expandEncryptionKey(ekey32);
-
-    // encrypt tweak
-    tweak32[0] = iv32[0];
-    tweak32[1] = iv32[1];
-    tweak32[2] = iv32[2];
-    tweak32[3] = iv32[3];
-    AESCore.$encryptLE(tweak32, xtkey32);
-
-    await for (final chunk in stream) {
-      for (i = 0; i < chunk.length; ++i) {
-        pending[pos++] = chunk[i];
-        if (pos == 32) {
-          block32[0] = pending32[0];
-          block32[1] = pending32[1];
-          block32[2] = pending32[2];
-          block32[3] = pending32[3];
-          pending32[0] = pending32[4];
-          pending32[1] = pending32[5];
-          pending32[2] = pending32[6];
-          pending32[3] = pending32[7];
-
-          _encryptBlock(xekey32, block32, tweak32);
-          _multiplyAlpha(tweak32);
-          yield block.sublist(0);
-          pos = 16;
-        }
-      }
-    }
-
-    if (pos < 16) {
-      throw StateError('The message must be at least 16 bytes');
-    }
-
-    // last 2 blocks
-    block32[0] = pending32[0];
-    block32[1] = pending32[1];
-    block32[2] = pending32[2];
-    block32[3] = pending32[3];
-    _encryptBlock(xekey32, block32, tweak32);
-
-    if (pos == 16) {
-      yield block; // full final block
-      return;
-    }
-
-    pos -= 16;
-    final last = block.sublist(0, pos);
-    for (i = 0; i < pos; i++) {
-      block[i] = pending[16 + i];
-    }
-    _multiplyAlpha(tweak32);
-    _encryptBlock(xekey32, block32, tweak32);
-
-    yield block;
-    yield last;
-  }
-}
-
-/// Provides decryption for AES cipher in XTS mode.
-///
-/// This implementation is derived from [1619-2018 - IEEE Standard for
-/// Cryptographic Protection of Data on Block-Oriented Storage Devices][spec].
-///
-/// [spec]: https://ieeexplore.ieee.org/document/8637988
-final class AESInXTSModeDecrypt extends StreamCipher with SaltedCipher {
-  @override
-  String get name => "AES#decrypt/XTS/${Padding.none.name}";
-
-  /// Key for the ciphertext decryption
-  final Uint8List key1; // 16, 24, or 32-bytes
-
-  /// Key for the tweak encryption
-  final Uint8List key2; // 16, 24, or 32-bytes
-
-  /// The tweak for the XTS mode
-  @override
-  final Uint8List iv; // 16-bytes
-
-  const AESInXTSModeDecrypt(
-    this.key1,
-    this.key2,
-    this.iv,
-  );
-
-  @pragma('vm:prefer-inline')
-  @pragma('dart2js:tryInline')
-  static void _decryptBlock(
-    Uint32List key32,
-    Uint32List block32,
-    Uint32List tweak32,
-  ) {
-    block32[0] ^= tweak32[0];
-    block32[1] ^= tweak32[1];
-    block32[2] ^= tweak32[2];
-    block32[3] ^= tweak32[3];
-    AESCore.$decryptLE(block32, key32);
-    block32[0] ^= tweak32[0];
-    block32[1] ^= tweak32[1];
-    block32[2] ^= tweak32[2];
-    block32[3] ^= tweak32[3];
-  }
-
-  @override
-  Uint8List convert(List<int> message) {
-    int i, j, n, pos;
-    n = message.length;
-    final input32 = toUint32Words(message);
-    if (n < 16) {
-      throw StateError('The message must be at least 16 bytes');
-    }
-
-    final output = Uint8List(n);
-    final temp32 = Uint32List(4);
-    final tweak32 = Uint32List(4);
-    final block32 = Uint32List(4); // 128-bit
-    final iv32 = Uint32List.view(iv.buffer);
-    final dkey32 = Uint32List.view(key1.buffer);
-    final tkey32 = Uint32List.view(key2.buffer);
-    final block = Uint8List.view(block32.buffer);
-    final output32 = Uint32List.view(output.buffer);
-    final xtkey32 = AESCore.$expandEncryptionKey(tkey32);
-    final xdkey32 = AESCore.$expandDecryptionKey(dkey32);
-
-    // encrypt tweak
-    tweak32[0] = iv32[0];
-    tweak32[1] = iv32[1];
-    tweak32[2] = iv32[2];
-    tweak32[3] = iv32[3];
-    AESCore.$encryptLE(tweak32, xtkey32);
-
-    // full blocks except last block when it is partial
-    for (i = 0; i + 16 <= n; i += 16) {
-      block32[0] = input32[(i >>> 2) + 0];
-      block32[1] = input32[(i >>> 2) + 1];
-      block32[2] = input32[(i >>> 2) + 2];
-      block32[3] = input32[(i >>> 2) + 3];
-
-      if (i + 16 < n && n < i + 32) {
-        // this is 2nd to last block when last block is partial
-        temp32[0] = tweak32[0];
-        temp32[1] = tweak32[1];
-        temp32[2] = tweak32[2];
-        temp32[3] = tweak32[3];
-        _multiplyAlpha(tweak32);
-      }
-
-      _decryptBlock(xdkey32, block32, tweak32);
-
-      j = i >>> 2;
-      output32[j + 0] = block32[0];
-      output32[j + 1] = block32[1];
-      output32[j + 2] = block32[2];
-      output32[j + 3] = block32[3];
-
-      _multiplyAlpha(tweak32);
-    }
-
-    // last block when it is partial
-    if (i < n) {
-      for (pos = 0; i + pos < n; pos++) {
-        output[i + pos] = block[pos];
-        block[pos] = message[i + pos] & 0xFF;
-      }
-
-      _decryptBlock(xdkey32, block32, temp32);
-
-      j = (i >>> 2) - 4;
-      output32[j + 0] = block32[0];
-      output32[j + 1] = block32[1];
-      output32[j + 2] = block32[2];
-      output32[j + 3] = block32[3];
-    }
-
-    return output;
-  }
-
-  @override
-  Stream<Uint8List> bind(Stream<List<int>> stream) async* {
-    int i;
-    int pos = 0;
-
-    final pending = Uint8List(32);
-    final tweak32 = Uint32List(4);
-    final block32 = Uint32List(4); // 128-bit
-    final iv32 = Uint32List.view(iv.buffer);
-    final dkey32 = Uint32List.view(key1.buffer);
-    final tkey32 = Uint32List.view(key2.buffer);
-    final block = Uint8List.view(block32.buffer);
-    final pending32 = Uint32List.view(pending.buffer);
-    final xtkey32 = AESCore.$expandEncryptionKey(tkey32);
-    final xdkey32 = AESCore.$expandDecryptionKey(dkey32);
-
-    // encrypt tweak
-    tweak32[0] = iv32[0];
-    tweak32[1] = iv32[1];
-    tweak32[2] = iv32[2];
-    tweak32[3] = iv32[3];
-    AESCore.$encryptLE(tweak32, xtkey32);
-
-    await for (final chunk in stream) {
-      for (i = 0; i < chunk.length; ++i) {
-        pending[pos++] = chunk[i];
-        if (pos == 32) {
-          block32[0] = pending32[0];
-          block32[1] = pending32[1];
-          block32[2] = pending32[2];
-          block32[3] = pending32[3];
-          pending32[0] = pending32[4];
-          pending32[1] = pending32[5];
-          pending32[2] = pending32[6];
-          pending32[3] = pending32[7];
-
-          _decryptBlock(xdkey32, block32, tweak32);
-          _multiplyAlpha(tweak32);
-          yield block.sublist(0);
-          pos = 16;
-        }
-      }
-    }
-
-    if (pos < 16) {
-      throw StateError('The message must be at least 16 bytes');
-    }
-
-    // last 2 blocks
-    final temp32 = tweak32.sublist(0);
-    if (pos > 16) {
-      _multiplyAlpha(tweak32);
-    }
-
-    block32[0] = pending32[0];
-    block32[1] = pending32[1];
-    block32[2] = pending32[2];
-    block32[3] = pending32[3];
-    _decryptBlock(xdkey32, block32, tweak32);
-
-    // if there is full final block
-    if (pos == 16) {
-      yield block;
-      return;
-    }
-
-    pos -= 16;
-    final last = block.sublist(0, pos);
-
-    for (i = 0; i < pos; ++i) {
-      block[i] = pending[16 + i];
-    }
-    _decryptBlock(xdkey32, block32, temp32);
-
-    yield block;
-    yield last;
-  }
-}
-
-/// Provides encryption and decryption for AES cipher in XTS mode.
-final class AESInXTSMode extends StreamCipherPair with SaltedCipher {
-  @override
+  /// The name of the algorithm.
   String get name => "AES/XTS/${Padding.none.name}";
 
-  @override
-  final AESInXTSModeEncrypt encryptor;
-
-  @override
-  final AESInXTSModeDecrypt decryptor;
-
-  /// The tweak for the XTS mode
-  @override
-  Uint8List get iv => encryptor.iv;
-
-  const AESInXTSMode._({
-    required this.encryptor,
-    required this.decryptor,
-  });
-
-  /// Creates AES cipher in XTS mode.
+  /// Returns the unit [message] encrypted under the [tweak] or the [sector].
   ///
-  /// Parameters:
-  /// - [key] Combined key for the message and tweak (either 32 or 64 bytes).
-  /// - [tweak] The initial tweak value (16-bytes).
+  /// Pass exactly one of them: the 16-byte [tweak], or the [sector] number,
+  /// which stands for the tweak holding its low 64 bits in little-endian
+  /// order. On the web a [sector] is exact up to 2^53.
   ///
-  /// IEEE 1619 defines XTS for AES-128 and AES-256 only, so a 48-byte key is
-  /// rejected, and so is a key whose two halves are equal: the tweak would
-  /// then be encrypted under the data key.
-  factory AESInXTSMode(List<int> key, [List<int>? tweak]) {
-    if (key.length != 32 && key.length != 64) {
-      throw StateError('Invalid key size: ${key.length}');
-    }
-    tweak ??= randomBytes(16);
-    if (tweak.length != 16) {
-      throw StateError('The tweak (iv) must be 16-bytes');
-    }
-    final key8 = toUint8List(key);
-    int mid = key8.length >>> 1;
-    // Compared in full whatever the bytes, so the time taken says nothing
-    // about where the halves differ.
-    int diff = 0;
-    for (int i = 0; i < mid; ++i) {
-      diff |= key8[i] ^ key8[mid + i];
-    }
-    if (diff == 0) {
-      throw StateError('The two halves of the key must differ');
-    }
-    final iv8 = toUint8List(tweak);
-    final ekey = key8.sublist(0, mid);
-    final tkey = key8.sublist(mid);
-    return AESInXTSMode._(
-      encryptor: AESInXTSModeEncrypt(ekey, tkey, iv8),
-      decryptor: AESInXTSModeDecrypt(ekey, tkey, iv8),
+  /// Throws [ArgumentError] if both or neither are given, if the [tweak] is
+  /// not 16 bytes, or if the [message] is longer than 2^20 blocks, and
+  /// [StateError] if it is shorter than 16 bytes, and after [dispose].
+  Uint8List encrypt(List<int> message, {List<int>? tweak, int? sector}) {
+    _data._check();
+    return _encryptFrom(message, _encryptTweak(_start(tweak, sector)));
+  }
+
+  /// Returns the unit [cipherText] decrypted under the [tweak] or the
+  /// [sector], which [encrypt] describes.
+  ///
+  /// Throws [ArgumentError] if both or neither are given, if the [tweak] is
+  /// not 16 bytes, or if the [cipherText] is longer than 2^20 blocks, and
+  /// [StateError] if it is shorter than 16 bytes, and after [dispose].
+  Uint8List decrypt(List<int> cipherText, {List<int>? tweak, int? sector}) {
+    _data._check();
+    return _decryptFrom(cipherText, _encryptTweak(_start(tweak, sector)));
+  }
+
+  /// Encodes the [text] with the [encoding], UTF-8 by default, then does
+  /// what [encrypt] does.
+  Uint8List encryptString(
+    String text, {
+    List<int>? tweak,
+    int? sector,
+    Charset encoding = Codecs.utf8,
+  }) =>
+      encrypt(encoding.encode(text), tweak: tweak, sector: sector);
+
+  /// Does what [decrypt] does, then decodes the message with the
+  /// [encoding], UTF-8 by default.
+  String decryptString(
+    List<int> cipherText, {
+    List<int>? tweak,
+    int? sector,
+    Charset encoding = Codecs.utf8,
+  }) =>
+      encoding.decode(decrypt(cipherText, tweak: tweak, sector: sector));
+
+  /// Returns a converter that does what [encrypt] does with the [tweak] or
+  /// the [sector]. In a stream, each input chunk gives the whole blocks it
+  /// completes, except the last whole block and the bytes after it, which
+  /// come when the stream ends.
+  ///
+  /// The converter can be used again, for any number of units: XTS
+  /// encrypts a unit the same way every time.
+  ///
+  /// Throws [ArgumentError] if both or neither are given, or if the
+  /// [tweak] is not 16 bytes, and [StateError] after [dispose], and so does
+  /// a stream that is still running when it is called, at its next chunk.
+  Converter<List<int>, Uint8List> encryptor({List<int>? tweak, int? sector}) {
+    _data._check();
+    final start = _start(tweak, sector);
+    return CipherConverter(
+      (message) => _encryptFrom(message, _mask(start)),
+      (output) => _AESXTSSink(
+        this,
+        _data._encryption(),
+        _mask(start),
+        false,
+        output,
+      ),
     );
   }
 
-  /// Creates AES cipher in XTS mode using sector address.
+  /// Returns a converter that does what [decrypt] does with the [tweak] or
+  /// the [sector]. In a stream, each input chunk gives the whole blocks it
+  /// completes, except the last whole block and the bytes after it, which
+  /// come when the stream ends.
   ///
-  /// Parameters:
-  /// - [key] Combined key for the message and tweak (either 32 or 64 bytes).
-  /// - [sector] The sector number for the data. For disk encryption, it can be
-  ///   the Logical Block Address (LBA). For file encryption, it can be a
-  ///   counter or offset within the file. For network transmission, it can be
-  ///   packet number or frame number. The initial tweak value is calculated
-  ///   this value.
-  factory AESInXTSMode.fromSector(List<int> key, Nonce64 sector) {
-    var sector8 = sector.bytes;
-    var tweak = Uint8List(16);
-    for (int i = 0; i < 8; ++i) {
-      tweak[i] = sector8[i];
+  /// The converter can be used again, for any number of units.
+  ///
+  /// Throws [ArgumentError] if both or neither are given, or if the
+  /// [tweak] is not 16 bytes, and [StateError] after [dispose], and so does
+  /// a stream that is still running when it is called, at its next chunk.
+  Converter<List<int>, Uint8List> decryptor({List<int>? tweak, int? sector}) {
+    _data._decryption();
+    final start = _start(tweak, sector);
+    return CipherConverter(
+      (cipherText) => _decryptFrom(cipherText, _mask(start)),
+      (output) => _AESXTSSink(
+        this,
+        _data._decryption(),
+        _mask(start),
+        true,
+        output,
+      ),
+    );
+  }
+
+  /// Zeroes the round keys and the key. Every later call on this object, or
+  /// on a converter made from it, throws a [StateError], and so does a
+  /// stream that is still running, at its next chunk.
+  void dispose() {
+    _data.dispose();
+    _tweak.dispose();
+  }
+
+  /// Returns the tweak as four little-endian words: a copy of the 16-byte
+  /// [tweak], or the low 64 bits of [sector].
+  static Uint32List _start(List<int>? tweak, int? sector) {
+    final start = Uint32List(4);
+    if (tweak != null) {
+      if (sector != null) {
+        _tweakOrSector();
+      }
+      if (tweak.length != 16) {
+        lengthError('tweak', tweak.length, const {16});
+      }
+      copyBytes(Uint8List.view(start.buffer), 0, tweak, 0, 16);
+    } else if (sector != null) {
+      start[0] = sector & 0xFFFFFFFF;
+      start[1] = high32(sector);
+    } else {
+      _tweakOrSector();
     }
-    return AESInXTSMode(key, tweak);
+    return start;
+  }
+
+  @pragma('vm:never-inline')
+  static Never _tweakOrSector() =>
+      throw ArgumentError('Pass a tweak or a sector, not both');
+
+  @pragma('vm:never-inline')
+  static Never _tooShort() =>
+      throw StateError('The message must be at least 16 bytes');
+
+  @pragma('vm:never-inline')
+  static Never _tooLong(int length) =>
+      throw ArgumentError.value(length, 'message', 'longer than 2^20 blocks');
+
+  /// Throws if a unit of [n] bytes is too short or too long.
+  @pragma('vm:prefer-inline')
+  static void _checkLength(int n) {
+    if (n < 16) {
+      _tooShort();
+    }
+    if (n > _limit) {
+      _tooLong(n);
+    }
+  }
+
+  /// Returns the mask of the first block: the tweak [start] encrypted in
+  /// place with the second half of the key.
+  Uint32List _encryptTweak(Uint32List start) {
+    AESCore.$encryptAt(start, 0, _tweak._encryption());
+    return start;
+  }
+
+  /// Returns the mask of the first block, as [_encryptTweak] does, in a new
+  /// list, leaving [start] as it is.
+  Uint32List _mask(Uint32List start) =>
+      _encryptTweak(Uint32List.fromList(start));
+
+  /// Returns the unit [message] encrypted from the first mask [t].
+  Uint8List _encryptFrom(List<int> message, Uint32List t) {
+    final rk = _data._encryption();
+    final n = message.length;
+    _checkLength(n);
+    final output = toUint8List(message);
+    final words = Uint32List.view(output.buffer);
+    // the last whole block and the bytes after it end the unit
+    final k = n - 16 - (n & 15);
+    _encrypt(rk, words, 0, k >>> 2, t);
+    _encryptLast(rk, output, words, k, n, t);
+    return output;
+  }
+
+  /// Returns the unit [cipherText] decrypted from the first mask [t].
+  Uint8List _decryptFrom(List<int> cipherText, Uint32List t) {
+    final rk = _data._decryption();
+    final n = cipherText.length;
+    _checkLength(n);
+    final output = toUint8List(cipherText);
+    final words = Uint32List.view(output.buffer);
+    final k = n - 16 - (n & 15);
+    _decrypt(rk, words, 0, k >>> 2, t);
+    _decryptLast(rk, output, words, k, n, t);
+    return output;
+  }
+
+  /// Encrypts the whole blocks of [words] from word [start] to [end] in
+  /// place with the round keys [rk], the first masked with [t], which
+  /// moves on to the mask of the block after them.
+  static void _encrypt(
+    Uint32List rk,
+    Uint32List words,
+    int start,
+    int end,
+    Uint32List t,
+  ) {
+    // each block is encrypted in a list of its own, so that [words] is read
+    // and written once per word
+    final b = Uint32List(4);
+    int t0 = t[0];
+    int t1 = t[1];
+    int t2 = t[2];
+    int t3 = t[3];
+    int p;
+    for (int i = start; i < end; i += 4) {
+      b[0] = words[i] ^ t0;
+      b[1] = words[i + 1] ^ t1;
+      b[2] = words[i + 2] ^ t2;
+      b[3] = words[i + 3] ^ t3;
+      AESCore.$encryptAt(b, 0, rk);
+      words[i] = b[0] ^ t0;
+      words[i + 1] = b[1] ^ t1;
+      words[i + 2] = b[2] ^ t2;
+      words[i + 3] = b[3] ^ t3;
+      // the next mask: t times x in GF(2^128), a little-endian number
+      p = t3 >>> 31;
+      t3 = ((t3 << 1) & 0xFFFFFFFF) ^ (t2 >>> 31);
+      t2 = ((t2 << 1) & 0xFFFFFFFF) ^ (t1 >>> 31);
+      t1 = ((t1 << 1) & 0xFFFFFFFF) ^ (t0 >>> 31);
+      t0 = ((t0 << 1) & 0xFFFFFFFF) ^ (p * 0x87);
+    }
+    t[0] = t0;
+    t[1] = t1;
+    t[2] = t2;
+    t[3] = t3;
+  }
+
+  /// Decrypts the whole blocks of [words] from word [start] to [end] in
+  /// place with the round keys [rk], the first masked with [t], which
+  /// moves on to the mask of the block after them.
+  static void _decrypt(
+    Uint32List rk,
+    Uint32List words,
+    int start,
+    int end,
+    Uint32List t,
+  ) {
+    final b = Uint32List(4);
+    int t0 = t[0];
+    int t1 = t[1];
+    int t2 = t[2];
+    int t3 = t[3];
+    int p;
+    for (int i = start; i < end; i += 4) {
+      b[0] = words[i] ^ t0;
+      b[1] = words[i + 1] ^ t1;
+      b[2] = words[i + 2] ^ t2;
+      b[3] = words[i + 3] ^ t3;
+      AESCore.$decryptAt(b, 0, rk);
+      words[i] = b[0] ^ t0;
+      words[i + 1] = b[1] ^ t1;
+      words[i + 2] = b[2] ^ t2;
+      words[i + 3] = b[3] ^ t3;
+      p = t3 >>> 31;
+      t3 = ((t3 << 1) & 0xFFFFFFFF) ^ (t2 >>> 31);
+      t2 = ((t2 << 1) & 0xFFFFFFFF) ^ (t1 >>> 31);
+      t1 = ((t1 << 1) & 0xFFFFFFFF) ^ (t0 >>> 31);
+      t0 = ((t0 << 1) & 0xFFFFFFFF) ^ (p * 0x87);
+    }
+    t[0] = t0;
+    t[1] = t1;
+    t[2] = t2;
+    t[3] = t3;
+  }
+
+  /// Swaps the [r] bytes of [data] from [k] with those from `k + 16`.
+  static void _steal(Uint8List data, int k, int r) {
+    int b;
+    for (int j = k; j < k + r; ++j) {
+      b = data[j + 16];
+      data[j + 16] = data[j];
+      data[j] = b;
+    }
+  }
+
+  /// Encrypts the end of a unit in [data], whose words are [words]: the
+  /// whole block at byte [k], and the bytes after it up to [n], fewer than
+  /// 16, by ciphertext stealing. The block's mask is [t].
+  static void _encryptLast(
+    Uint32List rk,
+    Uint8List data,
+    Uint32List words,
+    int k,
+    int n,
+    Uint32List t,
+  ) {
+    final w = k >>> 2;
+    _encrypt(rk, words, w, w + 4, t);
+    final r = n - k - 16;
+    if (r > 0) {
+      // the partial block takes the start of this ciphertext block, which
+      // takes the partial plaintext, and is encrypted again with the next
+      // mask
+      _steal(data, k, r);
+      _encrypt(rk, words, w, w + 4, t);
+    }
+  }
+
+  /// Decrypts the end of a unit in [data], whose words are [words]: the
+  /// whole block at byte [k], and the bytes after it up to [n], fewer than
+  /// 16, by ciphertext stealing. The block's mask is [t].
+  static void _decryptLast(
+    Uint32List rk,
+    Uint8List data,
+    Uint32List words,
+    int k,
+    int n,
+    Uint32List t,
+  ) {
+    final w = k >>> 2;
+    final r = n - k - 16;
+    if (r == 0) {
+      _decrypt(rk, words, w, w + 4, t);
+      return;
+    }
+    // the block was encrypted last, with the mask after its own
+    final own = Uint32List.fromList(t);
+    _double(t);
+    _decrypt(rk, words, w, w + 4, t);
+    _steal(data, k, r);
+    _decrypt(rk, words, w, w + 4, own);
+  }
+
+  /// Multiplies the mask [t] by x in GF(2^128), a little-endian number.
+  static void _double(Uint32List t) {
+    final t0 = t[0];
+    final t1 = t[1];
+    final t2 = t[2];
+    final t3 = t[3];
+    t[3] = ((t3 << 1) & 0xFFFFFFFF) ^ (t2 >>> 31);
+    t[2] = ((t2 << 1) & 0xFFFFFFFF) ^ (t1 >>> 31);
+    t[1] = ((t1 << 1) & 0xFFFFFFFF) ^ (t0 >>> 31);
+    t[0] = ((t0 << 1) & 0xFFFFFFFF) ^ ((t3 >>> 31) * 0x87);
+  }
+}
+
+/// One unit through [AESXTS.encryptor] or [AESXTS.decryptor] in chunks.
+final class _AESXTSSink extends CipherSink {
+  _AESXTSSink(this._xts, this._rk, this._t, this._decrypting, super.output);
+
+  final AESXTS _xts;
+
+  /// The round keys of the data key, for encryption or decryption.
+  final Uint32List _rk;
+
+  /// The mask of the next block.
+  final Uint32List _t;
+
+  final bool _decrypting;
+
+  /// The last whole block and the bytes after it: the first [_pos] of
+  /// them, as stealing may need them when the unit ends.
+  final Uint8List _pending = Uint8List(32);
+  int _pos = 0;
+
+  /// The length of the unit so far.
+  int _length = 0;
+
+  @override
+  Uint8List $process(List<int> chunk) {
+    _xts._data._check();
+    final n = chunk.length;
+    final length = _length + n;
+    if (length > AESXTS._limit) {
+      AESXTS._tooLong(length);
+    }
+    _length = length;
+    final p = _pos;
+    final total = p + n;
+    // hold back the last whole block and the bytes after it
+    final keep = (total & 15) + 16;
+    if (total <= keep) {
+      copyBytes(_pending, p, chunk, 0, n);
+      _pos = total;
+      return Uint8List(0);
+    }
+    final m = total - keep;
+    final output = Uint8List(m);
+    if (m <= p) {
+      output.setRange(0, m, _pending);
+      _pending.setRange(0, p - m, _pending, m);
+      copyBytes(_pending, p - m, chunk, 0, n);
+    } else {
+      output.setRange(0, p, _pending);
+      copyBytes(output, p, chunk, 0, m - p);
+      copyBytes(_pending, 0, chunk, m - p, n);
+    }
+    _pos = keep;
+    final words = Uint32List.view(output.buffer);
+    if (_decrypting) {
+      AESXTS._decrypt(_rk, words, 0, words.length, _t);
+    } else {
+      AESXTS._encrypt(_rk, words, 0, words.length, _t);
+    }
+    return output;
+  }
+
+  @override
+  Uint8List? $finish() {
+    _xts._data._check();
+    final n = _pos;
+    if (n < 16) {
+      AESXTS._tooShort();
+    }
+    final words = Uint32List.view(_pending.buffer);
+    if (_decrypting) {
+      AESXTS._decryptLast(_rk, _pending, words, 0, n, _t);
+    } else {
+      AESXTS._encryptLast(_rk, _pending, words, 0, n, _t);
+    }
+    return Uint8List.sublistView(_pending, 0, n);
   }
 }

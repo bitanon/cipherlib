@@ -16,42 +16,26 @@ void main() {
   final input = Uint8List(64);
   group('AES-PCBC parameters', () {
     test("name is correct", () {
-      expect(AES.noPadding(key).pcbc(iv).name, "AES/PCBC/NoPadding");
-      expect(AES.ansi(key).pcbc(iv).name, "AES/PCBC/ANSI");
-      expect(AES.byte(key).pcbc(iv).name, "AES/PCBC/Byte");
-      expect(AES.pkcs7(key).pcbc(iv).name, "AES/PCBC/PKCS7");
+      expect(AES(key).pcbc(padding: Padding.none).name, "AES/PCBC/NoPadding");
+      expect(AES(key).pcbc(padding: Padding.ansi).name, "AES/PCBC/ANSI");
+      expect(AES(key).pcbc(padding: Padding.byte).name, "AES/PCBC/Byte");
+      expect(AES(key).pcbc().name, "AES/PCBC/PKCS7");
     });
 
     test("padding is correct", () {
-      expect(AES.noPadding(key).pcbc(iv).padding, Padding.none);
-      expect(AES.ansi(key).pcbc(iv).padding, Padding.ansi);
-      expect(AES.byte(key).pcbc(iv).padding, Padding.byte);
-      expect(AES.pkcs7(key).pcbc(iv).padding, Padding.pkcs7);
+      expect(AES(key).pcbc(padding: Padding.none).padding, Padding.none);
+      expect(AES(key).pcbc(padding: Padding.ansi).padding, Padding.ansi);
+      expect(AES(key).pcbc(padding: Padding.byte).padding, Padding.byte);
+      expect(AES(key).pcbc().padding, Padding.pkcs7);
     });
 
-    test("accepts null IV", () {
-      expect(() => AESInPCBCMode(key).encrypt(input), returnsNormally);
-    });
-
-    test("encryptor name is correct", () {
-      expect(AES.noPadding(key).pcbc(iv).encryptor.name,
-          "AES#encrypt/PCBC/NoPadding");
-      expect(AES.ansi(key).pcbc(iv).encryptor.name, "AES#encrypt/PCBC/ANSI");
-      expect(AES.byte(key).pcbc(iv).encryptor.name, "AES#encrypt/PCBC/Byte");
-      expect(AES.pkcs7(key).pcbc(iv).encryptor.name, "AES#encrypt/PCBC/PKCS7");
-    });
-
-    test("decryptor name is correct", () {
-      expect(AES.noPadding(key).pcbc(iv).decryptor.name,
-          "AES#decrypt/PCBC/NoPadding");
-      expect(AES.ansi(key).pcbc(iv).decryptor.name, "AES#decrypt/PCBC/ANSI");
-      expect(AES.byte(key).pcbc(iv).decryptor.name, "AES#decrypt/PCBC/Byte");
-      expect(AES.pkcs7(key).pcbc(iv).decryptor.name, "AES#decrypt/PCBC/PKCS7");
+    test("takes the IV in each call", () {
+      expect(() => AES(key).pcbc().encrypt(input, iv: iv), returnsNormally);
     });
 
     test('no padding returns exact block length', () {
       final plain = Uint8List.fromList(List<int>.generate(16, (i) => i));
-      final out = AES.noPadding(key).pcbc(iv).encrypt(plain);
+      final out = AES(key).pcbc(padding: Padding.none).encrypt(plain, iv: iv);
       expect(out.length, equals(16));
     });
   });
@@ -100,12 +84,12 @@ void main() {
       final cipher = fromHex(v[1]);
       group(name, () {
         test('encrypt', () {
-          final aes = AES.noPadding(key).pcbc(iv);
-          expect(toHex(aes.encrypt(plain)), equals(toHex(cipher)));
+          final aes = AES(key).pcbc(padding: Padding.none);
+          expect(toHex(aes.encrypt(plain, iv: iv)), equals(toHex(cipher)));
         });
         test('decrypt', () {
-          final aes = AES.noPadding(key).pcbc(iv);
-          expect(toHex(aes.decrypt(cipher)), equals(toHex(plain)));
+          final aes = AES(key).pcbc(padding: Padding.none);
+          expect(toHex(aes.decrypt(cipher, iv: iv)), equals(toHex(plain)));
         });
       });
     });
@@ -117,31 +101,30 @@ void main() {
         'd220d44bffd51f1ffb4a684586c12f89',
       );
       test('encrypt', () {
-        final aes = AES.pkcs7(key).pcbc(iv);
-        expect(toHex(aes.encrypt(message)), equals(toHex(cipher)));
+        final aes = AES(key).pcbc();
+        expect(toHex(aes.encrypt(message, iv: iv)), equals(toHex(cipher)));
       });
       test('decrypt', () {
-        final aes = AES.pkcs7(key).pcbc(iv);
-        expect(toHex(aes.decrypt(cipher)), equals(toHex(message)));
+        final aes = AES(key).pcbc();
+        expect(toHex(aes.decrypt(cipher, iv: iv)), equals(toHex(message)));
       });
     });
   });
 
   group('AES-PCBC paths agree', () {
-    test('reset iv', () {
-      var iv = randomBytes(16);
+    test('a new IV for each message', () {
       var key = randomBytes(24);
-      var aes = AES(key).pcbc(iv);
+      var aes = AES(key).pcbc();
       for (int j = 0; j < 100; j++) {
-        aes.resetIV();
+        var iv = randomBytes(16);
         var inp = randomBytes(j);
-        var cipher = aes.encrypt(inp);
-        var plain = aes.decrypt(cipher);
+        var cipher = aes.encrypt(inp, iv: iv);
+        var plain = aes.decrypt(cipher, iv: iv);
         expect(toHex(plain), equals(toHex(inp)), reason: '[size: $j]');
       }
     });
 
-    test('encryptor bind matches convert with chunked input', () async {
+    test('encryptor stream matches encrypt with chunked input', () async {
       final key = fromHex('2b7e151628aed2a6abf7158809cf4f3c');
       final iv = fromHex('000102030405060708090a0b0c0d0e0f');
       final plain = fromHex(
@@ -149,23 +132,14 @@ void main() {
         'ae2d8a571e03ac9c9eb76fac45af8e51'
         '30c81c46a35ce411e5fbc1191a0a52ef',
       );
-      final aes = AES.pkcs7(key).pcbc(iv);
-      final chunked = <List<int>>[
-        plain.sublist(0, 7),
-        plain.sublist(7, 23),
-        plain.sublist(23, 44),
-        plain.sublist(44),
-      ];
+      final aes = AES(key).pcbc();
+      final actual =
+          await joined(aes.encryptor(iv: iv), chunked(plain, [7, 16, 21, 4]));
 
-      final actual = await aes.encryptor
-          .bind(Stream<List<int>>.fromIterable(chunked))
-          .expand((x) => x)
-          .toList();
-
-      expect(actual, equals(aes.encrypt(plain)));
+      expect(actual, equals(aes.encrypt(plain, iv: iv)));
     });
 
-    test('decryptor bind matches convert with chunked input', () async {
+    test('decryptor stream matches decrypt with chunked input', () async {
       final key = fromHex('2b7e151628aed2a6abf7158809cf4f3c');
       final iv = fromHex('000102030405060708090a0b0c0d0e0f');
       final plain = fromHex(
@@ -173,93 +147,69 @@ void main() {
         'ae2d8a571e03ac9c9eb76fac45af8e51'
         '30c81c46a35ce411e5fbc1191a0a52ef',
       );
-      final aes = AES.pkcs7(key).pcbc(iv);
-      final cipher = aes.encrypt(plain);
-      final chunked = <List<int>>[
-        cipher.sublist(0, 5),
-        cipher.sublist(5, 19),
-        cipher.sublist(19, 41),
-        cipher.sublist(41),
-      ];
+      final aes = AES(key).pcbc();
+      final cipher = aes.encrypt(plain, iv: iv);
+      final actual =
+          await joined(aes.decryptor(iv: iv), chunked(cipher, [5, 14, 22, 23]));
 
-      final actual = await aes.decryptor
-          .bind(Stream<List<int>>.fromIterable(chunked))
-          .expand((x) => x)
-          .toList();
-
-      expect(actual, equals(aes.decrypt(cipher)));
+      expect(actual, equals(aes.decrypt(cipher, iv: iv)));
       expect(actual, equals(plain));
     });
 
-    test('encryptor bind throws on incomplete final block with no padding',
+    test('encryptor stream throws on incomplete final block with no padding',
         () async {
-      final aes = AES.noPadding(Uint8List(16)).pcbc(Uint8List(16));
-      expect(
-        aes.encryptor
-            .bind(Stream<List<int>>.fromIterable([
-              [1, 2, 3],
-              [4, 5],
-            ]))
-            .drain<void>(),
+      final aes = AES(Uint8List(16)).pcbc(padding: Padding.none);
+      await expectLater(
+        joined(aes.encryptor(iv: Uint8List(16)), [
+          [1, 2, 3],
+          [4, 5],
+        ]),
         throwsWith<StateError>('Bad state: Invalid input size'),
       );
     });
 
-    test('decryptor bind throws on incomplete ciphertext block', () async {
-      final aes = AES.pkcs7(Uint8List(16)).pcbc(Uint8List(16));
-      expect(
-        aes.decryptor
-            .bind(Stream<List<int>>.fromIterable([
-              [1, 2, 3],
-              [4, 5],
-            ]))
-            .drain<void>(),
+    test('decryptor stream throws on incomplete ciphertext block', () async {
+      final aes = AES(Uint8List(16)).pcbc();
+      await expectLater(
+        joined(aes.decryptor(iv: Uint8List(16)), [
+          [1, 2, 3],
+          [4, 5],
+        ]),
         throwsWith<StateError>('Bad state: Invalid input size'),
       );
     });
 
-    test('input types agree: AES(Uint8List(16)).pcbc(Uint8List(16)).encrypt(b)',
-        () {
+    test('input types agree: AES(Uint8List(16)).pcbc().encrypt(b, iv: iv)', () {
       expectInputTypesAgree(
-          (b) => AES(Uint8List(16)).pcbc(Uint8List(16)).encrypt(b));
+          (b) => AES(Uint8List(16)).pcbc().encrypt(b, iv: Uint8List(16)));
     });
   });
 
   group('AES-PCBC rejection', () {
-    test("key must be 16, 24, or 32 bytes", () {
-      for (int i = 0; i < 40; ++i) {
-        if (i == 16 || i == 24 || i == 32) {
-          expect(() => AESInPCBCMode(Uint8List(i), iv: iv), returnsNormally,
-              reason: 'length: $i');
-        } else {
-          expect(
-              () => AESInPCBCMode(Uint8List(i), iv: iv),
-              throwsWith<StateError>(
-                  'Bad state: Key must be 16, 24, or 32 bytes'),
-              reason: 'length: $i');
-        }
-      }
-    });
-
     test('throws error on invalid input size', () {
-      var aes = AES.noPadding(Uint8List(16)).pcbc(Uint8List(16));
-      expect(() => aes.encrypt(Uint8List(10)),
+      var aes = AES(Uint8List(16)).pcbc(padding: Padding.none);
+      var iv = Uint8List(16);
+      expect(() => aes.encrypt(Uint8List(10), iv: iv),
           throwsWith<StateError>('Bad state: Invalid input size'));
-      expect(() => aes.decrypt(Uint8List(10)),
+      expect(() => aes.decrypt(Uint8List(10), iv: iv),
           throwsWith<StateError>('Bad state: Invalid input size'));
-      expect(() => aes.encrypt(Uint8List(17)),
+      expect(() => aes.encrypt(Uint8List(17), iv: iv),
           throwsWith<StateError>('Bad state: Invalid input size'));
-      expect(() => aes.decrypt(Uint8List(17)),
+      expect(() => aes.decrypt(Uint8List(17), iv: iv),
           throwsWith<StateError>('Bad state: Invalid input size'));
     });
 
-    test('throws error on invalid salt size', () {
+    test('IV must be exactly 16 bytes', () {
       var aes = AES(Uint8List(16));
-      expect(() => aes.pcbc(Uint8List(15)).encrypt([0]),
-          throwsWith<StateError>('Bad state: IV must be exactly 16-bytes'));
-      expect(() => aes.pcbc(Uint8List(8)).decrypt([0]),
-          throwsWith<StateError>('Bad state: IV must be exactly 16-bytes'));
-      expect(aes.pcbc(Uint8List(16)).encrypt([]).length, 16);
+      expect(
+          () => aes.pcbc().encrypt([0], iv: Uint8List(15)),
+          throwsWith<ArgumentError>(
+              'Invalid argument (iv): length must be 16 bytes: 15'));
+      expect(
+          () => aes.pcbc().decrypt([0], iv: Uint8List(8)),
+          throwsWith<ArgumentError>(
+              'Invalid argument (iv): length must be 16 bytes: 8'));
+      expect(aes.pcbc().encrypt([], iv: Uint8List(16)).length, 16);
     });
   });
 }

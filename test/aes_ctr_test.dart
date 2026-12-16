@@ -84,7 +84,7 @@ void main() {
         '5ae4df3edbd5d35e5b4f09020db03eab'
         '1e031dda2fbe03d1792170a0f3009cee',
       );
-      var aes = AES.noPadding(key).ctr(iv);
+      var aes = AES(key).ctr(iv);
       test('encrypt', () {
         var actual = aes.encrypt(plain);
         expect(toHex(actual), equals(toHex(cipher)));
@@ -109,7 +109,7 @@ void main() {
         '1e36b26bd1ebc670d1bd1d665620abf7'
         '4f78a7f6d29809585a97daec58c6b050',
       );
-      var aes = AES.noPadding(key).ctr(iv);
+      var aes = AES(key).ctr(iv);
       test('encrypt', () {
         var actual = aes.encrypt(plain);
         expect(toHex(actual), equals(toHex(cipher)));
@@ -137,7 +137,7 @@ void main() {
         '2b0930daa23de94ce87017ba2d84988d'
         'dfc9c58db67aada613c2dd08457941a6',
       );
-      var aes = AES.noPadding(key).ctr(iv);
+      var aes = AES(key).ctr(iv);
       test('encrypt', () {
         var actual = aes.encrypt(plain);
         expect(toHex(actual), equals(toHex(cipher)));
@@ -188,7 +188,7 @@ void main() {
       var plain = 'A not very secret message'.codeUnits;
       var cipher =
           fromHex('047B37EBDE11A491CB3F7842E48E54F8326E293619E69BE24B');
-      var aes = AES.pkcs7(key).ctr(iv);
+      var aes = AES(key).ctr(iv);
       test('encrypt', () {
         var actual = aes.encrypt(plain);
         expect(toHex(actual), equals(toHex(cipher)));
@@ -204,7 +204,7 @@ void main() {
       var plain = 'A not very secret message'.codeUnits;
       var cipher =
           fromHex('A85734374F88C90877C39D7A4C78177F5F80290F7E2F4B4B15');
-      var aes = AES.pkcs7(key).ctr(iv);
+      var aes = AES(key).ctr(iv);
       test('encrypt', () {
         var actual = aes.encrypt(plain);
         expect(toHex(actual), equals(toHex(cipher)));
@@ -220,7 +220,7 @@ void main() {
       var plain = 'A not very secret message'.codeUnits;
       var cipher =
           fromHex('05A2F1FF79461F903C9E9DE82FF710244D36E35AF3AA8B6695');
-      var aes = AES.pkcs7(key).ctr(iv);
+      var aes = AES(key).ctr(iv);
       test('encrypt', () {
         var actual = aes.encrypt(plain);
         expect(toHex(actual), equals(toHex(cipher)));
@@ -255,7 +255,7 @@ void main() {
         '30c81c46a35ce411e5fbc1191a0a52ef'
         'f69f2445df4f9b17ad2b417be66c3710',
       );
-      final aes = AES.pkcs7(key).ctr(iv);
+      final aes = AES(key).ctr(iv);
 
       final chunked = <List<int>>[
         plain.sublist(0, 5),
@@ -282,7 +282,7 @@ void main() {
         '30c81c46a35ce411e5fbc1191a0a52ef'
         'f69f2445df4f9b17ad2b417be66c3710',
       );
-      final aes = AES.pkcs7(key).ctr(iv);
+      final aes = AES(key).ctr(iv);
       final cipher = aes.encrypt(plain);
 
       final chunked = <List<int>>[

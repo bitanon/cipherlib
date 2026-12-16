@@ -3,13 +3,42 @@
 
 import 'dart:typed_data';
 
-import 'package:cipherlib/cipherlib.dart';
 import 'package:cipherlib/codecs.dart';
+import 'package:cipherlib/random.dart';
+import 'package:cipherlib/src/core/aes.dart' show AESCore;
 import 'package:test/test.dart';
 
 import '../utils.dart';
 
 void main() {
+  test('decryption keys made from the encryption keys', () {
+    for (final n in [16, 24, 32]) {
+      final key = randomBytes(n).buffer.asUint32List();
+      final w = AESCore.$expandEncryptionKey(key);
+      final dw = Uint32List(w.length);
+      AESCore.$decryptionKey(w, dw);
+      expect(dw, equals(AESCore.$expandDecryptionKey(key)), reason: '$n');
+    }
+  });
+
+  test('blocks in place agree with the little-endian block functions', () {
+    for (final n in [16, 24, 32]) {
+      final key = randomBytes(n).buffer.asUint32List();
+      final rk = AESCore.$expandEncryptionKey(key);
+      final dk = AESCore.$expandDecryptionKey(key);
+      final x = randomBytes(48).buffer.asUint32List();
+      for (final k in [0, 4, 8]) {
+        final block = Uint32List.fromList(x.sublist(k, k + 4));
+        AESCore.$encryptLE(block, rk);
+        AESCore.$encryptAt(x, k, rk);
+        expect(x.sublist(k, k + 4), equals(block), reason: '$n, $k');
+        AESCore.$decryptLE(block, dk);
+        AESCore.$decryptAt(x, k, dk);
+        expect(x.sublist(k, k + 4), equals(block), reason: '$n, $k');
+      }
+    }
+  });
+
   test('throws error on invalid key size', () {
     expect(
         () => AESCore.$expandEncryptionKey(Uint32List(0)),

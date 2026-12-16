@@ -1,6 +1,8 @@
 // Copyright (c) 2024, Sudipto Chandra
 // All rights reserved. Check LICENSE file for details.
 
+import 'dart:async';
+import 'dart:convert' show ChunkedConversionSink;
 import 'dart:typed_data';
 
 import 'package:cipherlib/cipherlib.dart';
@@ -12,41 +14,48 @@ import 'utils.dart';
 
 void main() {
   final key = Uint8List.fromList(List.generate(32, (i) => i));
-  final iv = Uint8List(16);
+  final tweak = Uint8List(16);
   final input = Uint8List(64);
+
   group('AES-XTS parameters', () {
-    test("name is correct", () {
-      expect(AES(key).xts(iv).name, "AES/XTS/NoPadding");
-    });
-
-    test("accepts null IV", () {
-      expect(() => AESInXTSMode(key).encrypt(input), returnsNormally);
-    });
-
-    test("encryptor name is correct", () {
-      expect(AES(key).xts(iv).encryptor.name, "AES#encrypt/XTS/NoPadding");
-    });
-
-    test("decryptor name is correct", () {
-      expect(AES(key).xts(iv).decryptor.name, "AES#decrypt/XTS/NoPadding");
+    test('name', () {
+      expect(AES.xts(key).name, 'AES/XTS/NoPadding');
     });
 
     test('does not allow message size < 16 bytes', () {
-      var key = randomBytes(32);
-      var iv = randomBytes(16);
-      var aes = AES(key).xts(iv);
+      final xts = AES.xts(randomBytes(32));
+      final tweak = randomBytes(16);
+      const short = 'Bad state: The message must be at least 16 bytes';
       for (int j = 0; j < 16; j++) {
-        var inp = Uint8List(j);
+        final inp = Uint8List(j);
         expect(
-            () => aes.encrypt(inp),
-            throwsWith<StateError>(
-                'Bad state: The message must be at least 16 bytes'),
+            () => xts.encrypt(inp, tweak: tweak), throwsWith<StateError>(short),
             reason: '[size: $j]');
         expect(
-            () => aes.decrypt(inp),
-            throwsWith<StateError>(
-                'Bad state: The message must be at least 16 bytes'),
+            () => xts.decrypt(inp, tweak: tweak), throwsWith<StateError>(short),
             reason: '[size: $j]');
+      }
+    });
+
+    test('a sector is the tweak of its low 64 bits, little-endian', () {
+      final xts = AES.xts(randomBytes(32));
+      for (final (sector, hex) in [
+        (0, '00000000000000000000000000000000'),
+        (1, '01000000000000000000000000000000'),
+        (0xFFFFFFFF, 'ffffffff000000000000000000000000'),
+        (0x100000000, '00000000010000000000000000000000'),
+        (0x123456789A, '9a785634120000000000000000000000'),
+        (-1, 'ffffffffffffffff0000000000000000'),
+      ]) {
+        final expected = xts.encrypt(input, tweak: fromHex(hex));
+        expect(xts.encrypt(input, sector: sector), equals(expected),
+            reason: '$sector');
+        expect(xts.encryptor(sector: sector).convert(input), equals(expected),
+            reason: '$sector');
+        expect(xts.decrypt(expected, sector: sector), equals(input),
+            reason: '$sector');
+        expect(xts.decryptor(sector: sector).convert(expected), equals(input),
+            reason: '$sector');
       }
     });
   });
@@ -62,11 +71,10 @@ void main() {
         '00000000000000000000000000000000'
         '00000000000000000000000000000000',
       );
-      var sector = Nonce64.zero();
       expect(
-        () => AESInXTSMode.fromSector(key, sector),
-        throwsWith<StateError>(
-            'Bad state: The two halves of the key must differ'),
+        () => AES.xts(key),
+        throwsWith<ArgumentError>(
+            'Invalid argument(s) (key): The two halves of the key must differ'),
       );
     });
     group('Vector 2', () {
@@ -74,7 +82,7 @@ void main() {
         '11111111111111111111111111111111'
         '22222222222222222222222222222222',
       );
-      var sector = Nonce64.hex('3333333333000000');
+      var sector = 0x3333333333;
       var plain = fromHex(
         '44444444444444444444444444444444'
         '44444444444444444444444444444444',
@@ -83,13 +91,13 @@ void main() {
         'c454185e6a16936e39334038acef838b'
         'fb186fff7480adc4289382ecd6d394f0',
       );
-      var aes = AESInXTSMode.fromSector(key, sector);
+      var aes = AES.xts(key);
       test('encrypt', () {
-        var actual = aes.encrypt(plain);
+        var actual = aes.encrypt(plain, sector: sector);
         expect(toHex(actual), equals(toHex(cipher)));
       });
       test('decrypt', () {
-        var reverse = aes.decrypt(cipher);
+        var reverse = aes.decrypt(cipher, sector: sector);
         expect(toHex(reverse), equals(toHex(plain)));
       });
     });
@@ -98,7 +106,7 @@ void main() {
         'fffefdfcfbfaf9f8f7f6f5f4f3f2f1f0'
         '22222222222222222222222222222222',
       );
-      var sector = Nonce64.hex('3333333333000000');
+      var sector = 0x3333333333;
       var plain = fromHex(
         '44444444444444444444444444444444'
         '44444444444444444444444444444444',
@@ -107,13 +115,13 @@ void main() {
         'af85336b597afc1a900b2eb21ec949d2'
         '92df4c047e0b21532186a5971a227a89',
       );
-      var aes = AESInXTSMode.fromSector(key, sector);
+      var aes = AES.xts(key);
       test('encrypt', () {
-        var actual = aes.encrypt(plain);
+        var actual = aes.encrypt(plain, sector: sector);
         expect(toHex(actual), equals(toHex(cipher)));
       });
       test('decrypt', () {
-        var reverse = aes.decrypt(cipher);
+        var reverse = aes.decrypt(cipher, sector: sector);
         expect(toHex(reverse), equals(toHex(plain)));
       });
     });
@@ -122,7 +130,7 @@ void main() {
         '27182818284590452353602874713526'
         '31415926535897932384626433832795',
       );
-      var sector = Nonce64.zero();
+      var sector = 0;
       var plain = fromHex(
         '000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f'
         '202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f'
@@ -159,13 +167,13 @@ void main() {
         'bb140f2e583cb2ad15b4aa5b655016a8449277dbd477ef2c8d6c017db738b18d'
         'eb4a427d1923ce3ff262735779a418f20a282df920147beabe421ee5319d0568',
       );
-      var aes = AESInXTSMode.fromSector(key, sector);
+      var aes = AES.xts(key);
       test('encrypt', () {
-        var actual = aes.encrypt(plain);
+        var actual = aes.encrypt(plain, sector: sector);
         expect(toHex(actual), equals(toHex(cipher)));
       });
       test('decrypt', () {
-        var reverse = aes.decrypt(cipher);
+        var reverse = aes.decrypt(cipher, sector: sector);
         expect(toHex(reverse), equals(toHex(plain)));
       });
     });
@@ -174,7 +182,7 @@ void main() {
         '27182818284590452353602874713526'
         '31415926535897932384626433832795',
       );
-      var sector = Nonce64.int32(0x01);
+      var sector = 0x01;
       var plain = fromHex(
         '27a7479befa1d476489f308cd4cfa6e2a96e4bbe3208ff25287dd3819616e89c'
         'c78cf7f5e543445f8333d8fa7f56000005279fa5d8b5e4ad40e736ddb4d35412'
@@ -211,13 +219,13 @@ void main() {
         'ff479c57a07d3eab5d54de5f9738b8d27f27a9f0ab11799d7b7ffefb2704c95c'
         '6ad12c39f1e867a4b7b1d7818a4b753dfd2a89ccb45e001a03a867b187f225dd',
       );
-      var aes = AESInXTSMode.fromSector(key, sector);
+      var aes = AES.xts(key);
       test('encrypt', () {
-        var actual = aes.encrypt(plain);
+        var actual = aes.encrypt(plain, sector: sector);
         expect(toHex(actual), equals(toHex(cipher)));
       });
       test('decrypt', () {
-        var reverse = aes.decrypt(cipher);
+        var reverse = aes.decrypt(cipher, sector: sector);
         expect(toHex(reverse), equals(toHex(plain)));
       });
     });
@@ -226,7 +234,7 @@ void main() {
         '27182818284590452353602874713526'
         '31415926535897932384626433832795',
       );
-      var sector = Nonce64.int32(0x02);
+      var sector = 0x02;
       var plain = fromHex(
         '264d3ca8512194fec312c8c9891f279fefdd608d0c027b60483a3fa811d65ee5'
         '9d52d9e40ec5672d81532b38b6b089ce951f0f9c35590b8b978d175213f329bb'
@@ -263,13 +271,13 @@ void main() {
         '401e7282bef486ae059aa70696e0e305d777140a7a883ecdcb69b9ff938e8a42'
         '31864c69ca2c2043bed007ff3e605e014bcf518138dc3a25c5e236171a2d01d6',
       );
-      var aes = AESInXTSMode.fromSector(key, sector);
+      var aes = AES.xts(key);
       test('encrypt', () {
-        var actual = aes.encrypt(plain);
+        var actual = aes.encrypt(plain, sector: sector);
         expect(toHex(actual), equals(toHex(cipher)));
       });
       test('decrypt', () {
-        var reverse = aes.decrypt(cipher);
+        var reverse = aes.decrypt(cipher, sector: sector);
         expect(toHex(reverse), equals(toHex(plain)));
       });
     });
@@ -278,7 +286,7 @@ void main() {
         '27182818284590452353602874713526'
         '31415926535897932384626433832795',
       );
-      var sector = Nonce64.int32(0xfd);
+      var sector = 0xfd;
       var plain = fromHex(
         '8e41b78c390b5af9d758bb214a67e9f6bf7727b09ac6124084c37611398fa45d'
         'aad94868600ed391fb1acd4857a95b466e62ef9f4b377244d1c152e7b30d731a'
@@ -315,13 +323,13 @@ void main() {
         'a320a08142923c23c883423ff949827f29bbacdc1ccdb04938ce6098c95ba6b3'
         '2528f4ef78eed778b2e122ddfd1cbdd11d1c0a6783e011fc536d63d053260637',
       );
-      var aes = AESInXTSMode.fromSector(key, sector);
+      var aes = AES.xts(key);
       test('encrypt', () {
-        var actual = aes.encrypt(plain);
+        var actual = aes.encrypt(plain, sector: sector);
         expect(toHex(actual), equals(toHex(cipher)));
       });
       test('decrypt', () {
-        var reverse = aes.decrypt(cipher);
+        var reverse = aes.decrypt(cipher, sector: sector);
         expect(toHex(reverse), equals(toHex(plain)));
       });
     });
@@ -330,7 +338,7 @@ void main() {
         '27182818284590452353602874713526'
         '31415926535897932384626433832795',
       );
-      var sector = Nonce64.int32(0xfe);
+      var sector = 0xfe;
       var plain = fromHex(
         'd55f684f81f4426e9fde92a5ff02df2ac896af63962888a97910c1379e20b0a3'
         'b1db613fb7fe2e07004329ea5c22bfd33e3dbe4cf58cc608c2c26c19a2e2fe22'
@@ -367,13 +375,13 @@ void main() {
         '9d322028a74648113bd8c9d7ec77cf3c89c1ec8718ceff8516d96b34c3c614f1'
         '0699c9abc4ed0411506223bea16af35c883accdbe1104eef0cfdb54e12fb230a',
       );
-      var aes = AESInXTSMode.fromSector(key, sector);
+      var aes = AES.xts(key);
       test('encrypt', () {
-        var actual = aes.encrypt(plain);
+        var actual = aes.encrypt(plain, sector: sector);
         expect(toHex(actual), equals(toHex(cipher)));
       });
       test('decrypt', () {
-        var reverse = aes.decrypt(cipher);
+        var reverse = aes.decrypt(cipher, sector: sector);
         expect(toHex(reverse), equals(toHex(plain)));
       });
     });
@@ -382,7 +390,7 @@ void main() {
         '27182818284590452353602874713526'
         '31415926535897932384626433832795',
       );
-      var sector = Nonce64.int32(0xff);
+      var sector = 0xff;
       var plain = fromHex(
         '72efc1ebfe1ee25975a6eb3aa8589dda2b261f1c85bdab442a9e5b2dd1d7c395'
         '7a16fc08e526d4b1223f1b1232a11af274c3d70dac57f83e0983c498f1a6f1ae'
@@ -419,13 +427,13 @@ void main() {
         'b3d32466028d0ba36555e7e11ab0ee0666061d1645d962444bc47a38188930a8'
         '4b4d561395c73c087021927ca638b7afc8a8679ccb84c26555440ec7f10445cd',
       );
-      var aes = AESInXTSMode.fromSector(key, sector);
+      var aes = AES.xts(key);
       test('encrypt', () {
-        var actual = aes.encrypt(plain);
+        var actual = aes.encrypt(plain, sector: sector);
         expect(toHex(actual), equals(toHex(cipher)));
       });
       test('decrypt', () {
-        var reverse = aes.decrypt(cipher);
+        var reverse = aes.decrypt(cipher, sector: sector);
         expect(toHex(reverse), equals(toHex(plain)));
       });
     });
@@ -434,7 +442,7 @@ void main() {
         '2718281828459045235360287471352662497757247093699959574966967627'
         '3141592653589793238462643383279502884197169399375105820974944592',
       );
-      var sector = Nonce64.int32(0xff);
+      var sector = 0xff;
       var plain = fromHex(
         '000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f'
         '202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f'
@@ -471,13 +479,13 @@ void main() {
         '1ad77f16f541dfd269d50d6a5f14fb0aab1cbb4c1550be97f7ab4066193c4caa'
         '773dad38014bd2092fa755c824bb5e54c4f36ffda9fcea70b9c6e693e148c151',
       );
-      var aes = AESInXTSMode.fromSector(key, sector);
+      var aes = AES.xts(key);
       test('encrypt', () {
-        var actual = aes.encrypt(plain);
+        var actual = aes.encrypt(plain, sector: sector);
         expect(toHex(actual), equals(toHex(cipher)));
       });
       test('decrypt', () {
-        var reverse = aes.decrypt(cipher);
+        var reverse = aes.decrypt(cipher, sector: sector);
         expect(toHex(reverse), equals(toHex(plain)));
       });
     });
@@ -486,7 +494,7 @@ void main() {
         '2718281828459045235360287471352662497757247093699959574966967627'
         '3141592653589793238462643383279502884197169399375105820974944592',
       );
-      var sector = Nonce64.int32(0xffff);
+      var sector = 0xffff;
       var plain = fromHex(
         '000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f'
         '202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f'
@@ -523,13 +531,13 @@ void main() {
         '6e0d7345c69ed50cdc2a8b332b1f8824108ac937eb050585608ee734097fc090'
         '54fbff89eeaeea791f4a7ab1f9868294a4f9e27b42af8100cb9d59cef9645803',
       );
-      var aes = AESInXTSMode.fromSector(key, sector);
+      var aes = AES.xts(key);
       test('encrypt', () {
-        var actual = aes.encrypt(plain);
+        var actual = aes.encrypt(plain, sector: sector);
         expect(toHex(actual), equals(toHex(cipher)));
       });
       test('decrypt', () {
-        var reverse = aes.decrypt(cipher);
+        var reverse = aes.decrypt(cipher, sector: sector);
         expect(toHex(reverse), equals(toHex(plain)));
       });
     });
@@ -538,7 +546,7 @@ void main() {
         '2718281828459045235360287471352662497757247093699959574966967627'
         '3141592653589793238462643383279502884197169399375105820974944592',
       );
-      var sector = Nonce64.hex('ffffff0000000000');
+      var sector = 0xffffff;
       var plain = fromHex(
         '000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f'
         '202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f'
@@ -575,13 +583,13 @@ void main() {
         '231cc949e5b96fe76ffc21063fddc83a6b8679c00d35e09576a875305bed5f36'
         'ed242c8900dd1fa965bc950dfce09b132263a1eef52dd6888c309f5a7d712826',
       );
-      var aes = AESInXTSMode.fromSector(key, sector);
+      var aes = AES.xts(key);
       test('encrypt', () {
-        var actual = aes.encrypt(plain);
+        var actual = aes.encrypt(plain, sector: sector);
         expect(toHex(actual), equals(toHex(cipher)));
       });
       test('decrypt', () {
-        var reverse = aes.decrypt(cipher);
+        var reverse = aes.decrypt(cipher, sector: sector);
         expect(toHex(reverse), equals(toHex(plain)));
       });
     });
@@ -590,7 +598,7 @@ void main() {
         '2718281828459045235360287471352662497757247093699959574966967627'
         '3141592653589793238462643383279502884197169399375105820974944592',
       );
-      var sector = Nonce64.hex('ffffffff00000000');
+      var sector = 0xffffffff;
       var plain = fromHex(
         '000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f'
         '202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f'
@@ -627,13 +635,13 @@ void main() {
         '6cec37325759533ce8f25f367c87bb5578d667ae93f9e2fd99bcbc5f2fbba88c'
         'f6516139420fcff3b7361d86322c4bd84c82f335abb152c4a93411373aaa8220',
       );
-      var aes = AESInXTSMode.fromSector(key, sector);
+      var aes = AES.xts(key);
       test('encrypt', () {
-        var actual = aes.encrypt(plain);
+        var actual = aes.encrypt(plain, sector: sector);
         expect(toHex(actual), equals(toHex(cipher)));
       });
       test('decrypt', () {
-        var reverse = aes.decrypt(cipher);
+        var reverse = aes.decrypt(cipher, sector: sector);
         expect(toHex(reverse), equals(toHex(plain)));
       });
     });
@@ -642,7 +650,7 @@ void main() {
         '2718281828459045235360287471352662497757247093699959574966967627'
         '3141592653589793238462643383279502884197169399375105820974944592',
       );
-      var sector = Nonce64.hex('ffffffffff000000');
+      var sector = 0xffffffffff;
       var plain = fromHex(
         '000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f'
         '202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f'
@@ -679,13 +687,13 @@ void main() {
         '81d70ea737134cdfce93b6f82ae22423274e58a0821cc5502e2d0ab4585e94de'
         '6975be5e0b4efce51cd3e70c25a1fbbbd609d273ad5b0d59631c531f6a0a57b9',
       );
-      var aes = AESInXTSMode.fromSector(key, sector);
+      var aes = AES.xts(key);
       test('encrypt', () {
-        var actual = aes.encrypt(plain);
+        var actual = aes.encrypt(plain, sector: sector);
         expect(toHex(actual), equals(toHex(cipher)));
       });
       test('decrypt', () {
-        var reverse = aes.decrypt(cipher);
+        var reverse = aes.decrypt(cipher, sector: sector);
         expect(toHex(reverse), equals(toHex(plain)));
       });
     });
@@ -700,22 +708,20 @@ void main() {
         'fffefdfcfbfaf9f8f7f6f5f4f3f2f1f0'
         'bfbebdbcbbbab9b8b7b6b5b4b3b2b1b0',
       );
-      var sector = Nonce64.hex(
-        '9a78563412000000',
-      );
+      var sector = 0x123456789a;
       var plain = fromHex(
         '000102030405060708090a0b0c0d0e0f10',
       );
       var cipher = fromHex(
         '6c1625db4671522d3d7599601de7ca09ed',
       );
-      var aes = AESInXTSMode.fromSector(key, sector);
+      var aes = AES.xts(key);
       test('encrypt', () {
-        var actual = aes.encrypt(plain);
+        var actual = aes.encrypt(plain, sector: sector);
         expect(toHex(actual), equals(toHex(cipher)));
       });
       test('decrypt', () {
-        var reverse = aes.decrypt(cipher);
+        var reverse = aes.decrypt(cipher, sector: sector);
         expect(toHex(reverse), equals(toHex(plain)));
       });
     });
@@ -724,22 +730,20 @@ void main() {
         'fffefdfcfbfaf9f8f7f6f5f4f3f2f1f0'
         'bfbebdbcbbbab9b8b7b6b5b4b3b2b1b0',
       );
-      var sector = Nonce64.hex(
-        '9a78563412000000',
-      );
+      var sector = 0x123456789a;
       var plain = fromHex(
         '000102030405060708090a0b0c0d0e0f1011',
       );
       var cipher = fromHex(
         'd069444b7a7e0cab09e24447d24deb1fedbf',
       );
-      var aes = AESInXTSMode.fromSector(key, sector);
+      var aes = AES.xts(key);
       test('encrypt', () {
-        var actual = aes.encrypt(plain);
+        var actual = aes.encrypt(plain, sector: sector);
         expect(toHex(actual), equals(toHex(cipher)));
       });
       test('decrypt', () {
-        var reverse = aes.decrypt(cipher);
+        var reverse = aes.decrypt(cipher, sector: sector);
         expect(toHex(reverse), equals(toHex(plain)));
       });
     });
@@ -748,22 +752,20 @@ void main() {
         'fffefdfcfbfaf9f8f7f6f5f4f3f2f1f0'
         'bfbebdbcbbbab9b8b7b6b5b4b3b2b1b0',
       );
-      var sector = Nonce64.hex(
-        '9a78563412000000',
-      );
+      var sector = 0x123456789a;
       var plain = fromHex(
         '000102030405060708090a0b0c0d0e0f101112',
       );
       var cipher = fromHex(
         'e5df1351c0544ba1350b3363cd8ef4beedbf9d',
       );
-      var aes = AESInXTSMode.fromSector(key, sector);
+      var aes = AES.xts(key);
       test('encrypt', () {
-        var actual = aes.encrypt(plain);
+        var actual = aes.encrypt(plain, sector: sector);
         expect(toHex(actual), equals(toHex(cipher)));
       });
       test('decrypt', () {
-        var reverse = aes.decrypt(cipher);
+        var reverse = aes.decrypt(cipher, sector: sector);
         expect(toHex(reverse), equals(toHex(plain)));
       });
     });
@@ -772,7 +774,7 @@ void main() {
         'fffefdfcfbfaf9f8f7f6f5f4f3f2f1f0'
         'bfbebdbcbbbab9b8b7b6b5b4b3b2b1b0',
       );
-      var sector = fromHex(
+      var tweak = fromHex(
         '123456789a0000000000000000000000',
       );
       var plain = fromHex(
@@ -781,13 +783,13 @@ void main() {
       var cipher = fromHex(
         'a8ba0048d75084603eb8423a09b7bf7595c871f6',
       );
-      var aes = AES(key).xts(sector);
+      var aes = AES.xts(key);
       test('encrypt', () {
-        var actual = aes.encrypt(plain);
+        var actual = aes.encrypt(plain, tweak: tweak);
         expect(toHex(actual), equals(toHex(cipher)));
       });
       test('decrypt', () {
-        var reverse = aes.decrypt(cipher);
+        var reverse = aes.decrypt(cipher, tweak: tweak);
         expect(toHex(reverse), equals(toHex(plain)));
       });
     });
@@ -796,9 +798,7 @@ void main() {
         'e0e1e2e3e4e5e6e7e8e9eaebecedeeef'
         'c0c1c2c3c4c5c6c7c8c9cacbcccdcecf',
       );
-      var sector = Nonce64.hex(
-        '21436587a9000000',
-      );
+      var sector = 0xa987654321;
       var plain = fromHex(
         '000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f'
         '202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f'
@@ -835,13 +835,13 @@ void main() {
         '5fd46cd312021d4b438862419a791be03bb4d97c0e59578542531ba466a83baf'
         '92cefc151b5cc1611a167893819b63fb8a6b18e86de60290fa72b797b0ce59f3',
       );
-      var aes = AESInXTSMode.fromSector(key, sector);
+      var aes = AES.xts(key);
       test('encrypt', () {
-        var actual = aes.encrypt(plain);
+        var actual = aes.encrypt(plain, sector: sector);
         expect(toHex(actual), equals(toHex(cipher)));
       });
       test('decrypt', () {
-        var reverse = aes.decrypt(cipher);
+        var reverse = aes.decrypt(cipher, sector: sector);
         expect(toHex(reverse), equals(toHex(plain)));
       });
     });
@@ -855,20 +855,20 @@ void main() {
       var key = fromHex(
         'a3e40d5bd4b6bbedb2d18c700ad2db2210c81190646d673cbca53f133eab373c',
       );
-      var sector = Nonce64.int32(141);
+      var sector = 141;
       var plain = fromHex(
         '20e0719405993f09a66ae5bb500e562c',
       );
       var cipher = fromHex(
         '74623551210216ac926b9650b6d3fa52',
       );
-      var aes = AESInXTSMode.fromSector(key, sector);
+      var aes = AES.xts(key);
       test('encrypt', () {
-        var actual = aes.encrypt(plain);
+        var actual = aes.encrypt(plain, sector: sector);
         expect(toHex(actual), equals(toHex(cipher)));
       });
       test('decrypt', () {
-        var reverse = aes.decrypt(cipher);
+        var reverse = aes.decrypt(cipher, sector: sector);
         expect(toHex(reverse), equals(toHex(plain)));
       });
     });
@@ -876,20 +876,20 @@ void main() {
       var key = fromHex(
         '5f14eee6952c8a4c2d55fb694a5b70a4b6ad43cfe603dec092a9696d5c24863e',
       );
-      var sector = Nonce64.int32(250);
+      var sector = 250;
       var plain = fromHex(
         '8d88813f3a975a64d4db6f024417e3e7',
       );
       var cipher = fromHex(
         '0ff526fcf20c2e8356cfe7f26fbebef4',
       );
-      var aes = AESInXTSMode.fromSector(key, sector);
+      var aes = AES.xts(key);
       test('encrypt', () {
-        var actual = aes.encrypt(plain);
+        var actual = aes.encrypt(plain, sector: sector);
         expect(toHex(actual), equals(toHex(cipher)));
       });
       test('decrypt', () {
-        var reverse = aes.decrypt(cipher);
+        var reverse = aes.decrypt(cipher, sector: sector);
         expect(toHex(reverse), equals(toHex(plain)));
       });
     });
@@ -897,20 +897,20 @@ void main() {
       var key = fromHex(
         '69438582e0a61b5e7a023adf2f419630ed537ccf9a4b2e09010eaf7b66bcf818',
       );
-      var sector = Nonce64.int32(232);
+      var sector = 232;
       var plain = fromHex(
         '05c2c05e812bc4295f3ef64c8bc468ee946176449edc481785e6c6d9fbdd6b8f',
       );
       var cipher = fromHex(
         '27259ec330a66591e265525cd1eb5017ba195a390e4f66ddfb7c1a4b0fb5e49d',
       );
-      var aes = AESInXTSMode.fromSector(key, sector);
+      var aes = AES.xts(key);
       test('encrypt', () {
-        var actual = aes.encrypt(plain);
+        var actual = aes.encrypt(plain, sector: sector);
         expect(toHex(actual), equals(toHex(cipher)));
       });
       test('decrypt', () {
-        var reverse = aes.decrypt(cipher);
+        var reverse = aes.decrypt(cipher, sector: sector);
         expect(toHex(reverse), equals(toHex(plain)));
       });
     });
@@ -918,20 +918,20 @@ void main() {
       var key = fromHex(
         'd4b06bbbb1b088a0699e3cc9f05c859317980660c54002d0308adb5d012eb4d9',
       );
-      var sector = Nonce64.int32(75);
+      var sector = 75;
       var plain = fromHex(
         'af6e3c9bea494cfc633f631b73119f00cab9a98ddc2197ee69d61d38df25619c',
       );
       var cipher = fromHex(
         'ad6f759f80d4e4af0bc583358cbca1873065227ab1b307f3e9a774f3ce5c6b63',
       );
-      var aes = AESInXTSMode.fromSector(key, sector);
+      var aes = AES.xts(key);
       test('encrypt', () {
-        var actual = aes.encrypt(plain);
+        var actual = aes.encrypt(plain, sector: sector);
         expect(toHex(actual), equals(toHex(cipher)));
       });
       test('decrypt', () {
-        var reverse = aes.decrypt(cipher);
+        var reverse = aes.decrypt(cipher, sector: sector);
         expect(toHex(reverse), equals(toHex(plain)));
       });
     });
@@ -939,20 +939,20 @@ void main() {
       var key = fromHex(
         'fb46fb3cab7f67ad5207bc232c50dcbb24dbd1564590855d4cb777b3ba6431c3',
       );
-      var sector = Nonce64.int32(117);
+      var sector = 117;
       var plain = fromHex(
         '46409f7426eb4e3d33480534b80fe6e09fed6583907eb83c84',
       );
       var cipher = fromHex(
         'a19d9b3209d388740a581975091fe26deecbb0f117c22b0ae4',
       );
-      var aes = AESInXTSMode.fromSector(key, sector);
+      var aes = AES.xts(key);
       test('encrypt', () {
-        var actual = aes.encrypt(plain);
+        var actual = aes.encrypt(plain, sector: sector);
         expect(toHex(actual), equals(toHex(cipher)));
       });
       test('decrypt', () {
-        var reverse = aes.decrypt(cipher);
+        var reverse = aes.decrypt(cipher, sector: sector);
         expect(toHex(reverse), equals(toHex(plain)));
       });
     });
@@ -960,20 +960,20 @@ void main() {
       var key = fromHex(
         '546923c3625a11451aec09a8cdf874ecb88c776dd19e715ea5d187ebb648627c',
       );
-      var sector = Nonce64.int32(2);
+      var sector = 2;
       var plain = fromHex(
         'b2a5efdf30c4a376d1f699d6a1ca59b8f49913693ee604f4cd',
       );
       var cipher = fromHex(
         'df717b4636ecfd469ea9b4c0c0689a7cdd6a0650a9df448887',
       );
-      var aes = AESInXTSMode.fromSector(key, sector);
+      var aes = AES.xts(key);
       test('encrypt', () {
-        var actual = aes.encrypt(plain);
+        var actual = aes.encrypt(plain, sector: sector);
         expect(toHex(actual), equals(toHex(cipher)));
       });
       test('decrypt', () {
-        var reverse = aes.decrypt(cipher);
+        var reverse = aes.decrypt(cipher, sector: sector);
         expect(toHex(reverse), equals(toHex(plain)));
       });
     });
@@ -981,20 +981,20 @@ void main() {
       var key = fromHex(
         'dd9f8a86307bd905f90c676c46f13c42843587b54df3d74d4f3d07382e1bbdd3',
       );
-      var sector = Nonce64.int32(244);
+      var sector = 244;
       var plain = fromHex(
         'e3526fca52a747dc7487b6a6c399e8b8b4cb29e941ec37f3ea',
       );
       var cipher = fromHex(
         '35485a0f1a7e0f95dedb63041637bcbaad2662111265923442',
       );
-      var aes = AESInXTSMode.fromSector(key, sector);
+      var aes = AES.xts(key);
       test('encrypt', () {
-        var actual = aes.encrypt(plain);
+        var actual = aes.encrypt(plain, sector: sector);
         expect(toHex(actual), equals(toHex(cipher)));
       });
       test('decrypt', () {
-        var reverse = aes.decrypt(cipher);
+        var reverse = aes.decrypt(cipher, sector: sector);
         expect(toHex(reverse), equals(toHex(plain)));
       });
     });
@@ -1002,20 +1002,20 @@ void main() {
       var key = fromHex(
         '0b38e36b4df66300aa217a0278874f60ada795fcfb444b17eb0a93beeee92df6',
       );
-      var sector = Nonce64.int32(60);
+      var sector = 60;
       var plain = fromHex(
         'b66118af7cede3318ed763045db7451fc7d337bba7d280f53c38bf3084d348a4',
       );
       var cipher = fromHex(
         'd8903be9806a9056c05356b7760f078401fab76fc8d264b2dd2688a29bb5eea6',
       );
-      var aes = AESInXTSMode.fromSector(key, sector);
+      var aes = AES.xts(key);
       test('encrypt', () {
-        var actual = aes.encrypt(plain);
+        var actual = aes.encrypt(plain, sector: sector);
         expect(toHex(actual), equals(toHex(cipher)));
       });
       test('decrypt', () {
-        var reverse = aes.decrypt(cipher);
+        var reverse = aes.decrypt(cipher, sector: sector);
         expect(toHex(reverse), equals(toHex(plain)));
       });
     });
@@ -1023,20 +1023,20 @@ void main() {
       var key = fromHex(
         'ed407618358c48f225a8fab5f62fa3857b996d5c6dd909d062f9c15cbdb09c0a',
       );
-      var sector = Nonce64.int32(128);
+      var sector = 128;
       var plain = fromHex(
         '417ff7b4f6df391682006f6a48c11658e57450782e00fd6f5565e61a5263d50e',
       );
       var cipher = fromHex(
         'e950eb1286c77c848d981c9b8958eb590af5642b799e4895f4a3ff1e25a5abff',
       );
-      var aes = AESInXTSMode.fromSector(key, sector);
+      var aes = AES.xts(key);
       test('encrypt', () {
-        var actual = aes.encrypt(plain);
+        var actual = aes.encrypt(plain, sector: sector);
         expect(toHex(actual), equals(toHex(cipher)));
       });
       test('decrypt', () {
-        var reverse = aes.decrypt(cipher);
+        var reverse = aes.decrypt(cipher, sector: sector);
         expect(toHex(reverse), equals(toHex(plain)));
       });
     });
@@ -1058,13 +1058,13 @@ void main() {
       var cipher = fromHex(
         '778ae8b43cb98d5a825081d5be471c63',
       );
-      var aes = AES(key).xts(tweak);
+      var aes = AES.xts(key);
       test('encrypt', () {
-        var actual = aes.encrypt(plain);
+        var actual = aes.encrypt(plain, tweak: tweak);
         expect(toHex(actual), equals(toHex(cipher)));
       });
       test('decrypt', () {
-        var reverse = aes.decrypt(cipher);
+        var reverse = aes.decrypt(cipher, tweak: tweak);
         expect(toHex(reverse), equals(toHex(plain)));
       });
     });
@@ -1081,13 +1081,13 @@ void main() {
       var cipher = fromHex(
         '62bc8ce1873a54c70bba35014877873e',
       );
-      var aes = AES(key).xts(tweak);
+      var aes = AES.xts(key);
       test('encrypt', () {
-        var actual = aes.encrypt(plain);
+        var actual = aes.encrypt(plain, tweak: tweak);
         expect(toHex(actual), equals(toHex(cipher)));
       });
       test('decrypt', () {
-        var reverse = aes.decrypt(cipher);
+        var reverse = aes.decrypt(cipher, tweak: tweak);
         expect(toHex(reverse), equals(toHex(plain)));
       });
     });
@@ -1104,13 +1104,13 @@ void main() {
       var cipher = fromHex(
         '22e6a3c6379dcf7599b052b5a749c7f78ad8a11b9f1aa9430cf3aef445682e19',
       );
-      var aes = AES(key).xts(tweak);
+      var aes = AES.xts(key);
       test('encrypt', () {
-        var actual = aes.encrypt(plain);
+        var actual = aes.encrypt(plain, tweak: tweak);
         expect(toHex(actual), equals(toHex(cipher)));
       });
       test('decrypt', () {
-        var reverse = aes.decrypt(cipher);
+        var reverse = aes.decrypt(cipher, tweak: tweak);
         expect(toHex(reverse), equals(toHex(plain)));
       });
     });
@@ -1127,13 +1127,13 @@ void main() {
       var cipher = fromHex(
         '810d2031aa28959210231e7b0ea4e00e0de4476ee5c7b138ecaf65a1099630cb',
       );
-      var aes = AES(key).xts(tweak);
+      var aes = AES.xts(key);
       test('encrypt', () {
-        var actual = aes.encrypt(plain);
+        var actual = aes.encrypt(plain, tweak: tweak);
         expect(toHex(actual), equals(toHex(cipher)));
       });
       test('decrypt', () {
-        var reverse = aes.decrypt(cipher);
+        var reverse = aes.decrypt(cipher, tweak: tweak);
         expect(toHex(reverse), equals(toHex(plain)));
       });
     });
@@ -1150,13 +1150,13 @@ void main() {
       var cipher = fromHex(
         'f3473802e38a3ffef4d4fb8e6aa266ebde553a64528a06463e',
       );
-      var aes = AES(key).xts(tweak);
+      var aes = AES.xts(key);
       test('encrypt', () {
-        var actual = aes.encrypt(plain);
+        var actual = aes.encrypt(plain, tweak: tweak);
         expect(toHex(actual), equals(toHex(cipher)));
       });
       test('decrypt', () {
-        var reverse = aes.decrypt(cipher);
+        var reverse = aes.decrypt(cipher, tweak: tweak);
         expect(toHex(reverse), equals(toHex(plain)));
       });
     });
@@ -1173,13 +1173,13 @@ void main() {
       var cipher = fromHex(
         '41f829f09977f4724d4c1fe387b7ea0135918d61d6c24aaa81',
       );
-      var aes = AES(key).xts(tweak);
+      var aes = AES.xts(key);
       test('encrypt', () {
-        var actual = aes.encrypt(plain);
+        var actual = aes.encrypt(plain, tweak: tweak);
         expect(toHex(actual), equals(toHex(cipher)));
       });
       test('decrypt', () {
-        var reverse = aes.decrypt(cipher);
+        var reverse = aes.decrypt(cipher, tweak: tweak);
         expect(toHex(reverse), equals(toHex(plain)));
       });
     });
@@ -1196,13 +1196,13 @@ void main() {
       var cipher = fromHex(
         'f491446e42f9ccab200ecb505f7e49bf8a2ec66d4ea9420858c04544a4221bf8',
       );
-      var aes = AES(key).xts(tweak);
+      var aes = AES.xts(key);
       test('encrypt', () {
-        var actual = aes.encrypt(plain);
+        var actual = aes.encrypt(plain, tweak: tweak);
         expect(toHex(actual), equals(toHex(cipher)));
       });
       test('decrypt', () {
-        var reverse = aes.decrypt(cipher);
+        var reverse = aes.decrypt(cipher, tweak: tweak);
         expect(toHex(reverse), equals(toHex(plain)));
       });
     });
@@ -1219,13 +1219,13 @@ void main() {
       var cipher = fromHex(
         '95a17741dd4717c08299988135bf8ffddf042bb89cbed4a106254a9b8be3ce71',
       );
-      var aes = AES(key).xts(tweak);
+      var aes = AES.xts(key);
       test('encrypt', () {
-        var actual = aes.encrypt(plain);
+        var actual = aes.encrypt(plain, tweak: tweak);
         expect(toHex(actual), equals(toHex(cipher)));
       });
       test('decrypt', () {
-        var reverse = aes.decrypt(cipher);
+        var reverse = aes.decrypt(cipher, tweak: tweak);
         expect(toHex(reverse), equals(toHex(plain)));
       });
     });
@@ -1247,13 +1247,13 @@ void main() {
       var cipher = fromHex(
         'cbaad0e2f6cea3f50b37f934d46a9b130b9d54f07e34f36af793e86f73c6d7db',
       );
-      var aes = AES(key).xts(tweak);
+      var aes = AES.xts(key);
       test('encrypt', () {
-        var actual = aes.encrypt(plain);
+        var actual = aes.encrypt(plain, tweak: tweak);
         expect(toHex(actual), equals(toHex(cipher)));
       });
       test('decrypt', () {
-        var reverse = aes.decrypt(cipher);
+        var reverse = aes.decrypt(cipher, tweak: tweak);
         expect(toHex(reverse), equals(toHex(plain)));
       });
     });
@@ -1270,13 +1270,13 @@ void main() {
       var cipher = fromHex(
         '969d42664562fe21c6e158c537493fb154202cd741676747c239749ebf46bb34',
       );
-      var aes = AES(key).xts(tweak);
+      var aes = AES.xts(key);
       test('encrypt', () {
-        var actual = aes.encrypt(plain);
+        var actual = aes.encrypt(plain, tweak: tweak);
         expect(toHex(actual), equals(toHex(cipher)));
       });
       test('decrypt', () {
-        var reverse = aes.decrypt(cipher);
+        var reverse = aes.decrypt(cipher, tweak: tweak);
         expect(toHex(reverse), equals(toHex(plain)));
       });
     });
@@ -1293,13 +1293,13 @@ void main() {
       var cipher = fromHex(
         'c73256870cc2f4dd57acc74b5456dbd776912a128bc1f77d72cdebbf270044b7a43ceed29025e1e8be211fa3c3ed002d',
       );
-      var aes = AES(key).xts(tweak);
+      var aes = AES.xts(key);
       test('encrypt', () {
-        var actual = aes.encrypt(plain);
+        var actual = aes.encrypt(plain, tweak: tweak);
         expect(toHex(actual), equals(toHex(cipher)));
       });
       test('decrypt', () {
-        var reverse = aes.decrypt(cipher);
+        var reverse = aes.decrypt(cipher, tweak: tweak);
         expect(toHex(reverse), equals(toHex(plain)));
       });
     });
@@ -1316,13 +1316,13 @@ void main() {
       var cipher = fromHex(
         '42bc46ab27c0ff1a3512267e7a72868f4e268f2da85fd42755011345b8f0c7fd7d82c1dffe78a787bcd1eae7ead24f69',
       );
-      var aes = AES(key).xts(tweak);
+      var aes = AES.xts(key);
       test('encrypt', () {
-        var actual = aes.encrypt(plain);
+        var actual = aes.encrypt(plain, tweak: tweak);
         expect(toHex(actual), equals(toHex(cipher)));
       });
       test('decrypt', () {
-        var reverse = aes.decrypt(cipher);
+        var reverse = aes.decrypt(cipher, tweak: tweak);
         expect(toHex(reverse), equals(toHex(plain)));
       });
     });
@@ -1339,13 +1339,13 @@ void main() {
       var cipher = fromHex(
         'dead7e587519bc78c70d99279fbe3d9b1ad13cdaae69824e0ab8135413230bfdb13babe8f986fbb30d46ab5ec56b916e',
       );
-      var aes = AES(key).xts(tweak);
+      var aes = AES.xts(key);
       test('encrypt', () {
-        var actual = aes.encrypt(plain);
+        var actual = aes.encrypt(plain, tweak: tweak);
         expect(toHex(actual), equals(toHex(cipher)));
       });
       test('decrypt', () {
-        var reverse = aes.decrypt(cipher);
+        var reverse = aes.decrypt(cipher, tweak: tweak);
         expect(toHex(reverse), equals(toHex(plain)));
       });
     });
@@ -1362,151 +1362,381 @@ void main() {
       var cipher = fromHex(
         'c3f4026b886f91a2ef908ce80bc0642493c5fc71ffb426be688ad9cdc0e7ad83a0da7503a464b0fa8baf41ee61143fff',
       );
-      var aes = AES(key).xts(tweak);
+      var aes = AES.xts(key);
       test('encrypt', () {
-        var actual = aes.encrypt(plain);
+        var actual = aes.encrypt(plain, tweak: tweak);
         expect(toHex(actual), equals(toHex(cipher)));
       });
       test('decrypt', () {
-        var reverse = aes.decrypt(cipher);
+        var reverse = aes.decrypt(cipher, tweak: tweak);
         expect(toHex(reverse), equals(toHex(plain)));
       });
     });
   });
 
   group('AES-XTS paths agree', () {
-    test('reset iv', () {
-      var key = randomBytes(32);
-      var iv = randomBytes(16);
-      var aes = AES(key).xts(iv);
+    final xts = AES.xts(randomBytes(32));
+    final tweak = randomBytes(16);
+    final message = randomBytes(337);
+
+    test('encrypt <-> decrypt', () {
       for (int j = 16; j < 100; j++) {
-        aes.resetIV();
-        var inp = randomBytes(j);
-        var cipher = aes.encrypt(inp);
-        var plain = aes.decrypt(cipher);
-        expect(toHex(plain), equals(toHex(inp)), reason: '[size: $j]');
+        final xts = AES.xts(randomBytes(j.isEven ? 32 : 64));
+        final tweak = randomBytes(16);
+        final inp = randomBytes(j);
+        expect(toHex(xts.decrypt(xts.encrypt(inp, tweak: tweak), tweak: tweak)),
+            equals(toHex(inp)),
+            reason: '[size: $j]');
       }
     });
 
-    test('bind matches convert for chunked aligned input', () async {
-      final key = randomBytes(32);
-      final tweak = randomBytes(16);
-      final plain = randomBytes(64);
-      final aes = AES(key).xts(tweak);
-      final chunked = <List<int>>[
-        plain.sublist(0, 7),
-        plain.sublist(7, 23),
-        plain.sublist(23, 45),
-        plain.sublist(45),
-      ];
-
-      final encrypted = await aes.encryptor
-          .bind(Stream<List<int>>.fromIterable(chunked))
-          .expand((x) => x)
-          .toList();
-      final decrypted = await aes.decryptor
-          .bind(Stream<List<int>>.fromIterable([
-            encrypted.sublist(0, 3),
-            encrypted.sublist(3, 29),
-            encrypted.sublist(29),
-          ]))
-          .expand((x) => x)
-          .toList();
-
-      expect(encrypted, equals(aes.encrypt(plain)));
-      expect(decrypted, equals(plain));
-    });
-
-    test('bind matches convert for chunked partial-tail input', () async {
-      final key = randomBytes(32);
-      final tweak = randomBytes(16);
-      final plain = randomBytes(49);
-      final aes = AES(key).xts(tweak);
-      final chunked = <List<int>>[
-        plain.sublist(0, 5),
-        plain.sublist(5, 18),
-        plain.sublist(18, 37),
-        plain.sublist(37),
-      ];
-
-      final encrypted = await aes.encryptor
-          .bind(Stream<List<int>>.fromIterable(chunked))
-          .expand((x) => x)
-          .toList();
-      final decrypted = await aes.decryptor
-          .bind(Stream<List<int>>.fromIterable([
-            encrypted.sublist(0, 4),
-            encrypted.sublist(4, 27),
-            encrypted.sublist(27),
-          ]))
-          .expand((x) => x)
-          .toList();
-
-      expect(encrypted, equals(aes.encrypt(plain)));
-      expect(decrypted, equals(plain));
-    });
-
-    test('bind throws for message smaller than 16 bytes', () async {
-      final aes = AES(randomBytes(32)).xts(randomBytes(16));
-      expect(
-        aes.encryptor
-            .bind(Stream<List<int>>.fromIterable([
-              [1, 2, 3, 4, 5],
-            ]))
-            .drain<void>(),
-        throwsWith<StateError>(
-            'Bad state: The message must be at least 16 bytes'),
-      );
-      expect(
-        aes.decryptor
-            .bind(Stream<List<int>>.fromIterable([
-              [1, 2, 3, 4, 5],
-            ]))
-            .drain<void>(),
-        throwsWith<StateError>(
-            'Bad state: The message must be at least 16 bytes'),
-      );
-    });
-  });
-
-  group('AES-XTS rejection', () {
-    test("iv must be 16 bytes", () {
-      for (int i = 0; i < 20; ++i) {
-        if (i == 16) {
-          AESInXTSMode(key, Uint8List(i));
-        } else {
-          expect(
-              () => AESInXTSMode(key, Uint8List(i)),
-              throwsWith<StateError>(
-                  'Bad state: The tweak (iv) must be 16-bytes'));
+    test('stream == encrypt, at every length and in any chunks', () async {
+      for (int n = 16; n <= 100; ++n) {
+        final m = randomBytes(n);
+        final c = xts.encrypt(m, tweak: tweak);
+        for (final sizes in [
+          [1],
+          [5, 13],
+          [16],
+          [17, 3],
+          [32, 64],
+          [100],
+        ]) {
+          expect(await joined(xts.encryptor(tweak: tweak), chunked(m, sizes)),
+              equals(c),
+              reason: '[size: $n, chunks: $sizes]');
+          expect(await joined(xts.decryptor(tweak: tweak), chunked(c, sizes)),
+              equals(m),
+              reason: '[size: $n, chunks: $sizes]');
         }
       }
     });
 
-    test('does not allow invalid key sizes', () {
-      for (int x in [16, 24, 33, 48, 49, 65]) {
-        var key = Uint8List(x);
-        var iv = Uint8List(16);
-        expect(() => AES(key).xts(iv),
-            throwsWith<StateError>('Bad state: Invalid key size: $x'),
-            reason: '[size: $x]');
+    test('holds back the last whole block and the bytes after it', () async {
+      final m = randomBytes(72);
+      final c = xts.encrypt(m, tweak: tweak);
+      // 20 | 20 | 32: 16 bytes, then 32, then the last 24 at the end
+      final out = await transform(
+          xts.encryptor(tweak: tweak), chunked(m, [20, 20, 32]));
+      expect(out.map((c) => c.length), equals([16, 32, 24]));
+      expect(out.expand((c) => c).toList(), equals(c));
+      final back = await transform(
+          xts.decryptor(tweak: tweak), chunked(c, [20, 20, 32]));
+      expect(back.map((c) => c.length), equals([16, 32, 24]));
+      expect(back.expand((c) => c).toList(), equals(m));
+    });
+
+    test('converter.convert == encrypt and decrypt', () {
+      final c = xts.encrypt(message, tweak: tweak);
+      final s = xts.encrypt(message, sector: 7);
+      expect(xts.encryptor(tweak: tweak).convert(message), equals(c));
+      expect(xts.decryptor(tweak: tweak).convert(c), equals(message));
+      expect(xts.encryptor(sector: 7).convert(message), equals(s));
+      expect(xts.decryptor(sector: 7).convert(s), equals(message));
+    });
+
+    test('both converters can be used again', () async {
+      final c = xts.encrypt(message, tweak: tweak);
+      final enc = xts.encryptor(tweak: tweak);
+      final dec = xts.decryptor(tweak: tweak);
+      for (int round = 0; round < 2; ++round) {
+        expect(enc.convert(message), equals(c));
+        expect(await joined(enc, chunked(message, [7, 40])), equals(c));
+        expect(dec.convert(c), equals(message));
+        expect(await joined(dec, chunked(c, [7, 40])), equals(message));
+      }
+    });
+
+    test('keeps its own copy of the key and the tweak', () {
+      final key = randomBytes(32);
+      final tweak = randomBytes(16);
+      final xts = AES.xts(key);
+      final c = xts.encrypt(message, tweak: tweak);
+      final enc = xts.encryptor(tweak: tweak);
+      key[0] ^= 0xFF;
+      tweak[0] ^= 0xFF;
+      expect(enc.convert(message), equals(c));
+      tweak[0] ^= 0xFF;
+      expect(xts.encrypt(message, tweak: tweak), equals(c));
+    });
+
+    test('does not change the input', () {
+      final m = Uint8List.fromList(message);
+      final c = xts.encrypt(m, tweak: tweak);
+      final copy = Uint8List.fromList(c);
+      xts.decrypt(c, tweak: tweak);
+      expect(m, equals(message));
+      expect(c, equals(copy));
+    });
+
+    test('input types agree: encrypt', () {
+      expectInputTypesAgree(
+        (b) => b.length < 16 ? null : xts.encrypt(b, tweak: tweak),
+      );
+    });
+
+    test('input types agree: decrypt', () {
+      expectInputTypesAgree(
+        (b) => b.length < 16 ? null : xts.decrypt(b, tweak: tweak),
+      );
+    });
+
+    test('input types agree: key and tweak', () {
+      final key = randomBytes(64);
+      final expected = AES.xts(key).encrypt(message, tweak: tweak);
+      inputTypes(key).forEach((type, value) {
+        expect(AES.xts(value).encrypt(message, tweak: tweak), equals(expected),
+            reason: type);
+      });
+      final xts = AES.xts(key);
+      inputTypes(tweak).forEach((type, value) {
+        expect(xts.encrypt(message, tweak: value), equals(expected),
+            reason: type);
+      });
+    });
+  });
+
+  group('AES-XTS unit length', () {
+    // NIST SP 800-38E and IEEE 1619-2018 cap a data unit at 2^20 blocks
+    const max = 16 << 20;
+    const long = 'Invalid argument (message): longer than 2^20 blocks';
+
+    test('a call takes up to 2^20 blocks', () {
+      final xts = AES.xts(randomBytes(32));
+      final c = xts.encrypt(Uint8List(max), sector: 1);
+      expect(c, hasLength(max));
+      expect(xts.decrypt(c, sector: 1), equals(Uint8List(max)));
+      for (final n in [max + 1, max + 16]) {
+        expect(() => xts.encrypt(Uint8List(n), sector: 1),
+            throwsWith<ArgumentError>('$long: $n'));
+        expect(() => xts.decrypt(Uint8List(n), sector: 1),
+            throwsWith<ArgumentError>('$long: $n'));
+        expect(() => xts.encryptor(sector: 1).convert(Uint8List(n)),
+            throwsWith<ArgumentError>('$long: $n'));
+      }
+    });
+
+    test('a stream stops at the limit, before any of the chunk', () {
+      final xts = AES.xts(randomBytes(32));
+      int length = 0;
+      final sink = xts.encryptor(sector: 1).startChunkedConversion(
+            ChunkedConversionSink<Uint8List>.withCallback(
+              (chunks) => length = chunks.fold(0, (n, c) => n + c.length),
+            ),
+          );
+      sink.add(Uint8List(max - 5));
+      sink.add(Uint8List(5));
+      expect(() => sink.add(Uint8List(1)),
+          throwsWith<ArgumentError>('$long: ${max + 1}'));
+      sink.close();
+      expect(length, max);
+    });
+  });
+
+  group('AES-XTS text', () {
+    const text = 'AES-XTS: déjà vu, 世界 🔐';
+
+    test('encrypts UTF-8 by default', () {
+      final xts = AES.xts(key);
+      final bytes = Codecs.utf8.encode(text);
+      expect(xts.encryptString(text, tweak: tweak),
+          equals(xts.encrypt(bytes, tweak: tweak)));
+      expect(xts.encryptString(text, sector: 9),
+          equals(xts.encrypt(bytes, sector: 9)));
+    });
+
+    test('decryptString returns the text', () {
+      final xts = AES.xts(key);
+      expect(
+          xts.decryptString(xts.encryptString(text, tweak: tweak),
+              tweak: tweak),
+          equals(text));
+      expect(xts.decryptString(xts.encryptString(text, sector: 9), sector: 9),
+          equals(text));
+    });
+
+    test('takes another encoding', () {
+      final xts = AES.xts(key);
+      const latin = 'déjà vu, encore une fois';
+      final cipherText =
+          xts.encryptString(latin, tweak: tweak, encoding: Codecs.latin1);
+      expect(cipherText, equals(xts.encrypt(latin.codeUnits, tweak: tweak)));
+      expect(
+          xts.decryptString(cipherText, tweak: tweak, encoding: Codecs.latin1),
+          equals(latin));
+    });
+  });
+
+  group('AES-XTS dispose', () {
+    const disposed = 'Bad state: The cipher is disposed';
+
+    test('every call throws after dispose', () {
+      final xts = AES.xts(key);
+      final converters = [
+        xts.encryptor(tweak: tweak),
+        xts.decryptor(tweak: tweak),
+        xts.encryptor(sector: 3),
+        xts.decryptor(sector: 3),
+      ];
+      xts.dispose();
+      final calls = <String, Object? Function()>{
+        'encrypt': () => xts.encrypt(input, tweak: tweak),
+        'decrypt': () => xts.decrypt(input, tweak: tweak),
+        'encrypt sector': () => xts.encrypt(input, sector: 3),
+        'decrypt sector': () => xts.decrypt(input, sector: 3),
+        'encryptString': () => xts.encryptString('a', tweak: tweak),
+        'decryptString': () => xts.decryptString(input, tweak: tweak),
+        'encryptor': () => xts.encryptor(tweak: tweak),
+        'decryptor': () => xts.decryptor(tweak: tweak),
+        for (int i = 0; i < converters.length; ++i)
+          'converter $i': () => converters[i].convert(input),
+      };
+      calls.forEach((name, call) {
+        expect(call, throwsWith<StateError>(disposed), reason: name);
+      });
+    });
+
+    test('a running conversion throws at its next chunk and at its end', () {
+      final xts = AES.xts(key);
+      final sinks = [
+        xts.encryptor(tweak: tweak),
+        xts.decryptor(tweak: tweak),
+      ]
+          .map((c) => c.startChunkedConversion(
+              ChunkedConversionSink<Uint8List>.withCallback((_) {})))
+          .toList();
+      for (final sink in sinks) {
+        sink.add(Uint8List(40));
+      }
+      xts.dispose();
+      for (final sink in sinks) {
+        expect(() => sink.add([1]), throwsWith<StateError>(disposed));
+        expect(sink.close, throwsWith<StateError>(disposed));
+      }
+    });
+
+    test('a running stream ends with the error', () async {
+      final xts = AES.xts(key);
+      final controller = StreamController<List<int>>();
+      final result = expectLater(
+        controller.stream.transform(xts.encryptor(tweak: tweak)).toList(),
+        throwsWith<StateError>(disposed),
+      );
+      controller.add(Uint8List(48));
+      await Future<void>.delayed(Duration.zero);
+      xts.dispose();
+      controller.add(Uint8List(32));
+      await controller.close();
+      await result;
+    });
+
+    test('dispose can be called again', () {
+      final xts = AES.xts(key)..dispose();
+      xts.dispose();
+      expect(() => xts.encrypt(input, tweak: tweak),
+          throwsWith<StateError>(disposed));
+    });
+
+    test('other objects keep working', () {
+      final a = AES.xts(key);
+      final b = AES.xts(key);
+      final expected = a.encrypt(input, tweak: tweak);
+      a.dispose();
+      expect(b.encrypt(input, tweak: tweak), equals(expected));
+    });
+  });
+
+  group('AES-XTS rejection', () {
+    test('key must be 32 or 64 bytes', () {
+      for (int i = 0; i < 100; ++i) {
+        // halves that differ
+        final k = Uint8List.fromList(List.generate(i, (j) => j));
+        if (i == 32 || i == 64) {
+          expect(() => AES.xts(k).encrypt(input, tweak: tweak), returnsNormally,
+              reason: 'length: $i');
+        } else {
+          expect(
+              () => AES.xts(k),
+              throwsWith<ArgumentError>('Invalid argument (key): '
+                  'length must be one of [32, 64] bytes: $i'),
+              reason: 'length: $i');
+        }
       }
     });
 
     test('does not allow equal key halves', () {
+      const equal =
+          'Invalid argument(s) (key): The two halves of the key must differ';
       for (int x in [32, 64]) {
-        var half = randomBytes(x >>> 1);
-        var key = Uint8List.fromList([...half, ...half]);
-        var iv = Uint8List(16);
-        expect(
-            () => AESInXTSMode(key, iv),
-            throwsWith<StateError>(
-                'Bad state: The two halves of the key must differ'),
+        final half = randomBytes(x >>> 1);
+        final key = Uint8List.fromList([...half, ...half]);
+        expect(() => AES.xts(key), throwsWith<ArgumentError>(equal),
             reason: '[size: $x]');
-        // One differing byte is enough.
-        key[x - 1] ^= 1;
-        expect(() => AESInXTSMode(key, iv), returnsNormally,
-            reason: '[size: $x]');
+        // one differing byte is enough, first or last
+        for (final i in [0, x - 1]) {
+          key[i] ^= 1;
+          expect(() => AES.xts(key), returnsNormally, reason: '[size: $x]');
+          key[i] ^= 1;
+        }
+      }
+    });
+
+    test('tweak must be exactly 16 bytes', () {
+      final xts = AES.xts(key);
+      for (int i = 0; i < 40; ++i) {
+        final t = Uint8List(i);
+        final calls = <String, Object? Function()>{
+          'encrypt': () => xts.encrypt(input, tweak: t),
+          'decrypt': () => xts.decrypt(input, tweak: t),
+          'encryptor': () => xts.encryptor(tweak: t),
+          'decryptor': () => xts.decryptor(tweak: t),
+        };
+        calls.forEach((name, call) {
+          if (i == 16) {
+            expect(call, returnsNormally, reason: '$name, length: $i');
+          } else {
+            expect(
+                call,
+                throwsWith<ArgumentError>(
+                    'Invalid argument (tweak): length must be 16 bytes: $i'),
+                reason: '$name, length: $i');
+          }
+        });
+      }
+    });
+
+    test('takes a tweak or a sector, not both or neither', () {
+      final xts = AES.xts(key);
+      const which = 'Invalid argument(s): Pass a tweak or a sector, not both';
+      final calls = <String, Object? Function()>{
+        'encrypt': () => xts.encrypt(input),
+        'decrypt': () => xts.decrypt(input),
+        'encryptString': () => xts.encryptString('a'),
+        'decryptString': () => xts.decryptString(input),
+        'encryptor': () => xts.encryptor(),
+        'decryptor': () => xts.decryptor(),
+        'encrypt both': () => xts.encrypt(input, tweak: tweak, sector: 0),
+        'decrypt both': () => xts.decrypt(input, tweak: tweak, sector: 0),
+        'encryptor both': () => xts.encryptor(tweak: tweak, sector: 0),
+        'decryptor both': () => xts.decryptor(tweak: tweak, sector: 0),
+      };
+      calls.forEach((name, call) {
+        expect(call, throwsWith<ArgumentError>(which), reason: name);
+      });
+    });
+
+    test('a stream throws on a unit shorter than 16 bytes', () async {
+      final xts = AES.xts(randomBytes(32));
+      const short = 'Bad state: The message must be at least 16 bytes';
+      for (final converter in [
+        xts.encryptor(tweak: tweak),
+        xts.decryptor(tweak: tweak),
+      ]) {
+        for (final n in [0, 5, 15]) {
+          await expectLater(joined(converter, chunked(randomBytes(n), [3, 9])),
+              throwsWith<StateError>(short),
+              reason: '[size: $n]');
+        }
       }
     });
   });

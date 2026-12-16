@@ -10,7 +10,7 @@ verifies and a changed tag does not, ML-KEM decaps returns the encapsulated
 secret. Agreement checks: the one-shot helper == the class (`chacha20()` ==
 `ChaCha20`), streamed == one-shot (`bind`, `signStream`, the byte-stream
 extension), a mode class == its `AES` factory, each one-direction class ==
-its pair, a primitive (`AESCore.$encryptLE`) == ECB without padding.
+its pair, a user counter mode on ECB without padding == `AES(key).ctr`.
 
 ## Layout
 
@@ -26,7 +26,8 @@ src/cipher_api.dart      pairApi(label, CipherPair, input, strings:)
                          streamCipherApi(label, create, input)
                          aeadPairApi(label, create, input)
                          aeadApi(label, create, input)
-src/aes.dart             every key size and mode, the mode classes, the
+src/aes.dart             every key size and mode, ECB/CBC/PCBC/IGE/XTS in
+                         the 0.10 shape, the 0.9-shape mode classes, the
                          one-direction classes, the GCM and CCM cores
 src/block_ciphers.dart   Blowfish, Twofish
 src/stream_ciphers.dart  ChaCha20, XChaCha20, Salsa20, XSalsa20, XOR
@@ -37,8 +38,8 @@ src/utilities.dart       Padding, Nonce / Nonce64 / Nonce128, stream()
 src/scenarios.dart       end-to-end flows: sealed envelope, password-protected
                          file, ML-KEM key exchange, authenticated upload, disk
                          sectors, request bound to its ID, legacy Blowfish
-src/extending.dart       block primitives, a user Padding, a user mode on
-                         AESCore, a user KEM on KEMBase
+src/extending.dart       a user Padding, a user mode on AES ECB, a user KEM
+                         on KEMBase
 ```
 
 A green run ends with "All checks passed."; a failed one throws, listing
@@ -49,9 +50,10 @@ the failed checks.
 - **A new block cipher mode:** a `pairApi` entry through the factory
   (`AES`), the mode class constructed directly with each option, and a
   `cipherApi` for each one-direction class built from the pair's own
-  fields. A mode of the 0.10 shape (`Blowfish`, `Twofish`) gets a
-  `modeApi` entry for each option instead, plus checks that its IV-bound
-  encryptor refuses a second use and that `dispose()` stops it.
+  fields. A mode of the 0.10 shape (`AES` ECB, CBC, PCBC, IGE and XTS,
+  `Blowfish`, `Twofish`) gets a `modeApi` entry for each option instead,
+  plus checks that its IV-bound encryptor refuses a second use and that
+  `dispose()` stops it.
 - **A new stream cipher:** `streamCipherApi` for every nonce size, and its
   one-shot helper checked against the class.
 - **A new AEAD:** a facade like `ChaCha20Poly1305`: `aeadPairApi` through

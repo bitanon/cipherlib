@@ -1,361 +1,249 @@
 // Copyright (c) 2024, Sudipto Chandra
 // All rights reserved. Check LICENSE file for details.
 
-import 'dart:async' show Stream;
-import 'dart:typed_data';
+part of '../../aes.dart';
 
-import 'package:hashlib/random.dart' show randomBytes;
+/// AES in PCBC mode, made by [AES.pcbc]: each 16-byte block is XORed with
+/// the previous plaintext and ciphertext blocks, the first one with an IV,
+/// before it is encrypted, with the [padding] on the last one.
+///
+/// Every call takes the 16-byte IV. Use a new random one for each message,
+/// such as `randomBytes(16)`, and send it with the ciphertext.
+final class AESPCBC {
+  const AESPCBC._(this._aes, this.padding);
 
-import '../../core/aes.dart';
-import '../../core/cipher.dart';
-import '../../utils/typed_data.dart';
-import '../padding.dart';
+  /// The [AES] object that holds the round keys.
+  final AES _aes;
 
-/// Provides encryption for AES cipher in PCBC mode.
-final class AESInPCBCModeEncrypt extends StreamCipher with SaltedCipher {
-  @override
-  String get name => "AES#encrypt/PCBC/${padding.name}";
-
-  /// Key for the cipher
-  final Uint8List key;
-
-  @override
-  final Uint8List iv;
-
-  /// Padding scheme for the input message
+  /// The padding scheme for the messages.
   final Padding padding;
 
-  const AESInPCBCModeEncrypt(
-    this.key,
-    this.iv, [
-    this.padding = Padding.pkcs7,
-  ]);
+  /// The name of the algorithm.
+  String get name => "AES/PCBC/${padding.name}";
 
-  @override
-  Uint8List convert(List<int> message) {
-    int i, j, n, m, pos;
-    int h0, h1, h2, h3;
-    int s0, s1, s2, s3;
-    n = message.length;
-    final input32 = toUint32Words(message);
-    m = n + 16 - (n & 15);
-
-    final output = Uint8List(m);
-    final block32 = Uint32List(4); // 128-bit
-    final iv32 = Uint32List.view(iv.buffer);
-    final key32 = Uint32List.view(key.buffer);
-    final block = Uint8List.view(block32.buffer);
-    final output32 = Uint32List.view(output.buffer);
-    final xkey32 = AESCore.$expandEncryptionKey(key32);
-
-    s0 = iv32[0];
-    s1 = iv32[1];
-    s2 = iv32[2];
-    s3 = iv32[3];
-
-    // process 16-byte blocks
-    for (i = 0; i + 16 <= n; i += 16) {
-      h0 = input32[(i >>> 2) + 0];
-      h1 = input32[(i >>> 2) + 1];
-      h2 = input32[(i >>> 2) + 2];
-      h3 = input32[(i >>> 2) + 3];
-
-      block32[0] = h0 ^ s0;
-      block32[1] = h1 ^ s1;
-      block32[2] = h2 ^ s2;
-      block32[3] = h3 ^ s3;
-      AESCore.$encryptLE(block32, xkey32);
-      s0 = block32[0] ^ h0;
-      s1 = block32[1] ^ h1;
-      s2 = block32[2] ^ h2;
-      s3 = block32[3] ^ h3;
-
-      j = i >>> 2;
-      output32[j + 0] = block32[0];
-      output32[j + 1] = block32[1];
-      output32[j + 2] = block32[2];
-      output32[j + 3] = block32[3];
-    }
-
-    // process last block
-    for (pos = 0; i + pos < n; ++pos) {
-      block[pos] = message[i + pos] & 0xFF;
-    }
-    if (padding.pad(block, pos)) {
-      block32[0] ^= s0;
-      block32[1] ^= s1;
-      block32[2] ^= s2;
-      block32[3] ^= s3;
-
-      AESCore.$encryptLE(block32, xkey32);
-
-      j = i >>> 2;
-      output32[j + 0] = block32[0];
-      output32[j + 1] = block32[1];
-      output32[j + 2] = block32[2];
-      output32[j + 3] = block32[3];
-
-      i += 16;
-      pos = 0;
-    }
-
-    if (pos != 0) {
-      throw StateError('Invalid input size');
-    }
-
-    if (i == m) {
-      return output;
-    } else {
-      return output.sublist(0, i);
-    }
+  /// Returns the [message] padded and encrypted, chained from the [iv].
+  ///
+  /// Throws [ArgumentError] if the [iv] is not 16 bytes, [StateError] if
+  /// the [padding] adds no pad and the [message] is not a whole number of
+  /// 16-byte blocks, and [StateError] after [AES.dispose].
+  Uint8List encrypt(List<int> message, {required List<int> iv}) {
+    _aes._check();
+    return _encryptFrom(message, _chain(iv));
   }
 
-  @override
-  Stream<Uint8List> bind(Stream<List<int>> stream) async* {
-    int i;
-    int pos = 0;
-    int h0, h1, h2, h3;
-    int s0, s1, s2, s3;
-
-    final pending = Uint8List(16);
-    final block32 = Uint32List(4); // 128-bit
-    final iv32 = Uint32List.view(iv.buffer);
-    final key32 = Uint32List.view(key.buffer);
-    final block = Uint8List.view(block32.buffer);
-    final xkey32 = AESCore.$expandEncryptionKey(key32);
-    final pending32 = Uint32List.view(pending.buffer);
-
-    s0 = iv32[0];
-    s1 = iv32[1];
-    s2 = iv32[2];
-    s3 = iv32[3];
-
-    await for (final chunk in stream) {
-      for (i = 0; i < chunk.length; ++i) {
-        pending[pos++] = chunk[i];
-        if (pos == 16) {
-          h0 = pending32[0];
-          h1 = pending32[1];
-          h2 = pending32[2];
-          h3 = pending32[3];
-
-          block32[0] = h0 ^ s0;
-          block32[1] = h1 ^ s1;
-          block32[2] = h2 ^ s2;
-          block32[3] = h3 ^ s3;
-          AESCore.$encryptLE(block32, xkey32);
-          s0 = block32[0] ^ h0;
-          s1 = block32[1] ^ h1;
-          s2 = block32[2] ^ h2;
-          s3 = block32[3] ^ h3;
-
-          yield block.sublist(0);
-          pos = 0;
-        }
-      }
-    }
-
-    for (i = 0; i < pos; ++i) {
-      block[i] = pending[i];
-    }
-    if (padding.pad(block, pos)) {
-      block32[0] ^= s0;
-      block32[1] ^= s1;
-      block32[2] ^= s2;
-      block32[3] ^= s3;
-      AESCore.$encryptLE(block32, xkey32);
-      yield block.sublist(0);
-      pos = 0;
-    }
-
-    if (pos != 0) {
-      throw StateError('Invalid input size');
-    }
+  /// Returns the [cipherText] decrypted, chained from the [iv], without its
+  /// pad.
+  ///
+  /// Throws [ArgumentError] if the [iv] is not 16 bytes, [StateError] if
+  /// the [cipherText] is not a whole number of 16-byte blocks, or its pad
+  /// is wrong, and [StateError] after [AES.dispose].
+  Uint8List decrypt(List<int> cipherText, {required List<int> iv}) {
+    _aes._check();
+    return _decryptFrom(cipherText, _chain(iv));
   }
-}
 
-/// Provides decryption for AES cipher in PCBC mode.
-final class AESInPCBCModeDecrypt extends StreamCipher with SaltedCipher {
-  @override
-  String get name => "AES#decrypt/PCBC/${padding.name}";
+  /// Encodes the [text] with the [encoding], UTF-8 by default, then does
+  /// what [encrypt] does.
+  Uint8List encryptString(
+    String text, {
+    required List<int> iv,
+    Charset encoding = Codecs.utf8,
+  }) =>
+      encrypt(encoding.encode(text), iv: iv);
 
-  /// Key for the cipher
-  final Uint8List key;
+  /// Does what [decrypt] does, then decodes the message with the
+  /// [encoding], UTF-8 by default.
+  String decryptString(
+    List<int> cipherText, {
+    required List<int> iv,
+    Charset encoding = Codecs.utf8,
+  }) =>
+      encoding.decode(decrypt(cipherText, iv: iv));
 
-  @override
-  final Uint8List iv;
+  /// Returns a converter that does what [encrypt] does with the [iv]. In a
+  /// stream, each input chunk gives the whole blocks it completes, and the
+  /// padded last block comes when the stream ends.
+  ///
+  /// The converter encrypts one message: a second use throws [StateError],
+  /// as encrypting two messages with one IV would show where they start
+  /// the same.
+  ///
+  /// Throws [ArgumentError] if the [iv] is not 16 bytes, and [StateError]
+  /// after [AES.dispose], and so does a stream that is still running when
+  /// it is called, at its next chunk.
+  Converter<List<int>, Uint8List> encryptor({required List<int> iv}) {
+    _aes._check();
+    final chain = _chain(iv);
+    return CipherConverter(
+      (message) => _encryptFrom(message, chain),
+      (output) => _AESPCBCEncryptSink(_aes, padding, chain, output),
+      once: 'IV',
+    );
+  }
 
-  /// Padding scheme for the output message
-  final Padding padding;
+  /// Returns a converter that does what [decrypt] does with the [iv]. In a
+  /// stream, each input chunk gives the whole blocks it completes, except
+  /// the last block, which comes without its pad when the stream ends.
+  ///
+  /// The converter can be used again: each message starts from the [iv].
+  ///
+  /// Throws [ArgumentError] if the [iv] is not 16 bytes, and [StateError]
+  /// after [AES.dispose], and so does a stream that is still running when
+  /// it is called, at its next chunk.
+  Converter<List<int>, Uint8List> decryptor({required List<int> iv}) {
+    _aes._decryption();
+    final chain = _chain(iv);
+    return CipherConverter(
+      (cipherText) => _decryptFrom(cipherText, Uint32List.fromList(chain)),
+      (output) => _AESPCBCDecryptSink(
+        _aes,
+        padding,
+        Uint32List.fromList(chain),
+        output,
+      ),
+    );
+  }
 
-  const AESInPCBCModeDecrypt(
-    this.key,
-    this.iv, [
-    this.padding = Padding.pkcs7,
-  ]);
+  /// Returns a copy of the 16-byte [iv] as four little-endian words, in a
+  /// list of its own.
+  static Uint32List _chain(List<int> iv) {
+    if (iv.length != 16) {
+      lengthError('iv', iv.length, const {16});
+    }
+    final chain = Uint32List(4);
+    copyBytes(Uint8List.view(chain.buffer), 0, iv, 0, 16);
+    return chain;
+  }
 
-  @override
-  Uint8List convert(List<int> message) {
-    int i, j;
-    int s0, s1, s2, s3;
-    int t0, t1, t2, t3;
-    int n = message.length;
-    final input32 = toUint32Words(message);
+  Uint8List _encryptFrom(List<int> message, Uint32List chain) {
+    final rk = _aes._encryption();
+    final output = padMessage(message, padding, 16);
+    _encrypt(rk, Uint32List.view(output.buffer), chain);
+    return output;
+  }
 
-    final output = Uint8List(n);
-    final block32 = Uint32List(4); // 128-bit
-    final iv32 = Uint32List.view(iv.buffer);
-    final key32 = Uint32List.view(key.buffer);
-    final output32 = Uint32List.view(output.buffer);
-    final xkey32 = AESCore.$expandDecryptionKey(key32);
-
+  Uint8List _decryptFrom(List<int> cipherText, Uint32List chain) {
+    final rk = _aes._decryption();
+    final n = cipherText.length;
     if ((n & 15) != 0) {
-      throw StateError('Invalid input size');
+      inputSizeError();
     }
+    final output = toUint8List(cipherText);
+    _decrypt(rk, Uint32List.view(output.buffer), chain);
+    return padding.unpad(output, n, 16);
+  }
 
-    s0 = iv32[0];
-    s1 = iv32[1];
-    s2 = iv32[2];
-    s3 = iv32[3];
+  /// Encrypts the blocks of [words] in place with the round keys [rk],
+  /// chained from the four little-endian words of [chain], which end as the
+  /// last plaintext block XOR its ciphertext block.
+  static void _encrypt(Uint32List rk, Uint32List words, Uint32List chain) {
+    // each block is encrypted in a list of its own, so that [words] is read
+    // and written once per word
+    final b = Uint32List(4);
+    int s0 = chain[0];
+    int s1 = chain[1];
+    int s2 = chain[2];
+    int s3 = chain[3];
+    int h0, h1, h2, h3;
+    for (int i = 0; i < words.length; i += 4) {
+      h0 = words[i];
+      h1 = words[i + 1];
+      h2 = words[i + 2];
+      h3 = words[i + 3];
+      b[0] = h0 ^ s0;
+      b[1] = h1 ^ s1;
+      b[2] = h2 ^ s2;
+      b[3] = h3 ^ s3;
+      AESCore.$encryptAt(b, 0, rk);
+      words[i] = b[0];
+      words[i + 1] = b[1];
+      words[i + 2] = b[2];
+      words[i + 3] = b[3];
+      s0 = b[0] ^ h0;
+      s1 = b[1] ^ h1;
+      s2 = b[2] ^ h2;
+      s3 = b[3] ^ h3;
+    }
+    chain[0] = s0;
+    chain[1] = s1;
+    chain[2] = s2;
+    chain[3] = s3;
+  }
 
-    // process 16-byte blocks
-    for (i = 0; i + 16 <= n; i += 16) {
-      t0 = block32[0] = input32[(i >>> 2) + 0];
-      t1 = block32[1] = input32[(i >>> 2) + 1];
-      t2 = block32[2] = input32[(i >>> 2) + 2];
-      t3 = block32[3] = input32[(i >>> 2) + 3];
-
-      AESCore.$decryptLE(block32, xkey32);
-
-      s0 ^= block32[0];
-      s1 ^= block32[1];
-      s2 ^= block32[2];
-      s3 ^= block32[3];
-
-      j = i >>> 2;
-      output32[j + 0] = s0;
-      output32[j + 1] = s1;
-      output32[j + 2] = s2;
-      output32[j + 3] = s3;
-
+  /// Decrypts the blocks of [words] in place with the round keys [rk],
+  /// chained from the four little-endian words of [chain], which end as the
+  /// last plaintext block XOR its ciphertext block.
+  static void _decrypt(Uint32List rk, Uint32List words, Uint32List chain) {
+    final b = Uint32List(4);
+    int s0 = chain[0];
+    int s1 = chain[1];
+    int s2 = chain[2];
+    int s3 = chain[3];
+    int t0, t1, t2, t3;
+    for (int i = 0; i < words.length; i += 4) {
+      b[0] = t0 = words[i];
+      b[1] = t1 = words[i + 1];
+      b[2] = t2 = words[i + 2];
+      b[3] = t3 = words[i + 3];
+      AESCore.$decryptAt(b, 0, rk);
+      s0 ^= b[0];
+      s1 ^= b[1];
+      s2 ^= b[2];
+      s3 ^= b[3];
+      words[i] = s0;
+      words[i + 1] = s1;
+      words[i + 2] = s2;
+      words[i + 3] = s3;
       s0 ^= t0;
       s1 ^= t1;
       s2 ^= t2;
       s3 ^= t3;
     }
-
-    return padding.unpad(output, n, 16);
-  }
-
-  @override
-  Stream<Uint8List> bind(Stream<List<int>> stream) async* {
-    int i;
-    int pos = 0;
-    int s0, s1, s2, s3;
-    int t0, t1, t2, t3;
-    Uint8List? lastBlock;
-
-    final pending = Uint8List(16);
-    final block32 = Uint32List(4); // 128-bit
-    final iv32 = Uint32List.view(iv.buffer);
-    final key32 = Uint32List.view(key.buffer);
-    final xkey32 = AESCore.$expandDecryptionKey(key32);
-    final pending32 = Uint32List.view(pending.buffer);
-
-    s0 = iv32[0];
-    s1 = iv32[1];
-    s2 = iv32[2];
-    s3 = iv32[3];
-
-    await for (final chunk in stream) {
-      for (i = 0; i < chunk.length; ++i) {
-        pending[pos++] = chunk[i];
-        if (pos == 16) {
-          if (lastBlock != null) {
-            yield lastBlock;
-          }
-
-          t0 = block32[0] = pending32[0];
-          t1 = block32[1] = pending32[1];
-          t2 = block32[2] = pending32[2];
-          t3 = block32[3] = pending32[3];
-          AESCore.$decryptLE(block32, xkey32);
-          s0 ^= block32[0];
-          s1 ^= block32[1];
-          s2 ^= block32[2];
-          s3 ^= block32[3];
-
-          lastBlock = Uint8List(16);
-          final out32 = Uint32List.view(lastBlock.buffer);
-          out32[0] = s0;
-          out32[1] = s1;
-          out32[2] = s2;
-          out32[3] = s3;
-
-          s0 ^= t0;
-          s1 ^= t1;
-          s2 ^= t2;
-          s3 ^= t3;
-          pos = 0;
-        }
-      }
-    }
-
-    if (pos != 0) {
-      throw StateError('Invalid input size');
-    }
-
-    if (lastBlock != null) {
-      yield padding.unpad(lastBlock);
-    }
+    chain[0] = s0;
+    chain[1] = s1;
+    chain[2] = s2;
+    chain[3] = s3;
   }
 }
 
-/// Provides encryption and decryption for AES cipher in PCBC mode.
-final class AESInPCBCMode extends StreamCipherPair with SaltedCipher {
-  @override
-  String get name => "AES/PCBC/${padding.name}";
+/// One message through [AESPCBC.encryptor] in chunks.
+final class _AESPCBCEncryptSink extends BlockEncryptSink {
+  _AESPCBCEncryptSink(
+    this._aes,
+    Padding padding,
+    this._chain,
+    Sink<Uint8List> output,
+  )   : _rk = _aes._encryption(),
+        super(padding, 16, output);
+
+  final AES _aes;
+  final Uint32List _rk;
+  final Uint32List _chain;
 
   @override
-  final AESInPCBCModeEncrypt encryptor;
+  void $check() => _aes._check();
 
   @override
-  final AESInPCBCModeDecrypt decryptor;
+  void $run(Uint32List words) => AESPCBC._encrypt(_rk, words, _chain);
+}
 
-  const AESInPCBCMode._({
-    required this.encryptor,
-    required this.decryptor,
-  });
+/// One message through [AESPCBC.decryptor] in chunks.
+final class _AESPCBCDecryptSink extends BlockDecryptSink {
+  _AESPCBCDecryptSink(
+    this._aes,
+    Padding padding,
+    this._chain,
+    Sink<Uint8List> output,
+  )   : _rk = _aes._decryption(),
+        super(padding, 16, output);
+
+  final AES _aes;
+  final Uint32List _rk;
+  final Uint32List _chain;
 
   @override
-  Uint8List get iv => encryptor.iv;
+  void $check() => _aes._check();
 
-  /// Creates AES cipher in PCBC mode.
-  ///
-  /// Parameters:
-  /// - [key] The key for encryption and decryption
-  /// - [iv] 128-bit random initialization vector or salt
-  /// - [padding] The padding scheme for the messages
-  factory AESInPCBCMode(
-    List<int> key, {
-    List<int>? iv,
-    Padding padding = Padding.pkcs7,
-  }) {
-    if (key.length != 16 && key.length != 24 && key.length != 32) {
-      throw StateError('Key must be 16, 24, or 32 bytes');
-    }
-    iv ??= randomBytes(16);
-    if (iv.length != 16) {
-      throw StateError('IV must be exactly 16-bytes');
-    }
-    final iv8 = toUint8List(iv);
-    final key8 = toUint8List(key);
-    return AESInPCBCMode._(
-      encryptor: AESInPCBCModeEncrypt(key8, iv8, padding),
-      decryptor: AESInPCBCModeDecrypt(key8, iv8, padding),
-    );
-  }
-
-  /// Padding scheme for the messages
-  Padding get padding => encryptor.padding;
+  @override
+  void $run(Uint32List words) => AESPCBC._decrypt(_rk, words, _chain);
 }

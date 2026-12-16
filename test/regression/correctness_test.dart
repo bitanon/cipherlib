@@ -17,13 +17,20 @@ class P {
   String toString() => _internal.map((x) => '$x').join('/');
 }
 
-/// A mode that takes an IV in each call, called with one IV, for messages
-/// up to [maxLength] bytes.
+/// A mode that takes an IV or a tweak in each call, called with one, for
+/// messages of [minLength] to [maxLength] bytes.
 class WithIV {
-  const WithIV(this.name, this.encrypt, this.decrypt, {this.maxLength});
+  const WithIV(
+    this.name,
+    this.encrypt,
+    this.decrypt, {
+    this.minLength = 0,
+    this.maxLength,
+  });
   final String name;
   final Uint8List Function(List<int> message) encrypt;
   final Uint8List Function(List<int> cipherText) decrypt;
+  final int minLength;
   final int? maxLength;
 }
 
@@ -162,8 +169,14 @@ void main() {
   // ------------------------------------------------------------
   for (final p in paddingList) {
     for (final k in [16, 24, 32]) {
+      final cbc = AES(R(k)).cbc(padding: p);
+      final iv = R(16);
       ciphers.addAll({
-        P([k, p.name]): AES(R(k), p).cbc(R(16)),
+        P([k, p.name]): WithIV(
+          cbc.name,
+          (m) => cbc.encrypt(m, iv: iv),
+          (c) => cbc.decrypt(c, iv: iv),
+        ),
       });
     }
   }
@@ -208,7 +221,7 @@ void main() {
   for (final p in paddingList) {
     for (final k in [16, 24, 32]) {
       ciphers.addAll({
-        P([k, p.name]): AES(R(k), p).ecb(),
+        P([k, p.name]): AES(R(k)).ecb(padding: p),
       });
     }
   }
@@ -233,9 +246,20 @@ void main() {
   // ------------------------------------------------------------
   for (final p in paddingList) {
     for (final k in [16, 24, 32]) {
+      final ige = AES(R(k)).ige(padding: p);
+      final iv16 = R(16);
+      final iv32 = R(32);
       ciphers.addAll({
-        P([k, 16, p.name]): AES(R(k), p).ige(R(16)),
-        P([k, 32, p.name]): AES(R(k), p).ige(R(32)),
+        P([k, 16, p.name]): WithIV(
+          ige.name,
+          (m) => ige.encrypt(m, iv: iv16),
+          (c) => ige.decrypt(c, iv: iv16),
+        ),
+        P([k, 32, p.name]): WithIV(
+          ige.name,
+          (m) => ige.encrypt(m, iv: iv32),
+          (c) => ige.decrypt(c, iv: iv32),
+        ),
       });
     }
   }
@@ -254,8 +278,14 @@ void main() {
   // ------------------------------------------------------------
   for (final p in paddingList) {
     for (final k in [16, 24, 32]) {
+      final pcbc = AES(R(k)).pcbc(padding: p);
+      final iv = R(16);
       ciphers.addAll({
-        P([k, p.name]): AES(R(k), p).pcbc(R(16)),
+        P([k, p.name]): WithIV(
+          pcbc.name,
+          (m) => pcbc.encrypt(m, iv: iv),
+          (c) => pcbc.decrypt(c, iv: iv),
+        ),
       });
     }
   }
@@ -263,8 +293,16 @@ void main() {
   // AES-XTS
   // ------------------------------------------------------------
   for (final k in [32, 64]) {
+    final xts = AES.xts(R(k));
+    final tweak = R(16);
     ciphers.addAll({
-      P([k, 16]): AES(R(k), Padding.none).xts(R(16)),
+      P([k, 16]): WithIV(
+        xts.name,
+        (m) => xts.encrypt(m, tweak: tweak),
+        (c) => xts.decrypt(c, tweak: tweak),
+        // a unit is at least one block
+        minLength: 16,
+      ),
     });
   }
   // ------------------------------------------------------------
@@ -355,13 +393,11 @@ void main() {
       Uint8List encrypted, decrypted;
       test('encrypt <-> decrypt: ${cipher.name}: ${entry.key}', () {
         for (final message in messages) {
-          if (cipher is AESInXTSMode && message.length < 16) {
-            continue;
-          }
           // a CTR counter of c bits takes up to 2^c blocks
           if (cipher is WithIV &&
-              cipher.maxLength != null &&
-              message.length > cipher.maxLength!) {
+              (message.length < cipher.minLength ||
+                  (cipher.maxLength != null &&
+                      message.length > cipher.maxLength!))) {
             continue;
           }
           // RFC 3610 limits the message size to 2^(8 * (15 - nonce length))
@@ -372,6 +408,7 @@ void main() {
           }
           if (cipher is CipherPair ||
               cipher is XOR ||
+              cipher is AESECB ||
               cipher is BlowfishECB ||
               cipher is TwofishECB ||
               cipher is WithIV) {

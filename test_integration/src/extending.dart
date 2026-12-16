@@ -9,41 +9,10 @@ import 'harness.dart';
 
 /// User-defined types on cipherlib's open classes and primitives.
 Future<void> extending() async {
-  section('Extending: block primitives');
-  _aesPrimitives();
-
   section('Extending: user-defined types');
   await _customPadding();
   await _customMode();
   _customKem();
-}
-
-/// One AES block through `AESCore`: the little-endian entry points match
-/// the big-endian ones on byte-swapped words, and ECB without padding.
-void _aesPrimitives() {
-  final key = bytes(32);
-  final block = bytes(16, 2);
-  final rk = AESCore.$expandEncryptionKey(Uint32List.view(key.buffer));
-
-  final le = Uint32List.fromList(Uint32List.view(block.buffer));
-  AESCore.$encryptLE(le, rk);
-  check(r'AESCore.$encryptLE == ECB', Uint8List.view(le.buffer),
-      AES.noPadding(key).ecb().encrypt(block));
-
-  final be = Uint32List.fromList(
-      Uint32List.view(block.buffer).map(AESCore.$swap32).toList());
-  AESCore.$encrypt(be, rk);
-  check(r'AESCore.$encrypt == $encryptLE (swapped)',
-      be.map(AESCore.$swap32).toList(), le.toList());
-
-  final dk = AESCore.$expandDecryptionKey(Uint32List.view(key.buffer));
-  final back = Uint32List.fromList(le);
-  AESCore.$decryptLE(back, dk);
-  check(r'AESCore.$decryptLE', Uint8List.view(back.buffer), block);
-  final backBe = Uint32List.fromList(be);
-  AESCore.$decrypt(backBe, dk);
-  check(r'AESCore.$decrypt', backBe.map(AESCore.$swap32).toList(),
-      Uint32List.view(block.buffer).toList());
 }
 
 /// Trailing bit complement padding: fill with 0x00 if the last data bit is
@@ -77,7 +46,19 @@ class TrailingBitPadding extends Padding {
 
 Future<void> _customPadding() async {
   const padding = TrailingBitPadding();
-  await pairApi('AES/CBC/TBC', AES(bytes(32), padding).cbc(bytes(16)), data);
+  final cbc = AES(bytes(32)).cbc(padding: padding);
+  final iv = bytes(16);
+  await modeApi(
+    'AES/CBC/TBC',
+    data,
+    name: cbc.name,
+    encrypt: (m) => cbc.encrypt(m, iv: iv),
+    decrypt: (c) => cbc.decrypt(c, iv: iv),
+    encryptor: () => cbc.encryptor(iv: iv),
+    decryptor: () => cbc.decryptor(iv: iv),
+    encryptString: (t) => cbc.encryptString(t, iv: iv),
+    decryptString: (c) => cbc.decryptString(c, iv: iv),
+  );
   final ecb = Twofish(bytes(16)).ecb(padding: padding);
   await modeApi(
     'Twofish/ECB/TBC',
@@ -92,14 +73,13 @@ Future<void> _customPadding() async {
   );
 }
 
-/// A user-defined mode: AES in a 128-bit counter mode built from the
-/// `AESCore` primitive, as a stream cipher pair with a random IV.
+/// A user-defined mode: AES in a 128-bit counter mode built from AES in
+/// ECB mode without padding, as a stream cipher pair with a random IV.
 class AesCounter128 extends StreamCipher with SaltedCipher {
   AesCounter128(List<int> key, this.iv)
-      : _rk = AESCore.$expandEncryptionKey(
-            Uint32List.view(Uint8List.fromList(key).buffer));
+      : _ecb = AES(key).ecb(padding: Padding.none);
 
-  final Uint32List _rk;
+  final AESECB _ecb;
 
   @override
   final Uint8List iv;
@@ -111,12 +91,10 @@ class AesCounter128 extends StreamCipher with SaltedCipher {
   Uint8List convert(List<int> message) {
     final out = Uint8List.fromList(message);
     final counter = Uint8List.fromList(iv);
-    final stream32 = Uint32List(4);
-    final stream = Uint8List.view(stream32.buffer);
+    var stream = Uint8List(16);
     for (var i = 0; i < out.length; i++) {
       if (i & 15 == 0) {
-        stream.setAll(0, counter);
-        AESCore.$encryptLE(stream32, _rk);
+        stream = _ecb.encrypt(counter);
         for (var j = 15; j >= 0 && ++counter[j] == 0; j--) {}
       }
       out[i] ^= stream[i & 15];

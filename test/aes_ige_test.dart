@@ -12,181 +12,204 @@ import 'utils.dart';
 
 void main() {
   final key = Uint8List(32);
-  final iv = Uint8List(16);
+  final iv = Uint8List(32);
   final input = Uint8List(64);
   group('AES-IGE parameters', () {
     test("name is correct", () {
-      expect(AES.noPadding(key).ige(iv).name, "AES/IGE/NoPadding");
-      expect(AES.ansi(key).ige(iv).name, "AES/IGE/ANSI");
-      expect(AES.byte(key).ige(iv).name, "AES/IGE/Byte");
-      expect(AES.pkcs7(key).ige(iv).name, "AES/IGE/PKCS7");
+      expect(AES(key).ige(padding: Padding.none).name, "AES/IGE/NoPadding");
+      expect(AES(key).ige(padding: Padding.ansi).name, "AES/IGE/ANSI");
+      expect(AES(key).ige(padding: Padding.byte).name, "AES/IGE/Byte");
+      expect(AES(key).ige().name, "AES/IGE/PKCS7");
     });
 
     test("padding is correct", () {
-      expect(AES.noPadding(key).ige(iv).padding, Padding.none);
-      expect(AES.ansi(key).ige(iv).padding, Padding.ansi);
-      expect(AES.byte(key).ige(iv).padding, Padding.byte);
-      expect(AES.pkcs7(key).ige(iv).padding, Padding.pkcs7);
+      expect(AES(key).ige(padding: Padding.none).padding, Padding.none);
+      expect(AES(key).ige(padding: Padding.ansi).padding, Padding.ansi);
+      expect(AES(key).ige(padding: Padding.byte).padding, Padding.byte);
+      expect(AES(key).ige().padding, Padding.pkcs7);
     });
 
-    test("accepts null IV", () {
-      expect(() => AESInIGEMode(key).encrypt(input), returnsNormally);
+    test("takes the IV in each call", () {
+      expect(() => AES(key).ige().encrypt(input, iv: iv), returnsNormally);
     });
+  });
 
-    test("encryptor name is correct", () {
-      expect(AES.noPadding(key).ige(iv).encryptor.name,
-          "AES#encrypt/IGE/NoPadding");
-      expect(AES.ansi(key).ige(iv).encryptor.name, "AES#encrypt/IGE/ANSI");
-      expect(AES.byte(key).ige(iv).encryptor.name, "AES#encrypt/IGE/Byte");
-      expect(AES.pkcs7(key).ige(iv).encryptor.name, "AES#encrypt/IGE/PKCS7");
+  // https://github.com/openssl/openssl/blob/master/test/igetest.c
+  // The 32-byte IV is the ciphertext block before the first block, then the
+  // plaintext block before it.
+  group('AES-IGE known answers: OpenSSL igetest.c', () {
+    group('test vector 0', () {
+      var key = fromHex('000102030405060708090a0b0c0d0e0f');
+      var iv = fromHex(
+        '000102030405060708090a0b0c0d0e0f'
+        '101112131415161718191a1b1c1d1e1f',
+      );
+      var plain = Uint8List(32);
+      var cipher = fromHex(
+        '1a8519a6557be652e9da8e43da4ef445'
+        '3cf456b4ca488aa383c79c98b34797cb',
+      );
+      var aes = AES(key).ige(padding: Padding.none);
+      test('encrypt', () {
+        var actual = aes.encrypt(plain, iv: iv);
+        expect(toHex(actual), equals(toHex(cipher)));
+      });
+      test('decrypt', () {
+        var reverse = aes.decrypt(cipher, iv: iv);
+        expect(toHex(reverse), equals(toHex(plain)));
+      });
     });
-
-    test("decryptor name is correct", () {
-      expect(AES.noPadding(key).ige(iv).decryptor.name,
-          "AES#decrypt/IGE/NoPadding");
-      expect(AES.ansi(key).ige(iv).decryptor.name, "AES#decrypt/IGE/ANSI");
-      expect(AES.byte(key).ige(iv).decryptor.name, "AES#decrypt/IGE/Byte");
-      expect(AES.pkcs7(key).ige(iv).decryptor.name, "AES#decrypt/IGE/PKCS7");
+    // OpenSSL runs this one as a decryption: its input is the ciphertext
+    group('test vector 1', () {
+      var key = fromHex('5468697320697320616e20696d706c65');
+      var iv = fromHex(
+        '6d656e746174696f6e206f6620494745'
+        '206d6f646520666f72204f70656e5353',
+      );
+      var cipher = fromHex(
+        '4c2e204c6574277320686f70652042656e'
+        '20676f74206974207269676874210a',
+      );
+      var plain = fromHex(
+        '99706487a1cde613bc6de0b6f24b1c7a'
+        'a448c8b9c3403e3467a8cad89340f53b',
+      );
+      var aes = AES(key).ige(padding: Padding.none);
+      test('encrypt', () {
+        var actual = aes.encrypt(plain, iv: iv);
+        expect(toHex(actual), equals(toHex(cipher)));
+      });
+      test('decrypt', () {
+        var reverse = aes.decrypt(cipher, iv: iv);
+        expect(toHex(reverse), equals(toHex(plain)));
+      });
     });
   });
 
   group('AES-IGE empty message', () {
-    var aes = AES.noPadding(Uint8List(32)).ige(Uint8List(32));
+    var aes = AES(Uint8List(32)).ige(padding: Padding.none);
     test('encrypt', () {
-      var actual = aes.encrypt([]);
+      var actual = aes.encrypt([], iv: Uint8List(32));
       expect(toHex(actual), equals(toHex([])));
     });
     test('decrypt', () {
-      var reverse = aes.decrypt([]);
+      var reverse = aes.decrypt([], iv: Uint8List(32));
       expect(toHex(reverse), equals(toHex([])));
     });
   });
 
-  group('AES-IGE paths agree', () {
-    test('reset iv', () {
-      var iv = randomBytes(32);
-      var key = randomBytes(24);
-      var aes = AES(key).ige(iv);
-      for (int j = 0; j < 100; j++) {
-        aes.resetIV();
+  group('AES-IGE 16-byte IV', () {
+    test('is the ciphertext block before the first, after a zero block', () {
+      var aes = AES(randomBytes(16)).ige();
+      var iv = randomBytes(16);
+      var full = [...iv, ...Uint8List(16)];
+      for (int j = 0; j < 50; j++) {
         var inp = randomBytes(j);
-        var cipher = aes.encrypt(inp);
-        var plain = aes.decrypt(cipher);
+        var cipher = aes.encrypt(inp, iv: iv);
+        expect(cipher, equals(aes.encrypt(inp, iv: full)),
+            reason: '[size: $j]');
+        expect(aes.decrypt(cipher, iv: iv), equals(inp), reason: '[size: $j]');
+      }
+    });
+  });
+
+  group('AES-IGE paths agree', () {
+    test('a new IV for each message', () {
+      var key = randomBytes(24);
+      var aes = AES(key).ige();
+      for (int j = 0; j < 100; j++) {
+        var iv = randomBytes(32);
+        var inp = randomBytes(j);
+        var cipher = aes.encrypt(inp, iv: iv);
+        var plain = aes.decrypt(cipher, iv: iv);
         expect(toHex(plain), equals(toHex(inp)), reason: '[size: $j]');
       }
     });
 
-    test('encryptor bind matches convert with chunked input', () async {
+    test('encryptor stream matches encrypt with chunked input', () async {
       final key = randomBytes(32);
       final iv = randomBytes(32);
       final plain = randomBytes(47);
-      final aes = AES.pkcs7(key).ige(iv);
-      final chunked = <List<int>>[
-        plain.sublist(0, 5),
-        plain.sublist(5, 22),
-        plain.sublist(22, 39),
-        plain.sublist(39),
-      ];
+      final aes = AES(key).ige();
+      final actual =
+          await joined(aes.encryptor(iv: iv), chunked(plain, [5, 17, 17, 8]));
 
-      final actual = await aes.encryptor
-          .bind(Stream<List<int>>.fromIterable(chunked))
-          .expand((x) => x)
-          .toList();
-
-      expect(actual, equals(aes.encrypt(plain)));
+      expect(actual, equals(aes.encrypt(plain, iv: iv)));
     });
 
-    test('decryptor bind matches convert with chunked input', () async {
+    test('decryptor stream matches decrypt with chunked input', () async {
       final key = randomBytes(32);
       final iv = randomBytes(32);
       final plain = randomBytes(47);
-      final aes = AES.pkcs7(key).ige(iv);
-      final cipher = aes.encrypt(plain);
-      final chunked = <List<int>>[
-        cipher.sublist(0, 3),
-        cipher.sublist(3, 21),
-        cipher.sublist(21, 41),
-        cipher.sublist(41),
-      ];
+      final aes = AES(key).ige();
+      final cipher = aes.encrypt(plain, iv: iv);
+      final actual =
+          await joined(aes.decryptor(iv: iv), chunked(cipher, [3, 18, 20, 7]));
 
-      final actual = await aes.decryptor
-          .bind(Stream<List<int>>.fromIterable(chunked))
-          .expand((x) => x)
-          .toList();
-
-      expect(actual, equals(aes.decrypt(cipher)));
+      expect(actual, equals(aes.decrypt(cipher, iv: iv)));
       expect(actual, equals(plain));
     });
 
-    test('encryptor bind throws on incomplete final block with no padding',
+    test('encryptor stream throws on incomplete final block with no padding',
         () async {
-      final aes = AES.noPadding(Uint8List(32)).ige(Uint8List(32));
-      expect(
-        aes.encryptor
-            .bind(Stream<List<int>>.fromIterable([
-              [1, 2, 3],
-              [4, 5],
-            ]))
-            .drain<void>(),
+      final aes = AES(Uint8List(32)).ige(padding: Padding.none);
+      await expectLater(
+        joined(aes.encryptor(iv: Uint8List(32)), [
+          [1, 2, 3],
+          [4, 5],
+        ]),
         throwsWith<StateError>('Bad state: Invalid input size'),
       );
     });
 
-    test('decryptor bind throws on incomplete ciphertext block', () async {
-      final aes = AES.pkcs7(Uint8List(32)).ige(Uint8List(32));
-      expect(
-        aes.decryptor
-            .bind(Stream<List<int>>.fromIterable([
-              [1, 2, 3],
-              [4, 5],
-            ]))
-            .drain<void>(),
+    test('decryptor stream throws on incomplete ciphertext block', () async {
+      final aes = AES(Uint8List(32)).ige();
+      await expectLater(
+        joined(aes.decryptor(iv: Uint8List(32)), [
+          [1, 2, 3],
+          [4, 5],
+        ]),
         throwsWith<StateError>('Bad state: Invalid input size'),
       );
     });
 
-    test('input types agree: AES(Uint8List(16)).ige(Uint8List(32)).encrypt(b)',
-        () {
+    test('input types agree: AES(Uint8List(16)).ige().encrypt(b, iv: iv)', () {
       expectInputTypesAgree(
-          (b) => AES(Uint8List(16)).ige(Uint8List(32)).encrypt(b));
+          (b) => AES(Uint8List(16)).ige().encrypt(b, iv: Uint8List(32)));
     });
   });
 
   group('AES-IGE rejection', () {
-    test('throws error on invalid key size', () {
-      expect(() => AESInIGEMode(Uint8List(15)).encrypt(input),
-          throwsWith<StateError>('Bad state: Key must be 16, 24, or 32 bytes'));
-      expect(() => AESInIGEMode(Uint8List(17)).encrypt(input),
-          throwsWith<StateError>('Bad state: Key must be 16, 24, or 32 bytes'));
-      expect(() => AESInIGEMode(Uint8List(23)).encrypt(input),
-          throwsWith<StateError>('Bad state: Key must be 16, 24, or 32 bytes'));
-      expect(() => AESInIGEMode(Uint8List(25)).encrypt(input),
-          throwsWith<StateError>('Bad state: Key must be 16, 24, or 32 bytes'));
-      expect(() => AESInIGEMode(Uint8List(31)).encrypt(input),
-          throwsWith<StateError>('Bad state: Key must be 16, 24, or 32 bytes'));
-      expect(() => AESInIGEMode(Uint8List(33)).encrypt(input),
-          throwsWith<StateError>('Bad state: Key must be 16, 24, or 32 bytes'));
-    });
-
     test('throws error on invalid input size', () {
-      var aes = AES.noPadding(Uint8List(16)).ige(Uint8List(32));
-      expect(() => aes.encrypt(Uint8List(10)),
+      var aes = AES(Uint8List(16)).ige(padding: Padding.none);
+      var iv = Uint8List(32);
+      expect(() => aes.encrypt(Uint8List(10), iv: iv),
           throwsWith<StateError>('Bad state: Invalid input size'));
-      expect(() => aes.decrypt(Uint8List(10)),
+      expect(() => aes.decrypt(Uint8List(10), iv: iv),
           throwsWith<StateError>('Bad state: Invalid input size'));
-      expect(() => aes.encrypt(Uint8List(17)),
+      expect(() => aes.encrypt(Uint8List(17), iv: iv),
           throwsWith<StateError>('Bad state: Invalid input size'));
-      expect(() => aes.decrypt(Uint8List(17)),
+      expect(() => aes.decrypt(Uint8List(17), iv: iv),
           throwsWith<StateError>('Bad state: Invalid input size'));
     });
 
-    test('throws error on invalid salt size', () {
+    test('IV must be 16 or 32 bytes', () {
       var aes = AES(Uint8List(16));
-      expect(() => aes.ige(Uint8List(0)).decrypt([0]),
-          throwsWith<StateError>('Bad state: IV must be 16 or 32-bytes'));
-      expect(() => aes.ige(Uint8List(15)).encrypt([0]),
-          throwsWith<StateError>('Bad state: IV must be 16 or 32-bytes'));
-      expect(aes.ige(Uint8List(16)).encrypt([]).length, 16);
+      const message = 'Invalid argument (iv): length must be one of [16, 32]';
+      for (int i = 0; i < 40; ++i) {
+        if (i == 16 || i == 32) {
+          expect(() => aes.ige().encrypt([], iv: Uint8List(i)), returnsNormally,
+              reason: 'length: $i');
+          continue;
+        }
+        expect(() => aes.ige().encrypt([0], iv: Uint8List(i)),
+            throwsWith<ArgumentError>('$message bytes: $i'),
+            reason: 'length: $i');
+        expect(() => aes.ige().decrypt([0], iv: Uint8List(i)),
+            throwsWith<ArgumentError>('$message bytes: $i'),
+            reason: 'length: $i');
+      }
+      expect(aes.ige().encrypt([], iv: Uint8List(16)).length, 16);
     });
   });
 }

@@ -17,12 +17,15 @@ new algorithm without spec-sourced vectors must not be merged (AGENTS.md §0).
 2. **Shape** — decide the base class now:
    - Keystream/XOR symmetric (encrypt == decrypt): `StreamCipher` bound to
      one nonce. Model: `ChaCha20`.
-   - Encrypt ≠ decrypt: `CipherPair`/`StreamCipherPair` with separate
-     `...Encrypt`/`...Decrypt` ciphers. Model: `AESInCBCMode`.
+   - Encrypt ≠ decrypt: a mode class that takes the IV in each call, with
+     an `encryptor()`/`decryptor()` converter per direction whose sinks
+     extend `BlockEncryptSink`/`BlockDecryptSink`. Model: `AESCBC`.
    - Authenticated: a keyed facade over a private `AEADCore`. Model:
      `ChaCha20Poly1305`.
-   - New AES block mode: one file in `lib/src/algorithms/aes_modes/`, a
-     factory method on the `AES` class in `lib/src/aes.dart`. Model: `cbc.dart`.
+   - New AES block mode: one `part` file in
+     `lib/src/algorithms/aes_modes/`, listed in `lib/src/aes.dart`, with a
+     method on the `AES` class there that shares its round keys. Model:
+     `cbc.dart`.
 3. **KAT source** — where the known-answer vectors come from. Preferred, in
    order: the defining RFC/NIST spec itself → Project Wycheproof → libsodium
    test suite → golang/crypto test vectors. Record the URL; it goes into a
@@ -135,7 +138,8 @@ House rules that apply here (from AGENTS.md §3.3, §4):
 
    Naming: top-level function is lowercase-run-together (`xchacha20poly1305`
    style). `show` lists alphabetical (`combinators_ordering` lint). AES modes
-   skip this step — they get a factory method on `AES` instead.
+   skip this step: they get a method on `AES` instead, and their class goes
+   in the `show` list of `aes.dart` in `lib/src/cipherlib_base.dart`.
 
 2. Add `export '<name>.dart';` to `lib/src/cipherlib_base.dart`, keeping the
    export list alphabetical.

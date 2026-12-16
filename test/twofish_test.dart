@@ -2,7 +2,7 @@
 // All rights reserved. Check LICENSE file for details.
 
 import 'dart:async';
-import 'dart:convert' show ChunkedConversionSink, Converter;
+import 'dart:convert' show ChunkedConversionSink;
 import 'dart:typed_data';
 
 import 'package:cipherlib/cipherlib.dart';
@@ -13,32 +13,6 @@ import 'package:test/test.dart';
 import 'utils.dart';
 
 import 'fixtures/twofish_vectors.dart';
-
-/// [message] cut into chunks of the [sizes], used in turn
-List<List<int>> chunked(List<int> message, List<int> sizes) {
-  final chunks = <List<int>>[];
-  for (int i = 0, k = 0; i < message.length; ++k) {
-    final end = i + sizes[k % sizes.length];
-    final stop = end < message.length ? end : message.length;
-    chunks.add(message.sublist(i, stop));
-    i = stop;
-  }
-  return chunks;
-}
-
-/// [chunks] through [converter] as a stream, one list per output chunk
-Future<List<Uint8List>> transform(
-  Converter<List<int>, Uint8List> converter,
-  List<List<int>> chunks,
-) =>
-    Stream<List<int>>.fromIterable(chunks).transform(converter).toList();
-
-/// [chunks] through [converter] as a stream, joined
-Future<List<int>> joined(
-  Converter<List<int>, Uint8List> converter,
-  List<List<int>> chunks,
-) async =>
-    (await transform(converter, chunks)).expand<int>((c) => c).toList();
 
 void main() {
   final key = Uint8List(32);

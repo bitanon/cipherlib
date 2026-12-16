@@ -66,14 +66,21 @@ void copyBytes(Uint8List target, int at, List<int> source, int start, int end) {
 @pragma('dart2js:tryInline')
 Uint8List validateLength(String name, List<int> key, Set<int> allowedSizes) {
   if (!allowedSizes.contains(key.length)) {
-    final sizes = allowedSizes.toList();
-    sizes.sort((a, b) => a - b);
-    final text = sizes.length == 1
-        ? '${sizes[0]} bytes'
-        : 'one of [${sizes.join(', ')}] bytes';
-    throw ArgumentError.value(key.length, name, 'length must be $text');
+    lengthError(name, key.length, allowedSizes);
   }
   return toUint8List(key);
+}
+
+/// Throws the [ArgumentError] of [validateLength] for a list [name] of
+/// [length] elements, which is not one of the [allowedSizes].
+@pragma('vm:never-inline')
+Never lengthError(String name, int length, Set<int> allowedSizes) {
+  final sizes = allowedSizes.toList();
+  sizes.sort((a, b) => a - b);
+  final text = sizes.length == 1
+      ? '${sizes[0]} bytes'
+      : 'one of [${sizes.join(', ')}] bytes';
+  throw ArgumentError.value(length, name, 'length must be $text');
 }
 
 /// Returns the whole 32-bit little-endian words of [data], reading each

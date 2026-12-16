@@ -42,6 +42,13 @@ void main() {
   final iv16 = fromHex('f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff');
   final iv32 = Uint8List.fromList([...iv16, ...iv16.reversed]);
 
+  final aes = AES(key16);
+  final aesEcb = aes.ecb(padding: Padding.none);
+  final aesCbc = aes.cbc(padding: Padding.none);
+  final aesPcbc = aes.pcbc(padding: Padding.none);
+  final aesIge = aes.ige(padding: Padding.none);
+  final xts = AES.xts(key32);
+
   final blowfish = Blowfish(key16);
   final bfEcb = blowfish.ecb(padding: Padding.none);
   final bfCbc = blowfish.cbc(padding: Padding.none);
@@ -53,13 +60,25 @@ void main() {
   final tfCtr = twofish.ctr();
 
   final modes = <String, Mode>{
-    'AES/ECB': Mode.pair(AES.noPadding(key16).ecb()),
-    'AES/CBC': Mode.pair(AES.noPadding(key16).cbc(iv16)),
-    'AES/PCBC': Mode.pair(AES.noPadding(key16).pcbc(iv16)),
-    'AES/IGE': Mode.pair(AES.noPadding(key16).ige(iv32)),
-    'AES/CTR': Mode.pair(AES.noPadding(key16).ctr(iv16)),
-    'AES/XTS': Mode.pair(AES.noPadding(key32).xts(iv16)),
-    'AES/GCM': Mode.pair(AES.noPadding(key16).gcm(iv16.sublist(0, 12))),
+    'AES/ECB': Mode(aesEcb.encrypt, aesEcb.decrypt),
+    'AES/CBC': Mode(
+      (m) => aesCbc.encrypt(m, iv: iv16),
+      (c) => aesCbc.decrypt(c, iv: iv16),
+    ),
+    'AES/PCBC': Mode(
+      (m) => aesPcbc.encrypt(m, iv: iv16),
+      (c) => aesPcbc.decrypt(c, iv: iv16),
+    ),
+    'AES/IGE': Mode(
+      (m) => aesIge.encrypt(m, iv: iv32),
+      (c) => aesIge.decrypt(c, iv: iv32),
+    ),
+    'AES/CTR': Mode.pair(AES(key16).ctr(iv16)),
+    'AES/XTS': Mode(
+      (m) => xts.encrypt(m, tweak: iv16),
+      (c) => xts.decrypt(c, tweak: iv16),
+    ),
+    'AES/GCM': Mode.pair(AES(key16).gcm(iv16.sublist(0, 12))),
     'Blowfish/ECB': Mode(bfEcb.encrypt, bfEcb.decrypt),
     'Blowfish/CBC': Mode(
       (m) => bfCbc.encrypt(m, iv: iv8),
@@ -139,22 +158,51 @@ void main() {
 
   // The last, partial block is written byte by byte into a view of the
   // 32-bit state, where dart2wasm once kept the bits above the low byte.
+  final aesEcbPadded = aes.ecb();
+  final aesCbcPadded = aes.cbc();
+  final aesPcbcPadded = aes.pcbc();
+  final aesIgePadded = aes.ige();
   final bfEcbPadded = blowfish.ecb();
   final bfCbcPadded = blowfish.cbc();
   final tfEcbPadded = twofish.ecb();
   final tfCbcPadded = twofish.cbc();
 
   final padded = <String, Mode>{
-    'AES/ECB': Mode.pair(AES(key16).ecb()),
-    'AES/CBC': Mode.pair(AES(key16).cbc(iv16)),
-    'AES/PCBC': Mode.pair(AES(key16).pcbc(iv16)),
-    'AES/IGE': Mode.pair(AES(key16).ige(iv32)),
-    'AES/CTR': Mode.pair(AES.noPadding(key16).ctr(iv16)),
-    'AES/CFB8': Mode.pair(AES.noPadding(key16).cfb8(iv16)),
-    'AES/OFB8': Mode.pair(AES.noPadding(key16).ofb8(iv16)),
-    'AES/XTS': Mode.pair(AES.noPadding(key32).xts(iv16)),
-    'AES/GCM': Mode.pair(AES.noPadding(key16).gcm(iv16.sublist(0, 12))),
-    'AES/CCM': Mode.pair(AES.noPadding(key16).ccm(iv16.sublist(0, 12))),
+    'AES/ECB': Mode(
+      aesEcbPadded.encrypt,
+      aesEcbPadded.decrypt,
+      aesEcbPadded.encryptor,
+      aesEcbPadded.decryptor,
+    ),
+    'AES/CBC': Mode(
+      (m) => aesCbcPadded.encrypt(m, iv: iv16),
+      (c) => aesCbcPadded.decrypt(c, iv: iv16),
+      () => aesCbcPadded.encryptor(iv: iv16),
+      () => aesCbcPadded.decryptor(iv: iv16),
+    ),
+    'AES/PCBC': Mode(
+      (m) => aesPcbcPadded.encrypt(m, iv: iv16),
+      (c) => aesPcbcPadded.decrypt(c, iv: iv16),
+      () => aesPcbcPadded.encryptor(iv: iv16),
+      () => aesPcbcPadded.decryptor(iv: iv16),
+    ),
+    'AES/IGE': Mode(
+      (m) => aesIgePadded.encrypt(m, iv: iv32),
+      (c) => aesIgePadded.decrypt(c, iv: iv32),
+      () => aesIgePadded.encryptor(iv: iv32),
+      () => aesIgePadded.decryptor(iv: iv32),
+    ),
+    'AES/CTR': Mode.pair(AES(key16).ctr(iv16)),
+    'AES/CFB8': Mode.pair(AES(key16).cfb8(iv16)),
+    'AES/OFB8': Mode.pair(AES(key16).ofb8(iv16)),
+    'AES/XTS': Mode(
+      (m) => xts.encrypt(m, tweak: iv16),
+      (c) => xts.decrypt(c, tweak: iv16),
+      () => xts.encryptor(tweak: iv16),
+      () => xts.decryptor(tweak: iv16),
+    ),
+    'AES/GCM': Mode.pair(AES(key16).gcm(iv16.sublist(0, 12))),
+    'AES/CCM': Mode.pair(AES(key16).ccm(iv16.sublist(0, 12))),
     'Blowfish/ECB': Mode(
       bfEcbPadded.encrypt,
       bfEcbPadded.decrypt,

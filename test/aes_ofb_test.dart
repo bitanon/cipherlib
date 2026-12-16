@@ -167,7 +167,7 @@ void main() {
       var iv = Uint8List(16);
       var plain = 'A not very secret message'.codeUnits;
       var cipher = fromBase64('tEUQSPkqjLK6MZkW7O9DuhzVOQWbL5OPWg==');
-      var aes = AES.pkcs7(key).ofb(iv);
+      var aes = AES(key).ofb(iv);
       test('encrypt', () {
         var actual = aes.encrypt(plain);
         expect(toHex(actual), equals(toHex(cipher)));
@@ -182,7 +182,7 @@ void main() {
       var iv = Uint8List(16);
       var plain = 'A not very secret message'.codeUnits;
       var cipher = fromBase64('umoiqsbvbhRFB+FVYdGju6c2xItTtn1qmA==');
-      var aes = AES.pkcs7(key).ofb(iv);
+      var aes = AES(key).ofb(iv);
       test('encrypt', () {
         var actual = aes.encrypt(plain);
         expect(toHex(actual), equals(toHex(cipher)));
@@ -197,7 +197,7 @@ void main() {
       var plain = 'A not very secret message'.codeUnits;
       var iv = Uint8List(16);
       var cipher = fromBase64('gQOajlfwdgmrSB/mIVYUl6vcinEjJLLfdQ==');
-      var aes = AES.pkcs7(key).ofb(iv);
+      var aes = AES(key).ofb(iv);
       test('encrypt', () {
         var actual = aes.encrypt(plain);
         expect(toHex(actual), equals(toHex(cipher)));

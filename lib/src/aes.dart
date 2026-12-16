@@ -1,29 +1,35 @@
 // Copyright (c) 2024, Sudipto Chandra
 // All rights reserved. Check LICENSE file for details.
 
-import 'algorithms/aes_modes/cbc.dart';
+import 'dart:convert' show Converter;
+import 'dart:typed_data';
+
+import 'package:hashlib/codecs.dart' show Charset, Codecs;
+
 import 'algorithms/aes_modes/ccm.dart';
 import 'algorithms/aes_modes/cfb.dart';
 import 'algorithms/aes_modes/ctr.dart';
-import 'algorithms/aes_modes/ecb.dart';
 import 'algorithms/aes_modes/gcm.dart';
-import 'algorithms/aes_modes/ige.dart';
 import 'algorithms/aes_modes/ofb.dart';
-import 'algorithms/aes_modes/pcbc.dart';
-import 'algorithms/aes_modes/xts.dart';
 import 'algorithms/padding.dart';
+import 'core/aes.dart';
+import 'core/cipher.dart'
+    show
+        BlockDecryptSink,
+        BlockEncryptSink,
+        CipherConverter,
+        CipherSink,
+        disposedError,
+        inputSizeError,
+        padMessage;
+import 'utils/typed_data.dart';
+import 'utils/wipe.dart';
 
-export 'algorithms/aes_modes/cbc.dart';
-export 'algorithms/aes_modes/ccm.dart';
-export 'algorithms/aes_modes/cfb.dart';
-export 'algorithms/aes_modes/ctr.dart';
-export 'algorithms/aes_modes/ecb.dart';
-export 'algorithms/aes_modes/gcm.dart';
-export 'algorithms/aes_modes/ige.dart';
-export 'algorithms/aes_modes/ofb.dart';
-export 'algorithms/aes_modes/pcbc.dart';
-export 'algorithms/aes_modes/xts.dart';
-export 'core/aes.dart';
+part 'algorithms/aes_modes/cbc.dart';
+part 'algorithms/aes_modes/ecb.dart';
+part 'algorithms/aes_modes/ige.dart';
+part 'algorithms/aes_modes/pcbc.dart';
+part 'algorithms/aes_modes/xts.dart';
 
 /// AES (Advanced Encryption Standard) is a symmetric encryption algorithm used
 /// for securing data. It operates on fixed-size blocks of data (128 bits) using
@@ -35,35 +41,104 @@ export 'core/aes.dart';
 ///
 /// AES is known for its high speed and strong security, making it suitable for
 /// various applications,including data protection in software and hardware.
+///
+/// ```dart
+/// final aes = AES(key);
+/// final cbc = aes.cbc();
+/// final cipherText = cbc.encrypt(message, iv: iv);
+/// final plainText = cbc.decrypt(cipherText, iv: iv);
+/// aes.dispose();
+/// ```
+///
+/// The round keys are computed once, when the object is made, and every mode
+/// made from it shares them; the round keys for decryption are made on the
+/// first decryption. [dispose] zeroes them.
+///
+/// This implementation is based on **[NIST FIPS 197-upd1][nist]**.
+///
+/// [nist]: https://doi.org/10.6028/NIST.FIPS.197-upd1
 final class AES {
-  /// The key for encryption and decryption
-  final List<int> key;
+  const AES._(this._state, this._enc, this._dec);
 
-  /// The padding scheme for the messages
-  final Padding padding;
+  /// Byte [_disposed], which [dispose] sets to 1; byte [_ready], set to 1
+  /// once [_dec] holds the round keys for decryption; two unused bytes; then
+  /// a copy of the key, for the modes that do not take their IV per call
+  /// yet.
+  final Uint8List _state;
 
-  /// Creates an AES algorithm instance with the [key], where the length of
-  /// the key must be either 16, 24, or 32-bytes. An additional [padding]
-  /// parameter can be configured for modes that requires a padding scheme.
-  const AES(
-    this.key, [
-    this.padding = Padding.pkcs7,
-  ]);
+  /// The round keys for encryption.
+  final Uint32List _enc;
 
-  /// Creates AES instances with [Padding.none]
-  factory AES.noPadding(List<int> key) => AES(key, Padding.none);
+  /// The round keys for decryption, all zero until the first decryption.
+  final Uint32List _dec;
 
-  /// Creates AES instances with [Padding.byte]
-  factory AES.byte(List<int> key) => AES(key, Padding.byte);
+  static const int _disposed = 0;
+  static const int _ready = 1;
 
-  /// Creates AES instances with [Padding.ansi]
-  factory AES.ansi(List<int> key) => AES(key, Padding.ansi);
+  /// Creates an AES cipher with the [key] of 16, 24 or 32 bytes (128, 192
+  /// or 256 bits), each element taken as its low 8 bits. The round keys are
+  /// computed from it here.
+  ///
+  /// Throws [ArgumentError] if [key] is not 16, 24 or 32 bytes long.
+  factory AES(List<int> key) {
+    final n = key.length;
+    if (n != 16 && n != 24 && n != 32) {
+      lengthError('key', n, const {16, 24, 32});
+    }
+    return AES._from(key, 0, n);
+  }
 
-  /// Creates AES instances with [Padding.pkcs7]
-  factory AES.pkcs7(List<int> key) => AES(key, Padding.pkcs7);
+  /// Creates an AES cipher with the [n] bytes of [key] from [start], copied
+  /// once, into the state.
+  factory AES._from(List<int> key, int start, int n) {
+    final state = Uint8List(4 + n);
+    copyBytes(state, 4, key, start, start + n);
+    final enc = AESCore.$expandEncryptionKey(
+      Uint32List.view(state.buffer, 4, n >>> 2),
+    );
+    return AES._(state, enc, Uint32List(enc.length));
+  }
+
+  /// Throws a [StateError] after [dispose].
+  @pragma('vm:prefer-inline')
+  void _check() {
+    if (_state[_disposed] != 0) {
+      disposedError();
+    }
+  }
+
+  /// Returns the round keys for encryption, or throws after [dispose].
+  @pragma('vm:prefer-inline')
+  Uint32List _encryption() {
+    _check();
+    return _enc;
+  }
+
+  /// Returns the round keys for decryption, made on the first call, or
+  /// throws after [dispose].
+  @pragma('vm:prefer-inline')
+  Uint32List _decryption() {
+    final state = _state;
+    if (state[_disposed] != 0) {
+      disposedError();
+    }
+    if (state[_ready] == 0) {
+      AESCore.$decryptionKey(_enc, _dec);
+      state[_ready] = 1;
+    }
+    return _dec;
+  }
+
+  /// Returns the key, or throws after [dispose].
+  @pragma('vm:prefer-inline')
+  Uint8List _key() {
+    _check();
+    return Uint8List.sublistView(_state, 4);
+  }
 
   /// The Electronic Codeblock (ECB) mode encrypts each block of plaintext
-  /// independently using the same key.
+  /// independently using the same key, with the [padding] on the last
+  /// block.
   ///
   /// **Not Recommended: It is vulnerable to pattern analysis.**
   ///
@@ -78,21 +153,22 @@ final class AES {
   /// PT ---> [AES] ---> CT
   /// ```
   ///
+  /// Throws [StateError] after [dispose].
+  ///
   /// [spec]: https://csrc.nist.gov/pubs/sp/800/38/a/final
-  AESInECBMode ecb() => AESInECBMode(key, padding);
+  AESECB ecb({Padding padding = Padding.pkcs7}) {
+    _check();
+    return AESECB._(this, padding);
+  }
 
   /// The Cipher Block Chaining (CBC) mode chains together blocks of plaintext
   /// by XORing each block with the previous ciphertext block before encryption.
-  /// An initialization vector (IV) is used for the first block to ensure unique
-  /// encryption. CBC mode provides better security than ECB but requires
-  /// sequential processing.
+  /// An initialization vector (IV), given to each call, is used for the first
+  /// block to ensure unique encryption. The [padding] fills the last block.
   ///
   /// This implementation follows the specification from [(NIST SP 800-38A) -
   /// Recommendation for Block Cipher Modes of Operation: Methods and
   /// Techniques][spec].
-  ///
-  /// Parameters:
-  /// - [iv] (initialization vector) is the random 16-byte salt.
   ///
   /// ```
   ///           IV        (Key)
@@ -106,12 +182,13 @@ final class AES {
   /// PT2 ---> (XOR) ---> [AES] ---> CT2
   /// ```
   ///
+  /// Throws [StateError] after [dispose].
+  ///
   /// [spec]: https://csrc.nist.gov/pubs/sp/800/38/a/final
-  AESInCBCMode cbc(List<int> iv) => AESInCBCMode(
-        key,
-        iv: iv,
-        padding: padding,
-      );
+  AESCBC cbc({Padding padding = Padding.pkcs7}) {
+    _check();
+    return AESCBC._(this, padding);
+  }
 
   /// The Counter (CTR) mode converts a block cipher into a stream cipher by
   /// encrypting a counter value with a nonce. The resulting keystream is then
@@ -143,7 +220,7 @@ final class AES {
   ///
   /// [spec]: https://csrc.nist.gov/pubs/sp/800/38/a/final
   AESInCTRMode ctr(List<int> iv, [int counterBits = 64]) =>
-      AESInCTRMode(key, iv, counterBits);
+      AESInCTRMode(_key(), iv, counterBits);
 
   /// The CFB (Cipher Feedback) mode turns a block cipher into a
   /// self-synchronizing stream cipher. It uses the previous ciphertext block as
@@ -179,7 +256,7 @@ final class AES {
     int sbyte = 16,
   ]) =>
       AESInCFBMode(
-        key,
+        _key(),
         iv: iv,
         sbyte: sbyte,
       );
@@ -225,7 +302,7 @@ final class AES {
     int sbyte = 16,
   ]) =>
       AESInOFBMode(
-        key,
+        _key(),
         iv: iv,
         sbyte: sbyte,
       );
@@ -242,10 +319,9 @@ final class AES {
   /// The Propagating Cipher Block Chaining (PCBC) mode is a variant of CBC that
   /// propagates changes to both the plaintext and the ciphertext, making it
   /// more resilient to certain attacks. It is not as commonly used as other
-  /// modes but can provide additional security in some scenarios.
-  ///
-  /// Parameters:
-  /// - [iv] (initialization vector) is the random 16-byte salt.
+  /// modes but can provide additional security in some scenarios. An
+  /// initialization vector (IV) is given to each call, and the [padding]
+  /// fills the last block.
   ///
   /// ```
   ///           IV        (Key)
@@ -259,11 +335,12 @@ final class AES {
   ///            v          v
   /// PT2 ---> (XOR) ---> [AES] ---> CT2
   /// ```
-  AESInPCBCMode pcbc(List<int> iv) => AESInPCBCMode(
-        key,
-        iv: iv,
-        padding: padding,
-      );
+  ///
+  /// Throws [StateError] after [dispose].
+  AESPCBC pcbc({Padding padding = Padding.pkcs7}) {
+    _check();
+    return AESPCBC._(this, padding);
+  }
 
   /// The Galois Counter Mode (GCM) is an advanced mode of operation for block
   /// ciphers that combines the counter mode of encryption with Galois field
@@ -291,7 +368,7 @@ final class AES {
     int tagSize = 16,
   }) =>
       AESInGCMMode(
-        key,
+        _key(),
         iv: iv,
         aad: aad,
         tagSize: tagSize,
@@ -320,7 +397,7 @@ final class AES {
     int tagSize = 16,
   }) =>
       AESInCCMMode(
-        key,
+        _key(),
         iv: iv,
         aad: aad,
         tagSize: tagSize,
@@ -332,10 +409,8 @@ final class AES {
   ///
   /// Error propagation is designed so that a single-bit error in the ciphertext
   /// affects all subsequent blocks during decryption. It is possible due to the
-  /// usage of unique Initialization Vector (IV) for each pass.
-  ///
-  /// Parameters:
-  /// - [iv] (initialization vector) is the random 16-byte salt.
+  /// usage of unique Initialization Vector (IV) for each pass. The IV is
+  /// given to each call, and the [padding] fills the last block.
   ///
   /// ```
   ///  +----------------------------------------------+
@@ -351,32 +426,61 @@ final class AES {
   /// PT2 ---> (XOR) ---> [AES] ---> (XOR) ---> CT2
   /// ```
   ///
+  /// Throws [StateError] after [dispose].
+  ///
   /// [spec]: https://csrc.nist.gov/pubs/sp/800/38/a/final
-  AESInIGEMode ige(List<int> iv) => AESInIGEMode(
-        key,
-        iv: iv,
-        padding: padding,
-      );
+  AESIGE ige({Padding padding = Padding.pkcs7}) {
+    _check();
+    return AESIGE._(this, padding);
+  }
 
   /// The XTS or XEX (XOR-Encrypt-XOR) Tweakable Block Cipher with Ciphertext
   /// Stealing mode is a disk encryption mode of operation for cryptographic
   /// block ciphers. _It is designed specifically for encrypting data stored on
   /// block-oriented storage devices_.
   ///
-  /// This mode combines the advantages of [ecb] and [cbc] while avoiding their
-  /// weaknesses, making it well-suited for disk encryption.
+  /// The [key] of 32 or 64 bytes holds two AES-128 or AES-256 keys: the first
+  /// half encrypts the data, and the second half the tweak. The two halves
+  /// must differ, or the tweak would be encrypted under the data key. IEEE
+  /// 1619 defines XTS for AES-128 and AES-256 only, so a 48-byte key is
+  /// refused.
   ///
   /// This implementation follows the specification from [1619-2018 - IEEE
   /// Standard for Cryptographic Protection of Data on Block-Oriented Storage
   /// Devices][spec].
   ///
-  /// Parameters:
-  /// - [tweak] The initial tweak value (16-bytes). If you want to use the
-  ///   sector value please use [AESInXTSMode.fromSector].
-  ///
-  /// The [key] is divided in two equal parts for the XTS mode, and first part
-  /// is used as the sector key, second part as the cipher key.
+  /// Throws [ArgumentError] if the [key] is not 32 or 64 bytes long, or its
+  /// halves are equal.
   ///
   /// [spec]: https://ieeexplore.ieee.org/document/8637988
-  AESInXTSMode xts(List<int> tweak) => AESInXTSMode(key, tweak);
+  static AESXTS xts(List<int> key) {
+    final n = key.length;
+    if (n != 32 && n != 64) {
+      lengthError('key', n, const {32, 64});
+    }
+    final mid = n >>> 1;
+    // Compared in full whatever the bytes, so the time taken says nothing
+    // about where the halves differ.
+    int diff = 0;
+    for (int i = 0; i < mid; ++i) {
+      diff |= (key[i] ^ key[mid + i]) & 0xFF;
+    }
+    if (diff == 0) {
+      throw ArgumentError('The two halves of the key must differ', 'key');
+    }
+    return AESXTS._(AES._from(key, 0, mid), AES._from(key, mid, mid));
+  }
+
+  /// Zeroes the round keys and the key. Every later call on this object, or
+  /// on a mode or converter made from it, throws a [StateError], and so does
+  /// a stream that is still running, at its next chunk.
+  ///
+  /// A CTR, CFB, OFB, GCM or CCM mode made before keeps its own copy of the
+  /// key, and keeps working.
+  void dispose() {
+    wipe(_enc);
+    wipe(_dec);
+    wipe(_state);
+    _state[_disposed] = 1;
+  }
 }

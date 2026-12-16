@@ -166,15 +166,21 @@ void main() {
 
   group('AES-CCM rejection', () {
     test('key must be 16, 24, or 32 bytes', () {
-      expect(() => AES(Uint8List(0)).ccm(nonce),
-          throwsWith<StateError>('Bad state: Key must be 16, 24, or 32 bytes'));
-      expect(() => AES(Uint8List(15)).ccm(nonce),
-          throwsWith<StateError>('Bad state: Key must be 16, 24, or 32 bytes'));
+      expect(
+          () => AES(Uint8List(0)).ccm(nonce),
+          throwsWith<ArgumentError>(
+              'Invalid argument (key): length must be one of [16, 24, 32] bytes: 0'));
+      expect(
+          () => AES(Uint8List(15)).ccm(nonce),
+          throwsWith<ArgumentError>(
+              'Invalid argument (key): length must be one of [16, 24, 32] bytes: 15'));
       expect(() => AES(Uint8List(16)).ccm(nonce), returnsNormally);
       expect(() => AES(Uint8List(24)).ccm(nonce), returnsNormally);
       expect(() => AES(Uint8List(32)).ccm(nonce), returnsNormally);
-      expect(() => AES(Uint8List(33)).ccm(nonce),
-          throwsWith<StateError>('Bad state: Key must be 16, 24, or 32 bytes'));
+      expect(
+          () => AES(Uint8List(33)).ccm(nonce),
+          throwsWith<ArgumentError>(
+              'Invalid argument (key): length must be one of [16, 24, 32] bytes: 33'));
     });
 
     test('nonce must be between 7 and 13 bytes', () {

@@ -24,9 +24,9 @@ class CipherlibBenchmark extends SyncBenchmark {
 
   @override
   Object? run() {
-    final aes = AES.pkcs7(key).ige(iv);
-    final encrypted = aes.encrypt(input);
-    return aes.decrypt(encrypted);
+    final aes = AES(key).ige();
+    final encrypted = aes.encrypt(input, iv: iv);
+    return aes.decrypt(encrypted, iv: iv);
   }
 }
 

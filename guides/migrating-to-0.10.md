@@ -97,7 +97,8 @@ Their constructors are private: make them from `AES`, `Blowfish` or
 | `mode.resetIV()`                          | `randomBytes(n)` for the next call, `n` being the mode's IV size  |
 | `mode.name`                               | `mode.name`                                                       |
 
-ECB takes no IV. XTS takes `tweak:` or `sector:` in place of `iv:`.
+ECB takes no IV. XTS takes `tweak:` or `sector:`, exactly one of them, in
+place of `iv:`.
 
 `encryptString` and `decryptString` take an `encoding:` from
 `package:cipherlib/codecs.dart`, `Charset.utf8` by default. To read text that
@@ -232,8 +233,9 @@ final out = bytes
 The limits are 2^36 - 32 bytes for GCM, 2^36 bytes for GCM-SIV, and
 2^38 - 64 bytes for the IETF ChaCha20-Poly1305 and XChaCha20-Poly1305. A
 CCM message may be 2^(8 * (15 - nonceSize)) - 1 bytes long. CTR stops after
-2^counterBits blocks, and the raw ChaCha20, XChaCha20, Salsa20 and XSalsa20
-stop before their counter wraps.
+2^counterBits blocks, an XTS data unit after 2^20 blocks (16 MiB), and the
+raw ChaCha20, XChaCha20, Salsa20 and XSalsa20 stop before their counter
+wraps.
 
 Bad input to the unauthenticated modes keeps its 0.9 errors:
 `StateError('Invalid input size')` and `StateError('Invalid padding')`. A
@@ -257,8 +259,9 @@ an 8-byte nonce is too short to pick at random.
 With the same key, nonce or IV and options, 0.10 decrypts what 0.9
 encrypted with:
 
-- every AES, Blowfish and Twofish mode, except XTS with a 48-byte key and
-  Blowfish with a key under 4 bytes;
+- every AES, Blowfish and Twofish mode, except XTS with a 48-byte key, a
+  key with two equal halves or a data unit over 16 MiB, and Blowfish with
+  a key under 4 bytes;
 - AES-GCM with a tag of 12 to 16 bytes, and AES-CCM;
 - ChaCha20-Poly1305 with a 32-byte key and a 12-byte nonce, and
   XChaCha20-Poly1305 with a 32-byte key and a 24-byte nonce, when you gave

@@ -3,7 +3,7 @@
 
 import 'dart:typed_data';
 
-import 'package:cipherlib/cipherlib.dart' as cipher;
+import 'package:cipherlib/src/core/aes.dart' show AESCore;
 import 'package:cryptography/cryptography.dart' as crypto;
 import 'package:cryptography/src/dart/aes_impl.dart';
 import 'package:microbench/microbench.dart';
@@ -21,7 +21,7 @@ class CipherlibBenchmark extends SyncBenchmark {
   @override
   Object? run() {
     final key32 = Uint32List.view(key.buffer);
-    return cipher.AESCore.$expandDecryptionKey(key32);
+    return AESCore.$expandDecryptionKey(key32);
   }
 }
 

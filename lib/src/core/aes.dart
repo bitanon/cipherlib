@@ -345,11 +345,63 @@ abstract class AESCore {
     box[3] = $swap32(box[3]);
   }
 
+  /// Encrypts the block at words [k] to `k + 3` of [x] in place, each a
+  /// little-endian word, as the buffer of a byte list holds them.
+  ///
+  /// Pass a plain list, never a view: on the VM, one caller with a view
+  /// makes this slower for every caller.
+  ///
+  /// Parameters:
+  /// - [x] : the blocks as 32-bit little-endian words
+  /// - [k] : the index of the block's first word
+  /// - [rk] : expanded key for encryption as 32-bit words
+  static void $encryptAt(Uint32List x, int k, Uint32List rk) {
+    int p, n, s0, s1, s2, s3, t0, t1, t2, t3;
+    n = rk.length - 4;
+    // s = AddRoundKey(block)
+    s0 = $swap32(x[k]) ^ rk[0];
+    s1 = $swap32(x[k + 1]) ^ rk[1];
+    s2 = $swap32(x[k + 2]) ^ rk[2];
+    s3 = $swap32(x[k + 3]) ^ rk[3];
+    // Rounds: s = AddRoundKey(MixColumns(ShiftRows(SubTypes(s))))
+    // The first round, then two per pass: 9, 11 or 13 in all.
+    t0 = _byteMix(s0, s1, s2, s3) ^ rk[4];
+    t1 = _byteMix(s1, s2, s3, s0) ^ rk[5];
+    t2 = _byteMix(s2, s3, s0, s1) ^ rk[6];
+    t3 = _byteMix(s3, s0, s1, s2) ^ rk[7];
+    for (p = 8; p < n; p += 8) {
+      s0 = _byteMix(t0, t1, t2, t3) ^ rk[p];
+      s1 = _byteMix(t1, t2, t3, t0) ^ rk[p + 1];
+      s2 = _byteMix(t2, t3, t0, t1) ^ rk[p + 2];
+      s3 = _byteMix(t3, t0, t1, t2) ^ rk[p + 3];
+      t0 = _byteMix(s0, s1, s2, s3) ^ rk[p + 4];
+      t1 = _byteMix(s1, s2, s3, s0) ^ rk[p + 5];
+      t2 = _byteMix(s2, s3, s0, s1) ^ rk[p + 6];
+      t3 = _byteMix(s3, s0, s1, s2) ^ rk[p + 7];
+    }
+    // block = AddRoundKey(ShiftRows(SubBytes(s)))
+    x[k] = $swap32(_byteSub(t0, t1, t2, t3) ^ rk[p]);
+    x[k + 1] = $swap32(_byteSub(t1, t2, t3, t0) ^ rk[p + 1]);
+    x[k + 2] = $swap32(_byteSub(t2, t3, t0, t1) ^ rk[p + 2]);
+    x[k + 3] = $swap32(_byteSub(t3, t0, t1, t2) ^ rk[p + 3]);
+  }
+
   /// ------------------------------------------------------------
 
   /// Expands the key for AES decryption.
-  static Uint32List $expandDecryptionKey(Uint32List key) {
-    var dw = $expandEncryptionKey(key);
+  static Uint32List $expandDecryptionKey(Uint32List key) =>
+      _mixColumnsInv($expandEncryptionKey(key));
+
+  /// Fills [dw] with the round keys for decryption made from [w], the round
+  /// keys for encryption. [dw] must be as long as [w].
+  static void $decryptionKey(Uint32List w, Uint32List dw) {
+    dw.setRange(0, w.length, w);
+    _mixColumnsInv(dw);
+  }
+
+  /// Turns round keys for encryption into round keys for decryption in
+  /// place, and returns [dw].
+  static Uint32List _mixColumnsInv(Uint32List dw) {
     for (int i = 4; i + 4 < dw.length; i++) {
       dw[i] = _wordMixInv(dw[i]);
     }
@@ -409,6 +461,46 @@ abstract class AESCore {
     box[1] = $swap32(box[1]);
     box[2] = $swap32(box[2]);
     box[3] = $swap32(box[3]);
+  }
+
+  /// Decrypts the block at words [k] to `k + 3` of [x] in place, each a
+  /// little-endian word, as the buffer of a byte list holds them.
+  ///
+  /// Pass a plain list, never a view, as [$encryptAt] says.
+  ///
+  /// Parameters:
+  /// - [x] : the blocks as 32-bit little-endian words
+  /// - [k] : the index of the block's first word
+  /// - [rk] : expanded key for decryption as 32-bit words
+  static void $decryptAt(Uint32List x, int k, Uint32List rk) {
+    int n, s0, s1, s2, s3, t0, t1, t2, t3;
+    n = rk.length - 1;
+    // s = AddRoundKey(block)
+    s3 = $swap32(x[k + 3]) ^ rk[n];
+    s2 = $swap32(x[k + 2]) ^ rk[n - 1];
+    s1 = $swap32(x[k + 1]) ^ rk[n - 2];
+    s0 = $swap32(x[k]) ^ rk[n - 3];
+    // Rounds: s = InvMixColumns(AddRoundKey(InvSubBytes(InvShiftRows(s))))
+    // The first round, then two per pass: 9, 11 or 13 in all.
+    t3 = _byteMixInv(s3, s2, s1, s0) ^ rk[n - 4];
+    t2 = _byteMixInv(s2, s1, s0, s3) ^ rk[n - 5];
+    t1 = _byteMixInv(s1, s0, s3, s2) ^ rk[n - 6];
+    t0 = _byteMixInv(s0, s3, s2, s1) ^ rk[n - 7];
+    for (n -= 8; n > 4; n -= 8) {
+      s3 = _byteMixInv(t3, t2, t1, t0) ^ rk[n];
+      s2 = _byteMixInv(t2, t1, t0, t3) ^ rk[n - 1];
+      s1 = _byteMixInv(t1, t0, t3, t2) ^ rk[n - 2];
+      s0 = _byteMixInv(t0, t3, t2, t1) ^ rk[n - 3];
+      t3 = _byteMixInv(s3, s2, s1, s0) ^ rk[n - 4];
+      t2 = _byteMixInv(s2, s1, s0, s3) ^ rk[n - 5];
+      t1 = _byteMixInv(s1, s0, s3, s2) ^ rk[n - 6];
+      t0 = _byteMixInv(s0, s3, s2, s1) ^ rk[n - 7];
+    }
+    // block = AddRoundKey(InvSubBytes(InvShiftRows(s)))
+    x[k + 3] = $swap32(_byteSubInv(t3, t2, t1, t0) ^ rk[n]);
+    x[k + 2] = $swap32(_byteSubInv(t2, t1, t0, t3) ^ rk[n - 1]);
+    x[k + 1] = $swap32(_byteSubInv(t1, t0, t3, t2) ^ rk[n - 2]);
+    x[k] = $swap32(_byteSubInv(t0, t3, t2, t1) ^ rk[n - 3]);
   }
 }
 
