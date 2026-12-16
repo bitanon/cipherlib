@@ -462,6 +462,10 @@ the wrong length are rejected. Bump to hashlib `^4.2.3`.
     XChaCha20-Poly1305 to start with, as the guides do: its random 24-byte
     nonces are safe for any practical number of messages under one key.
     AES-256-GCM moves to the recipes, for where AES is required.
+  - The README's security notes add what a repeated nonce gives away in
+    each cipher, never sharing a key between a raw cipher and its AEAD, the
+    block modes' missing tag, keys in memory, and when a decrypted stream
+    is whole.
 - 📦 **Dependencies**
   - Bump `hashlib` to `^4.2.3`, which needs convertlib `^4.4.2`. Its
     re-exports (`hashlib.dart`, `codecs.dart`, `random.dart`) carry its

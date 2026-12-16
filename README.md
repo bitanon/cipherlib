@@ -224,20 +224,38 @@ generation from a 64-byte seed.
 
 ## 🔐 Security notes
 
-- **Never reuse a `(key, nonce)` pair.** For the stream ciphers and for
-  AES-CTR/GCM/CCM, encrypting two messages under the same key and nonce
-  destroys confidentiality — and for GCM/CCM it also lets an attacker forge
-  tags. Use a fresh random nonce (or a strictly increasing counter) per
-  message; XChaCha20/XSalsa20's 24-byte nonce is large enough to randomize
-  safely. AES-GCM-SIV is the exception: under a repeated nonce it reveals
-  only whether two messages are the same.
-- **AES is not constant-time.** The pure-Dart AES uses table lookups, which
-  are not guaranteed to run in constant time. Weigh the deployment environment
-  before using it where cache-timing side channels matter.
+- **Never reuse a `(key, nonce)` pair.** Two messages under one key and
+  nonce give away both messages in the stream ciphers, AES-CTR, AES-GCM,
+  AES-CCM and the Poly1305 AEADs. With AES-GCM anyone can then forge tags
+  under the key, and with the Poly1305 AEADs under that nonce. `seal` picks
+  a random nonce for every message: a 24-byte one, as in
+  XChaCha20-Poly1305, is safe for any practical number of messages, and a
+  12-byte one for about 2^32 under one key. AES-GCM-SIV is the exception:
+  under a repeated nonce it reveals only whether two messages are the same.
+  See [Nonces and limits][nonces-and-limits].
+- **Never share a key between a raw cipher and its AEAD.** Under one nonce,
+  raw ChaCha20, XChaCha20 or XSalsa20 gives out the AEAD's one-time
+  Poly1305 key and the keystream of its message.
+- **The block modes have no tag.** A change to an ECB, CBC, CTR, CFB, OFB,
+  PCBC, IGE or XTS ciphertext goes unnoticed, and CBC is a padding oracle
+  wherever an application shows its padding errors. Use an AEAD for new
+  data.
+- **AES is not constant-time.** The pure-Dart AES uses table lookups, as do
+  GHASH, POLYVAL, Blowfish and Twofish, and they are not guaranteed to run
+  in constant time. ChaCha20 and Salsa20 use none. Weigh the deployment
+  environment before using them where cache-timing side channels matter.
 - **ML-KEM timing.** The implementation follows the constant-time structure of
   the reference implementation, but Dart runtimes (JIT, AOT, dart2js) cannot
   guarantee constant-time execution. Consider the deployment environment before
   using ML-KEM in side-channel-sensitive settings.
+- **Keys in memory.** Every cipher keeps a copy of its key until
+  `dispose()` zeroes it, and each call zeroes what it made for itself. The
+  garbage collector may still leave copies, and a `String` cannot be
+  zeroed. See [Secrets in memory][secrets-and-memory].
+- **A decrypted stream is whole only at its end.** The output of `opener`
+  is whole only once the stream ends without an exception.
+  `unverifiedDecryptor` gives out bytes before it checks the tag: use none
+  of them until it ends without an exception.
 
 ## 🍳 Recipes
 
