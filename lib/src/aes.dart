@@ -8,9 +8,9 @@ import 'dart:typed_data';
 import 'package:hashlib/codecs.dart'
     show Charset, asUint8List, fromNumber, readUint32, toUint8List;
 
-import 'algorithms/aes_modes/ccm.dart';
-import 'algorithms/aes_modes/gcm.dart';
 import 'algorithms/padding.dart';
+import 'core/aead.dart' show AEAD, AuthenticationException;
+import 'core/aead_core.dart' show AEADCore, AEADMessage;
 import 'core/aes.dart';
 import 'core/block_modes.dart'
     show BlockDecryptSink, BlockEncryptSink, inputSizeError, padMessage;
@@ -19,9 +19,11 @@ import 'core/converter.dart' show CipherConverter, CipherSink;
 import 'utils/wipe.dart';
 
 part 'algorithms/aes_modes/cbc.dart';
+part 'algorithms/aes_modes/ccm.dart';
 part 'algorithms/aes_modes/cfb.dart';
 part 'algorithms/aes_modes/ctr.dart';
 part 'algorithms/aes_modes/ecb.dart';
+part 'algorithms/aes_modes/gcm.dart';
 part 'algorithms/aes_modes/ige.dart';
 part 'algorithms/aes_modes/ofb.dart';
 part 'algorithms/aes_modes/pcbc.dart';
@@ -48,18 +50,18 @@ part 'algorithms/aes_modes/xts.dart';
 ///
 /// The round keys are computed once, when the object is made, and every mode
 /// made from it shares them; the round keys for decryption are made on the
-/// first decryption. [dispose] zeroes them.
+/// first decryption, and the GHASH table of GCM by the first [gcm].
+/// [dispose] zeroes them.
 ///
 /// This implementation is based on **[NIST FIPS 197-upd1][nist]**.
 ///
 /// [nist]: https://doi.org/10.6028/NIST.FIPS.197-upd1
 final class AES {
-  const AES._(this._state, this._enc, this._dec);
+  const AES._(this._state, this._enc, this._dec, this._ghash);
 
   /// Byte [_disposed], which [dispose] sets to 1; byte [_ready], set to 1
-  /// once [_dec] holds the round keys for decryption; two unused bytes; then
-  /// a copy of the key, for the modes that do not take their IV per call
-  /// yet.
+  /// once [_dec] holds the round keys for decryption; byte [_hashed], set
+  /// to 1 once [_ghash] holds the GHASH table.
   final Uint8List _state;
 
   /// The round keys for encryption.
@@ -68,8 +70,12 @@ final class AES {
   /// The round keys for decryption, all zero until the first decryption.
   final Uint32List _dec;
 
+  /// The GHASH table of GCM, all zero until the first [gcm].
+  final Uint32List _ghash;
+
   static const int _disposed = 0;
   static const int _ready = 1;
+  static const int _hashed = 2;
 
   /// Creates an AES cipher with the [key] of 16, 24 or 32 bytes (128, 192
   /// or 256 bits), each element taken as its low 8 bits. The round keys are
@@ -84,15 +90,11 @@ final class AES {
     return AES._from(key, 0, n);
   }
 
-  /// Creates an AES cipher with the [n] bytes of [key] from [start], copied
-  /// once, into the state.
+  /// Creates an AES cipher with the [n] bytes of [key] from [start], read
+  /// straight into the round keys: no other copy of the key is made.
   factory AES._from(List<int> key, int start, int n) {
-    final state = Uint8List(4 + n);
-    state.setRange(4, 4 + n, asUint8List(key), start);
-    final enc = AESCore.$expandEncryptionKey(
-      Uint32List.view(state.buffer, 4, n >>> 2),
-    );
-    return AES._(state, enc, Uint32List(enc.length));
+    final enc = AESCore.$expandEncryptionKeyOf(key, start, n);
+    return AES._(Uint8List(3), enc, Uint32List(enc.length), Uint32List(64));
   }
 
   /// Throws a [StateError] after [dispose].
@@ -123,13 +125,6 @@ final class AES {
       state[_ready] = 1;
     }
     return _dec;
-  }
-
-  /// Returns the key, or throws after [dispose].
-  @pragma('vm:prefer-inline')
-  Uint8List _key() {
-    _check();
-    return Uint8List.sublistView(_state, 4);
   }
 
   /// The Electronic Codeblock (ECB) mode encrypts each block of plaintext
@@ -353,61 +348,66 @@ final class AES {
   /// multiplication for authentication. GCM provides both data confidentiality
   /// and authenticity, making it a widely used and highly secure mode.
   ///
+  /// Every call takes a nonce of [nonceSize] bytes, 12 by default, and
+  /// gives a tag of [tagSize] bytes, 12 to 16, 16 by default, as Go's
+  /// `crypto/cipher` allows: a shorter tag is easier to forge. A nonce of 12
+  /// bytes is the one to use; any other length is hashed into the first
+  /// counter block, as SP 800-38D says.
+  ///
+  /// The first call builds the GHASH table of the key, which this object
+  /// keeps for every [AESGCM] made from it.
+  ///
   /// This implementation follows the specification from [(NIST SP 800-38D) -
   /// Recommendation for Block Cipher Modes of Operation: Galois/Counter Mode
   /// (GCM) and GMAC][spec].
   ///
-  /// Parameters:
-  /// - [iv] (initialization vector) is the random salt of arbitrary length.
-  /// - [aad] Additional authentication data for tag generation.
-  /// - [tagSize] authentication tag size between 1 and 16 (Default: 16).
-  ///
-  /// The encryption output of this mode is combined with the ciphertext and
-  /// 128-bit message authentication tag. During decryption, the authentication
-  /// tag is checked with the generated tag. It will throw [StateError] on
-  /// verification failure or on invalid ciphertext size.
+  /// Throws [RangeError] if [nonceSize] is under 1 or [tagSize] is not 12
+  /// to 16, and [StateError] after [dispose].
   ///
   /// [spec]: https://csrc.nist.gov/pubs/sp/800/38/d/final
-  AESInGCMMode gcm(
-    List<int> iv, {
-    List<int>? aad,
-    int tagSize = 16,
-  }) =>
-      AESInGCMMode(
-        _key(),
-        iv: iv,
-        aad: aad,
-        tagSize: tagSize,
-      );
+  AESGCM gcm({int nonceSize = 12, int tagSize = 16}) {
+    final rk = _encryption();
+    if (nonceSize < 1) {
+      throw RangeError.range(nonceSize, 1, null, 'nonceSize');
+    }
+    if (tagSize < 12 || tagSize > 16) {
+      throw RangeError.range(tagSize, 12, 16, 'tagSize');
+    }
+    if (_state[_hashed] == 0) {
+      _ghashTable(rk, _ghash);
+      _state[_hashed] = 1;
+    }
+    return AESGCM._(_GCMBox(this, nonceSize, tagSize));
+  }
 
-  /// The Counter with CBC-MAC mode (CCM) combines counter mode encryption with
-  /// a CBC-MAC authentication tag. It provides confidentiality and integrity.
+  /// The Counter with CBC-MAC mode (CCM) combines counter mode encryption
+  /// with a CBC-MAC authentication tag. It provides confidentiality and
+  /// integrity.
+  ///
+  /// Every call takes a nonce of [nonceSize] bytes, 7 to 13, 12 by default,
+  /// and gives a tag of [tagSize] bytes, an even number from 4 to 16, 16 by
+  /// default. The longer the nonce, the shorter the longest message: 2^(8 *
+  /// (15 - [nonceSize])) - 1 bytes.
   ///
   /// This implementation follows the specification from
   /// [RFC 3610 - Counter with CBC-MAC (CCM)][spec].
   ///
-  /// Parameters:
-  /// - [iv] Nonce with a size between 7 and 13 bytes.
-  /// - [aad] Additional authenticated data for tag generation.
-  /// - [tagSize] Authentication tag length in bytes. It must be an even value
-  ///   between 4 and 16.
-  ///
-  /// The encryption output appends the authentication tag to ciphertext.
-  /// During decryption, the authentication tag is verified and [StateError] is
-  /// thrown when verification fails or the input is malformed.
+  /// Throws [RangeError] if [nonceSize] is not 7 to 13, [ArgumentError] if
+  /// [tagSize] is not 4, 6, 8, 10, 12, 14 or 16, and [StateError] after
+  /// [dispose].
   ///
   /// [spec]: https://datatracker.ietf.org/doc/html/rfc3610
-  AESInCCMMode ccm(
-    List<int> iv, {
-    List<int>? aad,
-    int tagSize = 16,
-  }) =>
-      AESInCCMMode(
-        _key(),
-        iv: iv,
-        aad: aad,
-        tagSize: tagSize,
-      );
+  AESCCM ccm({int nonceSize = 12, int tagSize = 16}) {
+    _check();
+    if (nonceSize < 7 || nonceSize > 13) {
+      throw RangeError.range(nonceSize, 7, 13, 'nonceSize');
+    }
+    if (tagSize < 4 || tagSize > 16 || tagSize.isOdd) {
+      throw ArgumentError.value(
+          tagSize, 'tagSize', 'must be 4, 6, 8, 10, 12, 14 or 16');
+    }
+    return AESCCM._(_CCMBox(this, nonceSize, tagSize));
+  }
 
   /// The Infinite Garble Extension (IGE) mode is specifically designed to
   /// provide error propagation, which is useful in certain cryptographic
@@ -477,15 +477,13 @@ final class AES {
     return AESXTS._(AES._from(key, 0, mid), AES._from(key, mid, mid));
   }
 
-  /// Zeroes the round keys and the key. Every later call on this object, or
-  /// on a mode or converter made from it, throws a [StateError], and so does
-  /// a stream that is still running, at its next chunk.
-  ///
-  /// A GCM or CCM mode made before keeps its own copy of the key, and keeps
-  /// working.
+  /// Zeroes the round keys and the GHASH table. Every later call on this
+  /// object, or on a mode or converter made from it, throws a [StateError],
+  /// and so does a stream that is still running, at its next chunk.
   void dispose() {
     wipe(_enc);
     wipe(_dec);
+    wipe(_ghash);
     wipe(_state);
     _state[_disposed] = 1;
   }

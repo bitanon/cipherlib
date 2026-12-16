@@ -469,8 +469,8 @@ void main() {
         'ofb8()': () => aes.ofb8(),
         'ofb64()': () => aes.ofb64(),
         'ofb128()': () => aes.ofb128(),
-        'gcm()': () => aes.gcm(iv),
-        'ccm()': () => aes.ccm(iv.sublist(0, 12)),
+        'gcm()': () => aes.gcm(),
+        'ccm()': () => aes.ccm(),
         for (final mode in modes) ...{
           '${mode.name}.encrypt': () => mode.encrypt(input),
           '${mode.name}.decrypt': () => mode.decrypt(input),
@@ -557,16 +557,25 @@ void main() {
       expect(b.ecb().encrypt(input), equals(expected));
     });
 
-    // until GCM and CCM take the new shape
-    test('GCM and CCM made before dispose keep a copy', () {
+    test('GCM and CCM made before dispose stop with it', () {
       final aes = AES(key);
-      final gcm = aes.gcm(iv);
-      final ccm = aes.ccm(iv.sublist(0, 12));
-      final expectedGcm = AES(key).gcm(iv).encrypt(input);
-      final expectedCcm = AES(key).ccm(iv.sublist(0, 12)).encrypt(input);
+      final nonce = iv.sublist(0, 12);
+      final aeads = <AEAD>[aes.gcm(), aes.ccm()];
+      final boxes = [for (final aead in aeads) aead.seal(input)];
       aes.dispose();
-      expect(gcm.encrypt(input), equals(expectedGcm));
-      expect(ccm.encrypt(input), equals(expectedCcm));
+      for (int i = 0; i < aeads.length; ++i) {
+        final aead = aeads[i];
+        final calls = <String, Object? Function()>{
+          'encrypt': () => aead.encrypt(input, nonce: nonce),
+          'decrypt': () => aead.decrypt(boxes[i].sublist(12), nonce: nonce),
+          'seal': () => aead.seal(input),
+          'open': () => aead.open(boxes[i]),
+        };
+        calls.forEach((name, call) {
+          expect(call, throwsWith<StateError>(disposed),
+              reason: '${aead.name} $name');
+        });
+      }
     });
   });
 
@@ -747,8 +756,13 @@ void main() {
     });
 
     test('AES GCM Mode', () {
-      final gcm = AES(key).gcm(iv);
-      expect(gcm.decrypt(gcm.encrypt(plaintext)), equals(plaintext));
+      final gcm = AES(key).gcm();
+      expect(gcm.open(gcm.seal(plaintext)), equals(plaintext));
+    });
+
+    test('AES CCM Mode', () {
+      final ccm = AES(key).ccm();
+      expect(ccm.open(ccm.seal(plaintext)), equals(plaintext));
     });
   });
 }

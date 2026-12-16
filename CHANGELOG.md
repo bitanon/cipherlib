@@ -44,9 +44,7 @@ the wrong length are rejected. Bump to hashlib `^4.2.3`.
     encrypts one message, and a second use throws
     `StateError('The IV of this encryptor was already used')`. `dispose()`
     zeroes the key and its schedule, and any later call throws
-    `StateError('The cipher is disposed')`. AES `gcm` and `ccm` keep their
-    0.9 form, each on its own copy of the key, which `dispose()` does not
-    reach.
+    `StateError('The cipher is disposed')`.
   - AES-XTS moves to `AES.xts(key)`, with the tweak or the sector number
     in each call: `AES(key).xts(tweak).encrypt(unit)` ->
     `AES.xts(key).encrypt(unit, tweak: tweak)`, and
@@ -84,11 +82,11 @@ the wrong length are rejected. Bump to hashlib `^4.2.3`.
     `decryptString` takes the ciphertext bytes and returns the text. Text
     that 0.9 encrypted from Latin-1 characters decrypts with
     `encoding: Charset.latin1`.
-  - AES GCM and CCM `encryptString` and `decryptString`, and those of a
-    `CipherPair` subclass, encode the text as UTF-8, or the convertlib
-    `Charset` you pass, where 0.9 took a `dart:convert` `Encoding` and
-    without one cut each UTF-16 code unit to 8 bits:
-    `gcm.encryptString(text, utf8)` -> `gcm.encryptString(text)`.
+  - The `encryptString` and `decryptString` of a `CipherPair` subclass
+    encode the text as UTF-8, or the convertlib `Charset` you pass, where
+    0.9 took a `dart:convert` `Encoding` and without one cut each UTF-16
+    code unit to 8 bits: `pair.encryptString(text, utf8)` ->
+    `pair.encryptString(text)`.
   - Removed from AES, Blowfish and Twofish: the `noPadding`, `byte`,
     `ansi` and `pkcs7` constructors (pass `padding:` to the mode), the
     `key` and `padding` fields, the random IV of a mode made without one,
@@ -276,6 +274,61 @@ the wrong length are rejected. Bump to hashlib `^4.2.3`.
     authenticated ciphers implement `AEAD`, and `encryptDetached` returns
     the record `(:cipherText, :tag)`: `result.data` -> `result.cipherText`
     and `result.mac.bytes` -> `result.tag`.
+  - AES-GCM and AES-CCM implement the `AEAD` interface, with the nonce
+    and the additional data in each call, and the sizes set on the object:
+    `AES(key).gcm(iv, aad: aad, tagSize: t).encrypt(message)` ->
+    `AES(key).gcm(nonceSize: iv.length, tagSize: t).encrypt(message, nonce: iv, aad: aad)`,
+    the same for `ccm`. Both take a 12-byte nonce and a 16-byte tag by
+    default, and `seal` and `open` pick the nonce at random. A CCM made
+    without a nonce drew 13 random bytes in 0.9, which caps a message at
+    65,535 bytes; it now draws 12. `encryptString` and `decryptString` ->
+    `sealString` and `openString`. The modes are `AESGCM` and `AESCCM`, with
+    private constructors, and share the key schedule of their `AES`
+    object, whose `dispose()` stops them too; the GHASH table of the key
+    is built once, by the first `gcm()`. With a nonce under 12 bytes,
+    `seal`, `open`, `sealString` and `openString` throw
+    `UnsupportedError('A nonce of 8 bytes is too short to pick at random: pass a nonce to encrypt and decrypt')`.
+  - AES-GCM follows Go's rules. The tag is 12 to 16 bytes, where 0.9 took
+    1 to 16: a shorter one throws
+    `RangeError (tagSize): Invalid value: Not in inclusive range 12..16: 8`,
+    where 0.9 threw `StateError('Tag size must be between 1 and 16')`. The
+    nonce is at least 1 byte, where 0.9 took an empty one:
+    `RangeError (nonceSize): Invalid value: Not greater than or equal to 1: 0`.
+    A message longer than 2^36 - 32 bytes throws
+    `Invalid argument (message): longer than 68719476704 bytes: 68719476705`:
+    past it, the 32-bit block counter comes back to the block that masks
+    the tag. Data made with a tag under 12 bytes or an empty nonce
+    decrypts only with 0.9.x.
+  - AES-CCM reports a bad size with an error that names it: a nonce
+    outside 7 to 13 bytes
+    `RangeError (nonceSize): Invalid value: Not in inclusive range 7..13: 14`,
+    a tag that is not 4, 6, 8, 10, 12, 14 or 16 bytes
+    `Invalid argument (tagSize): must be 4, 6, 8, 10, 12, 14 or 16: 5`, a
+    message too long for the length field the nonce leaves
+    `Invalid argument (message): longer than 65535 bytes: 65536`, and
+    additional data of 2^32 bytes or more
+    `Invalid argument (aad): longer than 4294967295 bytes: 4294967296`,
+    where 0.9 threw the `StateError`s `'Nonce must be between 7 and 13 bytes'`,
+    `'Tag size must be an even number between 4 and 16'`,
+    `'Message is too large for nonce size'` and
+    `'Additional authenticated data is too large'`.
+  - AES-GCM and AES-CCM throw `AuthenticationException` for a tag that
+    does not match and for a ciphertext shorter than a tag, where 0.9
+    threw `StateError('Message authentication check failed')` and
+    `StateError('Invalid message size')`. Each byte of a tag is read as its
+    low 8 bits, as every other input is; 0.9 compared GCM's as given.
+  - AES-GCM streams: `gcm.encryptor.bind(stream)` ->
+    `stream.transform(gcm.encryptor(nonce: iv, aad: aad))`, which encrypts
+    one message, and `gcm.decryptor.bind(stream)` ->
+    `stream.transform(gcm.unverifiedDecryptor(nonce: iv, aad: aad))`, which
+    gives the message before it checks the tag, as 0.9's did. AES-CCM has
+    no stream any more, as its MAC needs the length of the message before
+    it starts: decrypt in memory. Removed: `AESInGCMMode`,
+    `AESInCCMMode`, `AESInGCMModeEncrypt`, `AESInGCMModeDecrypt`,
+    `AESInCCMModeEncrypt`, `AESInCCMModeDecrypt`,
+    `AESInGCMModeCipherCore` and `AESInCCMModeCipherCore`, with their
+    `key`, `aad`, `iv` and `resetIV()`, and the random nonce of a mode made
+    without one.
 - ✨ **New**
   - The `AEAD` interface, which every authenticated cipher implements:
     `name`, `nonceSize`, `tagSize`, `encrypt`, `encryptDetached`,
@@ -284,7 +337,8 @@ the wrong length are rejected. Bump to hashlib `^4.2.3`.
     result. `sealString` and `openString` encode UTF-8 by default.
   - `AuthenticationException`, which every failed tag check throws.
   - `encryptor(nonce:, aad:)` and `unverifiedDecryptor(nonce:, aad:)` on
-    both forms of `ChaCha20Poly1305` and on `XChaCha20Poly1305`, for data
+    both forms of `ChaCha20Poly1305`, on `XChaCha20Poly1305` and on
+    `AESGCM`, for data
     too large for memory that another program reads or wrote with one tag.
     The encryptor gives each chunk's ciphertext as it comes and the tag at
     the end, as 0.9's `signStream` did. The unverified decryptor gives the
@@ -315,6 +369,11 @@ the wrong length are rejected. Bump to hashlib `^4.2.3`.
     1.3-1.7x faster. CFB and OFB are up to 1.25x faster at 1 KiB and 1 MiB,
     and CTR is unchanged there. Their streams are about 1.2-1.3x faster,
     within 5% of one-shot.
+  - **AES-GCM** and **AES-CCM** work on 32-bit words, and one-shot GCM
+    runs CTR and GHASH in one pass. CCM is about 1.5-1.8x faster at every
+    size. GCM is about 1.4x faster at 32 bytes and up to 1.1x at 1 KiB,
+    and 1 MiB is unchanged; its streams are as fast as one-shot. The GHASH
+    table is built once per `AES` object, by its first `gcm()`.
   - **Salsa20** and **XSalsa20** streams are about 3x faster, as fast as
     one-shot: each chunk gives one output chunk, where 0.9 gave one per
     64-byte block. One-shot is unchanged at 1 MiB and 1 KiB, and 32 bytes

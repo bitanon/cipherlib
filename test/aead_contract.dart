@@ -388,7 +388,8 @@ final class _Collect implements Sink<Uint8List> {
 /// Checks the single-tag streams of an [AEAD] whose tag follows the
 /// ciphertext: what [encryptor] and [unverifiedDecryptor] make for a cipher
 /// that [create] makes, and [dispose] disposes. A message may be up to
-/// [maxLength] bytes, or any length when it is -1.
+/// [maxLength] bytes, or any length when it is -1. The tag has [tagSize]
+/// bytes, from 12 to 16.
 void expectAEADStreamContract({
   required String name,
   required int nonceSize,
@@ -397,6 +398,7 @@ void expectAEADStreamContract({
   required MakeAEADConverter Function(AEAD aead) encryptor,
   required MakeAEADConverter Function(AEAD aead) unverifiedDecryptor,
   required void Function(AEAD aead) dispose,
+  int tagSize = 16,
 }) {
   const used = 'Bad state: The nonce of this encryptor was already used';
   const disposed = 'Bad state: The cipher is disposed';
@@ -404,6 +406,8 @@ void expectAEADStreamContract({
   final nonce = randomBytes(nonceSize);
   final aad = randomBytes(21);
   final message = randomBytes(70);
+  // The index of the last byte of the tag, after the 70-byte message
+  final last = 69 + tagSize;
 
   group('$name encryptor', () {
     test('each chunk gives its ciphertext, and the tag comes last', () async {
@@ -516,11 +520,11 @@ void expectAEADStreamContract({
       final sealed = aead.encrypt(message, nonce: nonce, aad: aad);
       final dec = unverifiedDecryptor(aead)(nonce: nonce, aad: aad);
       expect(dec.convert(sealed), equals(message));
-      for (final i in [0, 69, 70, 85]) {
+      for (final i in [0, 69, 70, last]) {
         final bad = Uint8List.fromList(sealed)..[i] ^= 0x01;
         expect(() => dec.convert(bad), failed, reason: 'byte $i');
       }
-      for (final n in [0, 15, 16, 85]) {
+      for (final n in [0, tagSize - 1, tagSize, last]) {
         expect(() => dec.convert(sealed.sublist(0, n)), failed,
             reason: 'length $n');
       }
@@ -528,7 +532,7 @@ void expectAEADStreamContract({
           failed);
     });
 
-    test('a stream gives all but the last 16 bytes as they come', () {
+    test('a stream gives all but the tag bytes as they come', () {
       final aead = create();
       final sealed = aead.encrypt(message, nonce: nonce, aad: aad);
       final out = _Collect();
@@ -536,7 +540,8 @@ void expectAEADStreamContract({
           .startChunkedConversion(out);
       for (final (from, to) in [(0, 10), (10, 30), (30, 31), (31, 80)]) {
         sink.add(sealed.sublist(from, to));
-        expect(out.bytes, equals(message.sublist(0, to - 16 < 0 ? 0 : to - 16)),
+        final ready = to - tagSize < 0 ? 0 : to - tagSize;
+        expect(out.bytes, equals(message.sublist(0, ready)),
             reason: 'after $to bytes');
       }
       sink.add(sealed.sublist(80));
@@ -551,7 +556,7 @@ void expectAEADStreamContract({
       final sealed = aead.encrypt(message, nonce: nonce, aad: aad);
       final dec = unverifiedDecryptor(aead)(nonce: nonce, aad: aad);
       for (int i = 0; i <= sealed.length; ++i) {
-        for (final j in [i, i + 1, i + 15, i + 16, i + 17]) {
+        for (final j in [i, i + 1, i + tagSize - 1, i + tagSize, i + 17]) {
           if (j > sealed.length) continue;
           final chunks = [
             sealed.sublist(0, i),
@@ -573,12 +578,12 @@ void expectAEADStreamContract({
       final aead = create();
       final sealed = aead.encrypt(message, nonce: nonce, aad: aad);
       final dec = unverifiedDecryptor(aead)(nonce: nonce, aad: aad);
-      for (final i in [0, 35, 69, 70, 85]) {
+      for (final i in [0, 35, 69, 70, last]) {
         final bad = Uint8List.fromList(sealed)..[i] ^= 0x01;
         await expectLater(joined(dec, chunked(bad, [40])), failed,
             reason: 'byte $i');
       }
-      for (final n in [0, 1, 15, 16, 50, 85]) {
+      for (final n in [0, 1, tagSize - 1, tagSize, 50, last]) {
         await expectLater(
             joined(dec, chunked(sealed.sublist(0, n), [40])), failed,
             reason: 'length $n');
@@ -590,7 +595,7 @@ void expectAEADStreamContract({
     test('the message comes before the check fails', () {
       final aead = create();
       final sealed = aead.encrypt(message, nonce: nonce, aad: aad);
-      final bad = Uint8List.fromList(sealed)..[85] ^= 0x01;
+      final bad = Uint8List.fromList(sealed)..[last] ^= 0x01;
       final out = _Collect();
       final sink = unverifiedDecryptor(aead)(nonce: nonce, aad: aad)
           .startChunkedConversion(out);
@@ -620,11 +625,12 @@ void expectAEADStreamContract({
             '${maxLength + 1}');
         final message = HugeList(maxLength + 1);
         // the ciphertext also holds the tag
-        final cipherText = HugeList(maxLength + 17);
+        final cipherText = HugeList(maxLength + tagSize + 1);
         expect(() => aead.encrypt(message, nonce: nonce), tooLong);
         expect(() => aead.encryptDetached(message, nonce: nonce), tooLong);
         expect(() => aead.decrypt(cipherText, nonce: nonce), failed);
-        expect(() => aead.decrypt(message, nonce: nonce, tag: Uint8List(16)),
+        expect(
+            () => aead.decrypt(message, nonce: nonce, tag: Uint8List(tagSize)),
             failed);
         expect(() => encryptor(aead)(nonce: nonce).convert(message), tooLong);
         expect(

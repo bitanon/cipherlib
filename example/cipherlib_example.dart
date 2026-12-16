@@ -37,26 +37,28 @@ void mlkemExample() {
   print('');
 }
 
-// AES-256-GCM via the object API: build a cipher instance, then encrypt and
-// decrypt with it. A solid default for most applications.
+// AES-256-GCM via the object API: the AES object holds the key, and seal
+// draws a fresh nonce for every message. A solid default for most
+// applications.
 void aesGcmExample() {
   print('----- AES-256-GCM (recommended for most apps) -----');
   final text = 'A practical message payload';
   final key = randomBytes(32); // 256-bit key
-  final nonce = randomBytes(12); // fresh per message; never reuse (key, nonce)
   final aad = toUtf8('request-id=42'); // authenticated, but not encrypted
 
-  final aes = AES(key).gcm(nonce, aad: aad);
-  final sealed = aes.encrypt(toUtf8(text));
-  final opened = aes.decrypt(sealed);
+  final aes = AES(key);
+  final gcm = aes.gcm();
+  final sealed = gcm.seal(toUtf8(text), aad: aad); // nonce, ciphertext, tag
+  final opened = gcm.open(sealed, aad: aad);
 
   print('   Key: ${toHex(key)}');
-  print(' Nonce: ${toHex(nonce)}');
+  print(' Nonce: ${toHex(sealed.sublist(0, gcm.nonceSize))}');
   print('   AAD: ${fromUtf8(aad)}');
-  print('Cipher: ${toHex(sealed)}');
+  print('Sealed: ${toHex(sealed)}');
   print(' Plain: ${fromUtf8(opened)}');
   print(' Match: ${fromUtf8(opened) == text}');
   print('');
+  aes.dispose();
 }
 
 // ChaCha20-Poly1305 with a nonce the protocol fixes: encryptDetached returns

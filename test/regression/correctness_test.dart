@@ -221,12 +221,9 @@ void main() {
   // ------------------------------------------------------------
   for (final k in [16, 24, 32]) {
     for (final t in [4, 8, 12, 16]) {
-      for (final A in [null, ...aadsList]) {
-        final ts = 'tag=$t';
-        final al = 'aad=${A?.length}';
+      for (final n in [7, 12, 13]) {
         ciphers.addAll({
-          P([k, 7, ts, al]): AES(R(k)).ccm(R(7), tagSize: t, aad: A),
-          P([k, 13, ts, al]): AES(R(k)).ccm(R(13), tagSize: t, aad: A),
+          P([k, n, 'tag=$t']): AES(R(k)).ccm(nonceSize: n, tagSize: t),
         });
       }
     }
@@ -279,14 +276,10 @@ void main() {
   // AES-GCM
   // ------------------------------------------------------------
   for (final k in [16, 24, 32]) {
-    for (final t in [1, 5, 8, 11, 16]) {
-      for (final A in [null, ...aadsList]) {
-        final ts = 'tag=$t';
-        final al = 'aad=${A?.length}';
+    for (final t in [12, 13, 16]) {
+      for (final n in [1, 12, 16, 128]) {
         ciphers.addAll({
-          P([k, 0, ts, al]): AES(R(k)).gcm(R(0), tagSize: t, aad: A),
-          P([k, 16, ts, al]): AES(R(k)).gcm(R(16), tagSize: t, aad: A),
-          P([k, 32, ts, al]): AES(R(k)).gcm(R(128), tagSize: t, aad: A),
+          P([k, n, 'tag=$t']): AES(R(k)).gcm(nonceSize: n, tagSize: t),
         });
       }
     }
@@ -436,8 +429,14 @@ void main() {
         // secretbox takes no additional data
         final aads = cipher is XSalsa20Poly1305 ? [null] : [null, ...aadsList];
         for (final message in messages) {
+          // RFC 3610 limits the message size to 2^(8 * (15 - nonce length))
+          if (cipher is AESCCM &&
+              BigInt.from(message.length) >=
+                  (BigInt.one << (8 * (15 - cipher.nonceSize)))) {
+            continue;
+          }
           final reason = '[size: ${message.length}]';
-          // an 8-byte nonce is too short to seal
+          // a nonce under 12 bytes is too short to seal
           if (cipher.nonceSize >= 12) {
             expect(cipher.open(cipher.seal(message)), equals(message),
                 reason: reason);
@@ -460,12 +459,6 @@ void main() {
               (message.length < cipher.minLength ||
                   (cipher.maxLength != null &&
                       message.length > cipher.maxLength!))) {
-            continue;
-          }
-          // RFC 3610 limits the message size to 2^(8 * (15 - nonce length))
-          if (cipher is AESInCCMMode &&
-              BigInt.from(message.length) >=
-                  (BigInt.one << (8 * (15 - cipher.iv.length)))) {
             continue;
           }
           if (cipher is CipherPair ||

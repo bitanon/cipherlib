@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:cipherlib/cipherlib.dart';
 
+import 'extending.dart' show AesCounter128;
 import 'harness.dart';
 
 /// Padding schemes, nonces and the byte-stream extension.
@@ -90,7 +91,7 @@ void _nonces() {
 
 Future<void> _byteStream() async {
   section('Stream extension');
-  final cipher = AES(bytes(32)).gcm(bytes(12)).encryptor;
+  final cipher = AesCounter128(bytes(32), bytes(16, 2));
   final expected = cipher.convert(data);
   for (final size in [1, 16, 1024]) {
     final out = await cipher.stream(Stream.fromIterable(data), size).toList();

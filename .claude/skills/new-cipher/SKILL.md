@@ -23,8 +23,11 @@ new algorithm without spec-sourced vectors must not be merged (AGENTS.md §0).
      an `encryptor()`/`decryptor()` converter per direction whose sinks
      extend `BlockEncryptSink`/`BlockDecryptSink`. Model: `AESCBC`.
    - Authenticated: a keyed object that implements `AEAD`, over a private
-     subclass of `Poly1305AEAD` (`lib/src/core/poly1305_aead.dart`) with
-     its `Poly1305Layout` and keystream. Model: `ChaCha20Poly1305`.
+     subclass of `AEADCore` (`lib/src/core/aead_core.dart`) whose `begin`
+     returns an `AEADMessage`: the keystream and the MAC of one message.
+     A Poly1305 AEAD extends `Poly1305AEAD`
+     (`lib/src/core/poly1305_aead.dart`) with its `Poly1305Layout` and
+     keystream. Models: `ChaCha20Poly1305`, and `AESGCM` for an AES mode.
    - New AES block mode: one `part` file in
      `lib/src/algorithms/aes_modes/`, listed in `lib/src/aes.dart`, with a
      method on the `AES` class there that shares its round keys. Model:
@@ -99,14 +102,17 @@ House rules that apply here (from AGENTS.md §3.3, §4):
   from the nonce (X-variant pattern) is made per call, from the nonce
   given. The counter refuses to wrap: check the message length before any
   output, and each stream chunk before its output.
-- For AEAD: `final class <Cipher>Poly1305 implements AEAD`, like
-  `ChaCha20Poly1305`. A private subclass of `Poly1305AEAD` gives its
-  `Poly1305Layout` and keystream, and the class delegates `encrypt`,
-  `decrypt`, `encryptDetached`, `seal`, `open` and the String forms to it.
+- For AEAD: `final class <Name> implements AEAD`, like
+  `ChaCha20Poly1305` or `AESGCM`. A private subclass of `AEADCore` gives
+  its sizes, `maxLength`, `check()` and `begin`, and the class delegates
+  `encrypt`, `decrypt`, `encryptDetached`, `seal`, `open` and the String
+  forms to it. A MAC that reads the message rather than the ciphertext
+  sets `macsMessage` (model: `AESCCM`); such an AEAD gets no
+  `encryptor` or `unverifiedDecryptor`.
   Show only the class in the export, and run it through
   `expectAEADContract` (`test/aead_contract.dart`), plus
-  `expectAEADStreamContract` when it has `encryptor` and
-  `unverifiedDecryptor`.
+  `expectAEADStreamContract` (with its `tagSize`) when it has `encryptor`
+  and `unverifiedDecryptor`.
 
 ## Step 2 — Barrel wiring
 

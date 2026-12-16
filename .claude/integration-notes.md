@@ -30,16 +30,15 @@ src/cipher_api.dart      pairApi(label, CipherPair, input, strings:)
                          singleTagApi(label, AEAD, input, nonce:,
                          encryptor:, unverifiedDecryptor:, aad:) for the
                          single-tag streams
-src/aes.dart             every key size and mode, ECB/CBC/PCBC/IGE/XTS in
-                         the 0.10 shape, the 0.9-shape mode classes, the
-                         one-direction classes, the GCM and CCM cores
+src/aes.dart             every key size and mode; GCM (with its single-tag
+                         streams) and CCM through the AEAD interface
 src/block_ciphers.dart   Blowfish, Twofish
 src/stream_ciphers.dart  ChaCha20, XChaCha20, Salsa20, XSalsa20, XOR
 src/aead.dart            the Poly1305 AEADs: ChaCha20Poly1305 (and
                          .original), XChaCha20Poly1305, XSalsa20Poly1305
 src/kem.dart             ML-KEM through KEMBase, and MLKEM's internals
 src/utilities.dart       Padding, Nonce / Nonce64 / Nonce128, stream() and
-                         cast() on a 0.9-shape GCM cipher
+                         cast() on the user cipher of extending.dart
 src/scenarios.dart       end-to-end flows: sealed envelope, password-protected
                          file, ML-KEM key exchange, authenticated upload, disk
                          sectors, request bound to its ID, legacy Blowfish
@@ -66,7 +65,7 @@ the failed checks.
 - **A new AEAD:** `aeadInterfaceApi` (`seals: false` when its nonce is too
   short to pick at random), a check against its construction from the raw
   cipher, a rejected key, and `dispose()`. One that works in one pass
-  (`ChaCha20Poly1305`, `XChaCha20Poly1305`) adds `singleTagApi`.
+  (`ChaCha20Poly1305`, `XChaCha20Poly1305`, `AESGCM`) adds `singleTagApi`.
 - **A new KEM:** add it to the `KEMBase` list in `kem.dart`.
 - **A new core class or primitive:** use it in `extending.dart`.
 
@@ -78,11 +77,10 @@ the failed checks.
   XSalsa20 nonce, carry their own counter: passing a counter too throws.
 - A 12-byte ChaCha20 or 28-byte XChaCha20 nonce has a 32-bit counter, so
   its wrap check sits near 2^32 blocks, not 2^64.
-- `ChaCha20Poly1305.original` cannot seal: give it `seals: false`.
+- `ChaCha20Poly1305.original`, and GCM or CCM with a nonce under 12 bytes,
+  cannot seal: give them `seals: false`.
 - A block mode without padding takes only whole blocks: pass
   `strings: false` to `pairApi`, or no `encryptString` to `modeApi`.
 - A 0.10 encryptor bound to an IV encrypts one message: `modeApi` takes a
   function that makes a new one for each use.
-- A GCM or CCM core keeps state: use a fresh one per operation, and call
-  `initialize()` on a GCM core first.
 - A user padding or cipher used in agreement checks must be deterministic.

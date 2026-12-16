@@ -1,13 +1,10 @@
-import 'dart:typed_data';
-
 import 'package:cipherlib/cipherlib.dart';
 
 import 'cipher_api.dart';
 import 'harness.dart';
 
-/// AES: every key size; ECB, CBC, PCBC, IGE, CTR, CFB, OFB and XTS in the
-/// 0.10 shape; GCM and CCM through the `AES` object, each mode class
-/// constructed directly, and each one-direction class on its own.
+/// AES: every key size; ECB, CBC, PCBC, IGE, CTR, CFB, OFB and XTS; GCM
+/// with its single-tag streams and CCM through the `AEAD` interface.
 Future<void> aesApi() async {
   section('AES');
   final key = bytes(32);
@@ -57,14 +54,44 @@ Future<void> aesApi() async {
   await _aesXts('AES.xts/sector', xts, data, sector: 99);
   await _aesXts('AES-128.xts', AES.xts(bytes(32)), data, tweak: iv);
 
-  final modes = <String, CipherPair>{
-    'GCM': aes.gcm(bytes(12, 4), aad: aad),
-    'GCM/96-bit tag': aes.gcm(bytes(12, 4), tagSize: 12),
-    'CCM': aes.ccm(bytes(13, 5), aad: aad),
-    'CCM/64-bit tag': aes.ccm(bytes(7, 5), tagSize: 8),
+  final gcms = <String, AESGCM>{
+    'GCM': aes.gcm(),
+    'GCM/96-bit tag': aes.gcm(tagSize: 12),
+    'GCM/16-byte nonce': aes.gcm(nonceSize: 16),
+    'GCM/8-byte nonce': aes.gcm(nonceSize: 8),
   };
-  for (final e in modes.entries) {
-    await pairApi('AES/${e.key}', e.value, data);
+  for (final e in gcms.entries) {
+    final label = 'AES/${e.key}';
+    final gcm = e.value;
+    final nonce = bytes(gcm.nonceSize, 9);
+    aeadInterfaceApi(label, gcm, data, aad: aad, seals: gcm.nonceSize >= 12);
+    await singleTagApi(
+      label,
+      gcm,
+      data,
+      nonce: nonce,
+      aad: aad,
+      encryptor: () => gcm.encryptor(nonce: nonce, aad: aad),
+      unverifiedDecryptor: () =>
+          gcm.unverifiedDecryptor(nonce: nonce, aad: aad),
+    );
+  }
+  // With a 12-byte nonce, the message starts at counter 2 of the nonce
+  final gcmNonce = bytes(12, 9);
+  check(
+    'AES/GCM ciphertext == AES/CTR from counter 2',
+    aes.gcm().encrypt(data, nonce: gcmNonce).sublist(0, data.length),
+    aes.ctr(counterBits: 32).encrypt(data, iv: [...gcmNonce, 0, 0, 0, 2]),
+  );
+  final ccms = <String, AESCCM>{
+    'CCM': aes.ccm(),
+    'CCM/13-byte nonce': aes.ccm(nonceSize: 13),
+    'CCM/64-bit tag': aes.ccm(nonceSize: 7, tagSize: 8),
+  };
+  for (final e in ccms.entries) {
+    final ccm = e.value;
+    aeadInterfaceApi('AES/${e.key}', ccm, data,
+        aad: aad, seals: ccm.nonceSize >= 12);
   }
 
   // Padding: every scheme on the block modes. PKCS#5 is defined for 8-byte
@@ -97,10 +124,22 @@ Future<void> aesApi() async {
     'AES/ECB/NoPadding: partial block',
     () => aes.ecb(padding: Padding.none).encrypt(data),
   );
-  final gcm = aes.gcm(bytes(12, 4), aad: aad);
-  final sealed = Uint8List.fromList(gcm.encrypt(data));
+  final gcm = aes.gcm();
+  final sealed = gcm.encrypt(data, nonce: gcmNonce, aad: aad);
   sealed[sealed.length - 1] ^= 1;
-  checkThrows<StateError>('AES/GCM: bad tag', () => gcm.decrypt(sealed));
+  checkThrows<AuthenticationException>(
+      'AES/GCM: bad tag', () => gcm.decrypt(sealed, nonce: gcmNonce, aad: aad));
+  checkThrows<ArgumentError>(
+      'AESGCM: 11-byte nonce', () => gcm.encrypt(data, nonce: bytes(11)));
+  checkThrows<RangeError>('AES.gcm: 11-byte tag', () => aes.gcm(tagSize: 11));
+  checkThrows<RangeError>('AES.gcm: 0-byte nonce', () => aes.gcm(nonceSize: 0));
+  checkThrows<RangeError>(
+      'AES.ccm: 14-byte nonce', () => aes.ccm(nonceSize: 14));
+  checkThrows<ArgumentError>('AES.ccm: 5-byte tag', () => aes.ccm(tagSize: 5));
+  checkThrows<ArgumentError>(
+    'AESCCM: past the length field',
+    () => aes.ccm(nonceSize: 13).encrypt(bytes(65536), nonce: bytes(13)),
+  );
 
   final cbc = aes.cbc();
   final once = cbc.encryptor(iv: iv);
@@ -141,16 +180,15 @@ Future<void> aesApi() async {
     () => xts.encrypt(bytes(15), sector: 1),
   );
 
-  await _modeClasses(key, iv);
-  await _directionClasses(key, iv);
-  await _authenticatedCores(key);
-
   final ctr = aes.ctr();
+  final ccm = aes.ccm();
   aes.dispose();
   checkThrows<StateError>('AES.dispose', () => cbc.encrypt(data, iv: iv));
   checkThrows<StateError>('AES.dispose (ecb())', () => aes.ecb());
   checkThrows<StateError>(
       'AES.dispose (AESCTR)', () => ctr.encrypt(data, iv: iv));
+  checkThrows<StateError>('AES.dispose (AESGCM)', () => gcm.seal(data));
+  checkThrows<StateError>('AES.dispose (AESCCM)', () => ccm.seal(data));
   xts.dispose();
   checkThrows<StateError>('AESXTS.dispose', () => xts.encrypt(data, tweak: iv));
 }
@@ -302,92 +340,3 @@ Future<void> _aesXts(
       encryptString: (t) => xts.encryptString(t, tweak: tweak, sector: sector),
       decryptString: (c) => xts.decryptString(c, tweak: tweak, sector: sector),
     );
-
-/// Each mode class of the 0.9 shape constructed directly, with its options.
-Future<void> _modeClasses(Uint8List key, Uint8List iv) async {
-  await pairApi(
-    'AESInGCMMode',
-    AESInGCMMode(key, iv: bytes(12, 4), aad: aad, tagSize: 16),
-    data,
-  );
-  await pairApi(
-    'AESInCCMMode',
-    AESInCCMMode(key, iv: bytes(11, 5), aad: aad, tagSize: 10),
-    data,
-  );
-
-  // Without an IV, a mode draws a random one.
-  final random = AESInGCMMode(key);
-  final before = Uint8List.fromList(random.iv);
-  check('AESInGCMMode random iv length', random.iv.length, 12);
-  random.resetIV();
-  check('AESInGCMMode.resetIV changes iv', random.iv.length, 12);
-  run('AESInGCMMode.resetIV', () => before.join() != random.iv.join());
-}
-
-/// Each one-direction class of the 0.9 shape built from its mode's own
-/// fields: it must give the same bytes as the pair, one-shot and streamed.
-Future<void> _directionClasses(Uint8List key, Uint8List iv) async {
-  final gcm = AES(key).gcm(bytes(12, 4), aad: aad);
-  final gcmCt = gcm.encrypt(data);
-  final ge = gcm.encryptor;
-  await cipherApi(
-    'AESInGCMModeEncrypt',
-    AESInGCMModeEncrypt(ge.key, ge.iv, aad: ge.aad, tagSize: ge.tagSize),
-    data,
-    gcmCt,
-  );
-  await cipherApi(
-    'AESInGCMModeDecrypt',
-    AESInGCMModeDecrypt(ge.key, ge.iv, aad: ge.aad, tagSize: ge.tagSize),
-    gcmCt,
-    data,
-  );
-
-  final ccm = AES(key).ccm(bytes(13, 5), aad: aad);
-  final ccmCt = ccm.encrypt(data);
-  final me = ccm.encryptor;
-  await cipherApi(
-    'AESInCCMModeEncrypt',
-    AESInCCMModeEncrypt(me.key, me.iv, aad: me.aad, tagSize: me.tagSize),
-    data,
-    ccmCt,
-  );
-  await cipherApi(
-    'AESInCCMModeDecrypt',
-    AESInCCMModeDecrypt(me.key, me.iv, aad: me.aad, tagSize: me.tagSize),
-    ccmCt,
-    data,
-  );
-}
-
-/// The GCM and CCM cores, driven directly as the mode classes drive them.
-/// A core keeps state, so each operation gets a fresh one.
-Future<void> _authenticatedCores(Uint8List key) async {
-  final g = AES(key).gcm(bytes(12, 4), aad: aad).encryptor;
-  AESInGCMModeCipherCore gcmCore() =>
-      AESInGCMModeCipherCore(g.key, g.iv, g.aad, g.tagSize)..initialize();
-  final gcmCt = gcmCore().encrypt(data);
-  check('AESInGCMModeCipherCore.encrypt', gcmCt, g.convert(data));
-  check('AESInGCMModeCipherCore.decrypt', gcmCore().decrypt(gcmCt), data);
-  check(
-    'AESInGCMModeCipherCore.encryptStream',
-    await collect(gcmCore().encryptStream(chunked(data))),
-    gcmCt,
-  );
-  check(
-    'AESInGCMModeCipherCore.decryptStream',
-    await collect(gcmCore().decryptStream(chunked(gcmCt))),
-    data,
-  );
-
-  final m = AES(key).ccm(bytes(13, 5), aad: aad).encryptor;
-  AESInCCMModeCipherCore ccmCore() =>
-      AESInCCMModeCipherCore(m.key, m.iv, m.aad, m.tagSize);
-  final core = ccmCore();
-  check('AESInCCMModeCipherCore.nonce', core.nonce, m.iv);
-  check('AESInCCMModeCipherCore.tagSize', core.tagSize, m.tagSize);
-  final ccmCt = core.encrypt(data);
-  check('AESInCCMModeCipherCore.encrypt', ccmCt, m.convert(data));
-  check('AESInCCMModeCipherCore.decrypt', ccmCore().decrypt(ccmCt), data);
-}

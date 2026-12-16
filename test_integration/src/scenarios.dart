@@ -37,7 +37,9 @@ void _sealedEnvelope() {
 }
 
 /// A file encrypted under a password: PBKDF2 derives the key, AES-GCM
-/// streams the file through, and the salt and IV are stored in front.
+/// streams the file through, and the salt and nonce are stored in front.
+/// The reader keeps the decrypted file only when its stream ends cleanly,
+/// which checks the tag.
 Future<void> _passwordProtectedFile() async {
   section('Scenario: password-protected file (PBKDF2 + AES-GCM)');
   final dir = Directory.systemTemp.createTempSync('cipherlib_');
@@ -48,23 +50,33 @@ Future<void> _passwordProtectedFile() async {
     plain.writeAsBytesSync(content);
 
     final salt = randomBytes(16);
-    final iv = randomBytes(12);
+    final nonce = randomBytes(12);
     final key = pbkdf2(toUtf8('correct horse'), salt, 1000, 32).bytes;
 
     final sink = locked.openWrite()
       ..add(salt)
-      ..add(iv);
-    await sink.addStream(AES(key).gcm(iv).encryptor.bind(plain.openRead()));
+      ..add(nonce);
+    await sink.addStream(
+        plain.openRead().transform(AES(key).gcm().encryptor(nonce: nonce)));
     await sink.close();
 
     final stored = locked.readAsBytesSync();
     final key2 =
         pbkdf2(toUtf8('correct horse'), stored.sublist(0, 16), 1000, 32).bytes;
-    final opened = await collect(AES(key2)
-        .gcm(stored.sublist(16, 28))
-        .decryptor
-        .bind(locked.openRead(28)));
+    final gcm = AES(key2).gcm();
+    final opened = await collect(locked
+        .openRead(28)
+        .transform(gcm.unverifiedDecryptor(nonce: stored.sublist(16, 28))));
     check('decrypted file', opened, content);
+
+    stored[stored.length - 1] ^= 1;
+    locked.writeAsBytesSync(stored);
+    await checkThrowsAsync<AuthenticationException>(
+      'decrypted file (changed)',
+      () => collect(locked
+          .openRead(28)
+          .transform(gcm.unverifiedDecryptor(nonce: stored.sublist(16, 28)))),
+    );
   } finally {
     dir.deleteSync(recursive: true);
   }
@@ -131,19 +143,18 @@ void _diskSectors() {
 /// so a body replayed under another ID fails to open.
 void _requestBoundToId() {
   section('Scenario: request bound to its ID (AES-GCM + AAD)');
-  final key = randomBytes(32);
-  final iv = randomBytes(12);
+  final gcm = AES(randomBytes(32)).gcm();
   final requestId = uuid.v4();
   run('request id', () => requestId);
-  final body = AES(key).gcm(iv, aad: toUtf8(requestId)).encryptString(text);
+  final body = gcm.sealString(text, aad: toUtf8(requestId));
   check(
     'opens under its ID',
-    fromUtf8(AES(key).gcm(iv, aad: toUtf8(requestId)).decrypt(body)),
+    gcm.openString(body, aad: toUtf8(requestId)),
     text,
   );
-  checkThrows<StateError>(
+  checkThrows<AuthenticationException>(
     'fails under another ID',
-    () => AES(key).gcm(iv, aad: toUtf8(uuid.v4())).decrypt(body),
+    () => gcm.open(body, aad: toUtf8(uuid.v4())),
   );
 }
 

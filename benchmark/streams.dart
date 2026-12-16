@@ -89,6 +89,14 @@ final streams = <String, List<Benchmark> Function(int size)>{
       StreamBenchmark(() => AES(key).ofb64().encryptor(iv: iv), size),
     ];
   },
+  "AES-128 / GCM": (size) {
+    final key = Uint8List.fromList(List.filled(16, 0x9f));
+    final nonce = Uint8List.fromList(List.filled(12, 0x87));
+    return [
+      OneShotBenchmark((m) => AES(key).gcm().encrypt(m, nonce: nonce), size),
+      StreamBenchmark(() => AES(key).gcm().encryptor(nonce: nonce), size),
+    ];
+  },
   "AES-128 / XTS": (size) {
     final key = Uint8List.fromList(List.generate(32, (i) => 0x9f ^ i));
     final iv = Uint8List.fromList(List.filled(16, 0x87));

@@ -25,9 +25,9 @@ class CipherlibBenchmark extends AsyncBenchmark {
 
   @override
   Future<Object?> run() async {
-    final cbc = AES(key).gcm(iv, tagSize: 16);
-    final encrypted = cbc.encrypt(input);
-    return cbc.decrypt(encrypted);
+    final gcm = AES(key).gcm();
+    final encrypted = gcm.encrypt(input, nonce: iv);
+    return gcm.decrypt(encrypted, nonce: iv);
   }
 }
 

@@ -43,20 +43,20 @@ Layout:
   `padding.dart`).
 - `lib/src/core/`: one concern per file: `checks.dart` (length and dispose
   errors), `converter.dart` (`CipherConverter`, `CipherSink`), `aead.dart`
-  (`AEAD`, `AuthenticationException`), `block_modes.dart` (the padded block
-  sinks), `poly1305_aead.dart` (the Poly1305 AEAD core), `cipher.dart` (the
-  0.9 base classes), `aes.dart`, `blowfish.dart`, `twofish.dart` (GENERATED
-  tables, §4 F4), `kem.dart`.
+  (`AEAD`, `AuthenticationException`), `aead_core.dart` (`AEADCore` and
+  `AEADMessage`: the checks, the nonce and tag framing, the constant-time
+  tag check and the single-tag stream sinks every AEAD shares),
+  `block_modes.dart` (the padded block sinks), `poly1305_aead.dart` (the
+  Poly1305 AEADs on `AEADCore`), `cipher.dart` (the 0.9 base classes),
+  `aes.dart`, `blowfish.dart`, `twofish.dart` (GENERATED tables, §4 F4),
+  `kem.dart`.
 - `lib/src/<family>.dart`: one library per family, with parts;
   `lib/src/cipherlib_base.dart` exports each through a `show` list. A new
   symbol is public only once it is in that list; keep `show`/export lists
-  alphabetical. AES GCM and CCM (`algorithms/aes_modes/{gcm,ccm}.dart`)
-  keep the 0.9 shape, each a library of its own. The family libraries:
-  `aes.dart`, with
-  `algorithms/aes_modes/{cbc,cfb,ctr,ecb,ige,ofb,pcbc,xts}.dart`
-  (`core/aes.dart` stays a separate library while the 0.9-shape GCM and CCM
-  import it; tests and `benchmark/aes_keygen.dart` import `AESCore` from
-  `src`),
+  alphabetical. The family libraries: `aes.dart`, with
+  `algorithms/aes_modes/{cbc,ccm,cfb,ctr,ecb,gcm,ige,ofb,pcbc,xts}.dart`
+  (`core/aes.dart` stays a library of its own, out of the barrel: tests
+  and `benchmark/aes_keygen.dart` import `AESCore` from `src`),
   `blowfish.dart`, with `core/blowfish.dart` and
   `algorithms/blowfish_modes/{ecb,cbc,ctr}.dart`; `chacha20.dart`, with
   `algorithms/chacha20.dart` (ChaCha20 and the engine the others share),
@@ -156,9 +156,9 @@ private helpers (`_rotl32` is duplicated per file on purpose) → the class.
 | Situation | Extend/mix | Example |
 | --- | --- | --- |
 | 0.10 shape: keyed object, `encrypt`/`decrypt`, `encryptor()`/`decryptor()` converters, `dispose()` | nothing; each converter's chunked sink extends `CipherSink` | `XOR`, `Salsa20`, `XSalsa20`, `ChaCha20`, `XChaCha20` |
-| 0.10 AEAD: keyed object, the nonce per call, `seal`/`open` | implements `AEAD`; a private class extends `Poly1305AEAD` with its `Poly1305Layout` and keystream | `XSalsa20Poly1305`, `ChaCha20Poly1305`, `XChaCha20Poly1305` |
+| 0.10 AEAD: keyed object, the nonce per call, `seal`/`open` | implements `AEAD`; a private class extends `AEADCore` and its `begin` returns an `AEADMessage` (the keystream and the MAC of one message); the Poly1305 ones extend `Poly1305AEAD` with their `Poly1305Layout` and keystream | `XSalsa20Poly1305`, `ChaCha20Poly1305`, `XChaCha20Poly1305`, `AESGCM`, `AESCCM` |
 | 0.10 block mode: the IV per call, padding on the mode, a `CipherConverter` (`once: 'IV'` for an IV-bound encryptor) | sinks extend `BlockEncryptSink`/`BlockDecryptSink` (padded) or `CipherSink` (CTR, CFB, OFB, XTS) | `AESECB`, `AESCBC`, `AESPCBC`, `AESIGE`, `AESCTR`, `AESCFB`, `AESOFB`, `AESXTS`, `BlowfishECB`, `BlowfishCBC`, `BlowfishCTR`, `TwofishECB`, `TwofishCBC`, `TwofishCTR` |
-| 0.9: encrypt ≠ decrypt | `CipherPair`/`StreamCipherPair` with `...Encrypt`/`...Decrypt`, each a `StreamCipher` with `SaltedCipher` | AES-GCM/CCM |
+| 0.9: encrypt ≠ decrypt | `CipherPair`/`StreamCipherPair` with `...Encrypt`/`...Decrypt`, each a `StreamCipher` with `SaltedCipher` | none left in `lib/`: the bases stay only for user subclasses |
 
 - A public class nothing subclasses is `final` (modifiers are per file, so
   a class extended from another file stays open). Open on purpose: the bases
@@ -172,9 +172,8 @@ private helpers (`_rotl32` is duplicated per file on purpose) → the class.
   `@pragma('dart2js:tryInline')`. Don't roll loops back up.
 - `_name` = file-private; `$name` = package-internal (`AESCore.$encrypt`,
   the ML-KEM hooks): never document or rename them.
-- Names: 0.10 modes are `<Cipher><MODE>` (`AESCBC`, `TwofishCTR`). 0.9
-  modes are `<Cipher>In<MODE>Mode` with `...Encrypt`/`...Decrypt` sides;
-  `...CipherCore` is the GCM/CCM engine. AEAD: `<Cipher>Poly1305`, a class
+- Names: modes are `<Cipher><MODE>` (`AESCBC`, `TwofishCTR`, `AESGCM`).
+  AEAD: `<Cipher>Poly1305`, a class
   of its own, with a named factory for a variant
   (`ChaCha20Poly1305.original`). There are no one-shot functions. `name`
   follows the spec string (`"AES/CBC/PKCS7"`, `"ChaCha20/Poly1305"`).
@@ -190,12 +189,14 @@ algorithms` tables have a Source column, and every symbol they name must exist
 
 ### 3.5 Errors (tests assert exact types and messages; never change them)
 
-`ArgumentError` for bad key/nonce/counter sizes; `AuthenticationException`
-for a failed tag in a 0.10 AEAD; `StateError` for a disposed cipher, a
-reused encryptor, invalid AES mode state, and a failed tag in the 0.9-shape
-GCM and CCM (`'Message authentication check failed'`); `UnsupportedError`
-for `StreamCipher.cast` and for the `seal` family of an AEAD whose nonce
-is too short to pick at random (`ChaCha20Poly1305.original`); never
+`ArgumentError` for bad key/nonce/counter/tag sizes and over-limit input;
+`RangeError` for an option outside its range (`counterBits`, `sbyte`, GCM's
+`nonceSize` and `tagSize`, CCM's `nonceSize`); `AuthenticationException`
+for a failed tag, or input shorter than one, in every AEAD; `StateError`
+for a disposed cipher, a reused encryptor and invalid AES mode state;
+`UnsupportedError` for `StreamCipher.cast` and for the `seal` family of an
+AEAD whose nonce is too short to pick at random
+(`ChaCha20Poly1305.original`, GCM and CCM under 12 bytes); never
 `throw 'string'`.
 
 ### 3.6 Git and release
@@ -220,14 +221,16 @@ is too short to pick at random (`ChaCha20Poly1305.original`); never
 **A. API illusions**
 
 - **A1.** There are no top-level `*Stream` helpers (the README once claimed
-  them). Streaming is `stream.transform(cipher.encryptor(nonce: nonce))`,
-  or `bind` and `StreamCipherExtension.stream()` on the 0.9-shape GCM and
-  CCM. Grep `lib/` before using or documenting any symbol.
+  them). Streaming is `stream.transform(cipher.encryptor(nonce: nonce))`;
+  `bind` and `StreamCipherExtension.stream()` remain only on the 0.9
+  `StreamCipher` base. CCM has no stream. Grep `lib/` before using or
+  documenting any symbol.
 - **A2.** `encrypt` returns ciphertext‖tag, except `XSalsa20Poly1305`,
   which puts the tag first as secretbox does; `seal` puts the nonce in
   front. `encryptDetached` returns the record `(:cipherText, :tag)`.
 - **A3.** `ChaCha20Poly1305.original` has an 8-byte nonce, so its `seal`,
-  `open`, `sealString` and `openString` throw `UnsupportedError` by design.
+  `open`, `sealString` and `openString` throw `UnsupportedError` by design;
+  so do GCM and CCM made with a nonce under 12 bytes.
 - **A4.** `StreamCipher.cast()` throws `UnsupportedError` by design.
 
 **B. Wrong output that still round-trips**
@@ -243,17 +246,21 @@ is too short to pick at random (`ChaCha20Poly1305.original`); never
 - **B3.** Round-trips cannot catch keystream bugs (§0).
 - **B4.** AES endianness is per mode: `$encrypt`/`$decrypt` are big-endian,
   `...LE` variants swap, and `$encryptAt`/`$decryptAt` work little-endian
-  in place at a word index. CTR uses `$encrypt` then swaps; GCM/CCM use LE;
-  CFB/OFB use `$encryptAt` at word 4 of a plain `Uint32List(8)` (the shift
-  register, then the block); ECB/CBC/PCBC/IGE/XTS use the `At` pair on a
-  plain `Uint32List(4)`, never a view (one mode passing a view made every
-  mode slower on the VM).
-  GCM keeps GHASH state pre-swapped. Keep each mode's variant.
-- **B5.** GCM: the counter increments only the last 32 bits big-endian; the
-  length block packs **bit** lengths (`<< 3`); streaming decrypt holds back a
-  `tagSize` ring buffer. No restructuring without NIST KATs before and after.
-  Counter bytes stored through a typed-data view must be masked: dart2wasm
-  doesn't truncate (the 0.7.2 bug).
+  in place at a word index. CTR uses `$encrypt` then swaps; GCM and CCM run
+  `$encrypt` on a copy of their big-endian counter words: GCM swaps the
+  keystream block to little-endian words and keeps GHASH state
+  little-endian (pre-swapped), CCM keeps its CBC-MAC state big-endian and
+  swaps the message words in; CFB/OFB use `$encryptAt` at word 4 of a
+  plain `Uint32List(8)` (the shift register, then the block);
+  ECB/CBC/PCBC/IGE/XTS use the `At` pair on a plain `Uint32List(4)`, never
+  a view (one mode passing a view made every mode slower on the VM). Keep
+  each mode's variant.
+- **B5.** GCM: the counter increments only the last 32 bits (word 3 of a
+  plain `Uint32List`, `& _mask32`); the length block packs **bit** lengths
+  (`<< 3`); the unverified stream decryptor holds back `tagSize` bytes
+  (`core/aead_core.dart`). No restructuring without NIST KATs before and
+  after. Counter bytes stored through a typed-data view must be masked:
+  dart2wasm doesn't truncate (the 0.7.2 bug).
 - **B6.** XTS steals ciphertext (messages ≥ 16 bytes): the final partial
   block swaps bytes with the previous one, and decrypt pre-multiplies alpha
   for the second-to-last block only when the last is partial. Any change needs
@@ -269,14 +276,14 @@ is too short to pick at random (`ChaCha20Poly1305.original`); never
   copy matters the code says `.sublist(0)`. Never delete one, never mutate a
   caller's buffer (test: `'does not change the input'` in
   `test/stream_cipher_contract.dart`, which disposes too).
-- **C2.** `SaltedCipher.resetIV()` (0.9-shape GCM and CCM only) only
-  re-randomizes IV bytes. A cipher with derived state overrides it to
-  re-derive everything, with a `'reset iv'` test. Forgetting = keystream
-  reuse. The 0.10 classes hold no nonce, so they have none.
+- **C2.** `SaltedCipher.resetIV()` (the 0.9 base, which no class in `lib/`
+  uses now) only re-randomizes IV bytes. A cipher with derived state
+  overrides it to re-derive everything, with a `'reset iv'` test.
+  Forgetting = keystream reuse. The 0.10 classes hold no nonce, so they
+  have none.
 - **C3.** A converter writes a new list for each output chunk, never a
   reused buffer; the stream tests keep every chunk before they compare
-  (`'chunks of ... give the one-shot output'`). The 0.9-shape GCM and CCM
-  `bind()` yield `result.sublist(0)`.
+  (`'chunks of ... give the one-shot output'`).
 - **C4.** Fill a new `Uint32List` word by word with `readUint32`, never by
   writing through a local `Uint8List.view` of it: on Dart 3.14.3 a
   `setRange` into such a view crashed the optimizing JIT in allocation
@@ -284,8 +291,9 @@ is too short to pick at random (`ChaCha20Poly1305.original`); never
 
 **D. Constant time and secrets**
 
-- **D1.** The GCM tag check reads all bytes without breaking, on purpose
-  (`CountingTagReadList` in `test/aes_gcm_test.dart` asserts it).
+- **D1.** Every AEAD's tag check (`AEADCore._sameTag`) reads all
+  `tagSize` bytes without breaking, on purpose (`CountingTagReadList` in
+  `test/aes_gcm_test.dart` asserts it).
 - **D2.** `HashDigest.isEqual` (convertlib's `ByteCollector.isEqual`) is
   constant-time over content, early-exit only on length; recheck after a
   dependency bump. ML-KEM decapsulation keeps its own branch-free
@@ -295,9 +303,11 @@ is too short to pick at random (`ChaCha20Poly1305.original`); never
 
 **E. Sign/verify semantics**
 
-- **E1.** The tag always covers the CIPHERTEXT: `encrypt` MACs its output,
+- **E1.** The tag covers the CIPHERTEXT: `encrypt` MACs its output,
   `decrypt` its input, and checks the tag before it releases a byte.
-  `unverifiedDecryptor` alone releases first, and throws at close.
+  `unverifiedDecryptor` alone releases first, and throws at close. CCM is
+  the exception (`AEADCore.macsMessage`): its CBC-MAC covers the message,
+  so `decrypt` makes the message first, checks, and zeroes it on failure.
 - **E2.** The Poly1305 length block is `len(aad)` then `len(ct)`, each 8
   bytes little-endian. Frozen unless armed with RFC-8439 §2.8.2 vectors.
 - **E3.** Poly1305 feed order: AAD, pad to 16, ciphertext, pad to 16, 16-byte

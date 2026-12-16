@@ -2,9 +2,18 @@
 // All rights reserved. Check LICENSE file for details.
 
 export 'aes.dart'
-    show AES, AESCBC, AESCFB, AESCTR, AESECB, AESIGE, AESOFB, AESPCBC, AESXTS;
-export 'algorithms/aes_modes/ccm.dart';
-export 'algorithms/aes_modes/gcm.dart';
+    show
+        AES,
+        AESCBC,
+        AESCCM,
+        AESCFB,
+        AESCTR,
+        AESECB,
+        AESGCM,
+        AESIGE,
+        AESOFB,
+        AESPCBC,
+        AESXTS;
 export 'algorithms/padding.dart' show Padding;
 export 'blowfish.dart' show Blowfish, BlowfishCBC, BlowfishCTR, BlowfishECB;
 export 'chacha20.dart'

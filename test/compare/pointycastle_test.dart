@@ -146,6 +146,7 @@ void main() {
     test('pointycastle: every IV length', () {
       for (final keyLength in [16, 24, 32]) {
         final key = randomBytes(keyLength);
+        final aes = my.AES(key);
         for (final textLength in [0, 1, 15, 16, 17, 40]) {
           final text = randomBytes(textLength);
           final aad = randomBytes(textLength * 2 % 40);
@@ -154,7 +155,8 @@ void main() {
             final reason =
                 '[key: $keyLength, text: $textLength, aad: ${aad.length}, iv: $n]';
 
-            final result = my.AES(key).gcm(iv, aad: aad).encrypt(text);
+            final result =
+                aes.gcm(nonceSize: n).encrypt(text, nonce: iv, aad: aad);
 
             final encrypter = GCMBlockCipher(AESEngine())
               ..init(
@@ -168,17 +170,41 @@ void main() {
         }
       }
     });
+
+    // PointyCastle makes 16-byte GCM tags only: a shorter tag is their start
+    test('pointycastle: every tag size', () {
+      final key = randomBytes(16);
+      final aes = my.AES(key);
+      for (int tagSize = 12; tagSize <= 16; ++tagSize) {
+        final gcm = aes.gcm(tagSize: tagSize);
+        for (int j = 0; j < 100; j += j < 40 ? 1 : 13) {
+          final nonce = randomBytes(12);
+          final aad = randomBytes(j % 20);
+          final text = randomBytes(j);
+          final result = gcm.encrypt(text, nonce: nonce, aad: aad);
+
+          final encrypter = GCMBlockCipher(AESEngine())
+            ..init(
+              true,
+              pc.AEADParameters(pc.KeyParameter(key), 128, nonce, aad),
+            );
+          final out = encrypter.process(Uint8List.fromList(text));
+          expect(toHex(out.sublist(0, j + tagSize)), equals(toHex(result)),
+              reason: '[tag: $tagSize, text: $j]');
+        }
+      }
+    });
   });
 
   group('AES/CCM', () {
     test('pointycastle: encryption with 128-bit key', () {
       final key = randomBytes(16);
+      final ccm = my.AES(key).ccm(nonceSize: 13, tagSize: 8);
       for (int j = 0; j < 200; ++j) {
         final nonce = randomBytes(13);
         final aad = randomBytes((j * 3) % 40);
         final text = randomBytes(j);
-        final result =
-            my.AES(key).ccm(nonce, aad: aad, tagSize: 8).encrypt(text);
+        final result = ccm.encrypt(text, nonce: nonce, aad: aad);
 
         final encrypter = CCMBlockCipher(AESEngine())
           ..init(
@@ -202,11 +228,11 @@ void main() {
       final key = randomBytes(16);
       final nonce = randomBytes(13);
       final text = randomBytes(32);
+      final ccm = my.AES(key).ccm(nonceSize: 13);
       // AAD of 0xFF00 bytes and above uses the extended length encoding
       for (final n in [0xFEFF, 0xFF00, 0x10000]) {
         final aad = randomBytes(n);
-        final result =
-            my.AES(key).ccm(nonce, aad: aad, tagSize: 16).encrypt(text);
+        final result = ccm.encrypt(text, nonce: nonce, aad: aad);
         final encrypter = CCMBlockCipher(AESEngine())
           ..init(
             true,
@@ -219,12 +245,12 @@ void main() {
 
     test('pointycastle: encryption with 192-bit key', () {
       final key = randomBytes(24);
+      final ccm = my.AES(key).ccm(nonceSize: 13, tagSize: 10);
       for (int j = 0; j < 200; ++j) {
         final nonce = randomBytes(13);
         final aad = randomBytes((j * 5) % 40);
         final text = randomBytes(j);
-        final result =
-            my.AES(key).ccm(nonce, aad: aad, tagSize: 10).encrypt(text);
+        final result = ccm.encrypt(text, nonce: nonce, aad: aad);
 
         final encrypter = CCMBlockCipher(AESEngine())
           ..init(
@@ -246,12 +272,12 @@ void main() {
 
     test('pointycastle: encryption with 256-bit key', () {
       final key = randomBytes(32);
+      final ccm = my.AES(key).ccm(nonceSize: 13);
       for (int j = 0; j < 200; ++j) {
         final nonce = randomBytes(13);
         final aad = randomBytes((j * 7) % 40);
         final text = randomBytes(j);
-        final result =
-            my.AES(key).ccm(nonce, aad: aad, tagSize: 16).encrypt(text);
+        final result = ccm.encrypt(text, nonce: nonce, aad: aad);
 
         final encrypter = CCMBlockCipher(AESEngine())
           ..init(
@@ -268,6 +294,32 @@ void main() {
           );
         expect(decrypter.process(Uint8List.fromList(result)), equals(text),
             reason: '[size: $j]');
+      }
+    });
+
+    test('pointycastle: every nonce and tag size', () {
+      final key = randomBytes(16);
+      final aes = my.AES(key);
+      for (int nonceSize = 7; nonceSize <= 13; ++nonceSize) {
+        for (int tagSize = 4; tagSize <= 16; tagSize += 2) {
+          final ccm = aes.ccm(nonceSize: nonceSize, tagSize: tagSize);
+          for (final j in [0, 1, 16, 33]) {
+            final nonce = randomBytes(nonceSize);
+            final aad = randomBytes(j % 20);
+            final text = randomBytes(j);
+            final result = ccm.encrypt(text, nonce: nonce, aad: aad);
+
+            final encrypter = CCMBlockCipher(AESEngine())
+              ..init(
+                true,
+                pc.AEADParameters(
+                    pc.KeyParameter(key), tagSize * 8, nonce, aad),
+              );
+            final out = encrypter.process(Uint8List.fromList(text));
+            expect(toHex(out), equals(toHex(result)),
+                reason: '[nonce: $nonceSize, tag: $tagSize, text: $j]');
+          }
+        }
       }
     });
   });

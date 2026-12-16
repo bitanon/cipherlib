@@ -3,6 +3,8 @@
 
 import 'dart:typed_data';
 
+import 'package:hashlib/codecs.dart' show readUint32;
+
 /// This implementation is based on **[NIST FIPS 197-upd1][nist]**.
 ///
 /// [nist]: https://doi.org/10.6028/NIST.FIPS.197-upd1
@@ -71,15 +73,16 @@ abstract class AESCore {
       _dmix2[(s2 >>> 8) & 0xFF] ^
       _dmix3[(s3) & 0xFF];
 
-  /// Expands 128-bit key for AES encryption.
+  /// Expands 128-bit key for AES encryption: [w] holds the 4 key words,
+  /// big-endian, and gets the rest of its 44.
   @pragma('vm:prefer-inline')
-  static Uint32List _expandEncryptionKey128bit(Uint32List key) {
+  @pragma('vm:unsafe:no-bounds-checks')
+  static Uint32List _expandEncryptionKey128bit(Uint32List w) {
     int s0, s1, s2, s3;
-    var w = Uint32List(44);
-    s0 = w[00] = $swap32(key[0]);
-    s1 = w[01] = $swap32(key[1]);
-    s2 = w[02] = $swap32(key[2]);
-    s3 = w[03] = $swap32(key[3]);
+    s0 = w[00];
+    s1 = w[01];
+    s2 = w[02];
+    s3 = w[03];
     // 0: 4..7
     s0 = w[04] = s0 ^ _wordSubRot(s3) ^ _rcon[0];
     s1 = w[05] = s1 ^ s0;
@@ -134,17 +137,18 @@ abstract class AESCore {
     return w;
   }
 
-  /// Expands 192-bit key for AES encryption.
+  /// Expands 192-bit key for AES encryption: [w] holds the 6 key words,
+  /// big-endian, and gets the rest of its 52.
   @pragma('vm:prefer-inline')
-  static Uint32List _expandEncryptionKey192bit(Uint32List key) {
+  @pragma('vm:unsafe:no-bounds-checks')
+  static Uint32List _expandEncryptionKey192bit(Uint32List w) {
     int s0, s1, s2, s3, s4, s5;
-    var w = Uint32List(52);
-    s0 = w[00] = $swap32(key[0]);
-    s1 = w[01] = $swap32(key[1]);
-    s2 = w[02] = $swap32(key[2]);
-    s3 = w[03] = $swap32(key[3]);
-    s4 = w[04] = $swap32(key[4]);
-    s5 = w[05] = $swap32(key[5]);
+    s0 = w[00];
+    s1 = w[01];
+    s2 = w[02];
+    s3 = w[03];
+    s4 = w[04];
+    s5 = w[05];
     // 0: 6..11
     s0 = w[06] = s0 ^ _wordSubRot(s5) ^ _rcon[0];
     s1 = w[07] = s1 ^ s0;
@@ -203,19 +207,20 @@ abstract class AESCore {
     return w;
   }
 
-  /// Expands 256-bit key for AES encryption.
+  /// Expands 256-bit key for AES encryption: [w] holds the 8 key words,
+  /// big-endian, and gets the rest of its 60.
   @pragma('vm:prefer-inline')
-  static Uint32List _expandEncryptionKey256bit(Uint32List key) {
+  @pragma('vm:unsafe:no-bounds-checks')
+  static Uint32List _expandEncryptionKey256bit(Uint32List w) {
     int s0, s1, s2, s3, s4, s5, s6, s7;
-    var w = Uint32List(60);
-    s0 = w[00] = $swap32(key[0]);
-    s1 = w[01] = $swap32(key[1]);
-    s2 = w[02] = $swap32(key[2]);
-    s3 = w[03] = $swap32(key[3]);
-    s4 = w[04] = $swap32(key[4]);
-    s5 = w[05] = $swap32(key[5]);
-    s6 = w[06] = $swap32(key[6]);
-    s7 = w[07] = $swap32(key[7]);
+    s0 = w[00];
+    s1 = w[01];
+    s2 = w[02];
+    s3 = w[03];
+    s4 = w[04];
+    s5 = w[05];
+    s6 = w[06];
+    s7 = w[07];
     // 0: 8..15
     s0 = w[08] = s0 ^ _wordSubRot(s7) ^ _rcon[0];
     s1 = w[09] = s1 ^ s0;
@@ -282,12 +287,42 @@ abstract class AESCore {
   /// ------------------------------------------------------------
 
   /// Expands the key for AES encryption.
-  static Uint32List $expandEncryptionKey(Uint32List key) =>
-      switch (key.lengthInBytes) {
-        16 => _expandEncryptionKey128bit(key), // 128-bit
-        24 => _expandEncryptionKey192bit(key), // 192-bit
-        32 => _expandEncryptionKey256bit(key), // 256-bit
+  static Uint32List $expandEncryptionKey(Uint32List key) {
+    final w = _roundKeys(key.lengthInBytes);
+    for (int i = 0; i < key.length; ++i) {
+      w[i] = $swap32(key[i]);
+    }
+    return _expand(w);
+  }
+
+  /// Expands the [n] bytes of [key] from [start] for AES encryption, each
+  /// element taken as its low 8 bits. The key is read straight into the
+  /// round keys: no other copy of it is made.
+  static Uint32List $expandEncryptionKeyOf(List<int> key, int start, int n) {
+    final w = _roundKeys(n);
+    for (int i = 0; i < (n >>> 2); ++i) {
+      w[i] = readUint32(key, start + (i << 2), msbFirst: true);
+    }
+    return _expand(w);
+  }
+
+  /// The round keys for a key of [n] bytes, all zero.
+  static Uint32List _roundKeys(int n) => switch (n) {
+        16 => Uint32List(44), // 128-bit
+        24 => Uint32List(52), // 192-bit
+        32 => Uint32List(60), // 256-bit
         _ => throw StateError('Key must be 128, 192, or 256 bits long'),
+      };
+
+  /// Fills the round keys [w] from the key words at its start. [_roundKeys]
+  /// makes [w] exactly 44, 52 or 60 words long, the length each expansion
+  /// writes, so no index needs a check.
+  @pragma('vm:prefer-inline')
+  @pragma('vm:unsafe:no-bounds-checks')
+  static Uint32List _expand(Uint32List w) => switch (w.length) {
+        44 => _expandEncryptionKey128bit(w),
+        52 => _expandEncryptionKey192bit(w),
+        _ => _expandEncryptionKey256bit(w),
       };
 
   /// Encrypts a plaintext block in big-endian mode.

@@ -110,6 +110,8 @@ place of `iv:`.
 | ---------------------------------------------------------------- | ----------------------------------------------------------------------------- |
 | `AES(key).gcm(iv, aad: aad).encrypt(message)`                    | `AES(key).gcm().encrypt(message, nonce: iv, aad: aad)`                        |
 | `AES(key).gcm(iv, aad: aad).decrypt(cipherText)`                 | `AES(key).gcm().decrypt(cipherText, nonce: iv, aad: aad)`                     |
+| `gcm.encryptString(text)`, `gcm.decryptString(bytes)`            | `gcm.sealString(text)`, `gcm.openString(box)`, with a random nonce in front   |
+| `ccm.encryptor.bind(stream)`, `ccm.decryptor.bind(stream)`       | removed: CCM needs the message length first; `ccm.decrypt` in memory, or `sealer` and `opener` |
 | `ChaCha20(key, nonce).poly1305()`                                | `ChaCha20Poly1305(key)`, and `nonce:` on each call                            |
 | `XChaCha20(key, nonce).poly1305()`                               | `XChaCha20Poly1305(key)`                                                      |
 | `XSalsa20(key, nonce).poly1305()`                                | `XSalsa20Poly1305(key)`, which is NaCl's secretbox and takes no AAD           |
@@ -218,6 +220,7 @@ final out = bytes
 | a failed tag throws `StateError('Message authentication check failed')` or `StateError('Message authenticity check failed')` | throws `AuthenticationException` |
 | authenticated input shorter than the tag throws `StateError('Invalid message size')` | throws `AuthenticationException`                                  |
 | a GCM tag of 1 to 16 bytes                                          | 12 to 16 bytes                                                               |
+| a GCM nonce of any length, empty included                           | 1 byte or more                                                               |
 | CCM draws a 13-byte nonce when you give none                        | `ccm()` uses a 12-byte nonce; a 13-byte nonce limits a message to 65,535 bytes |
 | an XTS key of 32, 48 or 64 bytes                                    | 32 or 64 bytes, with two different halves                                    |
 | a Blowfish key of 1 to 56 bytes                                     | 4 to 56 bytes                                                                |
@@ -243,7 +246,8 @@ Bad input to the unauthenticated modes keeps its 0.9 errors:
 disposed object, and an `encryptor` used a second time, throw `StateError`.
 `seal`, `open`, `sealString`, `openString`, `sealer` and `opener` on
 `ChaCha20Poly1305.original` throw `UnsupportedError`: an 8-byte nonce is too
-short to pick at random.
+short to pick at random. So do `seal`, `open`, `sealString` and
+`openString` on AES-GCM and AES-CCM made with a nonce under 12 bytes.
 
 ## New in 0.10
 
@@ -265,7 +269,8 @@ encrypted with:
   key with two equal halves or a data unit over 16 MiB, Blowfish with a
   key under 4 bytes, and CTR with a message over 2^counterBits blocks,
   whose counter wrapped;
-- AES-GCM with a tag of 12 to 16 bytes, and AES-CCM;
+- AES-GCM with a tag of 12 to 16 bytes and a nonce of 1 byte or more, and
+  AES-CCM;
 - ChaCha20-Poly1305 with a 32-byte key and a 12-byte nonce, and
   XChaCha20-Poly1305 with a 32-byte key and a 24-byte nonce, when you gave
   no counter;
@@ -275,7 +280,7 @@ encrypted with:
 
 0.10 cannot read what 0.9 encrypted with:
 
-- AES-GCM with a tag under 12 bytes;
+- AES-GCM with a tag under 12 bytes or an empty nonce;
 - a Poly1305 cipher with a 16-byte key, a counter, or a 16-, 28- or 32-byte
   nonce;
 - `ChaCha20` with an 8-byte nonce and `poly1305()`, and

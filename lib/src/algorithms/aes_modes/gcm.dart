@@ -1,14 +1,7 @@
 // Copyright (c) 2024, Sudipto Chandra
 // All rights reserved. Check LICENSE file for details.
 
-import 'dart:typed_data';
-
-import 'package:hashlib/codecs.dart' show toUint8List;
-import 'package:hashlib/random.dart' show randomBytes;
-
-import '../../core/aes.dart';
-import '../../core/cipher.dart';
-import '../padding.dart';
+part of '../../aes.dart';
 
 /// True only on the web (dart2js), where an `int` is a JavaScript number;
 /// the VM and dart2wasm compile the checks on it away.
@@ -24,662 +17,634 @@ const List<int> _rem4bit = <int>[
   0x91800000, 0x8DA00000, 0xA9C00000, 0xB5E00000,
 ];
 
-/// This implementation is derived from [NIST GCM Specification][spec].
+/// AES in Galois/Counter Mode (GCM), made by [AES.gcm]: AES in counter mode
+/// encrypts the message, and GHASH, a multiplication in GF(2^128), makes
+/// its tag, so a changed message is refused before any byte of it is
+/// returned.
 ///
-/// [spec]: https://csrc.nist.rip/groups/ST/toolkit/BCM/documents/proposedmodes/gcm/gcm-spec.pdf
-final class AESInGCMModeCipherCore {
-  final int tagSize;
-  final Uint8List iv;
-  final Uint8List key;
-  final Uint8List? aad;
+/// ```dart
+/// final gcm = AES(key).gcm();
+/// final sealed = gcm.seal(message, aad: header);
+/// final opened = gcm.open(sealed, aad: header); // throws AuthenticationException
+/// ```
+///
+/// Its output is the same as Go's `crypto/cipher` GCM and OpenSSL's:
+/// [encrypt] returns the ciphertext, then the tag, and [seal] puts the
+/// nonce in front of that. The tag covers the additional data and the
+/// ciphertext. A message may be up to 2^36 - 32 bytes long.
+///
+/// [seal] picks a random nonce for each message. Random 12-byte nonces may
+/// repeat after about 2^32 messages under one key, and a repeated nonce
+/// exposes both messages and lets anyone forge tags under the key.
+///
+/// The GHASH table of the key is built by the first [AES.gcm], and kept in
+/// the [AES] object until [AES.dispose] zeroes it.
+///
+/// This implementation follows the specification from [(NIST SP 800-38D) -
+/// Recommendation for Block Cipher Modes of Operation: Galois/Counter Mode
+/// (GCM) and GMAC][spec].
+///
+/// [spec]: https://csrc.nist.gov/pubs/sp/800/38/d/final
+final class AESGCM implements AEAD {
+  const AESGCM._(this._box);
+
+  final _GCMBox _box;
 
-  AESInGCMModeCipherCore(
-    this.key,
-    this.iv,
-    this.aad, [
-    this.tagSize = 16,
-  ]);
-
-  int aadLength = 0;
-
-  final tag32 = Uint32List(4);
-  final block32 = Uint32List(4); // 128-bit
-  final first32 = Uint32List(4);
-  final counter32 = Uint32List(4);
-  final hcache32 = Uint32List(64); // 16 * 16 bytes
-
-  late final iv32 = Uint32List.view(iv.buffer);
-  late final tag = Uint8List.view(tag32.buffer);
-  late final key32 = Uint32List.view(key.buffer);
-  late final block = Uint8List.view(block32.buffer);
-  late final first = Uint8List.view(first32.buffer);
-  late final counter = Uint8List.view(counter32.buffer);
-  late final xkey32 = AESCore.$expandEncryptionKey(key32);
-
-  /// Returns `T ^ (a << 3) ^ (b << 3)`
-  @pragma('vm:prefer-inline')
-  @pragma('dart2js:tryInline')
-  static void _xor128(Uint32List T, int a, int b) {
-    if (_isJS) {
-      // coverage:ignore-start
-      T[0] ^= AESCore.$swap32(a ~/ 0x20000000);
-      T[1] ^= AESCore.$swap32(a << 3);
-      T[2] ^= AESCore.$swap32(b ~/ 0x20000000);
-      T[3] ^= AESCore.$swap32(b << 3);
-      // coverage:ignore-end
-    } else {
-      T[0] ^= AESCore.$swap32(a >>> 29);
-      T[1] ^= AESCore.$swap32(a << 3);
-      T[2] ^= AESCore.$swap32(b >>> 29);
-      T[3] ^= AESCore.$swap32(b << 3);
-    }
-  }
-
-  /// Returns `(M * H) mod P` in **GF(`2^128`)**,
-  /// where `P` = 0xE1000000000000000000000000000
-  ///
-  /// Shoup's 4-bit method: [H] holds `H * n` for every 4-bit `n` as big-endian
-  /// words; [M] holds bytes in order (little-endian words). The nibbles of [M]
-  /// are processed from the last, shifting the product right by 4 bits after
-  /// each one and folding the bits shifted out back in with [_rem4bit].
-  @pragma('vm:prefer-inline')
-  static void _multiply128(Uint32List M, Uint32List H) {
-    int j, x, n, r;
-    int z0, z1, z2, z3;
-    z0 = z1 = z2 = z3 = 0;
-    for (j = 3; j >= 0; --j) {
-      x = M[j];
-      // byte 3 of the word, low nibble then high nibble, then byte 2, ...
-      r = z3 & 0xF;
-      z3 = (z3 >>> 4) | ((z2 & 0xF) << 28);
-      z2 = (z2 >>> 4) | ((z1 & 0xF) << 28);
-      z1 = (z1 >>> 4) | ((z0 & 0xF) << 28);
-      z0 = (z0 >>> 4) ^ _rem4bit[r];
-      n = (x >>> 22) & 0x3C;
-      z0 ^= H[n];
-      z1 ^= H[n + 1];
-      z2 ^= H[n + 2];
-      z3 ^= H[n + 3];
-
-      r = z3 & 0xF;
-      z3 = (z3 >>> 4) | ((z2 & 0xF) << 28);
-      z2 = (z2 >>> 4) | ((z1 & 0xF) << 28);
-      z1 = (z1 >>> 4) | ((z0 & 0xF) << 28);
-      z0 = (z0 >>> 4) ^ _rem4bit[r];
-      n = (x >>> 26) & 0x3C;
-      z0 ^= H[n];
-      z1 ^= H[n + 1];
-      z2 ^= H[n + 2];
-      z3 ^= H[n + 3];
-
-      r = z3 & 0xF;
-      z3 = (z3 >>> 4) | ((z2 & 0xF) << 28);
-      z2 = (z2 >>> 4) | ((z1 & 0xF) << 28);
-      z1 = (z1 >>> 4) | ((z0 & 0xF) << 28);
-      z0 = (z0 >>> 4) ^ _rem4bit[r];
-      n = (x >>> 14) & 0x3C;
-      z0 ^= H[n];
-      z1 ^= H[n + 1];
-      z2 ^= H[n + 2];
-      z3 ^= H[n + 3];
-
-      r = z3 & 0xF;
-      z3 = (z3 >>> 4) | ((z2 & 0xF) << 28);
-      z2 = (z2 >>> 4) | ((z1 & 0xF) << 28);
-      z1 = (z1 >>> 4) | ((z0 & 0xF) << 28);
-      z0 = (z0 >>> 4) ^ _rem4bit[r];
-      n = (x >>> 18) & 0x3C;
-      z0 ^= H[n];
-      z1 ^= H[n + 1];
-      z2 ^= H[n + 2];
-      z3 ^= H[n + 3];
-
-      r = z3 & 0xF;
-      z3 = (z3 >>> 4) | ((z2 & 0xF) << 28);
-      z2 = (z2 >>> 4) | ((z1 & 0xF) << 28);
-      z1 = (z1 >>> 4) | ((z0 & 0xF) << 28);
-      z0 = (z0 >>> 4) ^ _rem4bit[r];
-      n = (x >>> 6) & 0x3C;
-      z0 ^= H[n];
-      z1 ^= H[n + 1];
-      z2 ^= H[n + 2];
-      z3 ^= H[n + 3];
-
-      r = z3 & 0xF;
-      z3 = (z3 >>> 4) | ((z2 & 0xF) << 28);
-      z2 = (z2 >>> 4) | ((z1 & 0xF) << 28);
-      z1 = (z1 >>> 4) | ((z0 & 0xF) << 28);
-      z0 = (z0 >>> 4) ^ _rem4bit[r];
-      n = (x >>> 10) & 0x3C;
-      z0 ^= H[n];
-      z1 ^= H[n + 1];
-      z2 ^= H[n + 2];
-      z3 ^= H[n + 3];
-
-      r = z3 & 0xF;
-      z3 = (z3 >>> 4) | ((z2 & 0xF) << 28);
-      z2 = (z2 >>> 4) | ((z1 & 0xF) << 28);
-      z1 = (z1 >>> 4) | ((z0 & 0xF) << 28);
-      z0 = (z0 >>> 4) ^ _rem4bit[r];
-      n = (x << 2) & 0x3C;
-      z0 ^= H[n];
-      z1 ^= H[n + 1];
-      z2 ^= H[n + 2];
-      z3 ^= H[n + 3];
-
-      r = z3 & 0xF;
-      z3 = (z3 >>> 4) | ((z2 & 0xF) << 28);
-      z2 = (z2 >>> 4) | ((z1 & 0xF) << 28);
-      z1 = (z1 >>> 4) | ((z0 & 0xF) << 28);
-      z0 = (z0 >>> 4) ^ _rem4bit[r];
-      n = (x >>> 2) & 0x3C;
-      z0 ^= H[n];
-      z1 ^= H[n + 1];
-      z2 ^= H[n + 2];
-      z3 ^= H[n + 3];
-    }
-    M[0] = AESCore.$swap32(z0);
-    M[1] = AESCore.$swap32(z1);
-    M[2] = AESCore.$swap32(z2);
-    M[3] = AESCore.$swap32(z3);
-  }
-
-  /// Increment a 32-bit counter in little-endian order
-  ///
-  /// [counter] is a [Uint8List] view over another buffer. on wasm it silently
-  /// desynchronises the keystream past the first 32-bit carry.
-  /// See https://github.com/bitanon/cipherlib/issues/28
-  @pragma('vm:prefer-inline')
-  @pragma('dart2js:tryInline')
-  static void _increment32(Uint8List counter) {
-    counter[15] = (counter[15] + 1) & 0xFF;
-    if (counter[15] == 0) {
-      counter[14] = (counter[14] + 1) & 0xFF;
-      if (counter[14] == 0) {
-        counter[13] = (counter[13] + 1) & 0xFF;
-        if (counter[13] == 0) {
-          counter[12] = (counter[12] + 1) & 0xFF;
-        }
-      }
-    }
-  }
-
-  void initialize() {
-    int i, j, c, v0, v1, v2, v3;
-
-    // GHASH table: H * n for every 4-bit n, as big-endian words. The bits of
-    // n are, from the highest, the coefficients of x^0, x^1, x^2 and x^3.
-    AESCore.$encrypt(block32, xkey32); // H = E(K, 0), big-endian
-    v0 = hcache32[32] = block32[0];
-    v1 = hcache32[33] = block32[1];
-    v2 = hcache32[34] = block32[2];
-    v3 = hcache32[35] = block32[3];
-    for (i = 16; i >= 4; i >>>= 1) {
-      // H * x^k: shift right by one bit, reducing by P
-      c = v3 & 1;
-      v3 = (v3 >>> 1) | ((v2 & 1) << 31);
-      v2 = (v2 >>> 1) | ((v1 & 1) << 31);
-      v1 = (v1 >>> 1) | ((v0 & 1) << 31);
-      v0 = (v0 >>> 1) ^ (0xE1000000 & -c);
-      hcache32[i] = v0;
-      hcache32[i + 1] = v1;
-      hcache32[i + 2] = v2;
-      hcache32[i + 3] = v3;
-    }
-    for (i = 8; i <= 32; i <<= 1) {
-      for (j = 4; j < i; j += 4) {
-        hcache32[i + j] = hcache32[i] ^ hcache32[j];
-        hcache32[i + j + 1] = hcache32[i + 1] ^ hcache32[j + 1];
-        hcache32[i + j + 2] = hcache32[i + 2] ^ hcache32[j + 2];
-        hcache32[i + j + 3] = hcache32[i + 3] ^ hcache32[j + 3];
-      }
-    }
-
-    // build first counter from initialization vector
-    if (iv.length == 12) {
-      // if IV is 12 bytes, use the first 9 bytes as the counter
-      counter32[0] = iv32[0];
-      counter32[1] = iv32[1];
-      counter32[2] = iv32[2];
-      counter32[3] = 0x1000000;
-    } else {
-      // otherwise, use the entire IV as the counter
-      // Every whole 16-byte block of the IV is absorbed. The loop bound must
-      // be inclusive: `iv32` holds whole 32-bit words, so an IV of 17..19
-      // bytes is 5 words, which `i + 4 < iv32.length` never reaches, leaving
-      // `i` at 0 and the tail loop below writing past the 16-byte counter.
-      for (i = 0; i + 4 <= iv32.length; i += 4) {
-        counter32[0] ^= iv32[i];
-        counter32[1] ^= iv32[i + 1];
-        counter32[2] ^= iv32[i + 2];
-        counter32[3] ^= iv32[i + 3];
-        _multiply128(counter32, hcache32);
-      }
-      i <<= 2;
-      for (j = 0; i + j < iv.length; ++j) {
-        counter[j] ^= iv[i + j];
-      }
-      if (j > 0) {
-        _multiply128(counter32, hcache32);
-      }
-      _xor128(counter32, 0, iv.length);
-      _multiply128(counter32, hcache32);
-    }
-
-    // encrypt first counter for message authentication code
-    first32[0] = counter32[0];
-    first32[1] = counter32[1];
-    first32[2] = counter32[2];
-    first32[3] = counter32[3];
-    AESCore.$encryptLE(first32, xkey32);
-
-    // process additional authenticated data
-    if (aad != null) {
-      aadLength = aad!.length;
-      final aad32 = Uint32List.view(aad!.buffer);
-      for (i = 0; i + 4 <= aad32.length; i += 4) {
-        tag32[0] ^= aad32[i];
-        tag32[1] ^= aad32[i + 1];
-        tag32[2] ^= aad32[i + 2];
-        tag32[3] ^= aad32[i + 3];
-        _multiply128(tag32, hcache32);
-      }
-      i <<= 2;
-      for (j = 0; i + j < aadLength; ++j) {
-        tag[j] ^= aad![i + j];
-      }
-      if (j > 0) {
-        _multiply128(tag32, hcache32);
-      }
-    }
-  }
-
-  @pragma('vm:prefer-inline')
-  @pragma('dart2js:tryInline')
-  void _nextBlock() {
-    _increment32(counter);
-    block32[0] = counter32[0];
-    block32[1] = counter32[1];
-    block32[2] = counter32[2];
-    block32[3] = counter32[3];
-    AESCore.$encryptLE(block32, xkey32);
-  }
-
-  Uint8List encrypt(List<int> message) {
-    int i, j, n;
-    int x0, x1, x2, x3;
-
-    n = message.length;
-    final output = Uint8List(n + tagSize);
-    final output32 = Uint32List.view(output.buffer);
-
-    // Copy the message, then encrypt it in place a word at a time.
-    if (message is Uint8List) {
-      output.setRange(0, n, message);
-    } else {
-      for (i = 0; i < n; ++i) {
-        output[i] = message[i];
-      }
-    }
-
-    j = 0;
-    for (i = 0; i + 16 <= n; i += 16, j += 4) {
-      _nextBlock();
-
-      x0 = block32[0] ^ output32[j];
-      x1 = block32[1] ^ output32[j + 1];
-      x2 = block32[2] ^ output32[j + 2];
-      x3 = block32[3] ^ output32[j + 3];
-      output32[j] = x0;
-      output32[j + 1] = x1;
-      output32[j + 2] = x2;
-      output32[j + 3] = x3;
-
-      tag32[0] ^= x0;
-      tag32[1] ^= x1;
-      tag32[2] ^= x2;
-      tag32[3] ^= x3;
-      _multiply128(tag32, hcache32);
-    }
-
-    if (i < n) {
-      _nextBlock();
-      for (j = 0; i + j < n; ++j) {
-        output[i + j] ^= block[j];
-        tag[j] ^= output[i + j];
-      }
-      _multiply128(tag32, hcache32);
-    }
-
-    _xor128(tag32, aadLength, n);
-    _multiply128(tag32, hcache32);
-    for (j = 0; j < tagSize; ++j) {
-      tag[j] ^= first[j];
-      output[n + j] = tag[j];
-    }
-
-    return output;
-  }
-
-  Stream<Uint8List> encryptStream(Stream<List<int>> stream) async* {
-    int i, j;
-    int pos = 0;
-    int msgLength = 0;
-    final output32 = Uint32List(4);
-    final output = Uint8List.view(output32.buffer);
-
-    await for (final chunk in stream) {
-      if (chunk.isEmpty) {
-        continue;
-      }
-      msgLength += chunk.length;
-      for (i = 0; i < chunk.length; ++i) {
-        if (pos == 0) {
-          _nextBlock();
-        }
-        output[pos] = block[pos] ^ (chunk[i] & 0xFF);
-        pos++;
-        if (pos == 16) {
-          tag32[0] ^= output32[0];
-          tag32[1] ^= output32[1];
-          tag32[2] ^= output32[2];
-          tag32[3] ^= output32[3];
-          _multiply128(tag32, hcache32);
-          yield output.sublist(0);
-          pos = 0;
-        }
-      }
-    }
-
-    if (pos > 0) {
-      for (j = 0; j < pos; ++j) {
-        tag[j] ^= output[j];
-      }
-      _multiply128(tag32, hcache32);
-      yield output.sublist(0, pos);
-    }
-
-    _xor128(tag32, aadLength, msgLength);
-    _multiply128(tag32, hcache32);
-    for (i = 0; i < tagSize; ++i) {
-      tag[i] ^= first[i];
-    }
-    yield tag.sublist(0, tagSize);
-  }
-
-  Uint8List decrypt(List<int> message) {
-    int i, j, n;
-    int m0, m1, m2, m3;
-
-    n = message.length - tagSize;
-    if (n < 0) {
-      throw StateError('Invalid message size');
-    }
-    final output = Uint8List(n);
-    final output32 = Uint32List.view(output.buffer);
-
-    // Copy the ciphertext, then decrypt it in place a word at a time.
-    if (message is Uint8List) {
-      output.setRange(0, n, message);
-    } else {
-      for (i = 0; i < n; ++i) {
-        output[i] = message[i];
-      }
-    }
-
-    j = 0;
-    for (i = 0; i + 16 <= n; i += 16, j += 4) {
-      _nextBlock();
-
-      m0 = output32[j];
-      m1 = output32[j + 1];
-      m2 = output32[j + 2];
-      m3 = output32[j + 3];
-
-      tag32[0] ^= m0;
-      tag32[1] ^= m1;
-      tag32[2] ^= m2;
-      tag32[3] ^= m3;
-      _multiply128(tag32, hcache32);
-
-      output32[j] = block32[0] ^ m0;
-      output32[j + 1] = block32[1] ^ m1;
-      output32[j + 2] = block32[2] ^ m2;
-      output32[j + 3] = block32[3] ^ m3;
-    }
-
-    // process final partial block
-    if (i < n) {
-      _nextBlock();
-      for (j = 0; i + j < n; ++j) {
-        tag[j] ^= output[i + j];
-        output[i + j] ^= block[j];
-      }
-      _multiply128(tag32, hcache32);
-    }
-
-    // finalize tag
-    _xor128(tag32, aadLength, n);
-    _multiply128(tag32, hcache32);
-    for (j = 0; j < tagSize; ++j) {
-      tag[j] ^= first[j];
-    }
-
-    // verify tag
-    bool valid = true;
-    for (j = 0; j < tagSize; ++j) {
-      if (tag[j] != message[n + j]) {
-        valid = false;
-      }
-    }
-    if (!valid) {
-      throw StateError('Message authentication check failed');
-    }
-
-    return output;
-  }
-
-  Stream<Uint8List> decryptStream(Stream<List<int>> stream) async* {
-    int i;
-    int r = 0;
-    int pos = 0;
-    int rpos = 0;
-    int msgLength = 0;
-
-    final ring = Uint8List(tagSize);
-    final output32 = Uint32List(4);
-    final output = Uint8List.view(output32.buffer);
-
-    _nextBlock();
-    await for (final chunk in stream) {
-      msgLength += chunk.length;
-      for (i = 0; i < chunk.length; ++i) {
-        if (rpos < tagSize) {
-          ring[rpos++] = chunk[i];
-          continue;
-        }
-        output[pos] = block[pos] ^ ring[r];
-        tag[pos] ^= ring[r];
-        ring[r] = chunk[i];
-        pos++;
-        r++;
-        if (r == tagSize) {
-          r = 0;
-        }
-        if (pos == 16) {
-          _multiply128(tag32, hcache32);
-          yield output.sublist(0);
-          _nextBlock();
-          pos = 0;
-        }
-      }
-    }
-
-    if (msgLength < tagSize) {
-      throw StateError('Invalid message size');
-    }
-    msgLength -= tagSize;
-
-    // finalize tag
-    if (pos > 0) {
-      _multiply128(tag32, hcache32);
-      yield output.sublist(0, pos);
-    }
-    _xor128(tag32, aadLength, msgLength);
-    _multiply128(tag32, hcache32);
-    for (i = 0; i < tagSize; ++i) {
-      tag[i] ^= first[i];
-    }
-
-    // verify tag
-    bool valid = true;
-    for (i = 0; i < tagSize; ++i, ++r) {
-      if (r == tagSize) {
-        r = 0;
-      }
-      if (tag[i] != ring[r]) {
-        valid = false;
-      }
-    }
-    if (!valid) {
-      throw StateError('Message authentication check failed');
-    }
-  }
-}
-
-/// Provides AES cipher in GCM mode for encryption.
-final class AESInGCMModeEncrypt extends StreamCipher with SaltedCipher {
-  @override
-  String get name => "AES#encrypt/GCM/${Padding.none.name}";
-
-  /// Key for the cipher
-  final Uint8List key;
-
-  @override
-  final Uint8List iv;
-
-  /// The length of the message authentication tag in bytes
-  final int tagSize;
-
-  /// Additional authenticated data for AEAD construction
-  final Uint8List? aad;
-
-  const AESInGCMModeEncrypt(
-    this.key,
-    this.iv, {
-    this.aad,
-    this.tagSize = 16,
-  });
-
-  @override
-  Uint8List convert(List<int> message) {
-    final core = AESInGCMModeCipherCore(key, iv, aad, tagSize)..initialize();
-    return core.encrypt(message);
-  }
-
-  @override
-  Stream<Uint8List> bind(Stream<List<int>> stream) async* {
-    final core = AESInGCMModeCipherCore(key, iv, aad, tagSize)..initialize();
-    yield* core.encryptStream(stream);
-  }
-}
-
-/// Provides AES cipher in GCM mode for decryption.
-final class AESInGCMModeDecrypt extends StreamCipher with SaltedCipher {
-  @override
-  String get name => "AES#decrypt/GCM/${Padding.none.name}";
-
-  /// Key for the cipher
-  final Uint8List key;
-
-  @override
-  final Uint8List iv;
-
-  /// The length of the message authentication tag in bytes
-  final int tagSize;
-
-  /// Additional authenticated data for AEAD construction
-  final Uint8List? aad;
-
-  const AESInGCMModeDecrypt(
-    this.key,
-    this.iv, {
-    this.aad,
-    this.tagSize = 16,
-  });
-
-  @override
-  Uint8List convert(List<int> message) {
-    final core = AESInGCMModeCipherCore(key, iv, aad, tagSize)..initialize();
-    return core.decrypt(message);
-  }
-
-  @override
-  Stream<Uint8List> bind(Stream<List<int>> stream) async* {
-    final core = AESInGCMModeCipherCore(key, iv, aad, tagSize)..initialize();
-    yield* core.decryptStream(stream);
-  }
-}
-
-/// Provides encryption and decryption for AES cipher in GCM mode.
-final class AESInGCMMode extends StreamCipherPair with SaltedCipher {
   @override
   String get name => "AES/GCM/${Padding.none.name}";
 
+  /// The length of a nonce in bytes: 1 or more, 12 by default.
   @override
-  final AESInGCMModeEncrypt encryptor;
+  int get nonceSize => _box.nonceSize;
 
+  /// The length of a tag in bytes: 12 to 16, 16 by default.
   @override
-  final AESInGCMModeDecrypt decryptor;
+  int get tagSize => _box.tagSize;
 
-  const AESInGCMMode._({
-    required this.encryptor,
-    required this.decryptor,
-  });
-
-  @override
-  Uint8List get iv => encryptor.iv;
-
-  /// Creates AES cipher in GCM mode.
+  /// Returns the [message] encrypted under the [nonce], then its tag.
   ///
-  /// Parameters:
-  /// - [key] The key for encryption and decryption
-  /// - [iv] A random initialization vector or salt of any length
-  /// - [aad] Additional authentication data for tag generation
-  /// - [tagSize] The length of the message authentication tag in bytes
-  factory AESInGCMMode(
-    List<int> key, {
-    List<int>? iv,
-    Iterable<int>? aad,
-    int tagSize = 16,
-  }) {
-    if (tagSize < 1 || tagSize > 16) {
-      throw StateError('Tag size must be between 1 and 16');
+  /// Throws [ArgumentError] if the [nonce] is not [nonceSize] bytes or the
+  /// [message] is longer than 2^36 - 32 bytes, and [StateError] after
+  /// [AES.dispose].
+  @override
+  Uint8List encrypt(
+    List<int> message, {
+    required List<int> nonce,
+    List<int>? aad,
+  }) =>
+      _box.encrypt(message, nonce, aad);
+
+  /// Returns the [message] encrypted under the [nonce], and its tag apart.
+  ///
+  /// Throws what [encrypt] throws.
+  @override
+  ({Uint8List cipherText, Uint8List tag}) encryptDetached(
+    List<int> message, {
+    required List<int> nonce,
+    List<int>? aad,
+  }) =>
+      _box.encryptDetached(message, nonce, aad);
+
+  /// Checks the tag, then returns the message. The [cipherText] ends with
+  /// the tag, as [encrypt] returns it, unless the [tag] is given apart.
+  ///
+  /// Throws [AuthenticationException] if the tag does not match or the
+  /// [cipherText] is shorter than a tag; [ArgumentError] if the [nonce] is
+  /// not [nonceSize] bytes or a [tag] is not [tagSize] bytes; and
+  /// [StateError] after [AES.dispose].
+  @override
+  Uint8List decrypt(
+    List<int> cipherText, {
+    required List<int> nonce,
+    List<int>? aad,
+    List<int>? tag,
+  }) =>
+      _box.decrypt(cipherText, nonce, aad, tag);
+
+  /// Returns a new random nonce of [nonceSize] bytes, then what [encrypt]
+  /// returns for it: the ciphertext and the tag.
+  ///
+  /// Throws [ArgumentError] if the [message] is longer than 2^36 - 32
+  /// bytes, [UnsupportedError] if [nonceSize] is under 12 bytes, too short
+  /// to pick at random, and [StateError] after [AES.dispose].
+  @override
+  Uint8List seal(List<int> message, {List<int>? aad}) =>
+      _box.seal(message, aad);
+
+  /// Checks and decrypts the [box] that [seal] made, and returns the
+  /// message.
+  ///
+  /// Throws [AuthenticationException] if the tag does not match or the
+  /// [box] is shorter than a nonce and a tag, [UnsupportedError] if
+  /// [nonceSize] is under 12 bytes, and [StateError] after [AES.dispose].
+  @override
+  Uint8List open(List<int> box, {List<int>? aad}) => _box.open(box, aad);
+
+  @override
+  Uint8List sealString(
+    String text, {
+    List<int>? aad,
+    Charset encoding = Charset.utf8,
+  }) =>
+      _box.seal(encoding.encode(text), aad);
+
+  @override
+  String openString(
+    List<int> box, {
+    List<int>? aad,
+    Charset encoding = Charset.utf8,
+  }) =>
+      encoding.decode(_box.open(box, aad));
+
+  /// Returns a converter that does what [encrypt] does. In a stream, each
+  /// input chunk gives its ciphertext, and the tag comes when the stream
+  /// ends, so the output is what [encrypt] returns.
+  ///
+  /// The converter can be used once: one nonce must never encrypt two
+  /// messages. A second use throws [StateError].
+  ///
+  /// Throws what [encrypt] throws for the [nonce], and [StateError] after
+  /// [AES.dispose]; so does a stream that is still running when it is
+  /// called, at its next chunk. A stream that grows longer than 2^36 - 32
+  /// bytes throws [ArgumentError].
+  Converter<List<int>, Uint8List> encryptor({
+    required List<int> nonce,
+    List<int>? aad,
+  }) =>
+      _box.encryptor(nonce, aad);
+
+  /// Returns a converter that decrypts what [encrypt] or [encryptor] made.
+  ///
+  /// Its `convert` checks the tag first, as [decrypt] does. A stream
+  /// cannot: it gives out the message of each chunk before it has the tag,
+  /// holding back the last [tagSize] bytes, and checks the tag when it
+  /// ends. A stream that does not end cleanly, ending with an
+  /// [AuthenticationException], gave out a message that may have been
+  /// changed: use none of it until the stream is done. For data that you
+  /// encrypt yourself, prefer [seal] and [open].
+  ///
+  /// The converter can be used again: each message starts from the
+  /// [nonce].
+  ///
+  /// Throws what [decrypt] throws for the [nonce], and [StateError] after
+  /// [AES.dispose]; so does a stream that is still running when it is
+  /// called, at its next chunk.
+  Converter<List<int>, Uint8List> unverifiedDecryptor({
+    required List<int> nonce,
+    List<int>? aad,
+  }) =>
+      _box.unverifiedDecryptor(nonce, aad);
+}
+
+/// The work of an [AESGCM].
+final class _GCMBox extends AEADCore {
+  const _GCMBox(this._aes, this.nonceSize, this.tagSize);
+
+  /// The [AES] object that holds the round keys and the GHASH table.
+  final AES _aes;
+
+  @override
+  final int nonceSize;
+
+  @override
+  final int tagSize;
+
+  /// The 32-bit counter of the blocks starts at 2, and must not come back
+  /// to the block that masks the tag: 2^32 - 2 blocks of 16 bytes.
+  @override
+  int get maxLength => 68719476704;
+
+  @override
+  void check() => _aes._check();
+
+  /// Derives the first counter block from the nonce, and the block that
+  /// masks the tag from it.
+  @override
+  AEADMessage begin(Uint8List nonce, List<int>? aad, int length) {
+    final rk = _aes._encryption();
+    final h = _aes._ghash;
+    final counter = Uint32List(4);
+    final n = nonce.length;
+    if (n == 12) {
+      // J0 = nonce || 1
+      counter[0] = readUint32(nonce, 0, msbFirst: true);
+      counter[1] = readUint32(nonce, 4, msbFirst: true);
+      counter[2] = readUint32(nonce, 8, msbFirst: true);
+      counter[3] = 1;
+    } else {
+      // J0 = GHASH(nonce || 0-pad || 0^64 || bit length of the nonce)
+      _ghashAbsorb(counter, h, nonce, n);
+      _xor128(counter, 0, n);
+      _multiply128(counter, h);
+      counter[0] = AESCore.$swap32(counter[0]);
+      counter[1] = AESCore.$swap32(counter[1]);
+      counter[2] = AESCore.$swap32(counter[2]);
+      counter[3] = AESCore.$swap32(counter[3]);
     }
-
-    final key8 = toUint8List(key);
-    if (key8.length != 16 && key8.length != 24 && key8.length != 32) {
-      throw StateError('Key must be 16, 24, or 32 bytes');
+    // E(K, J0) masks the tag
+    final mask = Uint32List(4)
+      ..[0] = counter[0]
+      ..[1] = counter[1]
+      ..[2] = counter[2]
+      ..[3] = counter[3];
+    AESCore.$encrypt(mask, rk);
+    mask[0] = AESCore.$swap32(mask[0]);
+    mask[1] = AESCore.$swap32(mask[1]);
+    mask[2] = AESCore.$swap32(mask[2]);
+    mask[3] = AESCore.$swap32(mask[3]);
+    final a = aad?.length ?? 0;
+    final message = _GCMMessage(rk, h, counter, mask, a);
+    if (a > 0) {
+      _ghashAbsorb(message._tag, h, aad!, a);
     }
-
-    iv ??= randomBytes(12);
-    final iv8 = toUint8List(iv);
-
-    final aad8 = aad != null ? toUint8List(aad) : null;
-
-    return AESInGCMMode._(
-      encryptor: AESInGCMModeEncrypt(
-        key8,
-        iv8,
-        aad: aad8,
-        tagSize: tagSize,
-      ),
-      decryptor: AESInGCMModeDecrypt(
-        key8,
-        iv8,
-        aad: aad8,
-        tagSize: tagSize,
-      ),
-    );
+    return message;
   }
+}
+
+/// One message of an [AESGCM]: the counter blocks that make its keystream,
+/// and GHASH over the additional data and the ciphertext.
+final class _GCMMessage implements AEADMessage {
+  _GCMMessage(this._rk, this._h, this._counter, this._mask, this._aadLength);
+
+  /// The round keys for encryption.
+  final Uint32List _rk;
+
+  /// The GHASH table of the key.
+  final Uint32List _h;
+
+  /// The counter block of the current keystream block, as big-endian
+  /// words: word 3 is the 32-bit counter, which wraps within itself.
+  final Uint32List _counter;
+
+  /// E(K, J0), as little-endian words: it masks the tag.
+  final Uint32List _mask;
+
+  /// The bytes of additional data.
+  final int _aadLength;
+
+  /// The current block of keystream, as little-endian words.
+  final Uint32List _block = Uint32List(4);
+
+  /// The bytes of [_block] used so far: 16 when the next byte needs a new
+  /// block.
+  int _k = 16;
+
+  /// GHASH so far, as little-endian words. The ciphertext of a partial
+  /// block is XORed into it, and it is multiplied by H once the block is
+  /// whole, or when the message ends.
+  final Uint32List _tag = Uint32List(4);
+
+  /// The bytes of ciphertext fed to GHASH so far.
+  @override
+  int length = 0;
+
+  /// Makes the next block of keystream: moves the counter on, and encrypts
+  /// it.
+  @pragma('vm:prefer-inline')
+  @pragma('dart2js:tryInline')
+  void _next() {
+    final c = _counter;
+    final b = _block;
+    c[3] = (c[3] + 1) & _mask32;
+    b[0] = c[0];
+    b[1] = c[1];
+    b[2] = c[2];
+    b[3] = c[3];
+    AESCore.$encrypt(b, _rk);
+    b[0] = AESCore.$swap32(b[0]);
+    b[1] = AESCore.$swap32(b[1]);
+    b[2] = AESCore.$swap32(b[2]);
+    b[3] = AESCore.$swap32(b[3]);
+  }
+
+  @override
+  void xor(Uint8List data, int start, int end) {
+    final b = _block;
+    int i = start;
+    int k = _k;
+
+    // The rest of the current block, a byte at a time
+    for (; k < 16 && i < end; ++k, ++i) {
+      data[i] ^= b[k >>> 2] >>> ((k & 3) << 3);
+    }
+
+    // Whole blocks, a word at a time
+    if (i + 16 <= end && (i & 3) == 0) {
+      final data32 = Uint32List.view(
+        data.buffer,
+        data.offsetInBytes,
+        data.length >>> 2,
+      );
+      for (int j = i >>> 2; i + 16 <= end; i += 16, j += 4) {
+        _next();
+        data32[j] ^= b[0];
+        data32[j + 1] ^= b[1];
+        data32[j + 2] ^= b[2];
+        data32[j + 3] ^= b[3];
+      }
+    }
+
+    // The bytes left, a byte at a time
+    for (; i < end; ++i, ++k) {
+      if (k == 16) {
+        _next();
+        k = 0;
+      }
+      data[i] ^= b[k >>> 2] >>> ((k & 3) << 3);
+    }
+    _k = k;
+  }
+
+  @override
+  void authenticate(Uint8List data, int start, int end) {
+    final t = _tag;
+    final h = _h;
+    int i = start;
+    int p = length & 15;
+    length += end - start;
+
+    // The rest of a partial block
+    if (p != 0) {
+      for (; p < 16 && i < end; ++p, ++i) {
+        t[p >>> 2] ^= data[i] << ((p & 3) << 3);
+      }
+      if (p < 16) {
+        return;
+      }
+      _multiply128(t, h);
+    }
+
+    // Whole blocks, a word at a time
+    if (i + 16 <= end && (i & 3) == 0) {
+      final data32 = Uint32List.view(
+        data.buffer,
+        data.offsetInBytes,
+        data.length >>> 2,
+      );
+      for (int j = i >>> 2; i + 16 <= end; i += 16, j += 4) {
+        t[0] ^= data32[j];
+        t[1] ^= data32[j + 1];
+        t[2] ^= data32[j + 2];
+        t[3] ^= data32[j + 3];
+        _multiply128(t, h);
+      }
+    }
+
+    // The bytes left, a byte at a time
+    for (p = 0; i < end; ++i) {
+      t[p >>> 2] ^= data[i] << ((p & 3) << 3);
+      if (++p == 16) {
+        _multiply128(t, h);
+        p = 0;
+      }
+    }
+  }
+
+  /// Encrypts and feeds GHASH in one pass. In an encryption the keystream
+  /// and GHASH stand at the same byte of their blocks.
+  @override
+  void encrypt(Uint8List data, int start, int end) {
+    final b = _block;
+    final t = _tag;
+    final h = _h;
+    int i = start;
+    int k = _k;
+    int c, j, x0, x1, x2, x3;
+    length += end - start;
+
+    // The rest of the current block, a byte at a time
+    if (k < 16) {
+      for (; k < 16 && i < end; ++k, ++i) {
+        c = (data[i] ^ (b[k >>> 2] >>> ((k & 3) << 3))) & 0xFF;
+        data[i] = c;
+        t[k >>> 2] ^= c << ((k & 3) << 3);
+      }
+      if (k < 16) {
+        _k = k;
+        return;
+      }
+      _multiply128(t, h);
+    }
+
+    // Whole blocks, a word at a time
+    if (i + 16 <= end && (i & 3) == 0) {
+      final data32 = Uint32List.view(
+        data.buffer,
+        data.offsetInBytes,
+        data.length >>> 2,
+      );
+      for (j = i >>> 2; i + 16 <= end; i += 16, j += 4) {
+        _next();
+        x0 = b[0] ^ data32[j];
+        x1 = b[1] ^ data32[j + 1];
+        x2 = b[2] ^ data32[j + 2];
+        x3 = b[3] ^ data32[j + 3];
+        data32[j] = x0;
+        data32[j + 1] = x1;
+        data32[j + 2] = x2;
+        data32[j + 3] = x3;
+        t[0] ^= x0;
+        t[1] ^= x1;
+        t[2] ^= x2;
+        t[3] ^= x3;
+        _multiply128(t, h);
+      }
+    }
+
+    // The bytes left, a byte at a time
+    for (; i < end; ++i, ++k) {
+      if (k == 16) {
+        _next();
+        k = 0;
+      }
+      c = (data[i] ^ (b[k >>> 2] >>> ((k & 3) << 3))) & 0xFF;
+      data[i] = c;
+      t[k >>> 2] ^= c << ((k & 3) << 3);
+      if (k == 15) {
+        _multiply128(t, h);
+      }
+    }
+    _k = k;
+  }
+
+  /// Ends GHASH with the bit lengths of the additional data and the
+  /// ciphertext, masks it, and returns the 16-byte tag.
+  @override
+  Uint8List finish() {
+    final t = _tag;
+    final h = _h;
+    if ((length & 15) != 0) {
+      _multiply128(t, h);
+    }
+    _xor128(t, _aadLength, length);
+    _multiply128(t, h);
+    final m = _mask;
+    final tag = Uint8List(16);
+    for (int i = 0; i < 16; ++i) {
+      tag[i] = (t[i >>> 2] ^ m[i >>> 2]) >>> ((i & 3) << 3);
+    }
+    return tag;
+  }
+}
+
+/// Builds the GHASH table of the round keys [rk] in [h]: H * n for every
+/// 4-bit n, as big-endian words, where H = E(K, 0). The bits of n are, from
+/// the highest, the coefficients of x^0, x^1, x^2 and x^3.
+void _ghashTable(Uint32List rk, Uint32List h) {
+  int i, j, c, v0, v1, v2, v3;
+  final block = Uint32List(4);
+  AESCore.$encrypt(block, rk); // H = E(K, 0), big-endian
+  v0 = h[32] = block[0];
+  v1 = h[33] = block[1];
+  v2 = h[34] = block[2];
+  v3 = h[35] = block[3];
+  wipe(block);
+  for (i = 16; i >= 4; i >>>= 1) {
+    // H * x^k: shift right by one bit, reducing by P
+    c = v3 & 1;
+    v3 = (v3 >>> 1) | ((v2 & 1) << 31);
+    v2 = (v2 >>> 1) | ((v1 & 1) << 31);
+    v1 = (v1 >>> 1) | ((v0 & 1) << 31);
+    v0 = (v0 >>> 1) ^ (0xE1000000 & -c);
+    h[i] = v0;
+    h[i + 1] = v1;
+    h[i + 2] = v2;
+    h[i + 3] = v3;
+  }
+  for (i = 8; i <= 32; i <<= 1) {
+    for (j = 4; j < i; j += 4) {
+      h[i + j] = h[i] ^ h[j];
+      h[i + j + 1] = h[i + 1] ^ h[j + 1];
+      h[i + j + 2] = h[i + 2] ^ h[j + 2];
+      h[i + j + 3] = h[i + 3] ^ h[j + 3];
+    }
+  }
+}
+
+/// Feeds the first [n] bytes of [data], each as its low 8 bits, to the
+/// GHASH state [y], in 16-byte blocks, the last one padded with zeros.
+void _ghashAbsorb(Uint32List y, Uint32List h, List<int> data, int n) {
+  int i, p;
+  for (i = 0; i + 16 <= n; i += 16) {
+    y[0] ^= readUint32(data, i);
+    y[1] ^= readUint32(data, i + 4);
+    y[2] ^= readUint32(data, i + 8);
+    y[3] ^= readUint32(data, i + 12);
+    _multiply128(y, h);
+  }
+  if (i < n) {
+    for (p = 0; i < n; ++i, ++p) {
+      y[p >>> 2] ^= (data[i] & 0xFF) << ((p & 3) << 3);
+    }
+    _multiply128(y, h);
+  }
+}
+
+/// XORs the bit lengths `a << 3` and `b << 3`, each as 64 big-endian bits,
+/// into [T], whose words are little-endian.
+@pragma('vm:prefer-inline')
+@pragma('dart2js:tryInline')
+void _xor128(Uint32List T, int a, int b) {
+  if (_isJS) {
+    // coverage:ignore-start
+    T[0] ^= AESCore.$swap32(a ~/ 0x20000000);
+    T[1] ^= AESCore.$swap32(a << 3);
+    T[2] ^= AESCore.$swap32(b ~/ 0x20000000);
+    T[3] ^= AESCore.$swap32(b << 3);
+    // coverage:ignore-end
+  } else {
+    T[0] ^= AESCore.$swap32(a >>> 29);
+    T[1] ^= AESCore.$swap32(a << 3);
+    T[2] ^= AESCore.$swap32(b >>> 29);
+    T[3] ^= AESCore.$swap32(b << 3);
+  }
+}
+
+/// Returns `(M * H) mod P` in **GF(`2^128`)**,
+/// where `P` = 0xE1000000000000000000000000000
+///
+/// Shoup's 4-bit method: [H] holds `H * n` for every 4-bit `n` as big-endian
+/// words; [M] holds bytes in order (little-endian words). The nibbles of [M]
+/// are processed from the last, shifting the product right by 4 bits after
+/// each one and folding the bits shifted out back in with [_rem4bit].
+@pragma('vm:prefer-inline')
+void _multiply128(Uint32List M, Uint32List H) {
+  int j, x, n, r;
+  int z0, z1, z2, z3;
+  z0 = z1 = z2 = z3 = 0;
+  for (j = 3; j >= 0; --j) {
+    x = M[j];
+    // byte 3 of the word, low nibble then high nibble, then byte 2, ...
+    r = z3 & 0xF;
+    z3 = (z3 >>> 4) | ((z2 & 0xF) << 28);
+    z2 = (z2 >>> 4) | ((z1 & 0xF) << 28);
+    z1 = (z1 >>> 4) | ((z0 & 0xF) << 28);
+    z0 = (z0 >>> 4) ^ _rem4bit[r];
+    n = (x >>> 22) & 0x3C;
+    z0 ^= H[n];
+    z1 ^= H[n + 1];
+    z2 ^= H[n + 2];
+    z3 ^= H[n + 3];
+
+    r = z3 & 0xF;
+    z3 = (z3 >>> 4) | ((z2 & 0xF) << 28);
+    z2 = (z2 >>> 4) | ((z1 & 0xF) << 28);
+    z1 = (z1 >>> 4) | ((z0 & 0xF) << 28);
+    z0 = (z0 >>> 4) ^ _rem4bit[r];
+    n = (x >>> 26) & 0x3C;
+    z0 ^= H[n];
+    z1 ^= H[n + 1];
+    z2 ^= H[n + 2];
+    z3 ^= H[n + 3];
+
+    r = z3 & 0xF;
+    z3 = (z3 >>> 4) | ((z2 & 0xF) << 28);
+    z2 = (z2 >>> 4) | ((z1 & 0xF) << 28);
+    z1 = (z1 >>> 4) | ((z0 & 0xF) << 28);
+    z0 = (z0 >>> 4) ^ _rem4bit[r];
+    n = (x >>> 14) & 0x3C;
+    z0 ^= H[n];
+    z1 ^= H[n + 1];
+    z2 ^= H[n + 2];
+    z3 ^= H[n + 3];
+
+    r = z3 & 0xF;
+    z3 = (z3 >>> 4) | ((z2 & 0xF) << 28);
+    z2 = (z2 >>> 4) | ((z1 & 0xF) << 28);
+    z1 = (z1 >>> 4) | ((z0 & 0xF) << 28);
+    z0 = (z0 >>> 4) ^ _rem4bit[r];
+    n = (x >>> 18) & 0x3C;
+    z0 ^= H[n];
+    z1 ^= H[n + 1];
+    z2 ^= H[n + 2];
+    z3 ^= H[n + 3];
+
+    r = z3 & 0xF;
+    z3 = (z3 >>> 4) | ((z2 & 0xF) << 28);
+    z2 = (z2 >>> 4) | ((z1 & 0xF) << 28);
+    z1 = (z1 >>> 4) | ((z0 & 0xF) << 28);
+    z0 = (z0 >>> 4) ^ _rem4bit[r];
+    n = (x >>> 6) & 0x3C;
+    z0 ^= H[n];
+    z1 ^= H[n + 1];
+    z2 ^= H[n + 2];
+    z3 ^= H[n + 3];
+
+    r = z3 & 0xF;
+    z3 = (z3 >>> 4) | ((z2 & 0xF) << 28);
+    z2 = (z2 >>> 4) | ((z1 & 0xF) << 28);
+    z1 = (z1 >>> 4) | ((z0 & 0xF) << 28);
+    z0 = (z0 >>> 4) ^ _rem4bit[r];
+    n = (x >>> 10) & 0x3C;
+    z0 ^= H[n];
+    z1 ^= H[n + 1];
+    z2 ^= H[n + 2];
+    z3 ^= H[n + 3];
+
+    r = z3 & 0xF;
+    z3 = (z3 >>> 4) | ((z2 & 0xF) << 28);
+    z2 = (z2 >>> 4) | ((z1 & 0xF) << 28);
+    z1 = (z1 >>> 4) | ((z0 & 0xF) << 28);
+    z0 = (z0 >>> 4) ^ _rem4bit[r];
+    n = (x << 2) & 0x3C;
+    z0 ^= H[n];
+    z1 ^= H[n + 1];
+    z2 ^= H[n + 2];
+    z3 ^= H[n + 3];
+
+    r = z3 & 0xF;
+    z3 = (z3 >>> 4) | ((z2 & 0xF) << 28);
+    z2 = (z2 >>> 4) | ((z1 & 0xF) << 28);
+    z1 = (z1 >>> 4) | ((z0 & 0xF) << 28);
+    z0 = (z0 >>> 4) ^ _rem4bit[r];
+    n = (x >>> 2) & 0x3C;
+    z0 ^= H[n];
+    z1 ^= H[n + 1];
+    z2 ^= H[n + 2];
+    z3 ^= H[n + 3];
+  }
+  M[0] = AESCore.$swap32(z0);
+  M[1] = AESCore.$swap32(z1);
+  M[2] = AESCore.$swap32(z2);
+  M[3] = AESCore.$swap32(z3);
 }

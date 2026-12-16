@@ -102,8 +102,10 @@ void main() {
       final ivView = Int8List.view(ivBacking.buffer, 2, 12);
       final aadView = Int8List.view(aadBacking.buffer, 1, 7);
 
-      final expected = AES(keyBytes).gcm(ivBytes, aad: aadBytes).encrypt(msg);
-      final actual = AES(keyView).gcm(ivView, aad: aadView).encrypt(msg);
+      final expected =
+          AES(keyBytes).gcm().encrypt(msg, nonce: ivBytes, aad: aadBytes);
+      final actual =
+          AES(keyView).gcm().encrypt(msg, nonce: ivView, aad: aadView);
 
       expect(actual, equals(expected));
     });

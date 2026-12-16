@@ -14,14 +14,6 @@ import 'package:test/test.dart';
 class Mode {
   const Mode(this.encrypt, this.decrypt, [this.encryptor, this.decryptor]);
 
-  /// A mode of the 0.9 API.
-  factory Mode.pair(CipherPair cipher) => Mode(
-        cipher.encrypt,
-        cipher.decrypt,
-        cipher is StreamCipherPair ? () => cipher.encryptor : null,
-        cipher is StreamCipherPair ? () => cipher.decryptor : null,
-      );
-
   final Uint8List Function(List<int> message) encrypt;
   final Uint8List Function(List<int> cipherText) decrypt;
   final StreamTransformer<List<int>, Uint8List> Function()? encryptor;
@@ -50,6 +42,9 @@ void main() {
   final aesCtr = aes.ctr();
   final aesCfb8 = aes.cfb8();
   final aesOfb8 = aes.ofb8();
+  final aesGcm = aes.gcm();
+  final aesCcm = aes.ccm();
+  final nonce = iv16.sublist(0, 12);
   final xts = AES.xts(key32);
 
   final blowfish = Blowfish(key16);
@@ -84,7 +79,14 @@ void main() {
       (m) => xts.encrypt(m, tweak: iv16),
       (c) => xts.decrypt(c, tweak: iv16),
     ),
-    'AES/GCM': Mode.pair(AES(key16).gcm(iv16.sublist(0, 12))),
+    'AES/GCM': Mode(
+      (m) => aesGcm.encrypt(m, nonce: nonce),
+      (c) => aesGcm.decrypt(c, nonce: nonce),
+    ),
+    'AES/CCM': Mode(
+      (m) => aesCcm.encrypt(m, nonce: nonce),
+      (c) => aesCcm.decrypt(c, nonce: nonce),
+    ),
     'Blowfish/ECB': Mode(bfEcb.encrypt, bfEcb.decrypt),
     'Blowfish/CBC': Mode(
       (m) => bfCbc.encrypt(m, iv: iv8),
@@ -147,11 +149,10 @@ void main() {
       });
       test('decrypt: values outside 0..255 and views', () {
         final encrypted = cipher.encrypt(bytes);
-        // a GCM tag is compared as given, so only the ciphertext is widened
-        final body = entry.key == 'AES/GCM' ? 64 : encrypted.length;
+        // a tag is read as its low bytes too
         final input = [
           for (int i = 0; i < encrypted.length; i++)
-            encrypted[i] + (i < body && i.isEven ? 0x100 : 0),
+            encrypted[i] + (i.isEven ? 0x100 : 0),
         ];
         expect(toHex(cipher.decrypt(input)), equals(toHex(bytes)));
         expect(
@@ -222,8 +223,16 @@ void main() {
       () => xts.encryptor(tweak: iv16),
       () => xts.decryptor(tweak: iv16),
     ),
-    'AES/GCM': Mode.pair(AES(key16).gcm(iv16.sublist(0, 12))),
-    'AES/CCM': Mode.pair(AES(key16).ccm(iv16.sublist(0, 12))),
+    'AES/GCM': Mode(
+      (m) => aesGcm.encrypt(m, nonce: nonce),
+      (c) => aesGcm.decrypt(c, nonce: nonce),
+      () => aesGcm.encryptor(nonce: nonce),
+      () => aesGcm.unverifiedDecryptor(nonce: nonce),
+    ),
+    'AES/CCM': Mode(
+      (m) => aesCcm.encrypt(m, nonce: nonce),
+      (c) => aesCcm.decrypt(c, nonce: nonce),
+    ),
     'Blowfish/ECB': Mode(
       bfEcbPadded.encrypt,
       bfEcbPadded.decrypt,
@@ -282,6 +291,10 @@ void main() {
             message,
             tweak: iv,
           ),
+      'AES/GCM': (k, iv) =>
+          AES(k).gcm().encrypt(message, nonce: iv.sublist(0, 12)),
+      'AES/CCM': (k, iv) =>
+          AES(k).ccm().encrypt(message, nonce: iv.sublist(0, 12)),
       'Blowfish/CBC': (k, iv) =>
           Blowfish(k).cbc().encrypt(message, iv: iv.sublist(0, 8)),
       'Blowfish/CTR': (k, iv) =>
@@ -307,7 +320,6 @@ void main() {
 
   for (final entry in padded.entries) {
     final cipher = entry.value;
-    final tagged = entry.key == 'AES/GCM' || entry.key == 'AES/CCM';
     // XTS needs at least one whole block
     final lengths = entry.key == 'AES/XTS' ? [17, 63] : [1, 17, 63];
     group('${entry.key} partial block', () {
@@ -321,11 +333,10 @@ void main() {
             message[i] + (i.isOdd ? 0x100 : 0) - (i % 3 == 0 ? 0x200 : 0),
         ];
         final encrypted = cipher.encrypt(message);
-        // a tag is compared as given, so only the ciphertext is widened
-        final body = tagged ? n : encrypted.length;
+        // a tag is read as its low bytes too
         final wideEncrypted = [
           for (int i = 0; i < encrypted.length; i++)
-            encrypted[i] + (i < body && i.isEven ? 0x100 : 0),
+            encrypted[i] + (i.isEven ? 0x100 : 0),
         ];
         test('encrypt $n bytes: values outside 0..255', () {
           expect(toHex(cipher.encrypt(wide)), equals(toHex(encrypted)));
@@ -336,10 +347,7 @@ void main() {
           expect(toHex(cipher.encrypt(signed)), equals(toHex(encrypted)));
         });
         test('decrypt $n bytes: values outside 0..255', () {
-          final signed = [
-            ...Int8List.fromList(encrypted.sublist(0, body)),
-            ...encrypted.sublist(body),
-          ];
+          final signed = Int8List.fromList(encrypted);
           expect(toHex(cipher.decrypt(wideEncrypted)), equals(toHex(message)));
           expect(toHex(cipher.decrypt(signed)), equals(toHex(message)));
         });

@@ -217,9 +217,6 @@ final class _ChaChaBox extends Poly1305AEAD {
   int get maxLength => nonceSize == 8 ? -1 : 274877906880;
 
   @override
-  bool get canSeal => nonceSize != 8;
-
-  @override
   void check() {
     if (_state[16] != 0) {
       disposedError();
