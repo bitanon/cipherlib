@@ -198,7 +198,7 @@ final out = bytes
 
 | 0.9                                                                                   | 0.10                                                            |
 | ------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
-| `CipherBase`, `Cipher`, `StreamCipher`, `CipherPair`, `StreamCipherPair`, `SaltedCipher` | implement `Converter<List<int>, List<int>>` for a cipher of your own |
+| `CipherBase`, `Cipher`, `StreamCipher`, `CipherPair`, `StreamCipherPair`, `SaltedCipher` | extend `Converter<List<int>, List<int>>` for a cipher of your own |
 | `AEADCipher`, `AEADStreamCipher`                                                      | the `AEAD` interface, which the authenticated ciphers implement  |
 | `AEADResult`, `AEADResultWithIV`, `AEADStreamResult`, `AEADStreamResultWithIV`        | the record from `encryptDetached`                                |
 | `AESInCBCModeEncrypt`, `AESInCBCModeDecrypt`, `AESInCTRModeCipher` and the other per-direction classes | the converters from `encryptor()` and `decryptor()` |

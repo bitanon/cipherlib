@@ -1,8 +1,8 @@
+import 'dart:convert' show Converter;
 import 'dart:typed_data';
 
 import 'package:cipherlib/cipherlib.dart';
 import 'package:cipherlib/hashlib.dart' show HashDigest;
-import 'package:cipherlib/random.dart';
 
 import 'cipher_api.dart';
 import 'harness.dart';
@@ -74,79 +74,81 @@ Future<void> _customPadding() async {
 }
 
 /// A user-defined mode: AES in a 128-bit counter mode built from AES in
-/// ECB mode without padding, as a stream cipher pair with a random IV.
-class AesCounter128 extends StreamCipher with SaltedCipher {
-  AesCounter128(List<int> key, this.iv)
-      : _ecb = AES(key).ecb(padding: Padding.none);
+/// ECB mode without padding. A cipher of one's own is a `Converter`, as
+/// every cipherlib converter is, so it streams with `transform`.
+class AesCounter128 extends Converter<List<int>, List<int>> {
+  AesCounter128(List<int> key, List<int> iv)
+      : _ecb = AES(key).ecb(padding: Padding.none),
+        _iv = Uint8List.fromList(iv);
 
   final AESECB _ecb;
+  final Uint8List _iv;
 
-  @override
-  final Uint8List iv;
-
-  @override
   String get name => 'AES/CTR128';
 
   @override
-  Uint8List convert(List<int> message) {
-    final out = Uint8List.fromList(message);
-    final counter = Uint8List.fromList(iv);
-    var stream = Uint8List(16);
+  Uint8List convert(List<int> input) => _CounterSink(_ecb, _iv).xor(input);
+
+  @override
+  Sink<List<int>> startChunkedConversion(Sink<List<int>> sink) =>
+      _CounterSink(_ecb, _iv, sink);
+}
+
+/// The keystream of one message, its position kept across chunks.
+class _CounterSink implements Sink<List<int>> {
+  _CounterSink(this._ecb, List<int> iv, [this._out])
+      : _counter = Uint8List.fromList(iv);
+
+  final AESECB _ecb;
+  final Uint8List _counter;
+  final Sink<List<int>>? _out;
+  Uint8List _block = Uint8List(16);
+  int _pos = 16;
+
+  Uint8List xor(List<int> chunk) {
+    final out = Uint8List.fromList(chunk);
     for (var i = 0; i < out.length; i++) {
-      if (i & 15 == 0) {
-        stream = _ecb.encrypt(counter);
-        for (var j = 15; j >= 0 && ++counter[j] == 0; j--) {}
+      if (_pos == 16) {
+        _block = _ecb.encrypt(_counter);
+        for (var j = 15; j >= 0; j--) {
+          _counter[j] = (_counter[j] + 1) & 0xFF;
+          if (_counter[j] != 0) break;
+        }
+        _pos = 0;
       }
-      out[i] ^= stream[i & 15];
+      out[i] ^= _block[_pos++];
     }
     return out;
   }
 
   @override
-  Stream<Uint8List> bind(Stream<List<int>> stream) async* {
-    // The keystream position runs across chunks, so collect first.
-    yield convert(await collect(stream));
-  }
-}
-
-class AesCounter128Pair extends StreamCipherPair<AesCounter128, AesCounter128>
-    with SaltedCipher {
-  AesCounter128Pair(List<int> key, [List<int>? iv])
-      : encryptor =
-            AesCounter128(key, Uint8List.fromList(iv ?? randomBytes(16))) {
-    decryptor = AesCounter128(key, encryptor.iv);
-  }
+  void add(List<int> chunk) => _out!.add(xor(chunk));
 
   @override
-  final AesCounter128 encryptor;
-
-  @override
-  late final AesCounter128 decryptor;
-
-  @override
-  Uint8List get iv => encryptor.iv;
-
-  @override
-  String get name => encryptor.name;
+  void close() => _out!.close();
 }
 
 Future<void> _customMode() async {
   final key = bytes(32);
   final iv = bytes(16, 2);
-  final mode = AesCounter128Pair(key, iv);
-  await pairApi('AesCounter128Pair', mode, data);
-  check('AesCounter128 == AES/CTR (128-bit counter)', mode.encrypt(data),
+  final mode = AesCounter128(key, iv);
+  await modeApi(
+    'AesCounter128',
+    data,
+    name: mode.name,
+    encrypt: mode.convert,
+    decrypt: mode.convert,
+    encryptor: () => mode,
+    decryptor: () => mode,
+  );
+  check('AesCounter128 == AES/CTR (128-bit counter)', mode.convert(data),
       AES(key).ctr(counterBits: 128).encrypt(data, iv: iv));
-
-  final random = AesCounter128Pair(key);
-  final before = Uint8List.fromList(random.iv);
-  random.resetIV();
-  check('SaltedCipher.resetIV on a user type',
-      before.join() == random.iv.join(), false);
-  final CipherBase base = random;
-  final Cipher cipher = random.encryptor;
-  run('CipherBase.name', () => base.name);
-  run('Cipher.convert', () => cipher.convert([1, 2, 3]));
+  // the counter carries across every byte
+  final edge = Uint8List(16)..fillRange(4, 16, 0xFF);
+  check(
+      'AesCounter128 == AES/CTR across a carry',
+      AesCounter128(key, edge).convert(data),
+      AES(key).ctr(counterBits: 128).encrypt(data, iv: edge));
 }
 
 /// A user-defined KEM: wraps ML-KEM and binds the shared secret to a

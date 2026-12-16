@@ -2,14 +2,12 @@ import 'dart:typed_data';
 
 import 'package:cipherlib/cipherlib.dart';
 
-import 'extending.dart' show AesCounter128;
 import 'harness.dart';
 
-/// Padding schemes, nonces and the byte-stream extension.
+/// Padding schemes and nonces.
 Future<void> utilitiesApi() async {
   _padding();
   _nonces();
-  await _byteStream();
 }
 
 void _padding() {
@@ -87,16 +85,4 @@ void _nonces() {
   check('Nonce128.zero', Nonce128.zero().bytes, Uint8List(16));
   check('Nonce128.random length', Nonce128.random().length, 16);
   check('Nonce128.reverse', Nonce128.int64(1).reverse().bytes[15], 1);
-}
-
-Future<void> _byteStream() async {
-  section('Stream extension');
-  final cipher = AesCounter128(bytes(32), bytes(16, 2));
-  final expected = cipher.convert(data);
-  for (final size in [1, 16, 1024]) {
-    final out = await cipher.stream(Stream.fromIterable(data), size).toList();
-    check('StreamCipher.stream(chunkSize: $size)', out, expected);
-  }
-  checkThrows<UnsupportedError>(
-      'StreamCipher.cast', () => cipher.cast<int, int>());
 }

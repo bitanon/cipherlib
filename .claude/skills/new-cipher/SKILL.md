@@ -99,6 +99,11 @@ House rules that apply here (from AGENTS.md §3.3, §4):
   `@pragma('dart2js:tryInline')` on small hot functions. Copy the style of
   `algorithms/chacha20.dart` line by line.
 - Package-internal names get the `$` prefix; file-private gets `_`.
+- One engine per mode: the converter's sink runs each chunk in one pass,
+  a 32-bit word at a time, writes a new list per chunk and carries only
+  the state the next chunk needs; `encrypt` runs the same engine over the
+  whole message. Keep a separate one-shot loop only where an A/B shows the
+  engine slower.
 - **The nonce goes in each call**, never in the object. A subkey derived
   from the nonce (X-variant pattern) is made per call, from the nonce
   given. The counter refuses to wrap: check the message length before any
@@ -176,6 +181,10 @@ has `encryptor` and `unverifiedDecryptor`. They check combined and
 detached known answers from both references, the construction from the
 raw cipher and `poly1305auth`, and key rejection. Model:
 `test/chacha20_poly1305_test.dart`.
+
+A test that needs an internal, such as a core or a `$` hook, imports it
+from `package:cipherlib/src/` (model: `test/core/aes_core_test.dart`);
+never add an internal to the barrel's `show` list for a test.
 
 Bulk vectors (more than ~5): put them in `test/fixtures/<name>_vectors.dart`
 as the `testing` skill describes, named in camelCase after the cipher

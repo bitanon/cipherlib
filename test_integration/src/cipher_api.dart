@@ -2,46 +2,9 @@ import 'dart:convert' show Converter;
 import 'dart:typed_data';
 
 import 'package:cipherlib/cipherlib.dart';
-import 'package:cipherlib/codecs.dart' show Charset, fromUtf8, toUtf8;
+import 'package:cipherlib/codecs.dart' show toUtf8;
 
 import 'harness.dart';
-
-/// Every entry point of a [CipherPair]: one-shot, string and streamed
-/// encryption must all agree, and decryption must return the input.
-/// Returns the ciphertext of [input]. Pass `strings: false` for a block
-/// mode without padding, which takes only whole blocks.
-Future<Uint8List?> pairApi(
-  String label,
-  CipherPair pair,
-  List<int> input, {
-  bool strings = true,
-}) async {
-  run('$label.name', () => pair.name);
-  if (pair is SaltedCipher) {
-    run('$label.iv', () => (pair as SaltedCipher).iv);
-  }
-  final ct = run('$label.encrypt', () => pair.encrypt(input));
-  if (ct == null) return null;
-  check('$label.decrypt', run('', () => pair.decrypt(ct)), input);
-  check('$label.encryptor.convert', pair.encryptor.convert(input), ct);
-  check('$label.decryptor.convert', pair.decryptor.convert(ct), input);
-
-  if (strings) _stringApi(label, pair);
-
-  if (pair is StreamCipherPair) {
-    final streamed = await runAsync(
-      '$label.encryptor.bind',
-      () => collect(pair.encryptor.bind(chunked(input))),
-    );
-    check('$label: streamed == one-shot', streamed, ct);
-    final opened = await runAsync(
-      '$label.decryptor.bind',
-      () => collect(pair.decryptor.bind(chunked(ct))),
-    );
-    check('$label: streamed decrypt', opened, input);
-  }
-  return ct;
-}
 
 /// Every entry point of a mode with the 0.10 shape, the IV bound in the
 /// closures: one-shot, converter and streamed encryption must all agree,
@@ -178,37 +141,6 @@ Future<void> chunkedApi(
   await checkThrowsAsync<AuthenticationException>(
     '$label.opener() (changed)',
     () => collect(chunked(bad).transform(opener)),
-  );
-}
-
-/// Strings: UTF-8 by default, or any Charset.
-void _stringApi(String label, CipherPair pair) {
-  final st = pair.encryptString(text);
-  check('$label.encryptString', fromUtf8(pair.decrypt(st)), text);
-  final sl = pair.encryptString(text, Charset.latin1);
-  check('$label.encryptString(latin1)', pair.decrypt(sl),
-      Charset.latin1.encode(text));
-  check(
-    '$label.decryptString',
-    pair.decryptString(String.fromCharCodes(st), Charset.latin1),
-    toUtf8(text),
-  );
-}
-
-/// One direction of a mode used directly: [cipher] must turn [input] into
-/// [expected], one-shot and streamed alike.
-Future<void> cipherApi(
-  String label,
-  StreamCipher cipher,
-  List<int> input,
-  List<int> expected,
-) async {
-  run('$label.name', () => cipher.name);
-  check('$label.convert', cipher.convert(input), expected);
-  check(
-    '$label.bind',
-    await collect(cipher.bind(chunked(input))),
-    expected,
   );
 }
 

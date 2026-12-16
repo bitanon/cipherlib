@@ -8,11 +8,10 @@ where the two disagree.
 Round-trip checks here: decrypt of encrypt returns the input, an AEAD's tag
 verifies and a changed tag does not, ML-KEM decaps returns the encapsulated
 secret. Agreement checks: streamed == one-shot (`encryptor`, `decryptor`,
-`unverifiedDecryptor`, `bind`, the byte-stream extension), a long nonce
-that holds the counter == the short nonce with that counter, an AEAD ==
-its construction from the raw cipher, a mode class == its `AES` factory,
-each one-direction class == its pair, a user counter mode on ECB without
-padding == `AES(key).ctr`.
+`unverifiedDecryptor`, `sealer`, `opener`), a long nonce that holds the
+counter == the short nonce with that counter, an AEAD == its construction
+from the raw cipher, a user counter mode on ECB without padding ==
+`AES(key).ctr`.
 
 ## Layout
 
@@ -21,10 +20,8 @@ main.dart                runs the sections in README order, throws on failure
 src/harness.dart         inputs (text, data, aad, bytes(), chunked()) and
                          helpers: run / runAsync, check (bytes by content),
                          checkThrows / checkThrowsAsync, collect
-src/cipher_api.dart      pairApi(label, CipherPair, input, strings:)
-                         modeApi(label, input, name:, encrypt:, ...) for
-                         a mode of the 0.10 shape, its IV in the closures
-                         cipherApi(label, StreamCipher, input, expected)
+src/cipher_api.dart      modeApi(label, input, name:, encrypt:, ...) for
+                         a mode or stream cipher, its IV in the closures
                          aeadInterfaceApi(label, AEAD, input, aad:,
                          seals:) for every member of an AEAD
                          singleTagApi(label, AEAD, input, nonce:,
@@ -40,13 +37,13 @@ src/stream_ciphers.dart  ChaCha20, XChaCha20, Salsa20, XSalsa20, XOR
 src/aead.dart            the Poly1305 AEADs: ChaCha20Poly1305 (and
                          .original), XChaCha20Poly1305, XSalsa20Poly1305
 src/kem.dart             ML-KEM through KEMBase, and MLKEM's internals
-src/utilities.dart       Padding, Nonce / Nonce64 / Nonce128, stream() and
-                         cast() on the user cipher of extending.dart
+src/utilities.dart       Padding, Nonce / Nonce64 / Nonce128
 src/scenarios.dart       end-to-end flows: sealed envelope, password-protected
                          file, ML-KEM key exchange, authenticated upload, disk
-                         sectors, request bound to its ID, legacy Blowfish
-src/extending.dart       a user Padding, a user mode on AES ECB, a user KEM
-                         on KEMBase
+                         sectors, request bound to its ID, legacy Blowfish,
+                         encrypted backup
+src/extending.dart       a user Padding, a user mode on AES ECB as a
+                         Converter, a user KEM on KEMBase
 ```
 
 A green run ends with "All checks passed."; a failed one throws, listing
@@ -54,13 +51,9 @@ the failed checks.
 
 ## Where new API goes
 
-- **A new block cipher mode:** a `pairApi` entry through the factory
-  (`AES`), the mode class constructed directly with each option, and a
-  `cipherApi` for each one-direction class built from the pair's own
-  fields. A mode of the 0.10 shape (`AES` ECB, CBC, PCBC, IGE and XTS,
-  `Blowfish`, `Twofish`) gets a `modeApi` entry for each option instead,
-  plus checks that its IV-bound encryptor refuses a second use and that
-  `dispose()` stops it.
+- **A new block cipher mode:** a `modeApi` entry for each option through
+  its factory (`AES`, `Blowfish`, `Twofish`), plus checks that its
+  IV-bound encryptor refuses a second use and that `dispose()` stops it.
 - **A new stream cipher** (`ChaCha20`, `XChaCha20`, `Salsa20`,
   `XSalsa20`): a `modeApi` entry for every key and nonce size, with and
   without a counter, plus checks that the long nonce equals the counter,
@@ -82,8 +75,8 @@ the failed checks.
   its wrap check sits near 2^32 blocks, not 2^64.
 - `ChaCha20Poly1305.original`, and GCM or CCM with a nonce under 12 bytes,
   cannot seal: give them `seals: false`.
-- A block mode without padding takes only whole blocks: pass
-  `strings: false` to `pairApi`, or no `encryptString` to `modeApi`.
+- A block mode without padding takes only whole blocks: pass no
+  `encryptString` to `modeApi`.
 - A 0.10 encryptor bound to an IV encrypts one message: `modeApi` takes a
   function that makes a new one for each use.
 - A user padding or cipher used in agreement checks must be deterministic.

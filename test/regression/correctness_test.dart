@@ -461,8 +461,7 @@ void main() {
                       message.length > cipher.maxLength!))) {
             continue;
           }
-          if (cipher is CipherPair ||
-              cipher is XOR ||
+          if (cipher is XOR ||
               cipher is AESECB ||
               cipher is BlowfishECB ||
               cipher is TwofishECB ||

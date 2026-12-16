@@ -20,11 +20,9 @@ const _implicit = {
   'new', 'values', 'name', 'toString', 'hashCode', 'operator ==', //
 };
 
-/// Elements a consumer never names, with the reason.
-const _allowed = {
-  // the Object member, listed on the mixin by dartdoc
-  'SaltedCipher.noSuchMethod',
-};
+/// Elements a consumer never names, as `Owner.member`, each with the
+/// reason in a comment.
+const _allowed = <String>{};
 
 Future<void> main() async {
   final out = Directory.systemTemp.createTempSync('api_index_');

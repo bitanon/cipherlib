@@ -84,11 +84,6 @@ the wrong length are rejected. Bump to hashlib `^4.2.3`.
     `decryptString` takes the ciphertext bytes and returns the text. Text
     that 0.9 encrypted from Latin-1 characters decrypts with
     `encoding: Charset.latin1`.
-  - The `encryptString` and `decryptString` of a `CipherPair` subclass
-    encode the text as UTF-8, or the convertlib `Charset` you pass, where
-    0.9 took a `dart:convert` `Encoding` and without one cut each UTF-16
-    code unit to 8 bits: `pair.encryptString(text, utf8)` ->
-    `pair.encryptString(text)`.
   - Removed from AES, Blowfish and Twofish: the `noPadding`, `byte`,
     `ansi` and `pkcs7` constructors (pass `padding:` to the mode), the
     `key` and `padding` fields, the random IV of a mode made without one,
@@ -332,6 +327,14 @@ the wrong length are rejected. Bump to hashlib `^4.2.3`.
     `AESInGCMModeCipherCore` and `AESInCCMModeCipherCore`, with their
     `key`, `aad`, `iv` and `resetIV()`, and the random nonce of a mode made
     without one.
+  - The 0.9 base classes are removed, as no cipher uses them any more:
+    `CipherBase`, `Cipher`, `StreamCipher`, `CipherPair`,
+    `StreamCipherPair` and `SaltedCipher`, and with them the `stream`
+    extension on single bytes (`StreamCipherExtension`). A cipher of your
+    own is a `Converter<List<int>, List<int>>`, as each cipherlib converter
+    is: `class MyCipher extends StreamCipher` ->
+    `class MyCipher extends Converter<List<int>, List<int>>`, with
+    `startChunkedConversion` for streams.
 - ✨ **New**
   - The `AEAD` interface, which every authenticated cipher implements:
     `name`, `nonceSize`, `tagSize`, `encrypt`, `encryptDetached`,
@@ -411,8 +414,6 @@ the wrong length are rejected. Bump to hashlib `^4.2.3`.
     `Invalid argument (key): length must be one of [16, 32] bytes: 3`. An
     empty `XOR` key reports `0`; a `counter` given with a 16-byte nonce and
     an ML-KEM key that fails the modulus check carry no value.
-  - `StreamCipher.stream` with a `chunkSize` below 1 said the size must be
-    `>= 0`; it now says `> 0`.
   - On dart2wasm, AES in CBC, IGE, CCM and XTS mode, and Blowfish and
     Twofish in CBC mode, gave wrong output for a message holding values
     outside 0..255, such as an `Int8List` or `encryptString` of text beyond

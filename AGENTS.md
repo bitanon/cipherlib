@@ -48,9 +48,8 @@ Layout:
   tag check and the single-tag stream sinks every AEAD shares; its part
   `aead_stream.dart` holds the chunked stream of `sealer` and `opener`),
   `block_modes.dart` (the padded block sinks), `poly1305_aead.dart` (the
-  Poly1305 AEADs on `AEADCore`), `cipher.dart` (the 0.9 base classes),
-  `aes.dart`, `blowfish.dart`, `twofish.dart` (GENERATED tables, §4 F4),
-  `kem.dart`.
+  Poly1305 AEADs on `AEADCore`), `aes.dart`, `blowfish.dart`,
+  `twofish.dart` (GENERATED tables, §4 F4), `kem.dart` (`KEMBase`).
 - `lib/src/<family>.dart`: one library per family, with parts;
   `lib/src/cipherlib_base.dart` exports each through a `show` list. A new
   symbol is public only once it is in that list; keep `show`/export lists
@@ -156,18 +155,28 @@ private helpers (`_rotl32` is duplicated per file on purpose) → the class.
 
 | Situation | Extend/mix | Example |
 | --- | --- | --- |
-| 0.10 shape: keyed object, `encrypt`/`decrypt`, `encryptor()`/`decryptor()` converters, `dispose()` | nothing; each converter's chunked sink extends `CipherSink` | `XOR`, `Salsa20`, `XSalsa20`, `ChaCha20`, `XChaCha20` |
-| 0.10 AEAD: keyed object, the nonce per call, `seal`/`open` | implements `AEAD`; a private class extends `AEADCore` and its `begin` returns an `AEADMessage` (the keystream and the MAC of one message); the Poly1305 ones extend `Poly1305AEAD` with their `Poly1305Layout` and keystream | `XSalsa20Poly1305`, `ChaCha20Poly1305`, `XChaCha20Poly1305`, `AESGCM`, `AESCCM`, `AESGCMSIV` |
-| 0.10 block mode: the IV per call, padding on the mode, a `CipherConverter` (`once: 'IV'` for an IV-bound encryptor) | sinks extend `BlockEncryptSink`/`BlockDecryptSink` (padded) or `CipherSink` (CTR, CFB, OFB, XTS) | `AESECB`, `AESCBC`, `AESPCBC`, `AESIGE`, `AESCTR`, `AESCFB`, `AESOFB`, `AESXTS`, `BlowfishECB`, `BlowfishCBC`, `BlowfishCTR`, `TwofishECB`, `TwofishCBC`, `TwofishCTR` |
-| 0.9: encrypt ≠ decrypt | `CipherPair`/`StreamCipherPair` with `...Encrypt`/`...Decrypt`, each a `StreamCipher` with `SaltedCipher` | none left in `lib/`: the bases stay only for user subclasses |
+| Stream cipher: keyed object, `encrypt`/`decrypt`, `encryptor()`/`decryptor()` converters, `dispose()` | nothing; each converter's chunked sink extends `CipherSink` | `XOR`, `Salsa20`, `XSalsa20`, `ChaCha20`, `XChaCha20` |
+| AEAD: keyed object, the nonce per call, `seal`/`open` | implements `AEAD`; a private class extends `AEADCore` and its `begin` returns an `AEADMessage` (the keystream and the MAC of one message); the Poly1305 ones extend `Poly1305AEAD` with their `Poly1305Layout` and keystream | `XSalsa20Poly1305`, `ChaCha20Poly1305`, `XChaCha20Poly1305`, `AESGCM`, `AESCCM`, `AESGCMSIV` |
+| Block mode: the IV per call, padding on the mode, a `CipherConverter` (`once: 'IV'` for an IV-bound encryptor) | sinks extend `BlockEncryptSink`/`BlockDecryptSink` (padded) or `CipherSink` (CTR, CFB, OFB, XTS) | `AESECB`, `AESCBC`, `AESPCBC`, `AESIGE`, `AESCTR`, `AESCFB`, `AESOFB`, `AESXTS`, `BlowfishECB`, `BlowfishCBC`, `BlowfishCTR`, `TwofishECB`, `TwofishCBC`, `TwofishCTR` |
 
+- An object holds only its key and the key's schedule: the nonce, IV or
+  tweak and the AAD come in each call (§4 C2).
+- One engine per mode: its sink runs each chunk in one pass, a 32-bit word
+  at a time, and carries to the next chunk only the state the mode needs
+  (the partial block, the chain value, the counter). A new mode's `encrypt`
+  runs the same engine over the whole message; keep a separate one-shot
+  loop only where an A/B shows the engine slower.
+- A test that needs an internal imports it from `package:cipherlib/src/`
+  (`AESCore`, the ML-KEM `$` hooks, `validateLength`); never add an
+  internal to a `show` list for a test.
 - Every converter is a `Converter<List<int>, List<int>>` whose lists are
   `Uint8List`s, never `Converter<List<int>, Uint8List>`: a
   `Stream<Uint8List>` does not `pipe` into an `IOSink`
   (`test/regression/converter_output_test.dart` pipes each one inline).
 - A public class nothing subclasses is `final` (modifiers are per file, so
-  a class extended from another file stays open). Open on purpose: the bases
-  in `lib/src/core/` and `Padding`.
+  a class extended from another file stays open). Open on purpose:
+  `Padding` and `KEMBase`, which users extend, and the internal bases in
+  `lib/src/core/` that other files extend.
 - Private `const X._(...)` + public `factory X(...)` that validates
   (`validateLength`), converts `List<int>` to `Uint8List` exactly once, and
   throws `ArgumentError.value(v, 'name', 'length must be ...')`.
@@ -199,7 +208,7 @@ algorithms` tables have a Source column, and every symbol they name must exist
 `nonceSize` and `tagSize`, CCM's `nonceSize`); `AuthenticationException`
 for a failed tag, or input shorter than one, in every AEAD; `StateError`
 for a disposed cipher, a reused encryptor and invalid AES mode state;
-`UnsupportedError` for `StreamCipher.cast`, for the `seal` family of an
+`UnsupportedError` for the `seal` family of an
 AEAD whose nonce is too short to pick at random
 (`ChaCha20Poly1305.original`, GCM and CCM under 12 bytes), for the
 `sealer` and `opener` of `ChaCha20Poly1305.original`, and for
@@ -228,9 +237,9 @@ AEAD whose nonce is too short to pick at random
 **A. API illusions**
 
 - **A1.** There are no top-level `*Stream` helpers (the README once claimed
-  them). Streaming is `stream.transform(cipher.encryptor(nonce: nonce))`;
-  `bind` and `StreamCipherExtension.stream()` remain only on the 0.9
-  `StreamCipher` base. Only GCM and the ChaCha AEADs have the single-tag
+  them) and no `stream()` on single bytes. Streaming is
+  `stream.transform(cipher.encryptor(nonce: nonce))`. Only GCM and the
+  ChaCha AEADs have the single-tag
   `encryptor` and `unverifiedDecryptor`; every AEAD has the chunked
   `sealer` and `opener`, which `ChaCha20Poly1305.original` refuses. Grep
   `lib/` before using or documenting any symbol.
@@ -243,7 +252,11 @@ AEAD whose nonce is too short to pick at random
   `opener` throw too, as the chunked format has nonces of 12 and 24 bytes
   only; GCM and CCM with a short nonce still have them, since the chunks
   take a 12-byte nonce whatever the object's.
-- **A4.** `StreamCipher.cast()` throws `UnsupportedError` by design.
+- **A4.** There is no public base class to extend: `CipherConverter`,
+  `CipherSink` and `AEADCore` are internal. A user's own cipher is a
+  `Converter<List<int>, List<int>>` (`AesCounter128` in
+  `test_integration/src/extending.dart`); never document a cipherlib base
+  for it.
 
 **B. Wrong output that still round-trips**
 
@@ -302,11 +315,10 @@ AEAD whose nonce is too short to pick at random
   copy matters the code says `.sublist(0)`. Never delete one, never mutate a
   caller's buffer (test: `'does not change the input'` in
   `test/stream_cipher_contract.dart`, which disposes too).
-- **C2.** `SaltedCipher.resetIV()` (the 0.9 base, which no class in `lib/`
-  uses now) only re-randomizes IV bytes. A cipher with derived state
-  overrides it to re-derive everything, with a `'reset iv'` test.
-  Forgetting = keystream reuse. The 0.10 classes hold no nonce, so they
-  have none.
+- **C2.** Never keep a nonce, or a key derived from one, on the object.
+  The HChaCha20 and HSalsa20 subkeys and a chunked stream's key are made
+  for each call or stream from what it was given, and an IV-bound
+  encryptor refuses a second message. A cached one = keystream reuse.
 - **C3.** A converter writes a new list for each output chunk, never a
   reused buffer; the stream tests keep every chunk before they compare
   (`'chunks of ... give the one-shot output'`).

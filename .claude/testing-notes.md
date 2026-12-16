@@ -14,7 +14,9 @@ test/
   <cipher>_test.dart   one per cipher, mode or AEAD: parameters, known
                        answers, round trip, paths agree, rejection
   padding_test.dart    the padding schemes
-  core/                the bases: cipher.dart, AES core, typed data, chunks
+  core/                shared code: the AES core, the converter sink,
+                       length checks and copies (typed_data), the chunked
+                       stream
   compare/             against pointycastle (pointycastle_test.dart;
                        pointycastle_v4_test.dart is stable-only), and
                        pqcrypto for ML-KEM
