@@ -28,13 +28,13 @@ where the two disagree.
   the key, `0x2f` for a nonce, `0x87` for an IV. Standard nonce sizes: 12
   bytes for ChaCha20 and GCM, 24 for XChaCha20 and XSalsa20, 8 for Salsa20.
 - **`run()`:** construct the cipher inside it
-  (`ChaCha20(key, nonce).convert(input)`; an AEAD
-  `ChaCha20Poly1305(key).withNonce(nonce).encrypt(input)`). The
-  `cipherlib (reused key)` row builds the facade once, in the constructor.
+  (`ChaCha20(key).encrypt(input, nonce: nonce)`; an AEAD
+  `ChaCha20Poly1305(key).encrypt(input, nonce: nonce)`).
 - **Returned bytes:** a `Uint8List` (cryptography: `box.cipherText`); an
-  AEAD returns `[ciphertext, tag]` (cipherlib and PointyCastle split their
-  output with `Uint8List.sublistView`); a KEM returns
-  `[ciphertext, sharedSecret]`.
+  AEAD returns ciphertext‖tag, as cipherlib's `encrypt` does (PointyCastle:
+  its whole output; cryptography:
+  `box.cipherText.followedBy(box.mac.bytes)`, which only `--verify`
+  reads); a KEM returns `[ciphertext, sharedSecret]`.
 - **Two-direction modes** (CBC, ECB, GCM, CCM, ...) encrypt **and** decrypt
   half the payload (`List.filled(size >> 1, ...)`) and return the decrypted
   bytes, so one run processes `size` bytes and stays comparable with the

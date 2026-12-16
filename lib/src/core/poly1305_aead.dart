@@ -4,6 +4,7 @@
 // The work every AEAD built on Poly1305 shares: the checks, the framing of
 // the tag in each layout, and its check in constant time.
 
+import 'dart:convert' show Converter;
 import 'dart:typed_data';
 
 import 'package:hashlib/codecs.dart' show toUint8List, writeUint64;
@@ -11,8 +12,9 @@ import 'package:hashlib/hashlib.dart' show Poly1305Sink;
 import 'package:hashlib/random.dart' show randomBytes;
 
 import '../utils/wipe.dart';
-import 'aead.dart' show authenticationError;
+import 'aead.dart' show AuthenticationException, authenticationError;
 import 'checks.dart' show lengthError;
+import 'converter.dart' show CipherConverter, CipherSink;
 
 /// What the tag of a Poly1305 AEAD covers, and where it goes.
 enum Poly1305Layout {
@@ -51,6 +53,10 @@ abstract class Poly1305AEAD {
   /// The most bytes a message may hold, or -1 when no limit is in reach.
   int get maxLength => -1;
 
+  /// Whether a nonce of [nonceSize] bytes is long enough to pick at random,
+  /// so that [seal] and [open] may do it.
+  bool get canSeal => true;
+
   /// Throws a [StateError] if the key is disposed.
   void check();
 
@@ -74,6 +80,9 @@ abstract class Poly1305AEAD {
   /// first.
   Uint8List seal(List<int> message, List<int>? aad) {
     check();
+    if (!canSeal) {
+      _sealError(nonceSize);
+    }
     checkAAD(aad);
     final p = nonceSize;
     return _encrypt(message, randomBytes(p), aad, p);
@@ -120,6 +129,9 @@ abstract class Poly1305AEAD {
   /// Checks and decrypts what [seal] made, and returns the message.
   Uint8List open(List<int> box, List<int>? aad) {
     check();
+    if (!canSeal) {
+      _sealError(nonceSize);
+    }
     checkAAD(aad);
     final p = nonceSize;
     if (box.length < p + 16) {
@@ -129,6 +141,66 @@ abstract class Poly1305AEAD {
     _copy(nonce, 0, box, 0, p);
     return _decryptJoined(box, p, nonce, aad);
   }
+
+  /// Returns a converter that encrypts one message under the [nonce], as
+  /// [encrypt] does, for a layout whose tag follows the ciphertext. In a
+  /// stream, each input chunk gives its ciphertext, and the tag comes when
+  /// the message ends. It can be used once.
+  Converter<List<int>, Uint8List> encryptor(List<int> nonce, List<int>? aad) {
+    check();
+    checkAAD(aad);
+    final nonce8 = _nonce(nonce);
+    final aad8 = _copyAAD(aad);
+    return CipherConverter(
+      (message) {
+        check();
+        return _encrypt(message, nonce8, aad8, 0);
+      },
+      (sink) {
+        check();
+        return _EncryptSink(this, Poly1305Message(this, nonce8, aad8), sink);
+      },
+      once: 'nonce',
+    );
+  }
+
+  /// Returns a converter that decrypts what [encryptor] made, for a layout
+  /// whose tag follows the ciphertext.
+  ///
+  /// [Converter.convert] checks the tag first, as [decrypt] does. A stream
+  /// gives each chunk's message as it comes, holding back the last 16
+  /// bytes, which may be the tag, and checks the tag when it ends: it ends
+  /// with an [AuthenticationException] if the tag does not match. It can be
+  /// used again.
+  Converter<List<int>, Uint8List> unverifiedDecryptor(
+    List<int> nonce,
+    List<int>? aad,
+  ) {
+    check();
+    checkAAD(aad);
+    final nonce8 = _nonce(nonce);
+    final aad8 = _copyAAD(aad);
+    return CipherConverter(
+      (cipherText) {
+        check();
+        return _decryptJoined(cipherText, 0, nonce8, aad8);
+      },
+      (sink) {
+        check();
+        return _UnverifiedSink(this, Poly1305Message(this, nonce8, aad8), sink);
+      },
+    );
+  }
+
+  @pragma('vm:never-inline')
+  static Never _sealError(int n) => throw UnsupportedError(
+        'A nonce of $n bytes is too short to pick at random: '
+        'pass a nonce to encrypt and decrypt',
+      );
+
+  /// Returns a copy of [aad], or `null` if there is none.
+  static Uint8List? _copyAAD(List<int>? aad) =>
+      aad == null || aad.isEmpty ? null : toUint8List(aad);
 
   /// Returns [nonce] checked and copied.
   Uint8List _nonce(List<int> nonce) {
@@ -338,5 +410,87 @@ final class Poly1305Message {
   void _addLength(int n) {
     writeUint64(_block, 0, n);
     _mac.add(_block, 0, 8);
+  }
+}
+
+/// One message encrypted in chunks by the encryptor of a [Poly1305AEAD]:
+/// the ciphertext of each chunk, then the tag.
+final class _EncryptSink extends CipherSink {
+  _EncryptSink(this._aead, this._message, super.output);
+
+  final Poly1305AEAD _aead;
+  final Poly1305Message _message;
+
+  @override
+  Uint8List $process(List<int> chunk) {
+    _aead.check();
+    final n = chunk.length;
+    _aead._checkLength(_message.length + n);
+    final output = Uint8List(n);
+    Poly1305AEAD._copy(output, 0, chunk, 0, n);
+    _message.encrypt(output, 0, n);
+    return output;
+  }
+
+  @override
+  Uint8List? $finish() {
+    _aead.check();
+    return _message.finish();
+  }
+}
+
+/// One message decrypted in chunks by the unverified decryptor of a
+/// [Poly1305AEAD]: the message of each chunk but the last 16 bytes, which
+/// may be the tag, and the check of the tag at the end.
+final class _UnverifiedSink extends CipherSink {
+  _UnverifiedSink(this._aead, this._message, super.output);
+
+  final Poly1305AEAD _aead;
+  final Poly1305Message _message;
+
+  /// The last bytes so far, up to 16: the tag, if the message ends here.
+  final Uint8List _held = Uint8List(16);
+
+  /// The bytes in [_held].
+  int _h = 0;
+
+  @override
+  Uint8List $process(List<int> chunk) {
+    _aead.check();
+    final n = chunk.length;
+    final h = _h;
+    // The bytes that go out: all but the last 16 so far
+    final m = h + n - 16;
+    if (m <= 0) {
+      Poly1305AEAD._copy(_held, h, chunk, 0, n);
+      _h = h + n;
+      return Uint8List(0);
+    }
+    final max = _aead.maxLength;
+    if (max >= 0 && _message.length + m > max) {
+      authenticationError();
+    }
+    final output = Uint8List(m);
+    // The held bytes first, then the start of the chunk
+    final k = h < m ? h : m;
+    output.setRange(0, k, _held);
+    final c = m - k;
+    Poly1305AEAD._copy(output, k, chunk, 0, c);
+    // Keep the held bytes that did not go out, then the end of the chunk
+    _held.setRange(0, h - k, _held, k);
+    Poly1305AEAD._copy(_held, h - k, chunk, c, n - c);
+    _h = h - k + n - c;
+    _message.authenticate(output, 0, m);
+    _message.xor(output, 0, m);
+    return output;
+  }
+
+  @override
+  Uint8List? $finish() {
+    _aead.check();
+    if (_h < 16 || !Poly1305AEAD._sameTag(_message.finish(), _held, 0)) {
+      authenticationError();
+    }
+    return null;
   }
 }

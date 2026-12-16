@@ -199,6 +199,83 @@ the wrong length are rejected. Bump to hashlib `^4.2.3`.
     `salsa20poly1305` function are removed: no other library makes this
     construction, so no outside test can check it. Use `XSalsa20Poly1305`
     or `XChaCha20Poly1305`. Its data decrypts only with 0.9.x.
+  - `ChaCha20` and `XChaCha20` are keyed objects that take the nonce, and
+    the block to start from as `counter`, in each call:
+    `ChaCha20(key, nonce, counter).convert(message)` and
+    `chacha20(message, key, nonce: nonce, counter: counter)` ->
+    `ChaCha20(key).encrypt(message, nonce: nonce, counter: n)`, the same for
+    `XChaCha20`. The counter is an `int`, where 0.9 took a `Nonce64`, and
+    it starts at 0, as in libsodium and Go. 0.9 started at 1 when you gave
+    no counter, so pass `counter: 1` to decrypt that data. A 16-byte
+    ChaCha20 nonce and a 32-byte XChaCha20 nonce still hold the counter.
+    Every key size and nonce length of 0.9 gives the same output from the
+    same counter. For streams, `encryptor()` and `decryptor()` return a
+    `Converter<List<int>, Uint8List>`: `ChaCha20(key, nonce).bind(stream)`
+    -> `stream.transform(ChaCha20(key).encryptor(nonce: nonce, counter: 1))`.
+    An encryptor encrypts one message, and a second use throws
+    `StateError('The nonce of this encryptor was already used')`.
+    `dispose()` zeroes the key, and any later call throws
+    `StateError('The cipher is disposed')`. Removed: the `chacha20` and
+    `xchacha20` functions, the random nonce of a cipher made without one,
+    `iv`, `resetIV()`, the `key`, `counter`, `counterBytes` and
+    `avoidBlockZero` fields, `hasZeroCounter`, `$otk()`, `$aead()`,
+    `XChaCha20.internal`, `subkey` and `subnonce`, and the `stream`
+    extension.
+  - `XChaCha20` reports a bad key, nonce or counter as the other ciphers
+    do: `Invalid argument (key): length must be one of [16, 32] bytes: 20`,
+    `Invalid argument (nonce): length must be one of [24, 28, 32] bytes: 16`
+    and `Invalid argument(s) (counter): not expected with a 32-byte nonce`,
+    where 0.9 threw `ArgumentError('The key should be either 16 or 32 bytes')`,
+    `ArgumentError('The nonce should be either 24, 28 or 32 bytes')` and
+    `ArgumentError('Counter is not expected with 32-byte nonce')`.
+  - `ChaCha20` and `XChaCha20` refuse a message that needs more blocks than
+    the counter has left: 32 bits with a 12-byte ChaCha20 or 28-byte
+    XChaCha20 nonce, 64 bits with the others. It throws
+    `Invalid argument (message): needs more blocks than the 32-bit counter has left: 257`,
+    and a stream refuses the chunk that crosses it, before any of its
+    output. 0.9 wrapped the counter to 0 and reused the keystream. A
+    `counter` past 32 bits with a 12- or 28-byte nonce throws
+    `RangeError (counter): Invalid value: Not in inclusive range 0..4294967295: 4294967296`,
+    where 0.9 kept its low 32 bits, and a negative one throws a
+    `RangeError`.
+  - `ChaCha20Poly1305` and `XChaCha20Poly1305` are keyed objects that
+    implement the `AEAD` interface: `ChaCha20(key, nonce).poly1305()` and
+    `chacha20poly1305(message, key, nonce: nonce, aad: aad)` ->
+    `ChaCha20Poly1305(key).encrypt(message, nonce: nonce, aad: aad)`, which
+    returns the ciphertext, then the tag, or `encryptDetached` for the two
+    apart; the same for `XChaCha20Poly1305`.
+    `decrypt(cipherText, nonce: nonce, aad: aad)` checks the tag before it
+    returns any byte, and takes a detached tag as `tag:`. They take only a
+    32-byte key and the standard nonce, 12 bytes for `ChaCha20Poly1305` and
+    24 for `XChaCha20Poly1305`, with no counter: a 16-byte key throws
+    `Invalid argument (key): length must be 32 bytes: 16`. 0.9 data made
+    with a 16-byte key, a counter or another nonce length decrypts only
+    with 0.9.x. A message longer than 2^38 - 64 bytes throws
+    `Invalid argument (message): longer than 274877906880 bytes: 274877906881`:
+    past it, 0.9 wrapped the 32-bit block counter of a 12-byte ChaCha20 or
+    28-byte XChaCha20 nonce to block 0, which holds the Poly1305 key, so
+    the key could be read from the output and tags forged. A tag that does
+    not match, or a ciphertext shorter than a tag, throws
+    `AuthenticationException`, where 0.9 threw
+    `StateError('Message authenticity check failed')`. `dispose()` zeroes
+    the key. Removed: the `poly1305()` extensions on `ChaCha20` and
+    `XChaCha20`, the `chacha20poly1305` and `xchacha20poly1305` functions,
+    `sign`, `verify`, `signStream`, `verifyStream`, `convert`, `bind`, `iv`
+    and `resetIV()`.
+  - `ChaCha20Poly1305.original(key)` takes the place of
+    `ChaCha20(key, nonce).poly1305()` with an 8-byte nonce, and is
+    libsodium's original construction
+    (`crypto_aead_chacha20poly1305_encrypt`): the tag covers the additional
+    data and the ciphertext, each followed by its length, with no padding.
+    0.9 padded them as the IETF form does, so its data does not decrypt in
+    0.10. An 8-byte nonce is too short to pick at random, so `seal`,
+    `open`, `sealString` and `openString` throw
+    `UnsupportedError('A nonce of 8 bytes is too short to pick at random: pass a nonce to encrypt and decrypt')`.
+  - `AEADCipher`, `AEADStreamCipher`, `AEADResult`, `AEADResultWithIV`,
+    `AEADStreamResult` and `AEADStreamResultWithIV` are removed. The
+    authenticated ciphers implement `AEAD`, and `encryptDetached` returns
+    the record `(:cipherText, :tag)`: `result.data` -> `result.cipherText`
+    and `result.mac.bytes` -> `result.tag`.
 - ✨ **New**
   - The `AEAD` interface, which every authenticated cipher implements:
     `name`, `nonceSize`, `tagSize`, `encrypt`, `encryptDetached`,
@@ -206,6 +283,14 @@ the wrong length are rejected. Bump to hashlib `^4.2.3`.
     draw a random nonce for each message and put it in front of the
     result. `sealString` and `openString` encode UTF-8 by default.
   - `AuthenticationException`, which every failed tag check throws.
+  - `encryptor(nonce:, aad:)` and `unverifiedDecryptor(nonce:, aad:)` on
+    both forms of `ChaCha20Poly1305` and on `XChaCha20Poly1305`, for data
+    too large for memory that another program reads or wrote with one tag.
+    The encryptor gives each chunk's ciphertext as it comes and the tag at
+    the end, as 0.9's `signStream` did. The unverified decryptor gives the
+    message before it checks the tag, and throws `AuthenticationException`
+    when the stream ends if the tag does not match: use its output only
+    after a clean end.
 - ⚡ **Performance** (on the VM)
   - **ML-KEM**: key generation and encapsulation about 10% faster,
     decapsulation about 5% faster with the new hash check included.
@@ -234,6 +319,10 @@ the wrong length are rejected. Bump to hashlib `^4.2.3`.
     one-shot: each chunk gives one output chunk, where 0.9 gave one per
     64-byte block. One-shot is unchanged at 1 MiB and 1 KiB, and 32 bytes
     is about 18% faster for Salsa20 and 24% for XSalsa20Poly1305.
+  - **ChaCha20**, **XChaCha20** and their Poly1305 AEADs: streams are
+    about 3x faster, as fast as one-shot: each chunk gives one output
+    chunk, where 0.9 gave one per 64-byte block. One-shot is unchanged at
+    1 MiB and 1 KiB, and ChaCha20 at 32 bytes is about 17% faster.
 - 🐛 **Fixes**
   - An `ArgumentError` for a key, nonce, seed or ML-KEM input of the wrong
     length held the bytes themselves as its `invalidValue`, so logging the

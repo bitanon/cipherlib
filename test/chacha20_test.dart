@@ -5,97 +5,65 @@ import 'dart:typed_data';
 
 import 'package:cipherlib/cipherlib.dart';
 import 'package:cipherlib/codecs.dart';
-import 'package:cipherlib/random.dart';
+import 'package:cipherlib/hashlib.dart' show sha256;
 import 'package:test/test.dart';
 
-import 'utils.dart';
+import 'fixtures/chacha20_family_vectors.dart';
+import 'stream_cipher_contract.dart';
+
+/// [n] bytes of `(i * seed + 11) & 0xFF`
+Uint8List bytes(int n, int seed) =>
+    Uint8List.fromList(List.generate(n, (i) => (i * seed + 11) & 0xFF));
+
+const sunscreen = "Ladies and Gentlemen of the class of '99: "
+    "If I could offer you only one tip for the future, "
+    "sunscreen would be it.";
 
 void main() {
-  group('ChaCha20 parameters', () {
-    test('name', () {
-      expect(ChaCha20(Uint8List(32)).name, "ChaCha20");
-    });
-
-    test('accepts empty message', () {
-      var key = randomNumbers(32);
-      var nonce = randomBytes(12);
-      expect(chacha20([], key, nonce: nonce), equals([]));
-    });
-
-    test('Default counter is used when not provided with 12-byte nonce', () {
-      final key = Uint8List(32);
-      final nonce = List.filled(12, 1);
-      final algo = ChaCha20(key, nonce);
-      expect(algo.iv, equals([1, 0, 0, 0, ...nonce]));
-    });
-
-    test('Counter is set correctly when provided with 12-byte nonce', () {
-      final key = Uint8List(32);
-      final nonce = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1];
-      final counter = Nonce64.bytes([2, 2, 2, 2, 0, 0, 0, 0]);
-      final algo = ChaCha20(key, nonce, counter);
-      expect(algo.iv, equals([2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]));
-    });
-
-    test('Default counter is used when not provided with 8-byte nonce', () {
-      final key = Uint8List(32);
-      final nonce = [1, 1, 1, 1, 1, 1, 1, 1];
-      final algo = ChaCha20(key, nonce);
-      expect(algo.iv, equals([1, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1]));
-    });
-
-    test('Counter is set correctly when provided with 8-byte nonce', () {
-      final key = Uint8List(32);
-      final nonce = [1, 1, 1, 1, 1, 1, 1, 1];
-      final counter = Nonce64.bytes([2, 2, 2, 2, 2, 2, 2, 2]);
-      final algo = ChaCha20(key, nonce, counter);
-      expect(algo.iv, equals([2, 2, 2, 2, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1]));
-    });
-
-    test('random nonce is used if nonce is null, ', () {
-      var key = randomNumbers(32);
-      var text = randomBytes(100);
-      var out = chacha20(text, key);
-      expect(out, isNotEmpty);
-      expect(out, isNot(equals(text)));
-      var out2 = chacha20(out, key);
-      expect(out2, isNot(equals(out)));
-    });
-  });
+  expectStreamCipherContract(
+    name: 'ChaCha20',
+    keySizes: {16, 32},
+    nonceSize: 8,
+    longNonceSize: 16,
+    longNonce: (nonce, counter) => [...counter, ...nonce],
+    nonce32Size: 12,
+    longNonce32: (nonce, counter) => [...counter, ...nonce],
+    create: (key) {
+      final chacha = ChaCha20(key);
+      return StreamCipherUnderTest(
+        name: chacha.name,
+        encrypt: chacha.encrypt,
+        decrypt: chacha.decrypt,
+        encryptor: chacha.encryptor,
+        decryptor: chacha.decryptor,
+        dispose: chacha.dispose,
+      );
+    },
+  );
 
   group('ChaCha20 known answers', () {
-    // https://www.rfc-editor.org/rfc/rfc8439.txt (Section 2.3.2)
-    test('RFC 8439 block-function keystream vector', () {
-      final key = fromHex(
-        "000102030405060708090a0b0c0d0e0f"
-        "101112131415161718191a1b1c1d1e1f",
-      );
-      final nonce = fromHex(
-        "000000090000004a00000000",
-      );
-      final counter = Nonce64.int32(1);
+    final rfcKey = fromHex(
+      "000102030405060708090a0b0c0d0e0f"
+      "101112131415161718191a1b1c1d1e1f",
+    );
+
+    // https://www.rfc-editor.org/rfc/rfc8439.html#section-2.3.2
+    test('RFC 8439 2.3.2: the block function', () {
+      final nonce = fromHex("000000090000004a00000000");
       final expected = fromHex(
         "10f1e7e4d13b5915500fdd1fa32071c4"
         "c7d1f4c733c068030422aa9ac3d46c4e"
         "d2826446079faa0914c2d705d98b02a2"
         "b5129cd1de164eb9cbd083e8a2503c4e",
       );
-      var cipher = chacha20(Uint8List(64), key, nonce: nonce, counter: counter);
-      expect(cipher, equals(expected));
+      expect(ChaCha20(rfcKey).encrypt(Uint8List(64), nonce: nonce, counter: 1),
+          equals(expected));
     });
 
-    test('RFC 8439 example-1', () {
-      var key = fromHex(
-        "000102030405060708090a0b0c0d0e0f"
-        "101112131415161718191a1b1c1d1e1f",
-      );
-      var nonce = fromHex(
-        "000000000000004a00000000",
-      );
-      var sample = "Ladies and Gentlemen of the class of '99: "
-          "If I could offer you only one tip for the future, "
-          "sunscreen would be it.";
-      var output = fromHex(
+    // https://www.rfc-editor.org/rfc/rfc8439.html#section-2.4.2
+    test('RFC 8439 2.4.2: encryption', () {
+      final nonce = fromHex("000000000000004a00000000");
+      final cipherText = fromHex(
         "6e2e359a2568f98041ba0728dd0d6981"
         "e97e7aec1d4360c20a27afccfd9fae0b"
         "f91b65c5524733ab8f593dabcd62b357"
@@ -105,21 +73,22 @@ void main() {
         "5af90bbf74a35be6b40b8eedf2785e42"
         "874d",
       );
-      var cipher = chacha20(sample.codeUnits, key, nonce: nonce);
-      expect(output, equals(cipher));
+      final chacha = ChaCha20(rfcKey);
+      expect(chacha.encrypt(sunscreen.codeUnits, nonce: nonce, counter: 1),
+          equals(cipherText));
+      expect(chacha.decrypt(cipherText, nonce: nonce, counter: 1),
+          equals(sunscreen.codeUnits));
     });
-    test('RFC 8439 example-2', () {
-      var key = fromHex(
+
+    // https://www.rfc-editor.org/rfc/rfc8439.html#section-2.8.2: the
+    // ciphertext of the AEAD, which starts at block 1
+    test('RFC 8439 2.8.2: the ciphertext of the AEAD example', () {
+      final key = fromHex(
         "808182838485868788898a8b8c8d8e8f"
         "909192939495969798999a9b9c9d9e9f",
       );
-      var nonce = fromHex(
-        "070000004041424344454647",
-      );
-      var sample = "Ladies and Gentlemen of the class of '99: "
-          "If I could offer you only one tip for the future, "
-          "sunscreen would be it.";
-      var output = fromHex(
+      final nonce = fromHex("070000004041424344454647");
+      final cipherText = fromHex(
         "d31a8d34648e60db7b86afbc53ef7ec2"
         "a4aded51296e08fea9e2b5a736ee62d6"
         "3dbea45e8ca9671282fafb69da92728b"
@@ -129,200 +98,159 @@ void main() {
         "3ff4def08e4b7a9de576d26586cec64b"
         "6116",
       );
-      var cipher = chacha20(sample.codeUnits, key, nonce: nonce);
-      expect(output, equals(cipher));
+      expect(
+          ChaCha20(key).encrypt(sunscreen.codeUnits, nonce: nonce, counter: 1),
+          equals(cipherText));
     });
-  });
 
-  group('ChaCha20 round trip', () {
-    test('8-byte nonce: encryption <-> decryption (convert)', () {
-      var key = randomNumbers(32);
-      var nonce = randomBytes(8);
-      for (int j = 0; j < 100; ++j) {
-        var text = randomNumbers(j);
-        var bytes = Uint8List.fromList(text);
-        var cipher = chacha20(text, key, nonce: nonce);
-        var plain = chacha20(cipher, key, nonce: nonce);
-        expect(bytes, equals(plain), reason: '[text: $j]');
+    // Python `cryptography` (OpenSSL), with the key and nonce of RFC 8439
+    // section 2.3.2: the last two blocks of the 32-bit counter.
+    test('the last blocks of the 32-bit counter', () {
+      final nonce = fromHex("000000090000004a00000000");
+      final expected = fromHex(
+        "bed7e9fb1985cf676d5b3eee7cdd7412"
+        "82a8e6703109423c0c15c551a64d374f"
+        "8a897645cf2688709dc061487d111682"
+        "e4be93a05f18df4a1d292f8ca8b5f460"
+        "ff2941b8d740f6cbb50936bf997ebd52"
+        "18cb108dc53f41c64841d0218167430c"
+        "a03b770ca74ccb642a28194d1dedd2ed"
+        "13151e25ec5d7faeb6d060bfb7e6b146",
+      );
+      expect(
+          ChaCha20(rfcKey)
+              .encrypt(Uint8List(128), nonce: nonce, counter: 0xFFFFFFFE),
+          equals(expected));
+    });
+
+    // See fixtures/chacha20_family_vectors.dart for the sources.
+    group('Go, OpenSSL and the libsodium state', () {
+      final key = List.generate(32, (i) => 0x80 + i);
+      final message = List.generate(200, (i) => (i * 7 + 3) & 0xFF);
+      for (final c in [0, 7]) {
+        test('12-byte nonce from counter $c', () {
+          final nonce = fromHex('070000004041424344454647');
+          final out = ChaCha20(key)
+              .encrypt(message, nonce: nonce, counter: c == 0 ? null : c);
+          expect(toHex(out), equals(chacha20FamilyVectors['raw_ietf_c$c']));
+        });
+        test('8-byte nonce from counter $c', () {
+          final nonce = fromHex('4041424344454647');
+          final out = ChaCha20(key)
+              .encrypt(message, nonce: nonce, counter: c == 0 ? null : c);
+          expect(toHex(out), equals(chacha20FamilyVectors['raw_orig_c$c']));
+        });
       }
     });
 
-    group('counter increment', () {
-      test('at 32-bit with 8-byte nonce', () {
-        var key = randomBytes(32);
-        var iv = fromHex('3122331221327845');
-        var counter1 = Nonce64.int32(0xFFFFFFFF, 0x0F0F0FFF);
-        var counter2 = Nonce64.int32(1, 0x0F0F1000);
-        var message = Uint8List(256);
-        var out1 = chacha20(message, key, nonce: iv, counter: counter1);
-        var out2 = chacha20(message, key, nonce: iv, counter: counter2);
-        expect(out1.skip(128), equals(out2.take(128)));
-      });
-
-      test('at 64-bit with 8-byte nonce', () {
-        var key = randomBytes(32);
-        var iv = fromHex('3122331221327845');
-        var counter1 = Nonce64.int32(0xFFFFFFFF, 0xFFFFFFFF);
-        var counter2 = Nonce64.int32(1);
-        var message = Uint8List(256);
-        var out1 = chacha20(message, key, nonce: iv, counter: counter1);
-        var out2 = chacha20(message, key, nonce: iv, counter: counter2);
-        expect(out1.skip(128), equals(out2.take(128)));
-      });
-
-      test('at 32-bit with 12-byte nonce', () {
-        var key = randomBytes(32);
-        var iv = fromHex('FF0F0F0F3122331221327845');
-        var counter1 = Nonce64.int32(0xFFFFFFFF, 0xFFFFFFFF);
-        var counter2 = Nonce64.int32(1, 0xFFFFFFFF);
-        var message = Uint8List(256);
-        var out1 = chacha20(message, key, nonce: iv, counter: counter1);
-        var out2 = chacha20(message, key, nonce: iv, counter: counter2);
-        expect(out1.skip(128), equals(out2.take(128)));
-      });
-
-      test('at 32-bit with 16-byte nonce', () {
-        var key = randomBytes(32);
-        var nonce1 = fromHex('FFFFFFFFFF0F0F0F3122331221327845');
-        var nonce2 = fromHex('0100000000100F0F3122331221327845');
-        var message = Uint8List(256);
-        var out1 = chacha20(message, key, nonce: nonce1);
-        var out2 = chacha20(message, key, nonce: nonce2);
-        expect(out1.skip(128), equals(out2.take(128)));
-      });
-
-      test('at 64-bit with 16-byte nonce', () {
-        var key = randomBytes(32);
-        var nonce1 = fromHex('FFFFFFFFFFFFFFFF3122331221327845');
-        var nonce2 = fromHex('01000000000000003122331221327845');
-        var message = Uint8List(256);
-        var out1 = chacha20(message, key, nonce: nonce1);
-        var out2 = chacha20(message, key, nonce: nonce2);
-        expect(out1.skip(128), equals(out2.take(128)));
-      });
-    });
-  });
-
-  group('ChaCha20 paths agree', () {
-    test('bind output matches convert output across uneven chunks', () async {
-      final key = fromHex(
-        '808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f',
-      );
-      final nonce = fromHex('070000004041424344454647');
-      final message = Uint8List.fromList(List<int>.generate(200, (i) => i));
-
-      final streamChunks = <List<int>>[
-        message.sublist(0, 2),
-        message.sublist(2, 65),
-        message.sublist(65, 70),
-        message.sublist(70, 150),
-        message.sublist(150),
+    // https://datatracker.ietf.org/doc/html/draft-strombergson-chacha-test-vectors-01
+    // with a 128-bit key and 20 rounds: two blocks of keystream from counter
+    // 0, with the 8-byte nonce.
+    group('draft-strombergson-chacha-test-vectors-01', () {
+      final cases = [
+        (
+          'TC1',
+          '00000000000000000000000000000000',
+          '0000000000000000',
+          '89670952608364fd00b2f90936f031c8e756e15dba04b8493d00429259b20f46'
+              'cc04f111246b6c2ce066be3bfb32d9aa0fddfbc12123d4b9e44f34dca05a103f'
+              '6cd135c2878c832b5896b134f6142a9d4d8d0d8f1026d20a0a81512cbce6e975'
+              '8a7143d021978022a384141a80cea3062f41f67a752e66ad3411984c787e30ad',
+        ),
+        (
+          'TC7',
+          '00112233445566778899aabbccddeeff',
+          '0f1e2d3c4b5a6978',
+          'd1abf630467eb4f67f1cfb47cd626aae8afedbbe4ff8fc5fe9cfae307e74ed45'
+              '1f1404425ad2b54569d5f18148939971abb8fafc88ce4ac7fe1c3d1f7a1eb7ca'
+              'e76ca87b61a9713541497760dd9ae059350cad0dcedfaa80a883119a1a6f987f'
+              'd1ce91fd8ee0828034b411200a9745a285554475d12afc04887fef3516d12a2c',
+        ),
+        (
+          'TC8',
+          'c46ec1b18ce8a878725a37e780dfb735',
+          '1ada31d5cf688221',
+          '826abdd84460e2e9349f0ef4af5b179b426e4b2d109a9c5bb44000ae51bea90a'
+              '496beeef62a76850ff3f0402c4ddc99f6db07f151c1c0dfac2e56565d6289625'
+              '5b23132e7b469c7bfb88fa95d44ca5ae3e45e848a4108e98bad7a9eb15512784'
+              'a6a9e6e591dce674120acaf9040ff50ff3ac30ccfb5e14204f5e4268b90a8804',
+        ),
       ];
-
-      final chacha = ChaCha20(key, nonce);
-      final outputChunks = await chacha
-          .bind(Stream<List<int>>.fromIterable(streamChunks))
-          .toList();
-      final streamOutput = Uint8List.fromList(
-        outputChunks.expand((chunk) => chunk).toList(),
-      );
-
-      expect(streamOutput, equals(chacha20(message, key, nonce: nonce)));
-    });
-
-    test('bind emits independent full chunks', () async {
-      final key = fromHex(
-        '808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f',
-      );
-      final nonce = fromHex('070000004041424344454647');
-      final message = Uint8List.fromList(List<int>.generate(128, (i) => i));
-
-      final chacha = ChaCha20(key, nonce);
-      final chunks = await chacha
-          .bind(
-            Stream<List<int>>.fromIterable(
-              [message.sublist(0, 64), message.sublist(64, 128)],
-            ),
-          )
-          .toList();
-
-      expect(chunks, hasLength(2));
-      expect(identical(chunks[0], chunks[1]), isFalse);
-
-      final firstBefore = chunks[0][0];
-      chunks[1][0] ^= 0xFF;
-      expect(chunks[0][0], equals(firstBefore));
-    });
-
-    test('stream transforms byte stream with custom chunk size', () async {
-      final key = fromHex(
-        '808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f',
-      );
-      final nonce = fromHex('070000004041424344454647');
-      final message = Uint8List.fromList(List<int>.generate(129, (i) => i));
-      final chacha = ChaCha20(key, nonce);
-
-      final output =
-          await chacha.stream(Stream<int>.fromIterable(message), 7).toList();
-
-      expect(output, equals(chacha20(message, key, nonce: nonce)));
-    });
-
-    test('cast is unsupported for StreamCipher', () {
-      final chacha = ChaCha20(Uint8List(32), Uint8List(12));
-      expect(
-        () => chacha.cast<List<int>, Uint8List>(),
-        throwsWith<UnsupportedError>(
-            'Unsupported operation: StreamCipher does not allow casting'),
-      );
-    });
-
-    test('input types agree: ChaCha20(Uint8List(32), Uint8List(12)).convert(b)',
-        () {
-      expectInputTypesAgree(
-          (b) => ChaCha20(Uint8List(32), Uint8List(12)).convert(b));
+      for (final (name, key, nonce, keystream) in cases) {
+        test('$name, 16-byte key', () {
+          final out = ChaCha20(fromHex(key))
+              .encrypt(Uint8List(128), nonce: fromHex(nonce));
+          expect(toHex(out), equals(keystream));
+        });
+      }
     });
   });
 
-  group('ChaCha20 rejection', () {
-    test('The key should be either 16 or 32 bytes', () {
-      for (int i = 0; i < 100; ++i) {
-        void cb() => chacha20([1], Uint8List(i));
-        if (i == 16 || i == 32) {
-          expect(() => cb(), returnsNormally, reason: 'length: $i');
-        } else {
-          expect(
-              cb,
-              throwsWith<ArgumentError>(
-                  'Invalid argument (key): length must be one of [16, 32] bytes: $i'),
-              reason: 'length: $i');
-        }
-      }
-    });
-
-    test('The nonce should be either 8, 12 or 16 bytes', () {
-      var key = Uint8List(32);
-      for (int i = 0; i < 100; ++i) {
-        void cb() => chacha20([1], key, nonce: Uint8List(i));
-        if (i == 8 || i == 12 || i == 16) {
-          expect(() => cb(), returnsNormally, reason: 'length: $i');
-        } else {
-          expect(
-              cb,
-              throwsWith<ArgumentError>(
-                  'Invalid argument (nonce): length must be one of [8, 12, 16] bytes: $i'),
-              reason: 'length: $i');
-        }
-      }
-    });
-
-    test('Counter is not expected with 16-byte nonce', () {
-      final key = Uint8List(32);
-      final c = Nonce64.zero();
-      expect(
-          () => ChaCha20(key, Uint8List(16), c),
-          throwsWith<ArgumentError>(
-              'Invalid argument(s) (counter): not expected with a 16-byte nonce'));
-    });
+  // Forms no outside vector covers: SHA-256 of the output for 200 bytes of
+  // `bytes(200, 7)`, the key `bytes(k, 13)` and the nonce `bytes(n, 29)`,
+  // recorded from cipherlib 0.9 with the same counter. The 16-byte nonce
+  // starts with the counter 2^64 - 4, four blocks before the wrap.
+  group('ChaCha20 matches 0.9', () {
+    final near = [0xFC, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF];
+    final cases = [
+      (
+        16,
+        8,
+        0,
+        'e2c449e9c95b08af16dfdbf24b7e8e79'
+            'af00b5a2bd784218ece26b67a94324d3'
+      ),
+      (
+        16,
+        8,
+        1 << 40,
+        '207c08a34a613e690586a85482f6b721'
+            '21771fdf68a4e8baea378010d7e8e477'
+      ),
+      (
+        32,
+        8,
+        0xFFFFFFFF,
+        'e9788844d329f01847a686044f38e638'
+            'a9b40e27a0242d1fbcf4eedf98d964f2'
+      ),
+      (
+        16,
+        12,
+        1,
+        'f3cc5bce100917f10b8b891ff269a1e3'
+            '9810dbb7e499ac1762550ed2bcddcf54'
+      ),
+      (
+        32,
+        12,
+        0xFFFFFFF0,
+        '298eed8acf778798891740f6bdb9b7a5'
+            '35fb13287c031c89d42cf27136b39cb5'
+      ),
+      (
+        16,
+        16,
+        null,
+        'b7123dae0ee0046151f6a117d941a006'
+            '0585c21f3dce68e987a76911196b994b'
+      ),
+      (
+        32,
+        16,
+        null,
+        'b77d4189b7b670c381e401ed2fdf1c9b'
+            '303b1bbe3fa4634a4a3bd2330d322946'
+      ),
+    ];
+    for (final (k, n, counter, digest) in cases) {
+      test('$k-byte key, $n-byte nonce${n == 16 ? '' : ', counter $counter'}',
+          () {
+        final nonce = n == 16 ? [...near, ...bytes(8, 29)] : bytes(n, 29);
+        final out = ChaCha20(bytes(k, 13))
+            .encrypt(bytes(200, 7), nonce: nonce, counter: counter);
+        expect(sha256.convert(out).hex(), equals(digest));
+      });
+    }
   });
 }

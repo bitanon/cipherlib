@@ -1,601 +1,577 @@
 // Copyright (c) 2024, Sudipto Chandra
 // All rights reserved. Check LICENSE file for details.
 
-import 'dart:typed_data';
-
-import 'package:hashlib/codecs.dart' show toUint8List;
-import 'package:hashlib/random.dart' show randomBytes;
-
-import '../core/checks.dart' show validateLength;
-import '../core/cipher.dart';
-import '../utils/nonce.dart';
+part of '../chacha20.dart';
 
 const int _mask32 = 0xFFFFFFFF;
 
-/// ChaCha20 is a stream cipher that uses a 256-bit key and a 64-bit nonce to
-/// generate a unique cipher stream for each messages.
+/// ChaCha20 is a stream cipher by Daniel J. Bernstein. It turns a key, a
+/// nonce and a block counter into a keystream, which is XORed with the
+/// message, so [encrypt] and [decrypt] are the same operation.
 ///
-/// This implementation is based on the [RFC-8439][rfc]
+/// ```dart
+/// final chacha = ChaCha20(key);
+/// final cipherText = chacha.encrypt(message, nonce: nonce);
+/// final plainText = chacha.decrypt(cipherText, nonce: nonce);
+/// chacha.dispose();
+/// ```
+///
+/// Every call takes a nonce, and the block to start from as `counter`, 0 by
+/// default:
+/// - a 12-byte nonce, with a 32-bit counter: the IETF form of
+///   [RFC 8439][rfc], libsodium's `crypto_stream_chacha20_ietf`;
+/// - an 8-byte nonce, with a 64-bit counter: the original form,
+///   libsodium's `crypto_stream_chacha20`;
+/// - or a 16-byte nonce that holds both: the counter as 64 bits, least
+///   significant byte first, then an 8-byte nonce.
+///
+/// Never use one nonce for two messages under one key: the same keystream
+/// would encrypt both. These nonces are too short to pick at random for
+/// many messages; [XChaCha20] takes a 24-byte one.
+///
+/// It has no tag, so a change to the ciphertext goes unnoticed. For
+/// authenticated encryption, use [ChaCha20Poly1305] or [XChaCha20Poly1305].
 ///
 /// [rfc]: https://www.rfc-editor.org/rfc/rfc8439.html
+final class ChaCha20 {
+  const ChaCha20._(this._state);
+
+  /// Creates a ChaCha20 cipher with a copy of the [key] of 16 or 32 bytes
+  /// (128 or 256 bits), each element taken as its low 8 bits.
+  ///
+  /// Throws [ArgumentError] if [key] is not 16 or 32 bytes long.
+  factory ChaCha20(List<int> key) => ChaCha20._(_chachaState(key));
+
+  /// The ChaCha20 input block with the constants and the key, and the
+  /// counter and nonce words zero; then word 16, which [dispose] sets to 1.
+  final Uint32List _state;
+
+  /// The name of the algorithm.
+  String get name => 'ChaCha20';
+
+  /// Returns the [message] XORed with the keystream of the [nonce], from
+  /// the block [counter].
+  ///
+  /// The [nonce] is 12 bytes, with a 32-bit [counter], or 8 bytes, with a
+  /// 64-bit [counter], 0 when it is not given; or 16 bytes, which hold the
+  /// counter, with no [counter]. On the web a [counter] is exact up to
+  /// 2^53.
+  ///
+  /// Throws [ArgumentError] if the [nonce] is not 8, 12 or 16 bytes, if a
+  /// [counter] comes with a 16-byte nonce, or if the [message] needs more
+  /// blocks than the counter has left before it wraps; [RangeError] if the
+  /// [counter] is negative or, with a 12-byte nonce, past 32 bits; and
+  /// [StateError] after [dispose].
+  Uint8List encrypt(
+    List<int> message, {
+    required List<int> nonce,
+    int? counter,
+  }) =>
+      _chachaRun(_chachaInput(_state, nonce, counter), message);
+
+  /// Returns the [cipherText] XORed with the keystream of the [nonce], from
+  /// the block [counter]: the message it came from. It does what [encrypt]
+  /// does.
+  Uint8List decrypt(
+    List<int> cipherText, {
+    required List<int> nonce,
+    int? counter,
+  }) =>
+      _chachaRun(_chachaInput(_state, nonce, counter), cipherText);
+
+  /// Returns a converter that does what [encrypt] does. In a stream, the
+  /// keystream carries on from one chunk to the next, and each input chunk
+  /// gives one output chunk.
+  ///
+  /// The converter can be used once: one nonce must never encrypt two
+  /// messages. A second use throws [StateError].
+  ///
+  /// Throws what [encrypt] throws for the [nonce] and the [counter], and
+  /// [StateError] after [dispose]; so does a stream that is still running
+  /// when [dispose] is called, at its next chunk.
+  Converter<List<int>, Uint8List> encryptor({
+    required List<int> nonce,
+    int? counter,
+  }) =>
+      _chachaConverter(_state, _chachaInput(_state, nonce, counter), 'nonce');
+
+  /// Returns a converter that does what [decrypt] does, as [encryptor]
+  /// does, except that it can be used again: each message starts from the
+  /// [nonce] and the [counter].
+  Converter<List<int>, Uint8List> decryptor({
+    required List<int> nonce,
+    int? counter,
+  }) =>
+      _chachaConverter(_state, _chachaInput(_state, nonce, counter), null);
+
+  /// Zeroes this cipher's copy of the key. Every later call throws a
+  /// [StateError].
+  void dispose() => _chachaDispose(_state);
+}
+
+/// Returns the state of a ChaCha20 or XChaCha20 cipher for the [key] of 16
+/// or 32 bytes: the ChaCha20 input block with the constants and the key,
+/// and the counter and nonce words zero; then word 16, which
+/// [_chachaDispose] sets to 1.
 ///
-/// See also:
-/// - [XChaCha20] for better security with 192-bit nonce
-final class ChaCha20 extends StreamCipher with SaltedCipher {
-  @override
-  String get name => "ChaCha20";
-
-  /// Key for the cipher
-  final Uint8List key;
-
-  @override
-  final Uint8List iv;
-
-  /// The number of bytes from the IV used for the counter
-  final int counterBytes;
-
-  /// When true, a zero counter is bumped to block 1 so the AEAD message never
-  /// encrypts over block 0, which holds the Poly1305 one-time key.
-  ///
-  /// The stream cipher leaves this false, so its output is unchanged.
-  final bool avoidBlockZero;
-
-  const ChaCha20._(
-    this.key,
-    this.iv, [
-    this.counterBytes = 8,
-    this.avoidBlockZero = false,
-  ]);
-
-  /// Whether the counter in [iv] is zero, i.e. block 0.
-  ///
-  /// With a zero counter the message keystream would start on block 0, the
-  /// block the AEAD construction uses for the Poly1305 one-time key.
-  @pragma('vm:prefer-inline')
-  @pragma('dart2js:tryInline')
-  bool get hasZeroCounter {
-    final iv32 = Uint32List.view(iv.buffer);
-    if (iv32[0] != 0) {
-      return false;
-    }
-    return counterBytes != 8 || iv32[1] == 0;
+/// Throws [ArgumentError] if [key] is not 16 or 32 bytes long.
+Uint32List _chachaState(List<int> key) {
+  final n = key.length;
+  if (n != 16 && n != 32) {
+    lengthError('key', n, const {16, 32});
   }
-
-  /// Copies the counter from [iv] into [iv32], skipping block 0 when
-  /// [avoidBlockZero] is set and the counter is zero.
-  @pragma('vm:prefer-inline')
-  void _initCounter(Uint32List iv32, Uint32List nonce32) {
-    iv32[0] = nonce32[0];
-    iv32[1] = nonce32[1];
-    iv32[2] = nonce32[2];
-    iv32[3] = nonce32[3];
-    if (avoidBlockZero && hasZeroCounter) {
-      // Only the words that form the counter are bumped: one 32-bit word for
-      // a 12-byte nonce, two for the 8/16-byte forms. The rest are nonce.
-      iv32[0] = 1;
-      if (counterBytes == 8) {
-        iv32[1] = 0;
-      }
-    }
+  final s = Uint32List(17);
+  s[0] = 0x61707865; // 'expa'
+  s[3] = 0x6b206574; // 'te k'
+  s[4] = readUint32(key, 0);
+  s[5] = readUint32(key, 4);
+  s[6] = readUint32(key, 8);
+  s[7] = readUint32(key, 12);
+  if (n == 16) {
+    s[1] = 0x3120646e; // 'nd 1'
+    s[2] = 0x79622d36; // '6-by'
+    s[8] = s[4];
+    s[9] = s[5];
+    s[10] = s[6];
+    s[11] = s[7];
+  } else {
+    s[1] = 0x3320646e; // 'nd 3'
+    s[2] = 0x79622d32; // '2-by'
+    s[8] = readUint32(key, 16);
+    s[9] = readUint32(key, 20);
+    s[10] = readUint32(key, 24);
+    s[11] = readUint32(key, 28);
   }
+  return s;
+}
 
-  /// Copies this cipher with [avoidBlockZero] set, sharing the key and IV.
-  ///
-  /// Used by the Poly1305 AEAD so a zero counter cannot reuse the block that
-  /// holds the one-time key.
-  @pragma('vm:prefer-inline')
-  @pragma('dart2js:tryInline')
-  ChaCha20 $aead() => ChaCha20._(key, iv, counterBytes, true);
+/// Zeroes the [state] of a cipher, and marks it as disposed.
+void _chachaDispose(Uint32List state) {
+  wipe(state);
+  state[16] = 1;
+}
 
-  /// Creates an instance with a [key], [nonce], and [counter] containing a
-  /// list of bytes.
-  ///
-  /// Parameters:
-  /// - [key] : Either 16 or 32 bytes key.
-  /// - [nonce] : Either 8, 12 or 16 bytes nonce. (Default: random)
-  /// - [counter] : 64-bit counter. (Default: 1)
-  factory ChaCha20(
-    List<int> key, [
-    List<int>? nonce,
-    Nonce64? counter,
-  ]) {
-    final key8 = validateLength('key', key, {16, 32});
-
-    nonce ??= randomBytes(counter == null ? 16 : 8);
-    var nonce8 = toUint8List(nonce);
-    int counterSize = nonce8.length == 12 ? 4 : 8;
-
-    if (nonce8.length == 16) {
-      if (counter != null) {
-        throw ArgumentError('not expected with a 16-byte nonce', 'counter');
-      }
-    } else if (nonce8.length == 8) {
-      nonce8 = Uint8List(16);
-      if (counter == null) {
-        nonce8[0] = 1;
-      } else {
-        nonce8[0] = counter.bytes[0];
-        nonce8[1] = counter.bytes[1];
-        nonce8[2] = counter.bytes[2];
-        nonce8[3] = counter.bytes[3];
-        nonce8[4] = counter.bytes[4];
-        nonce8[5] = counter.bytes[5];
-        nonce8[6] = counter.bytes[6];
-        nonce8[7] = counter.bytes[7];
-      }
-      nonce8[8] = nonce[0];
-      nonce8[9] = nonce[1];
-      nonce8[10] = nonce[2];
-      nonce8[11] = nonce[3];
-      nonce8[12] = nonce[4];
-      nonce8[13] = nonce[5];
-      nonce8[14] = nonce[6];
-      nonce8[15] = nonce[7];
-    } else if (nonce8.length == 12) {
-      nonce8 = Uint8List(16);
-      if (counter == null) {
-        nonce8[0] = 1;
-      } else {
-        nonce8[0] = counter.bytes[0];
-        nonce8[1] = counter.bytes[1];
-        nonce8[2] = counter.bytes[2];
-        nonce8[3] = counter.bytes[3];
-      }
-      nonce8[4] = nonce[0];
-      nonce8[5] = nonce[1];
-      nonce8[6] = nonce[2];
-      nonce8[7] = nonce[3];
-      nonce8[8] = nonce[4];
-      nonce8[9] = nonce[5];
-      nonce8[10] = nonce[6];
-      nonce8[11] = nonce[7];
-      nonce8[12] = nonce[8];
-      nonce8[13] = nonce[9];
-      nonce8[14] = nonce[10];
-      nonce8[15] = nonce[11];
-    } else {
-      throw ArgumentError.value(
-          nonce.length, 'nonce', 'length must be one of [8, 12, 16] bytes');
-    }
-
-    return ChaCha20._(key8, nonce8, counterSize);
+/// Returns the input block of the ChaCha20 [state] for a nonce of 8 or 12
+/// bytes and the [counter], or a 16-byte [nonce] that holds the counter.
+///
+/// After the 16 words of the block comes word 16, which is 1 when the
+/// counter has 32 bits.
+Uint32List _chachaInput(Uint32List state, List<int> nonce, int? counter) {
+  if (state[16] != 0) {
+    disposedError();
   }
-
-  /// The One-Time-Key used for AEAD cipher
-  Uint8List $otk() {
-    var state32 = Uint32List(16);
-    var key32 = Uint32List.view(key.buffer);
-    var iv32 = Uint32List.view(iv.buffer);
-    var nonce32 = Uint32List(4);
-    if (counterBytes == 4) {
-      nonce32[1] = iv32[1];
-    }
-    nonce32[2] = iv32[2];
-    nonce32[3] = iv32[3];
-    _process(state32, key32, nonce32);
-    return Uint8List.view(state32.buffer).sublist(0, 32);
+  final n = nonce.length;
+  if (n != 8 && n != 12 && n != 16) {
+    lengthError('nonce', n, const {8, 12, 16});
   }
+  final input = Uint32List(17)..setRange(0, 12, state);
+  _setNonce(input, nonce, 0, n, counter);
+  return input;
+}
 
-  @override
-  Uint8List convert(List<int> message) {
-    int i, j, p, m, n;
-    n = message.length;
+/// Returns the input block of the XChaCha20 [state] for a nonce of 24 or
+/// 28 bytes and the [counter], or a 32-byte [nonce] that holds the counter.
+///
+/// HChaCha20 of the key and the first 16 bytes of the [nonce] gives the key
+/// of the block; the rest of the [nonce] goes in it as a ChaCha20 nonce of
+/// 8, 12 or 16 bytes.
+Uint32List _xchachaInput(Uint32List state, List<int> nonce, int? counter) {
+  if (state[16] != 0) {
+    disposedError();
+  }
+  final n = nonce.length;
+  if (n != 24 && n != 28 && n != 32) {
+    lengthError('nonce', n, const {24, 28, 32});
+  }
+  if (n == 32) {
+    _noCounter(counter, 32);
+  }
+  final input = Uint32List(17)..setRange(0, 12, state);
+  input[12] = readUint32(nonce, 0);
+  input[13] = readUint32(nonce, 4);
+  input[14] = readUint32(nonce, 8);
+  input[15] = readUint32(nonce, 12);
+  _rounds(input, input, true);
+  input[1] = 0x3320646e; // 'nd 3'
+  input[2] = 0x79622d32; // '2-by'
+  _setNonce(input, nonce, 16, n - 16, counter);
+  return input;
+}
 
-    final iv32 = Uint32List(4);
-    final result = Uint8List(n);
-    final state32 = Uint32List(16);
-    final state = Uint8List.view(state32.buffer);
-    final key32 = Uint32List.view(key.buffer);
-    final nonce32 = Uint32List.view(iv.buffer);
-
-    _initCounter(iv32, nonce32);
-
-    // Copy the message
-    if (message is Uint8List) {
-      result.setRange(0, n, message);
-    } else {
-      for (i = 0; i < n; ++i) {
-        result[i] = message[i];
+/// Puts the [n] bytes of the [nonce] from [at] in words 12 to 15 of the
+/// [input] block: after the [counter] as 32 bits for 12 bytes, or as 64
+/// bits for 8, and as they are for 16, which hold the counter.
+void _setNonce(
+  Uint32List input,
+  List<int> nonce,
+  int at,
+  int n,
+  int? counter,
+) {
+  if (n == 16) {
+    _noCounter(counter, at + 16);
+    input[12] = readUint32(nonce, at);
+    input[13] = readUint32(nonce, at + 4);
+    input[14] = readUint32(nonce, at + 8);
+    input[15] = readUint32(nonce, at + 12);
+  } else if (n == 12) {
+    int c = 0;
+    if (counter != null) {
+      if (counter < 0 || counter > _mask32) {
+        throw RangeError.range(counter, 0, _mask32, 'counter');
       }
+      c = counter;
     }
-
-    // XOR the keystream into it a word at a time
-    final result32 = Uint32List.view(result.buffer, 0, n >>> 2);
-    m = n & ~63;
-    for (i = j = 0; i < m; i += 64, j += 16) {
-      _process(state32, key32, iv32);
-      _increment(iv32, counterBytes);
-      result32[j] ^= state32[0];
-      result32[j + 1] ^= state32[1];
-      result32[j + 2] ^= state32[2];
-      result32[j + 3] ^= state32[3];
-      result32[j + 4] ^= state32[4];
-      result32[j + 5] ^= state32[5];
-      result32[j + 6] ^= state32[6];
-      result32[j + 7] ^= state32[7];
-      result32[j + 8] ^= state32[8];
-      result32[j + 9] ^= state32[9];
-      result32[j + 10] ^= state32[10];
-      result32[j + 11] ^= state32[11];
-      result32[j + 12] ^= state32[12];
-      result32[j + 13] ^= state32[13];
-      result32[j + 14] ^= state32[14];
-      result32[j + 15] ^= state32[15];
-    }
-    if (i < n) {
-      _process(state32, key32, iv32);
-      for (p = 0; i < n; ++p, ++i) {
-        result[i] ^= state[p];
+    input[12] = c;
+    input[13] = readUint32(nonce, at);
+    input[14] = readUint32(nonce, at + 4);
+    input[15] = readUint32(nonce, at + 8);
+    input[16] = 1;
+  } else {
+    input[12] = 0;
+    input[13] = 0;
+    if (counter != null && counter != 0) {
+      if (counter < 0) {
+        throw RangeError.range(counter, 0, null, 'counter');
       }
+      final c = fromNumber(counter, 8);
+      input[12] = readUint32(c, 0);
+      input[13] = readUint32(c, 4);
     }
-
-    return result;
-  }
-
-  @override
-  Stream<Uint8List> bind(Stream<List<int>> stream) async* {
-    int i, p, n;
-
-    final iv32 = Uint32List(4);
-    final result = Uint8List(64);
-    final state32 = Uint32List(16);
-    final key32 = Uint32List.view(key.buffer);
-    final state = Uint8List.view(state32.buffer);
-    final nonce32 = Uint32List.view(iv.buffer);
-
-    _initCounter(iv32, nonce32);
-
-    p = 0;
-    _process(state32, key32, iv32);
-    _increment(iv32, counterBytes);
-    await for (final chunk in stream) {
-      n = chunk.length;
-      for (i = 0; i < n;) {
-        for (; p < 64 && i < n; p++, i++) {
-          result[p] = chunk[i] ^ state[p];
-        }
-        if (p == 64) {
-          _process(state32, key32, iv32);
-          _increment(iv32, counterBytes);
-          yield result.sublist(0);
-          p = 0;
-        }
-      }
-    }
-    if (p > 0) {
-      yield result.sublist(0, p);
-    }
-  }
-
-  @pragma('vm:prefer-inline')
-  @pragma('dart2js:tryInline')
-  static int _rotl32(int x, int n) =>
-      (((x << n) & _mask32) ^ ((x & _mask32) >>> (32 - n)));
-
-  @pragma('vm:prefer-inline')
-  @pragma('dart2js:tryInline')
-  static void _increment(Uint32List iv32, int counterBytes) {
-    iv32[0]++;
-    if (iv32[0] == 0 && counterBytes == 8) {
-      iv32[1]++;
-    }
-  }
-
-  static void _process(
-    Uint32List input,
-    Uint32List key,
-    Uint32List nonce, [
-    bool hchacha20 = false,
-  ]) {
-    int i, s0, s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11, s12, s13, s14, s15;
-
-    // init state
-    if (key.lengthInBytes == 16) {
-      s0 = input[0] = 0x61707865; // 'expa'
-      s1 = input[1] = 0x3120646e; // 'nd 1'
-      s2 = input[2] = 0x79622d36; // '6-by'
-      s3 = input[3] = 0x6b206574; // 'te k
-      s4 = input[4] = key[0];
-      s5 = input[5] = key[1];
-      s6 = input[6] = key[2];
-      s7 = input[7] = key[3];
-      s8 = input[8] = key[0];
-      s9 = input[9] = key[1];
-      s10 = input[10] = key[2];
-      s11 = input[11] = key[3];
-      s12 = input[12] = nonce[0];
-      s13 = input[13] = nonce[1];
-      s14 = input[14] = nonce[2];
-      s15 = input[15] = nonce[3];
-    } else {
-      s0 = input[0] = 0x61707865; // 'expa'
-      s1 = input[1] = 0x3320646e; // 'nd 3'
-      s2 = input[2] = 0x79622d32; // '2-by'
-      s3 = input[3] = 0x6b206574; // 'te k
-      s4 = input[4] = key[0];
-      s5 = input[5] = key[1];
-      s6 = input[6] = key[2];
-      s7 = input[7] = key[3];
-      s8 = input[8] = key[4];
-      s9 = input[9] = key[5];
-      s10 = input[10] = key[6];
-      s11 = input[11] = key[7];
-      s12 = input[12] = nonce[0];
-      s13 = input[13] = nonce[1];
-      s14 = input[14] = nonce[2];
-      s15 = input[15] = nonce[3];
-    }
-
-    // 10 column rounds interleaved with 10 diagonal rounds (20 rounds)
-    for (i = 0; i < 10; ++i) {
-      // column rounds
-      // qround(B, 0, 4, 8, 12);
-      s0 += s4;
-      s12 = _rotl32(s12 ^ s0, 16);
-      s8 += s12;
-      s4 = _rotl32(s4 ^ s8, 12);
-      s0 += s4;
-      s12 = _rotl32(s12 ^ s0, 8);
-      s8 += s12;
-      s4 = _rotl32(s4 ^ s8, 7);
-      // qround(B, 1, 5, 9, 13);
-      s1 += s5;
-      s13 = _rotl32(s13 ^ s1, 16);
-      s9 += s13;
-      s5 = _rotl32(s5 ^ s9, 12);
-      s1 += s5;
-      s13 = _rotl32(s13 ^ s1, 8);
-      s9 += s13;
-      s5 = _rotl32(s5 ^ s9, 7);
-      // qround(B, 2, 6, 10, 14);
-      s2 += s6;
-      s14 = _rotl32(s14 ^ s2, 16);
-      s10 += s14;
-      s6 = _rotl32(s6 ^ s10, 12);
-      s2 += s6;
-      s14 = _rotl32(s14 ^ s2, 8);
-      s10 += s14;
-      s6 = _rotl32(s6 ^ s10, 7);
-      // qround(B, 3, 7, 11, 15);
-      s3 += s7;
-      s15 = _rotl32(s15 ^ s3, 16);
-      s11 += s15;
-      s7 = _rotl32(s7 ^ s11, 12);
-      s3 += s7;
-      s15 = _rotl32(s15 ^ s3, 8);
-      s11 += s15;
-      s7 = _rotl32(s7 ^ s11, 7);
-
-      // diagonal rounds
-      // qround(B, 0, 5, 10, 15);
-      s0 += s5;
-      s15 = _rotl32(s15 ^ s0, 16);
-      s10 += s15;
-      s5 = _rotl32(s5 ^ s10, 12);
-      s0 += s5;
-      s15 = _rotl32(s15 ^ s0, 8);
-      s10 += s15;
-      s5 = _rotl32(s5 ^ s10, 7);
-      // qround(B, 1, 6, 11, 12);
-      s1 += s6;
-      s12 = _rotl32(s12 ^ s1, 16);
-      s11 += s12;
-      s6 = _rotl32(s6 ^ s11, 12);
-      s1 += s6;
-      s12 = _rotl32(s12 ^ s1, 8);
-      s11 += s12;
-      s6 = _rotl32(s6 ^ s11, 7);
-      // qround(B, 2, 7, 8, 13);
-      s2 += s7;
-      s13 = _rotl32(s13 ^ s2, 16);
-      s8 += s13;
-      s7 = _rotl32(s7 ^ s8, 12);
-      s2 += s7;
-      s13 = _rotl32(s13 ^ s2, 8);
-      s8 += s13;
-      s7 = _rotl32(s7 ^ s8, 7);
-      // qround(B, 3, 4, 9, 14);
-      s3 += s4;
-      s14 = _rotl32(s14 ^ s3, 16);
-      s9 += s14;
-      s4 = _rotl32(s4 ^ s9, 12);
-      s3 += s4;
-      s14 = _rotl32(s14 ^ s3, 8);
-      s9 += s14;
-      s4 = _rotl32(s4 ^ s9, 7);
-    }
-
-    // set result
-    if (hchacha20) {
-      input[0] = s0;
-      input[1] = s1;
-      input[2] = s2;
-      input[3] = s3;
-      input[4] = s4;
-      input[5] = s5;
-      input[6] = s6;
-      input[7] = s7;
-      input[8] = s8;
-      input[9] = s9;
-      input[10] = s10;
-      input[11] = s11;
-      input[12] = s12;
-      input[13] = s13;
-      input[14] = s14;
-      input[15] = s15;
-    } else {
-      input[0] += s0;
-      input[1] += s1;
-      input[2] += s2;
-      input[3] += s3;
-      input[4] += s4;
-      input[5] += s5;
-      input[6] += s6;
-      input[7] += s7;
-      input[8] += s8;
-      input[9] += s9;
-      input[10] += s10;
-      input[11] += s11;
-      input[12] += s12;
-      input[13] += s13;
-      input[14] += s14;
-      input[15] += s15;
-    }
+    input[14] = readUint32(nonce, at);
+    input[15] = readUint32(nonce, at + 4);
   }
 }
 
-/// XChaCha20 is a stream cipher that uses a 256-bit key and a 192-bit nonce
-/// to generate a unique cipher stream for each messages.
-///
-/// This implementation is based on the [draft-irtf-cfrg-xchacha-03][rfc]
-///
-/// [rfc]: https://datatracker.ietf.org/doc/html/draft-irtf-cfrg-xchacha-03
-///
-/// See also:
-/// - [ChaCha20]
-final class XChaCha20 extends StreamCipher with SaltedCipher {
+/// Throws an [ArgumentError] if a [counter] comes with a nonce of [n]
+/// bytes, which holds the counter.
+@pragma('vm:prefer-inline')
+void _noCounter(int? counter, int n) {
+  if (counter != null) {
+    throw ArgumentError('not expected with a $n-byte nonce', 'counter');
+  }
+}
+
+/// Returns the bytes left before the counter of the [input] block wraps:
+/// the 32-bit counter in word 12, when word 16 is 1, or else the 64-bit
+/// counter in words 12 and 13; or -1 when more than 2^53 blocks are left.
+int _room(Uint32List input) {
+  if (input[16] != 0) {
+    return (0x100000000 - input[12]) * 64;
+  }
+  final hi = _mask32 - input[13];
+  if (hi >= 0x200000) {
+    return -1;
+  }
+  return (hi * 0x100000000 + 0x100000000 - input[12]) * 64;
+}
+
+/// Throws the [ArgumentError] of a message of [length] bytes that needs
+/// more blocks than the counter of the [input] block has left.
+@pragma('vm:never-inline')
+Never _tooLong(int length, Uint32List input) => throw ArgumentError.value(
+      length,
+      'message',
+      'needs more blocks than the ${input[16] != 0 ? 32 : 64}-bit counter '
+          'has left',
+    );
+
+/// Returns the [message] XORed with the keystream of the [input] block.
+Uint8List _chachaRun(Uint32List input, List<int> message) {
+  final n = message.length;
+  final room = _room(input);
+  if (room >= 0 && n > room) {
+    _tooLong(n, input);
+  }
+  final output = toUint8List(message);
+  _ChaChaStream(input).xor(output, 0, n);
+  return output;
+}
+
+/// Returns the converter of a cipher with the [state], whose messages start
+/// from the [input] block. With [once], the name of what binds it, it can
+/// be used once.
+Converter<List<int>, Uint8List> _chachaConverter(
+  Uint32List state,
+  Uint32List input,
+  String? once,
+) =>
+    CipherConverter(
+      (message) {
+        if (state[16] != 0) {
+          disposedError();
+        }
+        return _chachaRun(Uint32List.fromList(input), message);
+      },
+      (sink) => _ChaChaSink(
+        state,
+        _ChaChaStream(Uint32List.fromList(input)),
+        _room(input),
+        sink,
+      ),
+      once: once,
+    );
+
+/// One message run through a ChaCha20 or XChaCha20 converter in chunks.
+final class _ChaChaSink extends CipherSink {
+  _ChaChaSink(this._state, this._stream, this._room, super.output);
+
+  /// The state of the cipher, to check that it is not disposed.
+  final Uint32List _state;
+
+  /// The keystream of the message.
+  final _ChaChaStream _stream;
+
+  /// The bytes the message may hold, or -1 when no limit is in reach.
+  final int _room;
+
+  /// The bytes of the message so far.
+  int _length = 0;
+
   @override
-  String get name => "XChaCha20";
+  Uint8List $process(List<int> chunk) {
+    if (_state[16] != 0) {
+      disposedError();
+    }
+    final n = chunk.length;
+    final length = _length + n;
+    if (_room >= 0 && length > _room) {
+      _tooLong(length, _stream._input);
+    }
+    _length = length;
+    final output = toUint8List(chunk);
+    _stream.xor(output, 0, n);
+    return output;
+  }
+}
 
-  /// The internal ChaCha20 cipher instance
-  final ChaCha20 internal;
+/// The keystream of one message: the ChaCha20 input block, whose counter
+/// moves on with each block, the current block of keystream, and how many
+/// of its bytes are used.
+final class _ChaChaStream {
+  _ChaChaStream(this._input);
 
-  /// The key used by the XChaCha20 algorithm
-  final Uint8List key;
+  /// The input block, with the counter of the next block in word 12, or
+  /// words 12 and 13.
+  final Uint32List _input;
 
-  @override
-  final Uint8List iv;
+  /// The current block of keystream.
+  final Uint32List _block = Uint32List(16);
 
-  /// The counter used by the XChaCha20 algorithm
-  final Nonce64? counter;
+  /// The bytes of [_block] used so far: 64 when the next byte needs a new
+  /// block.
+  int _pos = 64;
 
-  const XChaCha20._(
-    this.key,
-    this.iv,
-    this.counter,
-    this.internal,
-  );
-
-  /// Creates a [XChaCha20] with [key], and [nonce].
+  /// Makes the next block of keystream, and moves the counter on.
   ///
-  /// Every elements of the both list is transformed to unsigned 8-bit numbers.
-  factory XChaCha20(
-    List<int> key, [
-    List<int>? nonce,
-    Nonce64? counter,
-  ]) {
-    // validate key
-    if (key.length != 16 && key.length != 32) {
-      throw ArgumentError('The key should be either 16 or 32 bytes');
+  /// The counter carries into word 13 as a 64-bit counter does. A 32-bit
+  /// counter carries only after its last block, which no message reaches
+  /// past.
+  void _next() {
+    final x = _input;
+    _rounds(x, _block, false);
+    x[12]++;
+    if (x[12] == 0) {
+      x[13]++;
     }
-
-    // validate nonce
-    int counterSize = 8;
-    nonce ??= randomBytes(24);
-    if (nonce.length == 28) {
-      counterSize = 4;
-    } else if (nonce.length == 32) {
-      if (counter != null) {
-        throw ArgumentError('Counter is not expected with 32-byte nonce');
-      }
-    } else if (nonce.length != 24) {
-      throw ArgumentError('The nonce should be either 24, 28 or 32 bytes');
-    }
-
-    final key8 = toUint8List(key);
-    final nonce8 = toUint8List(nonce);
-    final internal = ChaCha20._(Uint8List(32), Uint8List(16), counterSize);
-
-    return XChaCha20._(
-      key8,
-      nonce8,
-      counter,
-      internal,
-    ).._hchacha20();
   }
 
-  /// Key used by the internal ChaCha20 cipher instance
-  Uint8List get subkey => internal.key;
+  /// Makes block 0, whose first 32 bytes are written to [otk] as the
+  /// Poly1305 one-time key of an AEAD, and starts the message at block 1.
+  void _oneTimeKey(Uint8List otk) {
+    _next();
+    final b = _block;
+    for (int i = 0; i < 32; ++i) {
+      otk[i] = b[i >>> 2] >>> ((i & 3) << 3);
+    }
+    _pos = 64;
+  }
 
-  /// IV used by the internal ChaCha20 cipher instance
-  Uint8List get subnonce => internal.iv;
+  /// XORs the next `end - start` bytes of the keystream into [data] from
+  /// [start]. [data] starts at a whole word of its buffer.
+  void xor(Uint8List data, int start, int end) {
+    final b = _block;
+    int i = start;
+    int p = _pos;
 
-  /// The One-Time-Key used for AEAD cipher
-  @pragma('vm:prefer-inline')
-  @pragma('dart2js:tryInline')
-  Uint8List $otk() => internal.$otk();
+    // The rest of the current block, a byte at a time
+    for (; p < 64 && i < end; ++p, ++i) {
+      data[i] ^= b[p >>> 2] >>> ((p & 3) << 3);
+    }
 
-  /// Copies this cipher with [ChaCha20.avoidBlockZero] set on the internal
-  /// subkey cipher, sharing the nonce.
-  @pragma('vm:prefer-inline')
-  @pragma('dart2js:tryInline')
-  XChaCha20 $aead() => XChaCha20._(
-        key,
-        iv,
-        counter,
-        ChaCha20._(internal.key, internal.iv, internal.counterBytes, true),
+    // Whole blocks, a word at a time
+    if (i + 64 <= end && (i & 3) == 0) {
+      final data32 = Uint32List.view(
+        data.buffer,
+        data.offsetInBytes,
+        data.length >>> 2,
       );
-
-  @override
-  @pragma('vm:prefer-inline')
-  @pragma('dart2js:tryInline')
-  Uint8List convert(List<int> message) => internal.convert(message);
-
-  @override
-  @pragma('vm:prefer-inline')
-  @pragma('dart2js:tryInline')
-  Stream<Uint8List> bind(Stream<List<int>> stream) => internal.bind(stream);
-
-  @override
-  @pragma('vm:prefer-inline')
-  @pragma('dart2js:tryInline')
-  void resetIV() {
-    super.resetIV();
-    _hchacha20();
-  }
-
-  void _hchacha20() {
-    // HChaCha20 State from key and first 16 byte of nonce
-    final state32 = Uint32List(16);
-    final xkey32 = Uint32List.view(key.buffer);
-    final xnonce32 = Uint32List.view(iv.buffer);
-    final iv32 = Uint32List.view(internal.iv.buffer);
-    final key32 = Uint32List.view(internal.key.buffer);
-    ChaCha20._process(state32, xkey32, xnonce32, true);
-
-    // Take first 128-bit and last 128-bit from state as subkey
-    key32[0] = state32[0];
-    key32[1] = state32[1];
-    key32[2] = state32[2];
-    key32[3] = state32[3];
-    key32[4] = state32[12];
-    key32[5] = state32[13];
-    key32[6] = state32[14];
-    key32[7] = state32[15];
-
-    // Use the subkey and remaining 8 byte of nonce
-    if (iv.length == 32) {
-      iv32[0] = xnonce32[4];
-      iv32[1] = xnonce32[5];
-      iv32[2] = xnonce32[6];
-      iv32[3] = xnonce32[7];
-    } else {
-      if (counter == null) {
-        iv32[0] = 1;
-        iv32[1] = 0;
-      } else {
-        final counter32 = Uint32List.view(counter!.bytes.buffer);
-        iv32[0] = counter32[0];
-        iv32[1] = counter32[1];
-      }
-      if (iv.length == 28) {
-        iv32[1] = xnonce32[4];
-        iv32[2] = xnonce32[5];
-        iv32[3] = xnonce32[6];
-      } else {
-        iv32[2] = xnonce32[4];
-        iv32[3] = xnonce32[5];
+      for (int j = i >>> 2; i + 64 <= end; i += 64, j += 16) {
+        _next();
+        data32[j] ^= b[0];
+        data32[j + 1] ^= b[1];
+        data32[j + 2] ^= b[2];
+        data32[j + 3] ^= b[3];
+        data32[j + 4] ^= b[4];
+        data32[j + 5] ^= b[5];
+        data32[j + 6] ^= b[6];
+        data32[j + 7] ^= b[7];
+        data32[j + 8] ^= b[8];
+        data32[j + 9] ^= b[9];
+        data32[j + 10] ^= b[10];
+        data32[j + 11] ^= b[11];
+        data32[j + 12] ^= b[12];
+        data32[j + 13] ^= b[13];
+        data32[j + 14] ^= b[14];
+        data32[j + 15] ^= b[15];
       }
     }
+
+    // The bytes left, a byte at a time
+    for (; i < end; ++i, ++p) {
+      if (p == 64) {
+        _next();
+        p = 0;
+      }
+      data[i] ^= b[p >>> 2] >>> ((p & 3) << 3);
+    }
+    _pos = p;
+  }
+}
+
+@pragma('vm:prefer-inline')
+@pragma('dart2js:tryInline')
+int _rotl32(int x, int n) =>
+    (((x << n) & _mask32) ^ ((x & _mask32) >>> (32 - n)));
+
+/// Runs the 20 rounds of ChaCha20 on the [input] block.
+///
+/// Writes the block of keystream to [output]: the result of the rounds plus
+/// the [input]. With [hchacha], writes HChaCha20 instead: words 0 to 3 and
+/// 12 to 15 of the result to words 4 to 11 of [output], where the key goes
+/// in an input block. [output] may be the [input].
+void _rounds(Uint32List input, Uint32List output, bool hchacha) {
+  int s0 = input[0];
+  int s1 = input[1];
+  int s2 = input[2];
+  int s3 = input[3];
+  int s4 = input[4];
+  int s5 = input[5];
+  int s6 = input[6];
+  int s7 = input[7];
+  int s8 = input[8];
+  int s9 = input[9];
+  int s10 = input[10];
+  int s11 = input[11];
+  int s12 = input[12];
+  int s13 = input[13];
+  int s14 = input[14];
+  int s15 = input[15];
+
+  // 10 column rounds interleaved with 10 diagonal rounds (20 rounds)
+  for (int i = 0; i < 10; ++i) {
+    // column rounds
+    // qround(B, 0, 4, 8, 12);
+    s0 += s4;
+    s12 = _rotl32(s12 ^ s0, 16);
+    s8 += s12;
+    s4 = _rotl32(s4 ^ s8, 12);
+    s0 += s4;
+    s12 = _rotl32(s12 ^ s0, 8);
+    s8 += s12;
+    s4 = _rotl32(s4 ^ s8, 7);
+    // qround(B, 1, 5, 9, 13);
+    s1 += s5;
+    s13 = _rotl32(s13 ^ s1, 16);
+    s9 += s13;
+    s5 = _rotl32(s5 ^ s9, 12);
+    s1 += s5;
+    s13 = _rotl32(s13 ^ s1, 8);
+    s9 += s13;
+    s5 = _rotl32(s5 ^ s9, 7);
+    // qround(B, 2, 6, 10, 14);
+    s2 += s6;
+    s14 = _rotl32(s14 ^ s2, 16);
+    s10 += s14;
+    s6 = _rotl32(s6 ^ s10, 12);
+    s2 += s6;
+    s14 = _rotl32(s14 ^ s2, 8);
+    s10 += s14;
+    s6 = _rotl32(s6 ^ s10, 7);
+    // qround(B, 3, 7, 11, 15);
+    s3 += s7;
+    s15 = _rotl32(s15 ^ s3, 16);
+    s11 += s15;
+    s7 = _rotl32(s7 ^ s11, 12);
+    s3 += s7;
+    s15 = _rotl32(s15 ^ s3, 8);
+    s11 += s15;
+    s7 = _rotl32(s7 ^ s11, 7);
+
+    // diagonal rounds
+    // qround(B, 0, 5, 10, 15);
+    s0 += s5;
+    s15 = _rotl32(s15 ^ s0, 16);
+    s10 += s15;
+    s5 = _rotl32(s5 ^ s10, 12);
+    s0 += s5;
+    s15 = _rotl32(s15 ^ s0, 8);
+    s10 += s15;
+    s5 = _rotl32(s5 ^ s10, 7);
+    // qround(B, 1, 6, 11, 12);
+    s1 += s6;
+    s12 = _rotl32(s12 ^ s1, 16);
+    s11 += s12;
+    s6 = _rotl32(s6 ^ s11, 12);
+    s1 += s6;
+    s12 = _rotl32(s12 ^ s1, 8);
+    s11 += s12;
+    s6 = _rotl32(s6 ^ s11, 7);
+    // qround(B, 2, 7, 8, 13);
+    s2 += s7;
+    s13 = _rotl32(s13 ^ s2, 16);
+    s8 += s13;
+    s7 = _rotl32(s7 ^ s8, 12);
+    s2 += s7;
+    s13 = _rotl32(s13 ^ s2, 8);
+    s8 += s13;
+    s7 = _rotl32(s7 ^ s8, 7);
+    // qround(B, 3, 4, 9, 14);
+    s3 += s4;
+    s14 = _rotl32(s14 ^ s3, 16);
+    s9 += s14;
+    s4 = _rotl32(s4 ^ s9, 12);
+    s3 += s4;
+    s14 = _rotl32(s14 ^ s3, 8);
+    s9 += s14;
+    s4 = _rotl32(s4 ^ s9, 7);
+  }
+
+  if (hchacha) {
+    output[4] = s0;
+    output[5] = s1;
+    output[6] = s2;
+    output[7] = s3;
+    output[8] = s12;
+    output[9] = s13;
+    output[10] = s14;
+    output[11] = s15;
+  } else {
+    output[0] = s0 + input[0];
+    output[1] = s1 + input[1];
+    output[2] = s2 + input[2];
+    output[3] = s3 + input[3];
+    output[4] = s4 + input[4];
+    output[5] = s5 + input[5];
+    output[6] = s6 + input[6];
+    output[7] = s7 + input[7];
+    output[8] = s8 + input[8];
+    output[9] = s9 + input[9];
+    output[10] = s10 + input[10];
+    output[11] = s11 + input[11];
+    output[12] = s12 + input[12];
+    output[13] = s13 + input[13];
+    output[14] = s14 + input[14];
+    output[15] = s15 + input[15];
   }
 }

@@ -24,10 +24,14 @@ test/
   fixtures/            bulk vectors, <cipher>_vectors.dart: maps of hex
                        strings
   utils.dart           inputTypes, expectInputTypesAgree
-  aead_contract.dart   expectAEADContract, run by every 0.10 AEAD
+  aead_contract.dart   expectAEADContract, run by every 0.10 AEAD, and
+                       expectAEADStreamContract, run by those with
+                       encryptor and unverifiedDecryptor
   stream_cipher_contract.dart
                        expectStreamCipherContract, run by every 0.10
-                       stream cipher (Salsa20, XSalsa20)
+                       stream cipher (ChaCha20, XChaCha20, Salsa20,
+                       XSalsa20); nonce32Size adds the 32-bit counter
+                       group
 ```
 
 - **Groups:** KATs from several sources keep the source in the group name

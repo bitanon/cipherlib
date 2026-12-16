@@ -241,8 +241,9 @@ wraps.
 Bad input to the unauthenticated modes keeps its 0.9 errors:
 `StateError('Invalid input size')` and `StateError('Invalid padding')`. A
 disposed object, and an `encryptor` used a second time, throw `StateError`.
-`seal` and `sealer` on `ChaCha20Poly1305.original` throw `UnsupportedError`:
-an 8-byte nonce is too short to pick at random.
+`seal`, `open`, `sealString`, `openString`, `sealer` and `opener` on
+`ChaCha20Poly1305.original` throw `UnsupportedError`: an 8-byte nonce is too
+short to pick at random.
 
 ## New in 0.10
 

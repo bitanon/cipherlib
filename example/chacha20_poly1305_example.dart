@@ -3,30 +3,25 @@ import 'package:cipherlib/codecs.dart';
 import 'package:cipherlib/random.dart';
 
 void main() {
-  final key = randomBytes(32);
-  final nonce = randomBytes(12);
+  final aead = ChaCha20Poly1305(randomBytes(32));
   final aad = toUtf8('content-type=application/json');
   final message = toUtf8('{"event":"payment.settled","id":42}');
 
-  final sealed = chacha20poly1305(
-    message,
-    key,
-    nonce: nonce,
-    aad: aad,
-  );
+  // seal picks a random 12-byte nonce and returns nonce, ciphertext and tag;
+  // open checks the tag before it returns any byte.
+  final box = aead.seal(message, aad: aad);
+  final opened = aead.open(box, aad: aad);
 
-  final opened = chacha20poly1305(
-    sealed.data,
-    key,
-    nonce: nonce,
-    aad: aad,
-    mac: sealed.mac.bytes,
-  );
+  // When a protocol fixes the nonce, pass it to encrypt and decrypt.
+  final nonce = randomBytes(12);
+  final cipher = aead.encrypt(message, nonce: nonce, aad: aad);
+  final plain = aead.decrypt(cipher, nonce: nonce, aad: aad);
 
   print('ChaCha20-Poly1305');
-  print('key   : ${toHex(key)}');
+  print('sealed: ${toHex(box)}');
+  print('opened: ${fromUtf8(opened)}');
   print('nonce : ${toHex(nonce)}');
-  print('tag   : ${sealed.mac.hex()}');
-  print('cipher: ${toHex(sealed.data)}');
-  print('plain : ${fromUtf8(opened.data)}');
+  print('cipher: ${toHex(cipher)}');
+  print('plain : ${fromUtf8(plain)}');
+  aead.dispose();
 }

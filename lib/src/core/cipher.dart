@@ -2,7 +2,7 @@
 // All rights reserved. Check LICENSE file for details.
 
 // The base classes of the 0.9 API, for the families that have not moved to
-// the 0.10 shape yet: ChaCha20 and its AEADs, AES-GCM and AES-CCM.
+// the 0.10 shape yet: AES-GCM and AES-CCM.
 
 import 'dart:async' show StreamTransformer;
 import 'dart:typed_data' show Uint8List;

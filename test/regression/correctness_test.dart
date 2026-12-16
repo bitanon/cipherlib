@@ -43,11 +43,12 @@ void main() {
     16, 44, 64, 256, 2040, 3192, 5050, 124568
   ].map(R).toList();
 
-  // 64-bit random counter
-  final C = Nonce64.random();
-
   // A random block counter below 2^48, exact on every platform
   final counter = R(6).fold<int>(0, (a, b) => a * 256 + b);
+
+  // A random 32-bit block counter below 2^31, which leaves room for the
+  // longest message
+  final counter32 = R(4).fold<int>(0, (a, b) => a * 256 + b) >>> 1;
 
   // Additional authenticated data
   final aadsList = [0, 1, 3, 9, 15, 16, 17, 32, 63, 229].map(R).toList();
@@ -123,58 +124,82 @@ void main() {
   // ChaCha20
   // ------------------------------------------------------------
   for (final k in [16, 32]) {
+    final chacha = ChaCha20(R(k));
+    final n8 = R(8);
+    final n12 = R(12);
+    final n16 = R(16);
     ciphers.addAll({
-      P([k, null, null]): ChaCha20(R(k)),
-      P([k, 8, null]): ChaCha20(R(k), R(8)),
-      P([k, 12, null]): ChaCha20(R(k), R(12)),
-      P([k, 16, null]): ChaCha20(R(k), R(16)),
-      P([k, 8, rand]): ChaCha20(R(k), R(8), C),
-      P([k, 12, rand]): ChaCha20(R(k), R(12), C),
-      P([k, null, rand]): ChaCha20(R(k), null, C),
+      P([k, 8, null]): WithIV(
+        chacha.name,
+        (m) => chacha.encrypt(m, nonce: n8),
+        (c) => chacha.decrypt(c, nonce: n8),
+      ),
+      P([k, 12, null]): WithIV(
+        chacha.name,
+        (m) => chacha.encrypt(m, nonce: n12),
+        (c) => chacha.decrypt(c, nonce: n12),
+      ),
+      P([k, 16, null]): WithIV(
+        chacha.name,
+        (m) => chacha.encrypt(m, nonce: n16),
+        (c) => chacha.decrypt(c, nonce: n16),
+      ),
+      P([k, 8, rand]): WithIV(
+        chacha.name,
+        (m) => chacha.encrypt(m, nonce: n8, counter: counter),
+        (c) => chacha.decrypt(c, nonce: n8, counter: counter),
+      ),
+      P([k, 12, rand]): WithIV(
+        chacha.name,
+        (m) => chacha.encrypt(m, nonce: n12, counter: counter32),
+        (c) => chacha.decrypt(c, nonce: n12, counter: counter32),
+      ),
     });
   }
   // ------------------------------------------------------------
   // XChaCha20
   // ------------------------------------------------------------
   for (final k in [16, 32]) {
+    final xchacha = XChaCha20(R(k));
+    final n24 = R(24);
+    final n28 = R(28);
+    final n32 = R(32);
     ciphers.addAll({
-      P([k, null, null]): XChaCha20(R(k)),
-      P([k, 24, null]): XChaCha20(R(k), R(24)),
-      P([k, 28, null]): XChaCha20(R(k), R(28)),
-      P([k, 32, null]): XChaCha20(R(k), R(32)),
-      P([k, 24, rand]): XChaCha20(R(k), R(24), C),
-      P([k, 28, rand]): XChaCha20(R(k), R(28), C),
-      P([k, null, rand]): XChaCha20(R(k), null, C),
+      P([k, 24, null]): WithIV(
+        xchacha.name,
+        (m) => xchacha.encrypt(m, nonce: n24),
+        (c) => xchacha.decrypt(c, nonce: n24),
+      ),
+      P([k, 28, null]): WithIV(
+        xchacha.name,
+        (m) => xchacha.encrypt(m, nonce: n28),
+        (c) => xchacha.decrypt(c, nonce: n28),
+      ),
+      P([k, 32, null]): WithIV(
+        xchacha.name,
+        (m) => xchacha.encrypt(m, nonce: n32),
+        (c) => xchacha.decrypt(c, nonce: n32),
+      ),
+      P([k, 24, rand]): WithIV(
+        xchacha.name,
+        (m) => xchacha.encrypt(m, nonce: n24, counter: counter),
+        (c) => xchacha.decrypt(c, nonce: n24, counter: counter),
+      ),
+      P([k, 28, rand]): WithIV(
+        xchacha.name,
+        (m) => xchacha.encrypt(m, nonce: n28, counter: counter32),
+        (c) => xchacha.decrypt(c, nonce: n28, counter: counter32),
+      ),
     });
   }
   // ------------------------------------------------------------
-  // ChaCha20-Poly1305
+  // ChaCha20-Poly1305 and XChaCha20-Poly1305
   // ------------------------------------------------------------
-  for (final k in [16, 32]) {
-    ciphers.addAll({
-      P([k, null, null]): ChaCha20(R(k)).poly1305(),
-      P([k, 8, null]): ChaCha20(R(k), R(8)).poly1305(),
-      P([k, 12, null]): ChaCha20(R(k), R(12)).poly1305(),
-      P([k, 16, null]): ChaCha20(R(k), R(16)).poly1305(),
-      P([k, 8, rand]): ChaCha20(R(k), R(8), C).poly1305(),
-      P([k, 12, rand]): ChaCha20(R(k), R(12), C).poly1305(),
-      P([k, null, rand]): ChaCha20(R(k), null, C).poly1305(),
-    });
-  }
-  // ------------------------------------------------------------
-  // XChaCha20-Poly1305
-  // ------------------------------------------------------------
-  for (final k in [16, 32]) {
-    ciphers.addAll({
-      P([k, null, null]): XChaCha20(R(k)).poly1305(),
-      P([k, 24, null]): XChaCha20(R(k), R(24)).poly1305(),
-      P([k, 28, null]): XChaCha20(R(k), R(28)).poly1305(),
-      P([k, 32, null]): XChaCha20(R(k), R(32)).poly1305(),
-      P([k, 24, rand]): XChaCha20(R(k), R(24), C).poly1305(),
-      P([k, 28, rand]): XChaCha20(R(k), R(28), C).poly1305(),
-      P([k, null, rand]): XChaCha20(R(k), null, C).poly1305(),
-    });
-  }
+  ciphers.addAll({
+    P([32, 12]): ChaCha20Poly1305(R(32)),
+    P([32, 8]): ChaCha20Poly1305.original(R(32)),
+    P([32, 24]): XChaCha20Poly1305(R(32)),
+  });
   // ------------------------------------------------------------
   // AES-CBC
   // ------------------------------------------------------------
@@ -408,27 +433,21 @@ void main() {
     final cipher = entry.value;
     if (cipher is AEAD) {
       test('seal and open: ${cipher.name}: ${entry.key}', () {
+        // secretbox takes no additional data
+        final aads = cipher is XSalsa20Poly1305 ? [null] : [null, ...aadsList];
         for (final message in messages) {
           final reason = '[size: ${message.length}]';
-          expect(cipher.open(cipher.seal(message)), equals(message),
-              reason: reason);
+          // an 8-byte nonce is too short to seal
+          if (cipher.nonceSize >= 12) {
+            expect(cipher.open(cipher.seal(message)), equals(message),
+                reason: reason);
+          }
           final nonce = R(cipher.nonceSize);
-          final sealed = cipher.encrypt(message, nonce: nonce);
-          expect(cipher.decrypt(sealed, nonce: nonce), equals(message),
-              reason: reason);
-        }
-      });
-    } else if (cipher is AEADCipher) {
-      test('sign and verify: ${cipher.name}: ${entry.key} with AAD', () {
-        for (final message in messages) {
-          for (final aad in [null, ...aadsList]) {
-            final sealed = cipher.sign(message, aad);
-            final verified = cipher.verify(sealed.data, sealed.mac.bytes, aad);
+          for (final aad in aads) {
+            final sealed = cipher.encrypt(message, nonce: nonce, aad: aad);
             expect(
-              verified,
-              isTrue,
-              reason: '[size: ${message.length}, aad: ${aad?.length}]',
-            );
+                cipher.decrypt(sealed, nonce: nonce, aad: aad), equals(message),
+                reason: '[size: ${message.length}, aad: ${aad?.length}]');
           }
         }
       });

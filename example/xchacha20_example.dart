@@ -7,12 +7,14 @@ void main() {
   final nonce = randomBytes(24); // Extended nonce
   final plain = toUtf8('XChaCha20 extended nonce payload');
 
-  final cipher = xchacha20(plain, key, nonce: nonce);
-  final opened = xchacha20(cipher, key, nonce: nonce);
+  final xchacha = XChaCha20(key);
+  final cipher = xchacha.encrypt(plain, nonce: nonce);
+  final opened = xchacha.decrypt(cipher, nonce: nonce);
 
   print('XChaCha20');
   print('key   : ${toHex(key)}');
   print('nonce : ${toHex(nonce)}');
   print('cipher: ${toHex(cipher)}');
   print('plain : ${fromUtf8(opened)}');
+  xchacha.dispose();
 }

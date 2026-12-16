@@ -10,5 +10,5 @@ what it cannot know, and win where the two disagree.
   (`.claude/testing-notes.md`).
 - **Upstream:** a bug in a hash, MAC, KDF, random or codec belongs to
   hashlib or convertlib.
-- **An existing test that looks wrong** (such as E1's `isNot(equals(...))`):
-  ask before changing it.
+- **An existing test that looks wrong** (such as an `isNot(equals(...))`
+  that seems backwards): ask before changing it.

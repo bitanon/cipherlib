@@ -9,7 +9,6 @@ import 'dart:typed_data' show Uint8List;
 import 'package:cipherlib/cipherlib.dart' as my;
 import 'package:cipherlib/codecs.dart';
 import 'package:cipherlib/random.dart';
-import 'package:cipherlib/src/utils/nonce.dart';
 import 'package:cryptography/cryptography.dart' as crypto;
 import 'package:pointycastle/block/aes.dart';
 import 'package:pointycastle/block/modes/ccm.dart';
@@ -24,12 +23,7 @@ void main() {
       var nonce = randomBytes(8);
       for (int j = 0; j < 100; ++j) {
         var text = randomBytes(j);
-        var result = my.chacha20(
-          text,
-          key,
-          nonce: nonce,
-          counter: Nonce64.zero(),
-        );
+        var result = my.ChaCha20(key).encrypt(text, nonce: nonce, counter: 0);
         var instance = pc.StreamCipher('ChaCha20/20');
         instance.init(
           true,
@@ -44,12 +38,7 @@ void main() {
       var nonce = randomBytes(12);
       for (int j = 0; j < 100; ++j) {
         var text = randomBytes(j);
-        var result = my.chacha20(
-          text,
-          key,
-          nonce: nonce,
-          counter: Nonce64.zero(),
-        );
+        var result = my.ChaCha20(key).encrypt(text, nonce: nonce, counter: 0);
         var instance = pc.StreamCipher('ChaCha7539/20');
         instance.init(
           true,
@@ -64,12 +53,7 @@ void main() {
       var nonce = randomBytes(8);
       for (int j = 0; j < 100; ++j) {
         var text = randomBytes(j);
-        var result = my.chacha20(
-          text,
-          key,
-          nonce: nonce,
-          counter: Nonce64.zero(),
-        );
+        var result = my.ChaCha20(key).encrypt(text, nonce: nonce, counter: 0);
         var instance = pc.StreamCipher('ChaCha20/20');
         instance.init(
           true,
@@ -89,12 +73,8 @@ void main() {
         var text = randomBytes(j);
 
         var aad = randomBytes(key[0]);
-        var result = my.chacha20poly1305(
-          text,
-          key,
-          nonce: nonce,
-          aad: aad,
-        );
+        var result = my.ChaCha20Poly1305(key)
+            .encryptDetached(text, nonce: nonce, aad: aad);
 
         var out = await crypto.Chacha20.poly1305Aead().encrypt(
           text,
@@ -103,10 +83,35 @@ void main() {
           aad: aad,
         );
 
-        expect(out.cipherText, equals(result.data),
+        expect(out.cipherText, equals(result.cipherText),
             reason: '[text: $j, aad: ${key[0]}]');
-        expect(out.mac.bytes, equals(result.mac.bytes),
+        expect(out.mac.bytes, equals(result.tag),
             reason: '[text: $j, aad: ${key[0]}]]');
+      }
+    });
+  });
+
+  group('XChaCha20/Poly1305', () {
+    test('cryptography: encryption + tag', () async {
+      final key = randomBytes(32);
+      final aead = my.XChaCha20Poly1305(key);
+      for (int j = 0; j < 300; j += j < 70 ? 1 : 23) {
+        final nonce = randomBytes(24);
+        final text = randomBytes(j);
+        final aad = randomBytes(j % 40);
+        final result = aead.encryptDetached(text, nonce: nonce, aad: aad);
+
+        final out = await crypto.Xchacha20.poly1305Aead().encrypt(
+          text,
+          secretKey: crypto.SecretKey(key),
+          nonce: nonce,
+          aad: aad,
+        );
+
+        expect(toHex(out.cipherText), equals(toHex(result.cipherText)),
+            reason: '[text: $j, aad: ${aad.length}]');
+        expect(toHex(out.mac.bytes), equals(toHex(result.tag)),
+            reason: '[text: $j, aad: ${aad.length}]');
       }
     });
   });

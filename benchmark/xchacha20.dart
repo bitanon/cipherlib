@@ -22,8 +22,7 @@ class CipherlibBenchmark extends AsyncBenchmark {
 
   @override
   Future<Object?> run() async {
-    // counter 0, where cryptography starts, so the outputs match
-    return XChaCha20(key, nonce, Nonce64.zero()).convert(input);
+    return XChaCha20(key).encrypt(input, nonce: nonce);
   }
 }
 

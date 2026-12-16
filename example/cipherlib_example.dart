@@ -59,8 +59,8 @@ void aesGcmExample() {
   print('');
 }
 
-// ChaCha20-Poly1305 via the one-shot function API: the result carries both the
-// ciphertext (`.data`) and the authentication tag (`.mac`).
+// ChaCha20-Poly1305 with a nonce the protocol fixes: encryptDetached returns
+// the ciphertext and the authentication tag apart.
 void chacha20Poly1305Example() {
   print('----- ChaCha20-Poly1305 (mobile/network friendly) -----');
   final text = 'Hide me with ChaCha20';
@@ -68,87 +68,63 @@ void chacha20Poly1305Example() {
   final nonce = randomBytes(12); // fresh per message; never reuse (key, nonce)
   final aad = toUtf8('content-type:text');
 
-  final sealed = chacha20poly1305(
-    toUtf8(text),
-    key,
+  final aead = ChaCha20Poly1305(key);
+  final sealed = aead.encryptDetached(toUtf8(text), nonce: nonce, aad: aad);
+  // Decrypt by passing the tag back in via `tag:`; a mismatch throws.
+  final opened = aead.decrypt(
+    sealed.cipherText,
     nonce: nonce,
     aad: aad,
-  );
-  // Decrypt by passing the tag back in via `mac:`; a mismatch throws.
-  final opened = chacha20poly1305(
-    sealed.data,
-    key,
-    nonce: nonce,
-    aad: aad,
-    mac: sealed.mac.bytes,
+    tag: sealed.tag,
   );
 
   print('  Text: $text');
   print('   Key: ${toHex(key)}');
   print(' Nonce: ${toHex(nonce)}');
-  print('Cipher: ${toHex(sealed.data)}');
-  print('   Tag: ${sealed.mac.hex()}');
-  print(' Plain: ${fromUtf8(opened.data)}');
-  print(' Match: ${fromUtf8(opened.data) == text}');
+  print('Cipher: ${toHex(sealed.cipherText)}');
+  print('   Tag: ${toHex(sealed.tag)}');
+  print(' Plain: ${fromUtf8(opened)}');
+  print(' Match: ${fromUtf8(opened) == text}');
   print('');
+  aead.dispose();
 }
 
-// XChaCha20-Poly1305 takes a 24-byte nonce — large enough to choose at random
-// for every message without worrying about the birthday bound.
+// XChaCha20-Poly1305 takes a 24-byte nonce, large enough to choose at random
+// for every message: sealString draws one and puts it in front of the
+// ciphertext and the tag.
 void xchacha20Poly1305Example() {
   print('----- XChaCha20-Poly1305 (extended nonce) -----');
   final text = 'Hide me!';
   final key = randomBytes(32);
-  final nonce = randomBytes(24); // 192-bit nonce; safe to randomize per message
   final aad = toUtf8('demo-aad');
 
-  final sealed = xchacha20poly1305(
-    toUtf8(text),
-    key,
-    nonce: nonce,
-    aad: aad,
-  );
-  final opened = xchacha20poly1305(
-    sealed.data,
-    key,
-    nonce: nonce,
-    aad: aad,
-    mac: sealed.mac.bytes,
-  );
+  final aead = XChaCha20Poly1305(key);
+  final sealed = aead.sealString(text, aad: aad);
+  final opened = aead.openString(sealed, aad: aad);
 
   print('  Text: $text');
   print('   Key: ${toHex(key)}');
-  print(' Nonce: ${toHex(nonce)}');
-  print('Cipher: ${toHex(sealed.data)}');
-  print('   Tag: ${sealed.mac.hex()}');
-  print(' Plain: ${fromUtf8(opened.data)}');
-  print(' Match: ${fromUtf8(opened.data) == text}');
+  print('Sealed: ${toHex(sealed)}');
+  print(' Plain: $opened');
+  print(' Match: ${opened == text}');
   print('');
+  aead.dispose();
 }
 
 // Flipping a single tag bit makes decryption fail: authenticated ciphers
 // reject tampered input instead of returning corrupted plaintext.
 void tamperedMessageExample() {
   print('----- Tamper detection -----');
-  final key = randomBytes(32);
-  final nonce = randomBytes(24);
-  final sealed = xchacha20poly1305(
-    toUtf8('integrity protected'),
-    key,
-    nonce: nonce,
-  );
-  final badTag = List<int>.from(sealed.mac.bytes)..[0] ^= 0xff;
+  final aead = XChaCha20Poly1305(randomBytes(32));
+  final sealed = aead.seal(toUtf8('integrity protected'));
+  sealed[sealed.length - 1] ^= 0xff; // the tag is last
 
   try {
-    xchacha20poly1305(
-      sealed.data,
-      key,
-      nonce: nonce,
-      mac: badTag,
-    );
+    aead.open(sealed);
     print('Unexpected: tampered message accepted');
-  } on StateError catch (e) {
+  } on AuthenticationException catch (e) {
     print('Rejected tampered message: ${e.message}');
   }
   print('');
+  aead.dispose();
 }

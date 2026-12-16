@@ -122,6 +122,9 @@ void main() {
       final expected = box.encrypt([1, 2, 3], nonce: nonce);
       k[0] ^= 0xFF;
       expect(box.encrypt([1, 2, 3], nonce: nonce), equals(expected));
+      final before = Uint8List.fromList(k);
+      box.dispose();
+      expect(k, equals(before), reason: 'dispose zeroes its own copy only');
     });
   });
 

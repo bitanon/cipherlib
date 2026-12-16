@@ -23,8 +23,7 @@ class CipherlibBenchmark extends AsyncBenchmark {
 
   @override
   Future<Object?> run() async {
-    final result = ChaCha20(key, nonce).poly1305().sign(input);
-    return [result.data, result.mac.bytes];
+    return ChaCha20Poly1305(key).encrypt(input, nonce: nonce);
   }
 }
 
@@ -46,7 +45,8 @@ class CryptographyBenchmark extends AsyncBenchmark {
       secretKey: crypto.SecretKeyData(key),
       nonce: nonce,
     );
-    return [box.cipherText, box.mac.bytes];
+    // read lazily as ciphertext‖tag, so `--verify` matches without a copy
+    return box.cipherText.followedBy(box.mac.bytes);
   }
 }
 
@@ -69,11 +69,7 @@ class PointyCastleBenchmark extends AsyncBenchmark {
     final output = Uint8List(instance.getOutputSize(input.length));
     final n = instance.processBytes(input, 0, input.length, output, 0);
     instance.doFinal(output, n);
-    final tag = output.length - 16;
-    return [
-      Uint8List.sublistView(output, 0, tag),
-      Uint8List.sublistView(output, tag),
-    ];
+    return output;
   }
 }
 

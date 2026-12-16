@@ -15,13 +15,16 @@ new algorithm without spec-sourced vectors must not be merged (AGENTS.md §0).
    publication, or a pinned reference-implementation URL (libsodium commit,
    golang/crypto file). "A blog post" is not a spec.
 2. **Shape** — decide the base class now:
-   - Keystream/XOR symmetric (encrypt == decrypt): `StreamCipher` bound to
-     one nonce. Model: `ChaCha20`.
+   - Keystream/XOR symmetric (encrypt == decrypt): a keyed object that
+     takes the nonce and `counter` in each call, with `encrypt`/`decrypt`,
+     `encryptor()`/`decryptor()` converters and `dispose()`. Model:
+     `ChaCha20`.
    - Encrypt ≠ decrypt: a mode class that takes the IV in each call, with
      an `encryptor()`/`decryptor()` converter per direction whose sinks
      extend `BlockEncryptSink`/`BlockDecryptSink`. Model: `AESCBC`.
-   - Authenticated: a keyed facade over a private `AEADCore`. Model:
-     `ChaCha20Poly1305`.
+   - Authenticated: a keyed object that implements `AEAD`, over a private
+     subclass of `Poly1305AEAD` (`lib/src/core/poly1305_aead.dart`) with
+     its `Poly1305Layout` and keystream. Model: `ChaCha20Poly1305`.
    - New AES block mode: one `part` file in
      `lib/src/algorithms/aes_modes/`, listed in `lib/src/aes.dart`, with a
      method on the `AES` class there that shares its round keys. Model:
@@ -37,111 +40,85 @@ new algorithm without spec-sourced vectors must not be merged (AGENTS.md §0).
 
 ## Step 1 — Implementation file
 
-Create `lib/src/algorithms/<name>.dart` (or `aes_modes/<name>.dart`):
+Create `lib/src/algorithms/<name>.dart` (or `aes_modes/<name>.dart`), a
+`part` of its family library `lib/src/<family>.dart`, which holds the
+imports:
 
 ```dart
 // Copyright (c) <current year>, Sudipto Chandra
 // All rights reserved. Check LICENSE file for details.
 
-import 'dart:typed_data';
-
-import 'package:cipherlib/src/core/cipher.dart';
-
-const int _mask32 = 0xFFFFFFFF;
+part of '../<family>.dart';
 
 /// <Name> is a ... (one-sentence description).
 ///
 /// This implementation is based on the [<Spec-Name>][spec]
 ///
 /// [spec]: <spec URL>
-final class <Name> extends StreamCipher {
-  @override
-  String get name => "<Name>";
+final class <Name> {
+  const <Name>._(this._state);
 
-  final Uint8List key;
-
-  final Uint8List _nonce;
-
-  const <Name>._(this.key, this._nonce);
-
-  /// Creates an instance with a [key] and [nonce].
+  /// Creates a <Name> cipher with a copy of the [key] of 32 bytes.
   ///
-  /// Parameters:
-  /// - [key] : A 32-byte key.
-  /// - [nonce] : A ...-byte nonce. Never reuse one with the same key.
-  factory <Name>(List<int> key, List<int> nonce) {
-    final key8 = validateLength('key', key, {32});
-    final nonce8 = validateLength('nonce', nonce, {/* sizes */});
-    return <Name>._(key8, nonce8);
+  /// Throws [ArgumentError] if [key] is not 32 bytes long.
+  factory <Name>(List<int> key) => <Name>._(_<name>State(key));
+
+  /// The key, then a last word that [dispose] sets to 1.
+  final Uint32List _state;
+
+  /// The name of the algorithm.
+  String get name => '<SpecString>';
+
+  /// Returns the [message] XORed with the keystream of the [nonce], from
+  /// the block [counter]. Throws [ArgumentError] for a wrong nonce or a
+  /// message past the counter's wrap, and [StateError] after [dispose].
+  Uint8List encrypt(List<int> message,
+      {required List<int> nonce, int? counter}) {
+    // check the state is not disposed, the nonce and the length; then run
   }
 
-  @override
-  Uint8List convert(List<int> message) {
-    // ...
-  }
-
-  @override
-  Stream<Uint8List> bind(Stream<List<int>> stream) async* {
-    // process chunks; ALWAYS `yield result.sublist(0)` — independent buffers
-  }
+  // decrypt, the same; encryptor() through CipherConverter with
+  // once: 'nonce'; decryptor() reusable; dispose() wipes _state.
 }
 ```
 
 House rules that apply here (from AGENTS.md §3.3, §4):
 
 - No Dart syntax newer than 3.0. The class is `final` (AGENTS.md §3.3).
-- Validate in the `factory`, throw `ArgumentError.value(v, 'name', 'length
-  must be ...')`. Never throw strings.
-- Convert inputs to `Uint8List` exactly once at the factory boundary. If the
-  spec requires the cipher to own the buffer (it will be mutated, e.g. by
-  `resetIV`), copy explicitly with `.sublist(0)`.
-- Hot state: `Uint32List` aliased with `Uint8List.view(state32.buffer)`;
-  unrolled rounds with locals `s0..s15`; C-style loops with pre-declared ints;
-  `@pragma('vm:prefer-inline')` + `@pragma('dart2js:tryInline')` on small hot
-  functions. Copy the style of `algorithms/chacha20.dart` line by line.
-- Cross-file internals get `$` prefix (`$otk`, `$mac`); file-private gets `_`.
-- **Bind a stream cipher to one nonce**, as `ChaCha20` is: a required nonce,
-  no `SaltedCipher`, no `resetIV`. A subkey derived from the nonce
-  (X-variant pattern) is made once, in the factory (AEADs: AGENTS.md
-  §4.C2).
-- For AEAD: a keyed facade, `final class <Cipher>Poly1305`, like
-  `ChaCha20Poly1305`. Its private `AEADCore` subclass (see
-  `ChaCha20AEADCore` in `algorithms/chacha20.dart`) parses the key once and
-  implements `start(nonce, otk)`, which writes the one-time key and returns
-  an `AEADStream` whose `wipe()` zeroes the subkey and keystream. The
-  facade's `seal`, `open`, `sealText`, `openText`, `sealer`, `opener` and
-  `withNonce` delegate to the core. Hide the core from the barrel, and run
-  the facade through `expectAEADContract` (`test/aead_contract.dart`).
+- Validate in the `factory` and at each call, through `lengthError` in
+  `lib/src/core/checks.dart`, which names the parameter and its length,
+  never the bytes. Never throw strings.
+- Copy the key once, in the factory, into the state the cipher owns; read
+  the nonce, IV and AAD into copies when a call or converter starts.
+- Hot state: `Uint32List` words; unrolled rounds with locals `s0..s15`;
+  C-style loops with pre-declared ints; `@pragma('vm:prefer-inline')` +
+  `@pragma('dart2js:tryInline')` on small hot functions. Copy the style of
+  `algorithms/chacha20.dart` line by line.
+- Package-internal names get the `$` prefix; file-private gets `_`.
+- **The nonce goes in each call**, never in the object. A subkey derived
+  from the nonce (X-variant pattern) is made per call, from the nonce
+  given. The counter refuses to wrap: check the message length before any
+  output, and each stream chunk before its output.
+- For AEAD: `final class <Cipher>Poly1305 implements AEAD`, like
+  `ChaCha20Poly1305`. A private subclass of `Poly1305AEAD` gives its
+  `Poly1305Layout` and keystream, and the class delegates `encrypt`,
+  `decrypt`, `encryptDetached`, `seal`, `open` and the String forms to it.
+  Show only the class in the export, and run it through
+  `expectAEADContract` (`test/aead_contract.dart`), plus
+  `expectAEADStreamContract` when it has `encryptor` and
+  `unverifiedDecryptor`.
 
 ## Step 2 — Barrel wiring
 
-1. Create `lib/src/<name>.dart`:
+1. Add `part '<path>.dart';` to the family library (`lib/src/<family>.dart`,
+   such as `lib/src/chacha20.dart`). A new family gets a new library that
+   holds the imports and the `part` lines. There are no one-shot functions.
+   AES modes get a method on `AES` in `lib/src/aes.dart`.
 
-   ```dart
-   // Copyright (c) <year>, Sudipto Chandra
-   // All rights reserved. Check LICENSE file for details.
-
-   import 'dart:typed_data';
-
-   import 'package:cipherlib/src/algorithms/<name>.dart';
-
-   export 'algorithms/<name>.dart' show <Name>;
-
-   /// One-shot convenience. (Docs: what it does, Parameters block, Both
-   /// [message] transform directions if symmetric.)
-   @pragma('vm:prefer-inline')
-   Uint8List <name>(List<int> message, List<int> key,
-           {required List<int> nonce}) =>
-       <Name>(key, nonce).convert(message);
-   ```
-
-   Naming: top-level function is lowercase-run-together (`xchacha20poly1305`
-   style). `show` lists alphabetical (`combinators_ordering` lint). AES modes
-   skip this step: they get a method on `AES` instead, and their class goes
-   in the `show` list of `aes.dart` in `lib/src/cipherlib_base.dart`.
-
-2. Add `export '<name>.dart';` to `lib/src/cipherlib_base.dart`, keeping the
-   export list alphabetical.
+2. Add the class to its library's `show` list in
+   `lib/src/cipherlib_base.dart`, or a new
+   `export '<family>.dart' show <Name>;`, keeping the lists alphabetical
+   (`combinators_ordering` lint).
 
 ## Step 3 — Canonical test file
 
@@ -152,13 +129,9 @@ each group named after the cipher (models: `test/chacha20_test.dart`,
 
 ```dart
 void main() {
-  group('<Name> parameters', () {
-    test('name', () { /* expect(.name, "<SpecString>") */ });
-    test('accepts empty message', () { /* returns empty */ });
-    test('the counter starts at 0 by default', () { /* == Nonce64.zero() */ });
-    // AEAD: name and sizes, keygen, key length, and the wipe test
-    //   (`SpyCore` in test/aead_contract.dart)
-  });
+  // The contract: name, counter, wrap refusal, streams, input types and
+  // copies, dispose and rejection.
+  expectStreamCipherContract(/* name, sizes, create, longNonce, ... */);
 
   group('<Name> known answers', () {
     // <KAT source URL + section> as a comment ABOVE each test
@@ -167,47 +140,21 @@ void main() {
     });
   });
 
-  group('<Name> round trip', () {
-    test('encryption <-> decryption (convert)', () {
-      for (int j = 0; j < 100; ++j) {
-        // random key/nonce via randomBytes/randomNumbers; round-trip;
-        // reason: '[size: $j]'
-      }
-    });
-    // if it has a counter: group('counter increment', ...) crossing the
-    // 32-bit and 64-bit boundaries (model: chacha20_test.dart)
-  });
-
-  group('<Name> paths agree', () {
-    test('bind output matches convert output across uneven chunks', () async {});
-    test('bind emits independent full chunks', () async {});
-    test('cast is unsupported for StreamCipher', () {});
-    test('constructor should not mutate caller key buffer', () {});
-    test('input types agree: <Name>(key, nonce).convert(b)', () {
-      expectInputTypesAgree((b) => <Name>(key, nonce).convert(b));
-    });
-  });
-
-  group('<Name> rejection', () {
-    test('The key should be 32 bytes', () {
-      for (int i = 0; i < 100; ++i) {
-        // returnsNormally at valid sizes, throwsArgumentError otherwise,
-        // always with reason: 'length: $i'
-      }
-    });
-    // same sweep for nonce sizes; counter-rejection cases if applicable
-  });
+  // A form with no outside vector: pin its output, recorded from a
+  // reference build, as SHA-256 digests (model: 'ChaCha20 matches 0.9').
 }
 ```
 
-AEAD test files additionally run the cipher through `expectAEADContract`
-(`test/aead_contract.dart`: round trips, seal and open, a change at every
-byte, a cut input, a wrong or short tag, nonce rejection and `dispose()`),
-and check combined and detached known answers from both references. Model:
-`test/xsalsa20_poly1305_test.dart`. A stream cipher of the 0.10 shape runs
-`expectStreamCipherContract` (`test/stream_cipher_contract.dart`: counter,
-wrap refusal, streams, input copies, `dispose()` and rejection); model:
-`test/salsa20_test.dart`.
+A stream cipher of the 0.10 shape runs `expectStreamCipherContract`
+(`test/stream_cipher_contract.dart`); a 32-bit counter form adds
+`nonce32Size`. Model: `test/chacha20_test.dart`. AEAD test files run
+`expectAEADContract` (`test/aead_contract.dart`: round trips, seal and
+open, a change at every byte, a cut input, a wrong or short tag, nonce
+rejection and `dispose()`), and `expectAEADStreamContract` when the AEAD
+has `encryptor` and `unverifiedDecryptor`. They check combined and
+detached known answers from both references, the construction from the
+raw cipher and `poly1305auth`, and key rejection. Model:
+`test/chacha20_poly1305_test.dart`.
 
 Bulk vectors (more than ~5): put them in `test/fixtures/<name>_vectors.dart`
 as the `testing` skill describes, named in camelCase after the cipher
@@ -224,9 +171,9 @@ If `pointycastle` or `cryptography` implements the algorithm:
 
 If neither library supports it, note that in the summary and skip.
 
-Always follow the `integration` skill: call the new class, its one-shot
-function and every option from its section in `test_integration/src/`, and
-run `dart run tool/check_integration_api.dart`.
+Always follow the `integration` skill: call the new class and every
+option from its section in `test_integration/src/`, and run
+`dart run tool/check_integration_api.dart`.
 
 ## Step 5 — Benchmark
 
@@ -236,8 +183,8 @@ Follow the `benchmark` skill, part A: `benchmark/<name>.dart` plus its group in
 ## Step 6 — Docs
 
 - README: add a row to the matching table under `## 🧬 Supported
-  algorithms`, with class + top-level function names (only symbols that
-  actually exist — grep first) and the Source column (`RFC-8439`-style).
+  algorithms`, with the class name (only symbols that actually exist:
+  grep first) and the Source column (`RFC-8439`-style).
 - `CHANGELOG.md`: a bullet under ✨ **New** in `# _next_`, as the
   `commit-and-changelog` skill describes. Never create a `# X.Y.Z` heading or touch the
   `pubspec.yaml` version.

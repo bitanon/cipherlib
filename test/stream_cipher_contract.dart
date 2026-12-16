@@ -46,8 +46,13 @@ final class StreamCipherUnderTest {
 
 /// Checks what every raw stream cipher does. [create] makes one for a key
 /// of one of the [keySizes]. A call takes a nonce of [nonceSize] bytes with
-/// a `counter`, or one of [longNonceSize] bytes that [longNonce] makes from
-/// such a nonce and the counter as 8 bytes, least significant first.
+/// a 64-bit `counter`, or one of [longNonceSize] bytes that [longNonce]
+/// makes from such a nonce and the counter as 8 bytes, least significant
+/// first.
+///
+/// With [nonce32Size], a call also takes a nonce of that many bytes with a
+/// 32-bit `counter`, which [longNonce32] puts in a long nonce with the
+/// counter as 4 bytes, least significant first.
 void expectStreamCipherContract({
   required String name,
   required Set<int> keySizes,
@@ -55,12 +60,19 @@ void expectStreamCipherContract({
   required int longNonceSize,
   required List<int> Function(List<int> nonce, List<int> counter) longNonce,
   required StreamCipherUnderTest Function(List<int> key) create,
+  int? nonce32Size,
+  List<int> Function(List<int> nonce, List<int> counter)? longNonce32,
 }) {
   const used = 'Bad state: The nonce of this encryptor was already used';
   const disposed = 'Bad state: The cipher is disposed';
   final key = randomBytes(keySizes.last);
   final nonce = randomBytes(nonceSize);
   final message = randomBytes(1000);
+  final nonceSizes = [
+    nonceSize,
+    longNonceSize,
+    if (nonce32Size != null) nonce32Size,
+  ]..sort();
 
   /// [c] as 8 bytes, least significant first; exact up to 2^53.
   List<int> le64(int c) => [
@@ -313,11 +325,16 @@ void expectStreamCipherContract({
     });
 
     test('does not change the input', () {
-      final cipher = create(key);
+      final k = Uint8List.fromList(key);
+      final n = Uint8List.fromList(nonce);
       final m = Uint8List.fromList(message);
-      cipher.encrypt(m, nonce: nonce);
-      cipher.encryptor(nonce: nonce).convert(m);
-      expect(m, equals(message));
+      final cipher = create(k);
+      cipher.encrypt(m, nonce: n);
+      cipher.encryptor(nonce: n).convert(m);
+      cipher.dispose();
+      expect(k, equals(key), reason: 'key');
+      expect(n, equals(nonce), reason: 'nonce');
+      expect(m, equals(message), reason: 'message');
     });
   });
 
@@ -395,9 +412,9 @@ void expectStreamCipherContract({
     test('a nonce of the wrong length', () {
       final cipher = create(key);
       for (int i = 0; i < 40; ++i) {
-        if (i == nonceSize || i == longNonceSize) continue;
+        if (nonceSizes.contains(i)) continue;
         final message = 'Invalid argument (nonce): length must be one of '
-            '[$nonceSize, $longNonceSize] bytes: $i';
+            '[${nonceSizes.join(', ')}] bytes: $i';
         final n = Uint8List(i);
         final calls = <String, Object? Function()>{
           'encrypt': () => cipher.encrypt([1], nonce: n),
@@ -433,6 +450,151 @@ void expectStreamCipherContract({
           throwsWith<RangeError>(message));
       expect(() => cipher.decryptor(nonce: nonce, counter: -1),
           throwsWith<RangeError>(message));
+    });
+  });
+
+  if (nonce32Size == null || longNonce32 == null) return;
+
+  group('$name 32-bit counter', () {
+    final nonce32 = randomBytes(nonce32Size);
+    // 4 blocks before the 32-bit counter wraps
+    const near = 0xFFFFFFFC;
+    const last = 0xFFFFFFFF;
+    List<int> le32(int c) => [for (int i = 0; i < 32; i += 8) (c >>> i) & 0xFF];
+    String tooLong(int n) => 'Invalid argument (message): '
+        'needs more blocks than the 32-bit counter has left: $n';
+
+    test('the counter starts at 0', () {
+      final cipher = create(key);
+      final expected = cipher.encrypt(message, nonce: nonce32, counter: 0);
+      expect(cipher.encrypt(message, nonce: nonce32), equals(expected));
+      expect(cipher.encrypt(message, nonce: longNonce32(nonce32, le32(0))),
+          equals(expected));
+    });
+
+    test('the long nonce holds the counter', () {
+      final cipher = create(key);
+      // 1000 bytes take 16 blocks, the last of them from 0xFFFFFFF0
+      for (final c in [1, 255, 256, 0x10000, 0xFFFFFFF0]) {
+        expect(cipher.encrypt(message, nonce: longNonce32(nonce32, le32(c))),
+            equals(cipher.encrypt(message, nonce: nonce32, counter: c)),
+            reason: 'counter $c');
+      }
+    });
+
+    test('the counter counts 64-byte blocks', () {
+      final cipher = create(key);
+      final zeros = Uint8List(256);
+      for (final c in [0, 0x7FFFFFFF, near]) {
+        final run = cipher.encrypt(zeros, nonce: nonce32, counter: c);
+        for (int j = 1; j < 4; ++j) {
+          expect(
+            run.sublist(64 * j),
+            equals(cipher.encrypt(Uint8List(256 - 64 * j),
+                nonce: nonce32, counter: c + j)),
+            reason: 'counter $c, block $j',
+          );
+        }
+      }
+    });
+
+    test('a message may use every block before the wrap', () {
+      final cipher = create(key);
+      final run = cipher.encrypt(Uint8List(256), nonce: nonce32, counter: near);
+      expect(run.sublist(192),
+          equals(cipher.encrypt(Uint8List(64), nonce: nonce32, counter: last)));
+      expect(cipher.decrypt(Uint8List(64), nonce: nonce32, counter: last),
+          hasLength(64));
+    });
+
+    test('a message that needs one more block is refused', () {
+      final cipher = create(key);
+      final calls = <String, Object? Function()>{
+        'encrypt': () =>
+            cipher.encrypt(Uint8List(257), nonce: nonce32, counter: near),
+        'decrypt': () =>
+            cipher.decrypt(Uint8List(257), nonce: nonce32, counter: near),
+        'encrypt, last block': () =>
+            cipher.encrypt(Uint8List(65), nonce: nonce32, counter: last),
+        'encryptor': () => cipher
+            .encryptor(nonce: nonce32, counter: near)
+            .convert(Uint8List(257)),
+        'decryptor': () => cipher
+            .decryptor(nonce: nonce32, counter: near)
+            .convert(Uint8List(257)),
+      };
+      calls.forEach((label, call) {
+        final n = label.endsWith('last block') ? 65 : 257;
+        expect(call, throwsWith<ArgumentError>(tooLong(n)), reason: label);
+      });
+    });
+
+    test('a stream refuses the chunk that crosses it', () {
+      final cipher = create(key);
+      final m = randomBytes(257);
+      final expected =
+          cipher.encrypt(m.sublist(0, 200), nonce: nonce32, counter: near);
+      for (final make in [cipher.encryptor, cipher.decryptor]) {
+        final out = <Uint8List>[];
+        final sink = make(nonce: nonce32, counter: near).startChunkedConversion(
+          ChunkedConversionSink<Uint8List>.withCallback(out.addAll),
+        );
+        sink.add(m.sublist(0, 200));
+        expect(() => sink.add(m.sublist(200)),
+            throwsWith<ArgumentError>(tooLong(257)));
+        sink.close();
+        expect(out.expand((c) => c), equals(expected));
+      }
+    });
+
+    test('chunks give the one-shot output', () async {
+      final cipher = create(key);
+      for (final c in [null, 7, 0xFFFFFFF0]) {
+        final expected = cipher.encrypt(message, nonce: nonce32, counter: c);
+        for (final sizes in [
+          [1, 63, 64, 65, 100, 7],
+          [500, 500],
+        ]) {
+          expect(
+              await joined(cipher.encryptor(nonce: nonce32, counter: c),
+                  chunked(message, sizes)),
+              equals(expected),
+              reason: 'counter $c, chunks of $sizes');
+          expect(
+              await joined(cipher.decryptor(nonce: nonce32, counter: c),
+                  chunked(expected, sizes)),
+              equals(message),
+              reason: 'counter $c, chunks of $sizes');
+        }
+      }
+    });
+
+    test('input types agree: nonce', () {
+      final cipher = create(key);
+      final expected = cipher.encrypt(message, nonce: nonce32, counter: 3);
+      inputTypes(nonce32).forEach((type, value) {
+        expect(
+            cipher.encrypt(message, nonce: value, counter: 3), equals(expected),
+            reason: 'nonce as $type');
+      });
+    });
+
+    test('a counter past 32 bits or negative is refused', () {
+      final cipher = create(key);
+      for (final c in [-1, 0x100000000, 1 << 40]) {
+        final message = 'RangeError (counter): Invalid value: '
+            'Not in inclusive range 0..4294967295: $c';
+        final calls = <String, Object? Function()>{
+          'encrypt': () => cipher.encrypt([1], nonce: nonce32, counter: c),
+          'decrypt': () => cipher.decrypt([1], nonce: nonce32, counter: c),
+          'encryptor': () => cipher.encryptor(nonce: nonce32, counter: c),
+          'decryptor': () => cipher.decryptor(nonce: nonce32, counter: c),
+        };
+        calls.forEach((label, call) {
+          expect(call, throwsWith<RangeError>(message),
+              reason: '$label, counter $c');
+        });
+      }
     });
   });
 }

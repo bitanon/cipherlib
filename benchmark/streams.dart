@@ -129,6 +129,42 @@ final streams = <String, List<Benchmark> Function(int size)>{
       StreamBenchmark(() => Twofish(key).ctr().encryptor(iv: iv), size),
     ];
   },
+  "ChaCha20": (size) {
+    final key = Uint8List.fromList(List.filled(32, 0x9f));
+    final nonce = Uint8List.fromList(List.filled(12, 0x87));
+    return [
+      OneShotBenchmark((m) => ChaCha20(key).encrypt(m, nonce: nonce), size),
+      StreamBenchmark(() => ChaCha20(key).encryptor(nonce: nonce), size),
+    ];
+  },
+  "ChaCha20 / Poly1305": (size) {
+    final key = Uint8List.fromList(List.filled(32, 0x9f));
+    final nonce = Uint8List.fromList(List.filled(12, 0x87));
+    return [
+      OneShotBenchmark(
+          (m) => ChaCha20Poly1305(key).encrypt(m, nonce: nonce), size),
+      StreamBenchmark(
+          () => ChaCha20Poly1305(key).encryptor(nonce: nonce), size),
+    ];
+  },
+  "XChaCha20": (size) {
+    final key = Uint8List.fromList(List.filled(32, 0x9f));
+    final nonce = Uint8List.fromList(List.filled(24, 0x87));
+    return [
+      OneShotBenchmark((m) => XChaCha20(key).encrypt(m, nonce: nonce), size),
+      StreamBenchmark(() => XChaCha20(key).encryptor(nonce: nonce), size),
+    ];
+  },
+  "XChaCha20 / Poly1305": (size) {
+    final key = Uint8List.fromList(List.filled(32, 0x9f));
+    final nonce = Uint8List.fromList(List.filled(24, 0x87));
+    return [
+      OneShotBenchmark(
+          (m) => XChaCha20Poly1305(key).encrypt(m, nonce: nonce), size),
+      StreamBenchmark(
+          () => XChaCha20Poly1305(key).encryptor(nonce: nonce), size),
+    ];
+  },
   "Salsa20": (size) {
     final key = Uint8List.fromList(List.filled(32, 0x9f));
     final nonce = Uint8List.fromList(List.filled(8, 0x87));

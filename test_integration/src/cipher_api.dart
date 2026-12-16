@@ -86,12 +86,15 @@ Future<Uint8List?> modeApi(
 
 /// Every member of an [AEAD]: encrypt and decrypt, with the tag joined and
 /// apart, seal and open, and text. [aad] goes to every call. A changed box
-/// must fail to open. Returns what `encrypt` gives for [input].
+/// must fail to open. With [seals] false the nonce is too short to pick at
+/// random, and seal, open and their String forms must refuse. Returns what
+/// `encrypt` gives for [input].
 Uint8List? aeadInterfaceApi(
   String label,
   AEAD aead,
   List<int> input, {
   List<int>? aad,
+  bool seals = true,
 }) {
   run('$label.name', () => aead.name);
   run('$label.nonceSize', () => aead.nonceSize);
@@ -109,6 +112,18 @@ Uint8List? aeadInterfaceApi(
     aead.decrypt(cipherText, nonce: nonce, aad: aad, tag: tag),
     input,
   );
+  if (!seals) {
+    final box = [...nonce, ...sealed];
+    checkThrows<UnsupportedError>(
+        '$label.seal', () => aead.seal(input, aad: aad));
+    checkThrows<UnsupportedError>(
+        '$label.open', () => aead.open(box, aad: aad));
+    checkThrows<UnsupportedError>(
+        '$label.sealString', () => aead.sealString(text, aad: aad));
+    checkThrows<UnsupportedError>(
+        '$label.openString', () => aead.openString(box, aad: aad));
+    return sealed;
+  }
   final box = aead.seal(input, aad: aad);
   check('$label.seal length', box.length,
       aead.nonceSize + input.length + aead.tagSize);
@@ -154,74 +169,41 @@ Future<void> cipherApi(
   );
 }
 
-/// A keystream cipher: applying it twice returns the input, and the
-/// one-shot, chunked and byte-stream paths agree.
-Future<Uint8List?> streamCipherApi(
+/// The single-tag streams of an [AEAD] whose tag follows the ciphertext,
+/// under the [nonce] and the [aad]: what [encryptor] makes gives what
+/// `encrypt` gives, one-shot and streamed, and encrypts once; what
+/// [unverifiedDecryptor] makes gives the [input] back, and a changed
+/// stream ends with an [AuthenticationException]. Each function makes a
+/// new converter.
+Future<void> singleTagApi(
   String label,
-  StreamCipher Function() create,
-  List<int> input,
-) async {
-  final cipher = create();
-  run('$label.name', () => cipher.name);
-  final ct = run('$label.convert', () => cipher.convert(input));
-  if (ct == null) return null;
-  check('$label: twice returns input', create().convert(ct), input);
+  AEAD aead,
+  List<int> input, {
+  required List<int> nonce,
+  required Converter<List<int>, Uint8List> Function() encryptor,
+  required Converter<List<int>, Uint8List> Function() unverifiedDecryptor,
+  List<int>? aad,
+}) async {
+  final sealed = aead.encrypt(input, nonce: nonce, aad: aad);
+  check('$label.encryptor().convert', encryptor().convert(input), sealed);
   check(
-    '$label.bind',
-    await collect(create().bind(chunked(input))),
-    ct,
+    '$label.encryptor() (stream)',
+    await collect(chunked(input).transform(encryptor())),
+    sealed,
   );
-  final byteStream = create().stream(Stream<int>.fromIterable(input), 64);
+  final once = encryptor()..convert(input);
+  checkThrows<StateError>(
+      '$label.encryptor() used twice', () => once.convert(input));
+  check('$label.unverifiedDecryptor().convert',
+      unverifiedDecryptor().convert(sealed), input);
   check(
-    '$label.stream (bytes)',
-    Uint8List.fromList(await byteStream.toList()),
-    ct,
-  );
-  checkThrows<UnsupportedError>('$label.cast', () => cipher.cast<int, int>());
-  return ct;
-}
-
-/// Every entry point of an [AEADStreamCipher]: sign and verify, one-shot and
-/// streamed, with and without associated data. [create] builds a fresh
-/// instance with the same key and nonce.
-Future<AEADResult?> aeadApi(
-  String label,
-  AEADStreamCipher Function() create,
-  List<int> input,
-) async {
-  final aead = create();
-  run('$label.name', () => aead.name);
-  final sealed = run('$label.sign', () => aead.sign(input, aad));
-  if (sealed == null) return null;
-  final tag = sealed.mac.bytes;
-  check('$label.verify', aead.verify(sealed.data, tag, aad), true);
-  check('$label.verify (no aad)', aead.verify(sealed.data, tag), false);
-  check('AEADResult.verify', sealed.verify(tag), true);
-  check(r'$mac', aead.$mac(sealed.data, aad).bytes, tag);
-  check('$label.convert (decrypt)', create().convert(sealed.data), input);
-
-  final bad = Uint8List.fromList(tag);
-  bad[0] ^= 1;
-  check('$label.verify (bad tag)', aead.verify(sealed.data, bad, aad), false);
-
-  final result = create().signStream(chunked(input), aad);
-  check(
-    '$label.signStream data',
-    await collect(result),
-    sealed.data,
-  );
-  check('$label.signStream mac', (await result.mac).bytes, tag);
-  check('AEADStreamResult.verify', await result.verify(tag), true);
-  check(
-    '$label.verifyStream',
-    await create().verifyStream(chunked(sealed.data), tag, aad),
-    true,
-  );
-  check(
-    '$label.bind (decrypt)',
-    await collect(create().bind(chunked(sealed.data))),
+    '$label.unverifiedDecryptor() (stream)',
+    await collect(chunked(sealed).transform(unverifiedDecryptor())),
     input,
   );
-  checkThrows<UnsupportedError>('$label.cast', () => aead.cast<int, int>());
-  return sealed;
+  final bad = Uint8List.fromList(sealed)..[sealed.length - 1] ^= 1;
+  await checkThrowsAsync<AuthenticationException>(
+    '$label.unverifiedDecryptor() (changed)',
+    () => collect(chunked(bad).transform(unverifiedDecryptor())),
+  );
 }

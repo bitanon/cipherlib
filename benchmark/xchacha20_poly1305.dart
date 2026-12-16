@@ -22,8 +22,7 @@ class CipherlibBenchmark extends AsyncBenchmark {
 
   @override
   Future<Object?> run() async {
-    final result = XChaCha20(key, nonce).poly1305().sign(input);
-    return [result.data, result.mac.bytes];
+    return XChaCha20Poly1305(key).encrypt(input, nonce: nonce);
   }
 }
 
@@ -45,7 +44,8 @@ class CryptographyBenchmark extends AsyncBenchmark {
       secretKey: crypto.SecretKeyData(key),
       nonce: nonce,
     );
-    return [box.cipherText, box.mac.bytes];
+    // read lazily as ciphertext‖tag, so `--verify` matches without a copy
+    return box.cipherText.followedBy(box.mac.bytes);
   }
 }
 

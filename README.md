@@ -141,22 +141,25 @@ Blowfish and Twofish support 3 modes:
 | Algorithm | Public class and methods |    Source    |
 | --------- | ------------------------ | :----------: |
 | XOR       | `XOR`                    |  Wikipedia   |
-| ChaCha20  | `ChaCha20`, `chacha20`   |   RFC-8439   |
-| XChaCha20 | `XChaCha20`, `xchacha20` |  libsodium   |
+| ChaCha20  | `ChaCha20`               |   RFC-8439   |
+| XChaCha20 | `XChaCha20`              |  libsodium   |
 | Salsa20   | `Salsa20`                | Snuffle-2005 |
 | XSalsa20  | `XSalsa20`               |  libsodium   |
 
 ### 🛡️ Authenticated encryption (AEAD)
 
-| Algorithm          | Public class and methods                 |  Source   |
-| ------------------ | ---------------------------------------- | :-------: |
-| ChaCha20/Poly1305  | `ChaCha20Poly1305`, `chacha20poly1305`   | RFC-8439  |
-| XChaCha20/Poly1305 | `XChaCha20Poly1305`, `xchacha20poly1305` | libsodium |
-| XSalsa20/Poly1305  | `XSalsa20Poly1305`                       | libsodium |
+| Algorithm          | Public class and methods |  Source   |
+| ------------------ | ------------------------ | :-------: |
+| ChaCha20/Poly1305  | `ChaCha20Poly1305`       | RFC-8439  |
+| XChaCha20/Poly1305 | `XChaCha20Poly1305`      | libsodium |
+| XSalsa20/Poly1305  | `XSalsa20Poly1305`       | libsodium |
 
 AES adds authenticated encryption through its `GCM` and `CCM` modes.
 `XSalsa20Poly1305` is NaCl's `crypto_secretbox`, byte for byte: the tag
 comes before the ciphertext, and it takes no additional data.
+`ChaCha20Poly1305.original` is libsodium's original construction, with an
+8-byte nonce. That nonce is too short to pick at random, so it has no `seal`
+or `open`: pass a nonce to `encrypt` and `decrypt`.
 
 ### ⚛️ Post-Quantum Cryptography
 
@@ -188,9 +191,11 @@ generation from a 64-byte seed.
 
 ### ChaCha20-Poly1305
 
-A fast software AEAD, well suited to mobile and network protocols. The one-shot
-function returns both the ciphertext (`.data`) and the tag (`.mac`); pass the
-tag back on decryption and a mismatch throws.
+A fast software AEAD, well suited to mobile and network protocols. `seal`
+picks the nonce and puts it in front of the ciphertext and the tag; `open`
+checks the tag before it returns a byte, and a mismatch throws
+`AuthenticationException`. When a protocol fixes the nonce, pass it to
+`encrypt` and `decrypt`.
 
 <!-- file: example/chacha20_poly1305_example.dart -->
 
@@ -200,40 +205,34 @@ import 'package:cipherlib/codecs.dart';
 import 'package:cipherlib/random.dart';
 
 void main() {
-  final key = randomBytes(32);
-  final nonce = randomBytes(12);
+  final aead = ChaCha20Poly1305(randomBytes(32));
   final aad = toUtf8('content-type=application/json');
   final message = toUtf8('{"event":"payment.settled","id":42}');
 
-  final sealed = chacha20poly1305(
-    message,
-    key,
-    nonce: nonce,
-    aad: aad,
-  );
+  // seal picks a random 12-byte nonce and returns nonce, ciphertext and tag;
+  // open checks the tag before it returns any byte.
+  final box = aead.seal(message, aad: aad);
+  final opened = aead.open(box, aad: aad);
 
-  final opened = chacha20poly1305(
-    sealed.data,
-    key,
-    nonce: nonce,
-    aad: aad,
-    mac: sealed.mac.bytes,
-  );
+  // When a protocol fixes the nonce, pass it to encrypt and decrypt.
+  final nonce = randomBytes(12);
+  final cipher = aead.encrypt(message, nonce: nonce, aad: aad);
+  final plain = aead.decrypt(cipher, nonce: nonce, aad: aad);
 
   print('ChaCha20-Poly1305');
-  print('key   : ${toHex(key)}');
+  print('sealed: ${toHex(box)}');
+  print('opened: ${fromUtf8(opened)}');
   print('nonce : ${toHex(nonce)}');
-  print('tag   : ${sealed.mac.hex()}');
-  print('cipher: ${toHex(sealed.data)}');
-  print('plain : ${fromUtf8(opened.data)}');
+  print('cipher: ${toHex(cipher)}');
+  print('plain : ${fromUtf8(plain)}');
+  aead.dispose();
 }
 ```
 
 ### XChaCha20 (extended nonce)
 
 XChaCha20 widens the nonce to 24 bytes, so a random nonce per message is safe
-without tracking a counter. Append `poly1305` (`xchacha20poly1305`) for the
-authenticated variant.
+without tracking a counter. `XChaCha20Poly1305` is the authenticated variant.
 
 <!-- file: example/xchacha20_example.dart -->
 
@@ -247,14 +246,16 @@ void main() {
   final nonce = randomBytes(24); // Extended nonce
   final plain = toUtf8('XChaCha20 extended nonce payload');
 
-  final cipher = xchacha20(plain, key, nonce: nonce);
-  final opened = xchacha20(cipher, key, nonce: nonce);
+  final xchacha = XChaCha20(key);
+  final cipher = xchacha.encrypt(plain, nonce: nonce);
+  final opened = xchacha.decrypt(cipher, nonce: nonce);
 
   print('XChaCha20');
   print('key   : ${toHex(key)}');
   print('nonce : ${toHex(nonce)}');
   print('cipher: ${toHex(cipher)}');
   print('plain : ${fromUtf8(opened)}');
+  xchacha.dispose();
 }
 ```
 
@@ -292,10 +293,10 @@ void main() {
 
 ### Streaming large data
 
-Every stream cipher is a `StreamTransformer<List<int>, Uint8List>`, so a
-`Stream<List<int>>` can be piped through `cipher.bind(...)` (or
-`stream.transform(cipher)`) and processed chunk by chunk without buffering the
-whole message in memory:
+Every `encryptor` and `decryptor` is a `Converter<List<int>, Uint8List>`, so a
+`Stream<List<int>>` can be piped through `stream.transform(...)` and processed
+chunk by chunk without buffering the whole message in memory. Each input
+chunk gives one output chunk:
 
 ```dart
 import 'package:cipherlib/cipherlib.dart';
@@ -303,28 +304,27 @@ import 'package:cipherlib/codecs.dart';
 import 'package:cipherlib/random.dart';
 
 Future<void> main() async {
-  final key = randomBytes(32);
+  final chacha = ChaCha20(randomBytes(32));
   final nonce = randomBytes(12);
-  final chacha = ChaCha20(key, nonce);
 
   final plainChunks = Stream<List<int>>.fromIterable([
     toUtf8('a streamed '),
     toUtf8('message'),
   ]);
 
-  await for (final encrypted in chacha.bind(plainChunks)) {
-    print(toHex(encrypted));
+  final encrypted = plainChunks.transform(chacha.encryptor(nonce: nonce));
+  await for (final chunk in encrypted) {
+    print(toHex(chunk));
   }
+  chacha.dispose();
 }
 ```
 
-For byte-by-byte `Stream<int>` sources, use the `stream()` extension instead of
-`bind`.
-
 ### Detecting tampering
 
-Authenticated ciphers reject modified input instead of returning garbage —
-flipping a single bit of the tag makes decryption throw a `StateError`:
+Authenticated ciphers reject modified input instead of returning garbage:
+flipping a single bit of the tag makes decryption throw an
+`AuthenticationException`.
 
 ```dart
 import 'package:cipherlib/cipherlib.dart';
@@ -332,23 +332,19 @@ import 'package:cipherlib/codecs.dart';
 import 'package:cipherlib/random.dart';
 
 void main() {
-  final key = randomBytes(32);
-  final nonce = randomBytes(24);
-  final sealed = xchacha20poly1305(
-    toUtf8('integrity protected'),
-    key,
-    nonce: nonce,
-  );
+  final aead = XChaCha20Poly1305(randomBytes(32));
+  final sealed = aead.seal(toUtf8('integrity protected'));
 
-  // Flip one bit of the tag to simulate tampering in transit.
-  final badTag = List<int>.from(sealed.mac.bytes)..[0] ^= 0xff;
+  // Flip one bit of the tag, the last 16 bytes, to simulate tampering.
+  sealed[sealed.length - 1] ^= 0x01;
 
   try {
-    xchacha20poly1305(sealed.data, key, nonce: nonce, mac: badTag);
+    aead.open(sealed);
     print('accepted (unexpected)');
-  } on StateError catch (e) {
+  } on AuthenticationException catch (e) {
     print('rejected: ${e.message}');
   }
+  aead.dispose();
 }
 ```
 

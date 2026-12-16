@@ -90,10 +90,12 @@ void _nonces() {
 
 Future<void> _byteStream() async {
   section('Stream extension');
-  final cipher = ChaCha20(bytes(32), bytes(12));
+  final cipher = AES(bytes(32)).gcm(bytes(12)).encryptor;
   final expected = cipher.convert(data);
   for (final size in [1, 16, 1024]) {
     final out = await cipher.stream(Stream.fromIterable(data), size).toList();
     check('StreamCipher.stream(chunkSize: $size)', out, expected);
   }
+  checkThrows<UnsupportedError>(
+      'StreamCipher.cast', () => cipher.cast<int, int>());
 }

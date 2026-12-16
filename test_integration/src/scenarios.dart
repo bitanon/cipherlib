@@ -23,23 +23,17 @@ Future<void> scenarios() async {
 /// text and the tag travel together as one base64 string.
 void _sealedEnvelope() {
   section('Scenario: sealed envelope (XChaCha20-Poly1305)');
-  final key = randomBytes(32);
-  final sealed = XChaCha20(key).poly1305().sign(toUtf8(text));
-  final envelope =
-      toBase64([...sealed.iv, ...sealed.data, ...sealed.mac.bytes]);
+  final aead = XChaCha20Poly1305(randomBytes(32));
+  final envelope = toBase64(aead.sealString(text));
   run('envelope', () => envelope);
 
-  Uint8List open(String envelope) {
-    final raw = fromBase64(envelope);
-    final nonce = raw.sublist(0, 24);
-    final body = raw.sublist(24, raw.length - 16);
-    final tag = raw.sublist(raw.length - 16);
-    return xchacha20poly1305(body, key, nonce: nonce, mac: tag).data;
-  }
+  String open(String envelope) => aead.openString(fromBase64(envelope));
 
-  check('open(envelope)', fromUtf8(open(envelope)), text);
+  check('open(envelope)', open(envelope), text);
   final raw = fromBase64(envelope)..[30] ^= 1;
-  checkThrows<StateError>('open(tampered)', () => open(toBase64(raw)));
+  checkThrows<AuthenticationException>(
+      'open(tampered)', () => open(toBase64(raw)));
+  aead.dispose();
 }
 
 /// A file encrypted under a password: PBKDF2 derives the key, AES-GCM
@@ -84,31 +78,35 @@ void _postQuantumKeyExchange() {
   final recipient = kem.keygen();
 
   final sent = kem.encaps(recipient.encapsulationKey);
-  final message =
-      chacha20poly1305(toUtf8(text), sent.sharedSecret.bytes, aad: aad);
+  final box =
+      ChaCha20Poly1305(sent.sharedSecret.bytes).sealString(text, aad: aad);
 
   final secret = kem.decaps(recipient.decapsulationKey, sent.cipherText);
-  final opened = chacha20poly1305(message.data, secret.bytes,
-      nonce: message.iv, aad: aad, mac: message.mac.bytes);
-  check('opened with the decapsulated secret', fromUtf8(opened.data), text);
+  final opened = ChaCha20Poly1305(secret.bytes).openString(box, aad: aad);
+  check('opened with the decapsulated secret', opened, text);
 }
 
-/// A large upload sealed while it streams: the receiver checks the tag over
-/// the stream before decrypting it.
+/// A large upload encrypted while it streams, in the one-tag format other
+/// programs read: the receiver decrypts as it goes, and keeps the result
+/// only when the stream ends cleanly, which checks the tag.
 Future<void> _authenticatedUpload() async {
   section('Scenario: authenticated upload (streamed ChaCha20-Poly1305)');
-  final key = randomBytes(32);
+  final aead = ChaCha20Poly1305(randomBytes(32));
   final nonce = randomBytes(12);
   final upload = List<int>.generate(20000, (i) => i & 0xFF);
 
-  final sender = ChaCha20(key, nonce).poly1305().signStream(chunked(upload));
-  final body = await collect(sender);
-  final tag = (await sender.mac).bytes;
+  final body = await collect(
+      chunked(upload).transform(aead.encryptor(nonce: nonce, aad: aad)));
+  final received = await collect(chunked(body)
+      .transform(aead.unverifiedDecryptor(nonce: nonce, aad: aad)));
+  check('decrypted upload', received, upload);
 
-  final receiver = ChaCha20(key, nonce).poly1305();
-  check('verifyStream', await receiver.verifyStream(chunked(body), tag), true);
-  check(
-      'decrypted upload', await collect(receiver.bind(chunked(body))), upload);
+  final tampered = Uint8List.fromList(body)..[100] ^= 1;
+  await checkThrowsAsync<AuthenticationException>(
+    'tampered upload',
+    () => collect(chunked(tampered)
+        .transform(aead.unverifiedDecryptor(nonce: nonce, aad: aad))),
+  );
 }
 
 /// Disk encryption: each 512-byte sector is encrypted with AES-XTS under its

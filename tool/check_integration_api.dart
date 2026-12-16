@@ -24,7 +24,8 @@ const _implicit = {
 const _allowed = {
   // working state of the GCM and CCM cores: the core reads and writes them
   // while it runs; a consumer only constructs a core and calls its methods
-  'AESInCCMModeCipherCore.block32', 'AESInCCMModeCipherCore.x32', //
+  'AESInCCMModeCipherCore.block32', 'AESInCCMModeCipherCore.x', //
+  'AESInCCMModeCipherCore.x32', //
   'AESInCCMModeCipherCore.xkey32', 'AESInGCMModeCipherCore.aadLength', //
   'AESInGCMModeCipherCore.block32', 'AESInGCMModeCipherCore.counter32', //
   'AESInGCMModeCipherCore.first32', 'AESInGCMModeCipherCore.hcache32', //
