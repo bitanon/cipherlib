@@ -1,13 +1,11 @@
 // Copyright (c) 2023, Sudipto Chandra
 // All rights reserved. Check LICENSE file for details.
 
-export 'aes.dart' show AES, AESCBC, AESECB, AESIGE, AESPCBC, AESXTS;
+export 'aes.dart'
+    show AES, AESCBC, AESCFB, AESCTR, AESECB, AESIGE, AESOFB, AESPCBC, AESXTS;
 export 'algorithms/aead_cipher.dart';
 export 'algorithms/aes_modes/ccm.dart';
-export 'algorithms/aes_modes/cfb.dart';
-export 'algorithms/aes_modes/ctr.dart';
 export 'algorithms/aes_modes/gcm.dart';
-export 'algorithms/aes_modes/ofb.dart';
 export 'algorithms/padding.dart' show Padding;
 export 'blowfish.dart' show Blowfish, BlowfishCBC, BlowfishCTR, BlowfishECB;
 export 'chacha20.dart';

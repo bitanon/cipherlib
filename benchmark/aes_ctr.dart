@@ -25,9 +25,9 @@ class CipherlibBenchmark extends AsyncBenchmark {
 
   @override
   Future<Object?> run() async {
-    final aes = AES(key).ctr(iv);
-    final encrypted = aes.encrypt(input);
-    return aes.decrypt(encrypted);
+    final ctr = AES(key).ctr();
+    final encrypted = ctr.encrypt(input, iv: iv);
+    return ctr.decrypt(encrypted, iv: iv);
   }
 }
 

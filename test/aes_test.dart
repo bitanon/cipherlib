@@ -72,6 +72,51 @@ List<Mode> modesOf(AES aes, List<int> iv, [Padding padding = Padding.pkcs7]) {
   ];
 }
 
+/// CTR, and CFB and OFB with segments of 1, 3, 8 and 16 bytes, of [aes]
+/// from [iv]: the modes that need no padding.
+List<Mode> streamModesOf(AES aes, List<int> iv) {
+  final ctr = aes.ctr();
+  return [
+    (
+      name: 'CTR',
+      encrypt: (m) => ctr.encrypt(m, iv: iv),
+      decrypt: (c) => ctr.decrypt(c, iv: iv),
+      encryptor: () => ctr.encryptor(iv: iv),
+      decryptor: () => ctr.decryptor(iv: iv),
+      encryptString: (s) => ctr.encryptString(s, iv: iv),
+      decryptString: (c) => ctr.decryptString(c, iv: iv),
+    ),
+    for (final s in [1, 3, 8, 16]) ...[
+      _cfb(aes.cfb(sbyte: s), iv),
+      _ofb(aes.ofb(sbyte: s), iv),
+    ],
+  ];
+}
+
+Mode _cfb(AESCFB cfb, List<int> iv) => (
+      name: 'CFB-${cfb.sbyte * 8}',
+      encrypt: (m) => cfb.encrypt(m, iv: iv),
+      decrypt: (c) => cfb.decrypt(c, iv: iv),
+      encryptor: () => cfb.encryptor(iv: iv),
+      decryptor: () => cfb.decryptor(iv: iv),
+      encryptString: (s) => cfb.encryptString(s, iv: iv),
+      decryptString: (c) => cfb.decryptString(c, iv: iv),
+    );
+
+Mode _ofb(AESOFB ofb, List<int> iv) => (
+      name: 'OFB-${ofb.sbyte * 8}',
+      encrypt: (m) => ofb.encrypt(m, iv: iv),
+      decrypt: (c) => ofb.decrypt(c, iv: iv),
+      encryptor: () => ofb.encryptor(iv: iv),
+      decryptor: () => ofb.decryptor(iv: iv),
+      encryptString: (s) => ofb.encryptString(s, iv: iv),
+      decryptString: (c) => ofb.decryptString(c, iv: iv),
+    );
+
+/// Every mode of [aes] that takes an IV of 16 bytes or none, from [iv].
+List<Mode> allModesOf(AES aes, List<int> iv) =>
+    [...modesOf(aes, iv), ...streamModesOf(aes, iv)];
+
 void main() {
   final key = Uint8List(32);
   final iv = Uint8List(16);
@@ -79,7 +124,10 @@ void main() {
 
   group('AES parameters', () {
     test('accepts empty message', () {
-      for (final mode in modesOf(AES(key), iv, Padding.none)) {
+      for (final mode in [
+        ...modesOf(AES(key), iv, Padding.none),
+        ...streamModesOf(AES(key), iv),
+      ]) {
         expect(mode.encrypt([]), isEmpty, reason: mode.name);
         expect(mode.decrypt([]), isEmpty, reason: mode.name);
       }
@@ -102,7 +150,7 @@ void main() {
       for (int j = 0; j < 100; ++j) {
         final aes = AES(randomBytes([16, 24, 32][j % 3]));
         final inp = randomBytes(j);
-        for (final mode in modesOf(aes, randomBytes(16))) {
+        for (final mode in allModesOf(aes, randomBytes(16))) {
           expect(toHex(mode.decrypt(mode.encrypt(inp))), equals(toHex(inp)),
               reason: '[${mode.name}, size: $j]');
         }
@@ -183,6 +231,33 @@ void main() {
       });
     }
 
+    test('stream == encrypt (modes without padding)', () async {
+      for (final mode in streamModesOf(aes, iv)) {
+        final cipherText = mode.encrypt(message);
+        expect(await joined(mode.encryptor(), chunked(message, sizes)),
+            equals(cipherText),
+            reason: mode.name);
+        expect(await joined(mode.decryptor(), chunked(cipherText, sizes)),
+            equals(message),
+            reason: mode.name);
+      }
+    });
+
+    test('one output chunk per input chunk without padding', () async {
+      final m = randomBytes(96);
+      for (final mode in streamModesOf(aes, iv)) {
+        final cipherText = mode.encrypt(m);
+        final out =
+            await transform(mode.encryptor(), chunked(m, [32, 5, 11, 48]));
+        expect(out.map((c) => c.length), equals([32, 5, 11, 48]),
+            reason: mode.name);
+        final back = await transform(
+            mode.decryptor(), chunked(cipherText, [3, 0, 61, 32]));
+        expect(back.map((c) => c.length), equals([3, 61, 32]),
+            reason: mode.name);
+      }
+    });
+
     test('one output chunk per input chunk that completes a block', () async {
       final m = randomBytes(96);
       for (final mode in modesOf(aes, iv)) {
@@ -202,7 +277,10 @@ void main() {
 
     test('output chunks are independent lists', () async {
       final m = randomBytes(64);
-      for (final mode in modesOf(aes, iv, Padding.none)) {
+      for (final mode in [
+        ...modesOf(aes, iv, Padding.none),
+        ...streamModesOf(aes, iv),
+      ]) {
         final chunks = await transform(mode.encryptor(), chunked(m, [7]));
         final again = mode.encrypt(m);
         expect(chunks.expand((x) => x).toList(), equals(again),
@@ -214,7 +292,7 @@ void main() {
     });
 
     test('converter.convert == encrypt and decrypt', () {
-      for (final mode in modesOf(aes, iv)) {
+      for (final mode in allModesOf(aes, iv)) {
         final c = mode.encrypt(message);
         expect(mode.encryptor().convert(message), equals(c), reason: mode.name);
         expect(mode.decryptor().convert(c), equals(message), reason: mode.name);
@@ -222,7 +300,7 @@ void main() {
     });
 
     test('decryptors and the ECB encryptor can be used again', () async {
-      for (final mode in modesOf(aes, iv)) {
+      for (final mode in allModesOf(aes, iv)) {
         final c = mode.encrypt(message);
         final dec = mode.decryptor();
         for (int round = 0; round < 2; ++round) {
@@ -242,7 +320,7 @@ void main() {
 
     test('an encryptor with an IV encrypts one message', () async {
       const used = 'Bad state: The IV of this encryptor was already used';
-      for (final mode in modesOf(aes, iv).skip(1)) {
+      for (final mode in allModesOf(aes, iv).skip(1)) {
         final converted = mode.encryptor();
         converted.convert(message);
         expect(() => converted.convert(message), throwsWith<StateError>(used),
@@ -270,24 +348,24 @@ void main() {
     test('keeps its own copy of the key and the IV', () {
       final key = randomBytes(16);
       final iv = randomBytes(16);
-      final modes = modesOf(AES(key), iv);
+      final modes = allModesOf(AES(key), iv);
       final expected = [for (final mode in modes) mode.encrypt(message)];
       final encryptors = [for (final mode in modes) mode.encryptor()];
       key[0] ^= 0xFF;
       iv[0] ^= 0xFF;
-      for (int i = 0; i < 4; ++i) {
+      for (int i = 0; i < modes.length; ++i) {
         expect(encryptors[i].convert(message), equals(expected[i]),
             reason: modes[i].name);
       }
       iv[0] ^= 0xFF;
-      for (int i = 0; i < 4; ++i) {
+      for (int i = 0; i < modes.length; ++i) {
         expect(modes[i].encrypt(message), equals(expected[i]),
             reason: modes[i].name);
       }
     });
 
     test('does not change the input', () {
-      for (final mode in modesOf(aes, iv)) {
+      for (final mode in allModesOf(aes, iv)) {
         final m = Uint8List.fromList(message);
         final c = mode.encrypt(m);
         final copy = Uint8List.fromList(c);
@@ -302,6 +380,9 @@ void main() {
         expectInputTypesAgree(
           (b) => (b.length & 15) == 0 ? mode.decrypt(b) : null,
         );
+      }
+      for (final mode in streamModesOf(aes, iv)) {
+        expectInputTypesAgree(mode.decrypt);
       }
     });
 
@@ -322,6 +403,15 @@ void main() {
         expect(aes.ige().encrypt(message, iv: value),
             equals(aes.ige().encrypt(message, iv: iv)),
             reason: type);
+        expect(aes.ctr().encrypt(message, iv: value),
+            equals(aes.ctr().encrypt(message, iv: iv)),
+            reason: type);
+        expect(aes.cfb8().encrypt(message, iv: value),
+            equals(aes.cfb8().encrypt(message, iv: iv)),
+            reason: type);
+        expect(aes.ofb(sbyte: 3).encrypt(message, iv: value),
+            equals(aes.ofb(sbyte: 3).encrypt(message, iv: iv)),
+            reason: type);
       });
     });
   });
@@ -331,14 +421,14 @@ void main() {
 
     test('encrypts UTF-8 by default', () {
       final bytes = Codecs.utf8.encode(text);
-      for (final mode in modesOf(AES(key), iv)) {
+      for (final mode in allModesOf(AES(key), iv)) {
         expect(mode.encryptString(text), equals(mode.encrypt(bytes)),
             reason: mode.name);
       }
     });
 
     test('decryptString returns the text', () {
-      for (final mode in modesOf(AES(key), iv)) {
+      for (final mode in allModesOf(AES(key), iv)) {
         expect(mode.decryptString(mode.encryptString(text)), equals(text),
             reason: mode.name);
       }
@@ -360,7 +450,7 @@ void main() {
 
     test('every call throws after dispose', () {
       final aes = AES(key);
-      final modes = modesOf(aes, iv);
+      final modes = allModesOf(aes, iv);
       final converters = [
         for (final mode in modes) ...[mode.encryptor(), mode.decryptor()],
       ];
@@ -370,15 +460,15 @@ void main() {
         'cbc()': () => aes.cbc(),
         'pcbc()': () => aes.pcbc(),
         'ige()': () => aes.ige(),
-        'ctr()': () => aes.ctr(iv),
-        'cfb()': () => aes.cfb(iv),
-        'cfb8()': () => aes.cfb8(iv),
-        'cfb64()': () => aes.cfb64(iv),
-        'cfb128()': () => aes.cfb128(iv),
-        'ofb()': () => aes.ofb(iv),
-        'ofb8()': () => aes.ofb8(iv),
-        'ofb64()': () => aes.ofb64(iv),
-        'ofb128()': () => aes.ofb128(iv),
+        'ctr()': () => aes.ctr(),
+        'cfb()': () => aes.cfb(),
+        'cfb8()': () => aes.cfb8(),
+        'cfb64()': () => aes.cfb64(),
+        'cfb128()': () => aes.cfb128(),
+        'ofb()': () => aes.ofb(),
+        'ofb8()': () => aes.ofb8(),
+        'ofb64()': () => aes.ofb64(),
+        'ofb128()': () => aes.ofb128(),
         'gcm()': () => aes.gcm(iv),
         'ccm()': () => aes.ccm(iv.sublist(0, 12)),
         for (final mode in modes) ...{
@@ -399,7 +489,10 @@ void main() {
 
     test('an empty message also throws after dispose', () {
       final aes = AES(key);
-      final modes = modesOf(aes, iv, Padding.none);
+      final modes = [
+        ...modesOf(aes, iv, Padding.none),
+        ...streamModesOf(aes, iv),
+      ];
       aes.dispose();
       for (final mode in modes) {
         expect(() => mode.encrypt([]), throwsWith<StateError>(disposed),
@@ -411,21 +504,26 @@ void main() {
 
     test('a running conversion throws at its next chunk', () {
       final aes = AES(key);
-      final sinks = [
-        for (final mode in modesOf(aes, iv)) ...[
-          mode.encryptor(),
-          mode.decryptor(),
-        ],
-      ]
-          .map((c) => c.startChunkedConversion(
-              ChunkedConversionSink<Uint8List>.withCallback((_) {})))
-          .toList();
-      for (final sink in sinks) {
+      List<Sink<List<int>>> start(List<Mode> modes) => [
+            for (final mode in modes) ...[
+              mode.encryptor(),
+              mode.decryptor(),
+            ],
+          ]
+              .map((c) => c.startChunkedConversion(
+                  ChunkedConversionSink<Uint8List>.withCallback((_) {})))
+              .toList();
+      final padded = start(modesOf(aes, iv));
+      final unpadded = start(streamModesOf(aes, iv));
+      for (final sink in [...padded, ...unpadded]) {
         sink.add(Uint8List(32));
       }
       aes.dispose();
-      for (final sink in sinks) {
+      for (final sink in [...padded, ...unpadded]) {
         expect(() => sink.add([1]), throwsWith<StateError>(disposed));
+      }
+      // the last block of a padded mode throws too
+      for (final sink in padded) {
         expect(sink.close, throwsWith<StateError>(disposed));
       }
     });
@@ -459,13 +557,16 @@ void main() {
       expect(b.ecb().encrypt(input), equals(expected));
     });
 
-    // until CTR, CFB, OFB, GCM and CCM take the new shape
-    test('CTR, CFB, OFB, GCM and CCM made before dispose keep a copy', () {
+    // until GCM and CCM take the new shape
+    test('GCM and CCM made before dispose keep a copy', () {
       final aes = AES(key);
-      final ctr = aes.ctr(iv);
-      final expected = AES(key).ctr(iv).encrypt(input);
+      final gcm = aes.gcm(iv);
+      final ccm = aes.ccm(iv.sublist(0, 12));
+      final expectedGcm = AES(key).gcm(iv).encrypt(input);
+      final expectedCcm = AES(key).ccm(iv.sublist(0, 12)).encrypt(input);
       aes.dispose();
-      expect(ctr.encrypt(input), equals(expected));
+      expect(gcm.encrypt(input), equals(expectedGcm));
+      expect(ccm.encrypt(input), equals(expectedCcm));
     });
   });
 
@@ -592,48 +693,57 @@ void main() {
     final plaintext = List<int>.generate(23, (i) => i + 2);
 
     test('AES CTR Mode', () {
-      final ctr = AES(key).ctr(iv);
-      expect(ctr.decrypt(ctr.encrypt(plaintext)), equals(plaintext));
+      final ctr = AES(key).ctr();
+      expect(ctr.decrypt(ctr.encrypt(plaintext, iv: iv), iv: iv),
+          equals(plaintext));
     });
 
     test('AES CFB Mode', () {
-      final cfb = AES(key).cfb(iv);
-      expect(cfb.decrypt(cfb.encrypt(plaintext)), equals(plaintext));
+      final cfb = AES(key).cfb();
+      expect(cfb.decrypt(cfb.encrypt(plaintext, iv: iv), iv: iv),
+          equals(plaintext));
     });
 
     test('AES CFB-8 Mode', () {
-      final cfb = AES(key).cfb8(iv);
-      expect(cfb.decrypt(cfb.encrypt(plaintext)), equals(plaintext));
+      final cfb = AES(key).cfb8();
+      expect(cfb.decrypt(cfb.encrypt(plaintext, iv: iv), iv: iv),
+          equals(plaintext));
     });
 
     test('AES CFB-64 Mode', () {
-      final cfb = AES(key).cfb64(iv);
-      expect(cfb.decrypt(cfb.encrypt(plaintext)), equals(plaintext));
+      final cfb = AES(key).cfb64();
+      expect(cfb.decrypt(cfb.encrypt(plaintext, iv: iv), iv: iv),
+          equals(plaintext));
     });
 
     test('AES CFB-128 Mode', () {
-      final cfb = AES(key).cfb128(iv);
-      expect(cfb.decrypt(cfb.encrypt(plaintext)), equals(plaintext));
+      final cfb = AES(key).cfb128();
+      expect(cfb.decrypt(cfb.encrypt(plaintext, iv: iv), iv: iv),
+          equals(plaintext));
     });
 
     test('AES OFB Mode', () {
-      final ofb = AES(key).ofb(iv);
-      expect(ofb.decrypt(ofb.encrypt(plaintext)), equals(plaintext));
+      final ofb = AES(key).ofb();
+      expect(ofb.decrypt(ofb.encrypt(plaintext, iv: iv), iv: iv),
+          equals(plaintext));
     });
 
     test('AES OFB-8 Mode', () {
-      final ofb = AES(key).ofb8(iv);
-      expect(ofb.decrypt(ofb.encrypt(plaintext)), equals(plaintext));
+      final ofb = AES(key).ofb8();
+      expect(ofb.decrypt(ofb.encrypt(plaintext, iv: iv), iv: iv),
+          equals(plaintext));
     });
 
     test('AES OFB-64 Mode', () {
-      final ofb = AES(key).ofb64(iv);
-      expect(ofb.decrypt(ofb.encrypt(plaintext)), equals(plaintext));
+      final ofb = AES(key).ofb64();
+      expect(ofb.decrypt(ofb.encrypt(plaintext, iv: iv), iv: iv),
+          equals(plaintext));
     });
 
     test('AES OFB-128 Mode', () {
-      final ofb = AES(key).ofb128(iv);
-      expect(ofb.decrypt(ofb.encrypt(plaintext)), equals(plaintext));
+      final ofb = AES(key).ofb128();
+      expect(ofb.decrypt(ofb.encrypt(plaintext, iv: iv), iv: iv),
+          equals(plaintext));
     });
 
     test('AES GCM Mode', () {

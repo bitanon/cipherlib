@@ -5,9 +5,9 @@ import 'package:cipherlib/cipherlib.dart';
 import 'cipher_api.dart';
 import 'harness.dart';
 
-/// AES: every key size; ECB, CBC, PCBC, IGE and XTS in the 0.10 shape; the
-/// other modes through the `AES` object, each mode class constructed
-/// directly, and each one-direction class on its own.
+/// AES: every key size; ECB, CBC, PCBC, IGE, CTR, CFB, OFB and XTS in the
+/// 0.10 shape; GCM and CCM through the `AES` object, each mode class
+/// constructed directly, and each one-direction class on its own.
 Future<void> aesApi() async {
   section('AES');
   final key = bytes(32);
@@ -24,24 +24,40 @@ Future<void> aesApi() async {
   await _aesIge('AES/IGE', aes.ige(), iv32, data);
   await _aesIge('AES/IGE/16-byte IV', aes.ige(), iv, data);
 
+  await _aesCtr('AES/CTR', aes.ctr(), iv, data);
+  final ctr32 = aes.ctr(counterBits: 32);
+  check('AESCTR.counterBits', ctr32.counterBits, 32);
+  await _aesCtr('AES/CTR/32-bit counter', ctr32, iv, data);
+  await _aesCtr('AES/CTR/128-bit counter', aes.ctr(counterBits: 128), iv, data);
+  final cfbs = {
+    'CFB': aes.cfb(),
+    'CFB-4': aes.cfb(sbyte: 4),
+    'CFB-8': aes.cfb8(),
+    'CFB-64': aes.cfb64(),
+    'CFB-128': aes.cfb128(),
+  };
+  for (final e in cfbs.entries) {
+    await _aesCfb('AES/${e.key}', e.value, iv, data);
+  }
+  check('AESCFB.sbyte', aes.cfb(sbyte: 4).sbyte, 4);
+  final ofbs = {
+    'OFB': aes.ofb(),
+    'OFB-4': aes.ofb(sbyte: 4),
+    'OFB-8': aes.ofb8(),
+    'OFB-64': aes.ofb64(),
+    'OFB-128': aes.ofb128(),
+  };
+  for (final e in ofbs.entries) {
+    await _aesOfb('AES/${e.key}', e.value, iv, data);
+  }
+  check('AESOFB.sbyte', aes.ofb(sbyte: 4).sbyte, 4);
+
   final xts = AES.xts(bytes(64));
   await _aesXts('AES.xts/tweak', xts, data, tweak: iv);
   await _aesXts('AES.xts/sector', xts, data, sector: 99);
   await _aesXts('AES-128.xts', AES.xts(bytes(32)), data, tweak: iv);
 
   final modes = <String, CipherPair>{
-    'CTR': aes.ctr(iv),
-    'CTR/32-bit counter': aes.ctr(iv, 32),
-    'CFB': aes.cfb(iv),
-    'CFB-4': aes.cfb(iv, 4),
-    'CFB-8': aes.cfb8(iv),
-    'CFB-64': aes.cfb64(iv),
-    'CFB-128': aes.cfb128(iv),
-    'OFB': aes.ofb(iv),
-    'OFB-4': aes.ofb(iv, 4),
-    'OFB-8': aes.ofb8(iv),
-    'OFB-64': aes.ofb64(iv),
-    'OFB-128': aes.ofb128(iv),
     'GCM': aes.gcm(bytes(12, 4), aad: aad),
     'GCM/96-bit tag': aes.gcm(bytes(12, 4), tagSize: 12),
     'CCM': aes.ccm(bytes(13, 5), aad: aad),
@@ -95,6 +111,21 @@ Future<void> aesApi() async {
       'AESCBC: 15-byte IV', () => cbc.encrypt(data, iv: bytes(15)));
   checkThrows<ArgumentError>(
       'AESIGE: 24-byte IV', () => aes.ige().encrypt(data, iv: bytes(24)));
+  checkThrows<ArgumentError>(
+      'AESCTR: 15-byte IV', () => aes.ctr().encrypt(data, iv: bytes(15)));
+  checkThrows<ArgumentError>(
+    'AESCTR: past 2^counterBits blocks',
+    () => aes.ctr(counterBits: 2).encrypt(bytes(65), iv: iv),
+  );
+  checkThrows<RangeError>(
+      'AES.ctr: 0 counter bits', () => aes.ctr(counterBits: 0));
+  checkThrows<RangeError>(
+      'AES.cfb: 17-byte segments', () => aes.cfb(sbyte: 17));
+  checkThrows<RangeError>('AES.ofb: 0-byte segments', () => aes.ofb(sbyte: 0));
+  final ofbOnce = aes.ofb().encryptor(iv: iv);
+  ofbOnce.convert(data);
+  checkThrows<StateError>(
+      'AESOFB.encryptor() used twice', () => ofbOnce.convert(data));
   checkThrows<ArgumentError>('AES: 20-byte key', () => AES(bytes(20)));
   checkThrows<ArgumentError>('AES.xts: 48-byte key', () => AES.xts(bytes(48)));
   checkThrows<ArgumentError>(
@@ -114,9 +145,12 @@ Future<void> aesApi() async {
   await _directionClasses(key, iv);
   await _authenticatedCores(key);
 
+  final ctr = aes.ctr();
   aes.dispose();
   checkThrows<StateError>('AES.dispose', () => cbc.encrypt(data, iv: iv));
   checkThrows<StateError>('AES.dispose (ecb())', () => aes.ecb());
+  checkThrows<StateError>(
+      'AES.dispose (AESCTR)', () => ctr.encrypt(data, iv: iv));
   xts.dispose();
   checkThrows<StateError>('AESXTS.dispose', () => xts.encrypt(data, tweak: iv));
 }
@@ -196,6 +230,60 @@ Future<void> _aesIge(
       decryptString: strings ? (c) => ige.decryptString(c, iv: iv) : null,
     );
 
+Future<void> _aesCtr(
+  String label,
+  AESCTR ctr,
+  List<int> iv,
+  List<int> input,
+) =>
+    modeApi(
+      label,
+      input,
+      name: ctr.name,
+      encrypt: (m) => ctr.encrypt(m, iv: iv),
+      decrypt: (c) => ctr.decrypt(c, iv: iv),
+      encryptor: () => ctr.encryptor(iv: iv),
+      decryptor: () => ctr.decryptor(iv: iv),
+      encryptString: (t) => ctr.encryptString(t, iv: iv),
+      decryptString: (c) => ctr.decryptString(c, iv: iv),
+    );
+
+Future<void> _aesCfb(
+  String label,
+  AESCFB cfb,
+  List<int> iv,
+  List<int> input,
+) =>
+    modeApi(
+      label,
+      input,
+      name: cfb.name,
+      encrypt: (m) => cfb.encrypt(m, iv: iv),
+      decrypt: (c) => cfb.decrypt(c, iv: iv),
+      encryptor: () => cfb.encryptor(iv: iv),
+      decryptor: () => cfb.decryptor(iv: iv),
+      encryptString: (t) => cfb.encryptString(t, iv: iv),
+      decryptString: (c) => cfb.decryptString(c, iv: iv),
+    );
+
+Future<void> _aesOfb(
+  String label,
+  AESOFB ofb,
+  List<int> iv,
+  List<int> input,
+) =>
+    modeApi(
+      label,
+      input,
+      name: ofb.name,
+      encrypt: (m) => ofb.encrypt(m, iv: iv),
+      decrypt: (c) => ofb.decrypt(c, iv: iv),
+      encryptor: () => ofb.encryptor(iv: iv),
+      decryptor: () => ofb.decryptor(iv: iv),
+      encryptString: (t) => ofb.encryptString(t, iv: iv),
+      decryptString: (c) => ofb.decryptString(c, iv: iv),
+    );
+
 Future<void> _aesXts(
   String label,
   AESXTS xts,
@@ -217,23 +305,6 @@ Future<void> _aesXts(
 
 /// Each mode class of the 0.9 shape constructed directly, with its options.
 Future<void> _modeClasses(Uint8List key, Uint8List iv) async {
-  final ctr = AESInCTRMode(key, iv, 32);
-  check('AESInCTRMode counterBits', ctr.encryptor.counterBits, 32);
-  await pairApi('AESInCTRMode', ctr, data);
-  await pairApi(
-    'AESInCTRMode.iv',
-    AESInCTRMode.iv(key, nonce: Nonce64.int64(1), counter: Nonce64.int64(9)),
-    data,
-  );
-
-  final cfb = AESInCFBMode(key, iv: iv, sbyte: 8);
-  check('AESInCFBMode sbyte', cfb.encryptor.sbyte, 8);
-  await pairApi('AESInCFBMode', cfb, data);
-
-  final ofb = AESInOFBMode(key, iv: iv, sbyte: 2);
-  check('AESInOFBMode sbyte', ofb.encryptor.sbyte, 2);
-  await pairApi('AESInOFBMode', ofb, data);
-
   await pairApi(
     'AESInGCMMode',
     AESInGCMMode(key, iv: bytes(12, 4), aad: aad, tagSize: 16),
@@ -246,44 +317,17 @@ Future<void> _modeClasses(Uint8List key, Uint8List iv) async {
   );
 
   // Without an IV, a mode draws a random one.
-  final random = AESInCFBMode(key);
+  final random = AESInGCMMode(key);
   final before = Uint8List.fromList(random.iv);
-  check('AESInCFBMode random iv length', random.iv.length, 16);
+  check('AESInGCMMode random iv length', random.iv.length, 12);
   random.resetIV();
-  check('AESInCFBMode.resetIV changes iv', random.iv.length, 16);
-  run('AESInCFBMode.resetIV', () => before.join() != random.iv.join());
+  check('AESInGCMMode.resetIV changes iv', random.iv.length, 12);
+  run('AESInGCMMode.resetIV', () => before.join() != random.iv.join());
 }
 
 /// Each one-direction class of the 0.9 shape built from its mode's own
 /// fields: it must give the same bytes as the pair, one-shot and streamed.
 Future<void> _directionClasses(Uint8List key, Uint8List iv) async {
-  final ctr = AES(key).ctr(iv);
-  final ctrCt = ctr.encrypt(data);
-  final te = ctr.encryptor;
-  await cipherApi('AESInCTRModeCipher',
-      AESInCTRModeCipher(te.key, te.iv, te.counterBits), data, ctrCt);
-
-  final cfb = AES(key).cfb(iv);
-  final cfbCt = cfb.encrypt(data);
-  final fe = cfb.encryptor;
-  final fd = cfb.decryptor;
-  check('AESInCFBModeCipher.forEncryption', fe.forEncryption, true);
-  check(
-      'AESInCFBModeCipher.forEncryption (decryptor)', fd.forEncryption, false);
-  await cipherApi('AESInCFBModeCipher (encrypt)',
-      AESInCFBModeCipher(true, fe.key, fe.iv, fe.sbyte), data, cfbCt);
-  await cipherApi('AESInCFBModeCipher (decrypt)',
-      AESInCFBModeCipher(false, fd.key, fd.iv, fd.sbyte), cfbCt, data);
-
-  final ofb = AES(key).ofb(iv);
-  final ofbCt = ofb.encrypt(data);
-  final oe = ofb.encryptor;
-  check('AESInOFBModeCipher.forEncryption', oe.forEncryption, true);
-  await cipherApi('AESInOFBModeCipher',
-      AESInOFBModeCipher(true, oe.key, oe.iv, oe.sbyte), data, ofbCt);
-  await cipherApi('AESInOFBModeCipher (decrypt)',
-      AESInOFBModeCipher(false, oe.key, oe.iv, oe.sbyte), ofbCt, data);
-
   final gcm = AES(key).gcm(bytes(12, 4), aad: aad);
   final gcmCt = gcm.encrypt(data);
   final ge = gcm.encryptor;

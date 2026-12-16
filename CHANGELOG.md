@@ -30,20 +30,23 @@ the wrong length are rejected. Bump to hashlib `^4.2.3`.
     that schedule. The padding moves to the mode, and the IV to each call:
     `AES(key, padding).cbc(iv).encrypt(message)` ->
     `AES(key).cbc(padding: padding).encrypt(message, iv: iv)`, the same for
-    every ECB, CBC, PCBC and IGE mode (`ecb()` takes no IV), and Blowfish
-    and Twofish `ctr(iv, counterBits)` -> `ctr(counterBits: counterBits)`.
-    The modes are `AESECB`, `AESCBC`, `AESPCBC`, `AESIGE`, `BlowfishECB`,
-    `BlowfishCBC`, `BlowfishCTR`, `TwofishECB`, `TwofishCBC` and
-    `TwofishCTR`, with private constructors. `encryptor()` and
+    every ECB, CBC, PCBC and IGE mode (`ecb()` takes no IV). AES, Blowfish
+    and Twofish `ctr(iv, counterBits)` -> `ctr(counterBits: counterBits)`,
+    and AES `cfb(iv, sbyte)` and `ofb(iv, sbyte)` -> `cfb(sbyte: sbyte)` and
+    `ofb(sbyte: sbyte)`; `cfb8()`, `cfb64()`, `cfb128()`, `ofb8()`,
+    `ofb64()` and `ofb128()` take no IV either. The modes are `AESECB`,
+    `AESCBC`, `AESPCBC`, `AESIGE`, `AESCTR`, `AESCFB`, `AESOFB`,
+    `BlowfishECB`, `BlowfishCBC`, `BlowfishCTR`, `TwofishECB`, `TwofishCBC`
+    and `TwofishCTR`, with private constructors. `encryptor()` and
     `decryptor()` return a `Converter<List<int>, Uint8List>`:
     `mode.encryptor.bind(stream)` ->
     `stream.transform(mode.encryptor(iv: iv))`. An encryptor with an IV
     encrypts one message, and a second use throws
     `StateError('The IV of this encryptor was already used')`. `dispose()`
     zeroes the key and its schedule, and any later call throws
-    `StateError('The cipher is disposed')`. AES `ctr`, `cfb`, `ofb`, `gcm`
-    and `ccm` keep their 0.9 form, each on its own copy of the key, which
-    `dispose()` does not reach.
+    `StateError('The cipher is disposed')`. AES `gcm` and `ccm` keep their
+    0.9 form, each on its own copy of the key, which `dispose()` does not
+    reach.
   - AES-XTS moves to `AES.xts(key)`, with the tweak or the sector number
     in each call: `AES(key).xts(tweak).encrypt(unit)` ->
     `AES.xts(key).encrypt(unit, tweak: tweak)`, and
@@ -65,15 +68,18 @@ the wrong length are rejected. Bump to hashlib `^4.2.3`.
     from `AES(key)` for every AES mode, GCM and CCM included; an IV of the
     wrong length `Invalid argument (iv): length must be 8 bytes: 7` (16
     bytes for AES and Twofish, 16 or 32 for AES IGE); an XTS tweak that is
-    not 16 bytes; and a `counterBits` outside 1 to 64 (1 to 128 for
+    not 16 bytes; a `counterBits` outside 1 to 64 (1 to 128 for AES and
     Twofish)
-    `RangeError (counterBits): Invalid value: Not in inclusive range 1..64: 0`.
-  - Blowfish and Twofish CTR refuse a message longer than 2^`counterBits`
+    `RangeError (counterBits): Invalid value: Not in inclusive range 1..64: 0`;
+    and an AES CFB or OFB `sbyte` outside 1 to 16
+    `RangeError (sbyte): Invalid value: Not in inclusive range 1..16: 17`.
+  - AES, Blowfish and Twofish CTR refuse a message longer than 2^`counterBits`
     blocks, the point where the keystream would repeat, with
     `Invalid argument (message): longer than 2^13 blocks of the counter: 65537`;
     a stream refuses the chunk that crosses it, before any of its output.
     0.9 wrapped the counter and reused the keystream.
-  - AES ECB, CBC, PCBC, IGE and XTS, Blowfish and Twofish `encryptString`
+  - AES ECB, CBC, PCBC, IGE, CTR, CFB, OFB and XTS, Blowfish and Twofish
+    `encryptString`
     encode the text as UTF-8, or the `Charset` you pass as `encoding:`,
     where 0.9 cut each UTF-16 code unit to 8 bits. `decryptString` takes the ciphertext bytes and returns the
     text. Text that 0.9 encrypted from Latin-1 characters decrypts with
@@ -82,13 +88,14 @@ the wrong length are rejected. Bump to hashlib `^4.2.3`.
     `ansi` and `pkcs7` constructors (pass `padding:` to the mode), the
     `key` and `padding` fields, the random IV of a mode made without one,
     `iv` and `resetIV()`, the mode classes `AESInECBMode`, `AESInCBCMode`,
-    `AESInPCBCMode`, `AESInIGEMode` and `AESInXTSMode`, the one-direction
-    classes (`AESInCBCModeEncrypt`, `BlowfishInECBModeEncrypt`,
-    `TwofishInECBModeEncrypt` and the others), `AESCore`, `BlowfishCore`
-    and `TwofishCore`.
-    `TwofishInCTRMode.iv(key, nonce: nonce, counter: counter)`
-    -> `Twofish(key).ctr()` with
-    `iv: [...nonce.reverse().bytes, ...counter.reverse().bytes]`.
+    `AESInPCBCMode`, `AESInIGEMode`, `AESInCTRMode`, `AESInCFBMode`,
+    `AESInOFBMode` and `AESInXTSMode`, the one-direction classes
+    (`AESInCBCModeEncrypt`, `AESInCTRModeCipher`, `AESInCFBModeCipher`,
+    `BlowfishInECBModeEncrypt`, `TwofishInECBModeEncrypt` and the others),
+    `AESCore`, `BlowfishCore` and `TwofishCore`.
+    `AESInCTRMode.iv(key, nonce: nonce, counter: counter)` and
+    `TwofishInCTRMode.iv(...)` -> `AES(key).ctr()` and `Twofish(key).ctr()`
+    with `iv: [...nonce.reverse().bytes, ...counter.reverse().bytes]`.
   - A padded AES, Blowfish or Twofish stream decryptor that gets no bytes
     at all throws `StateError('Invalid padding')`, as a one-shot `decrypt`
     of no bytes does; 0.9's stream gave an empty message.
@@ -150,6 +157,10 @@ the wrong length are rejected. Bump to hashlib `^4.2.3`.
     that encrypts 32 bytes is about 5-12% faster in CBC, IGE and XTS, 1 MiB
     stays within 6% of 0.9, and a reused `AES` object computes its round
     keys only once.
+  - **AES** CTR, CFB and OFB: a new cipher that encrypts 32 bytes is about
+    1.3-1.7x faster. CFB and OFB are up to 1.25x faster at 1 KiB and 1 MiB,
+    and CTR is unchanged there. Their streams are about 1.2-1.3x faster,
+    within 5% of one-shot.
 - 🐛 **Fixes**
   - An `ArgumentError` for a key, nonce, seed or ML-KEM input of the wrong
     length held the bytes themselves as its `invalidValue`, so logging the

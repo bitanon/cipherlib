@@ -200,8 +200,14 @@ void main() {
   // ------------------------------------------------------------
   for (final k in [16, 24, 32]) {
     for (final b in [1, 5, 8, 11, 16]) {
+      final cfb = AES(R(k)).cfb(sbyte: b);
+      final iv = R(16);
       ciphers.addAll({
-        P([k, b]): AES(R(k)).cfb(R(16), b),
+        P([k, b]): WithIV(
+          cfb.name,
+          (m) => cfb.encrypt(m, iv: iv),
+          (c) => cfb.decrypt(c, iv: iv),
+        ),
       });
     }
   }
@@ -210,8 +216,16 @@ void main() {
   // ------------------------------------------------------------
   for (final k in [16, 24, 32]) {
     for (final c in [1, 13, 64, 43, 128]) {
+      final ctr = AES(R(k)).ctr(counterBits: c);
+      final iv = R(16);
       ciphers.addAll({
-        P([k, c]): AES(R(k)).ctr(R(16), c),
+        P([k, c]): WithIV(
+          ctr.name,
+          (m) => ctr.encrypt(m, iv: iv),
+          (t) => ctr.decrypt(t, iv: iv),
+          // 2^c blocks of 16 bytes
+          maxLength: c < 32 ? 16 << c : null,
+        ),
       });
     }
   }
@@ -268,8 +282,14 @@ void main() {
   // ------------------------------------------------------------
   for (final k in [16, 24, 32]) {
     for (final b in [1, 5, 8, 11, 16]) {
+      final ofb = AES(R(k)).ofb(sbyte: b);
+      final iv = R(16);
       ciphers.addAll({
-        P([k, b]): AES(R(k)).ofb(R(16), b),
+        P([k, b]): WithIV(
+          ofb.name,
+          (m) => ofb.encrypt(m, iv: iv),
+          (c) => ofb.decrypt(c, iv: iv),
+        ),
       });
     }
   }

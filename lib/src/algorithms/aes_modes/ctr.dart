@@ -1,38 +1,132 @@
 // Copyright (c) 2024, Sudipto Chandra
 // All rights reserved. Check LICENSE file for details.
 
-import 'dart:async' show Stream;
-import 'dart:typed_data';
+part of '../../aes.dart';
 
-import 'package:hashlib/codecs.dart' show asUint32List, toUint8List;
-import 'package:hashlib/random.dart' show randomBytes;
+const int _mask32 = 0xFFFFFFFF;
 
-import '../../core/aes.dart';
-import '../../core/cipher.dart';
-import '../../utils/nonce.dart';
-import '../padding.dart';
+/// AES in CTR mode, made by [AES.ctr]: a keystream of encrypted counter
+/// blocks is XORed with the message, so [encrypt] and [decrypt] are the same
+/// operation, and no padding is needed.
+///
+/// Every call takes the 16-byte IV: the nonce, then the starting counter in
+/// its last [counterBits] bits, big-endian. Never use one IV for two
+/// messages: the same keystream would encrypt both.
+final class AESCTR {
+  const AESCTR._(this._aes, this.counterBits, this._limit);
 
-int _mask32 = 0xFFFFFFFF;
+  /// The [AES] object that holds the round keys.
+  final AES _aes;
 
-/// Provides AES cipher in CTR mode.
-final class AESInCTRModeCipher extends StreamCipher with SaltedCipher {
-  @override
-  String get name => "AES#cipher/CTR/${Padding.none.name}";
-
-  /// Key for the cipher
-  final Uint8List key;
-
-  @override
-  final Uint8List iv;
-
-  /// Number of bytes to use for the counter
+  /// The number of bits at the end of the IV that count the blocks.
   final int counterBits;
 
-  const AESInCTRModeCipher(
-    this.key,
-    this.iv, [
-    this.counterBits = 64,
-  ]);
+  /// The longest message in bytes: 2^[counterBits] blocks.
+  final double _limit;
+
+  /// The name of the algorithm.
+  String get name => "AES/CTR/${Padding.none.name}";
+
+  /// Returns the [message] XORed with the keystream from the [iv].
+  ///
+  /// Throws [ArgumentError] if the [iv] is not 16 bytes, or the [message]
+  /// is longer than 2^[counterBits] blocks, and [StateError] after
+  /// [AES.dispose].
+  Uint8List encrypt(List<int> message, {required List<int> iv}) {
+    _aes._check();
+    return _convert(message, _counter(iv));
+  }
+
+  /// Returns the [cipherText] XORed with the keystream from the [iv]: the
+  /// message it came from. It does what [encrypt] does.
+  Uint8List decrypt(List<int> cipherText, {required List<int> iv}) =>
+      encrypt(cipherText, iv: iv);
+
+  /// Encodes the [text] with the [encoding], UTF-8 by default, then does
+  /// what [encrypt] does.
+  Uint8List encryptString(
+    String text, {
+    required List<int> iv,
+    Charset encoding = Codecs.utf8,
+  }) =>
+      encrypt(encoding.encode(text), iv: iv);
+
+  /// Does what [decrypt] does, then decodes the message with the
+  /// [encoding], UTF-8 by default.
+  String decryptString(
+    List<int> cipherText, {
+    required List<int> iv,
+    Charset encoding = Codecs.utf8,
+  }) =>
+      encoding.decode(decrypt(cipherText, iv: iv));
+
+  /// Returns a converter that does what [encrypt] does with the [iv]. In a
+  /// stream, the keystream carries on from one chunk to the next, and each
+  /// input chunk gives one output chunk.
+  ///
+  /// The converter encrypts one message: a second use throws [StateError],
+  /// as encrypting two messages with one IV would reuse the keystream.
+  ///
+  /// Throws [ArgumentError] if the [iv] is not 16 bytes, or the stream
+  /// grows longer than 2^[counterBits] blocks, and [StateError] after
+  /// [AES.dispose], and so does a stream that is still running when it is
+  /// called, at its next chunk.
+  Converter<List<int>, Uint8List> encryptor({required List<int> iv}) {
+    _aes._check();
+    final counter = _counter(iv);
+    return CipherConverter(
+      (message) => _convert(message, counter),
+      (output) => _AESCTRSink(this, counter, output),
+      once: 'IV',
+    );
+  }
+
+  /// Returns a converter that does what [decrypt] does with the [iv], in
+  /// the same way as [encryptor].
+  ///
+  /// The converter can be used again: each message starts from the [iv].
+  Converter<List<int>, Uint8List> decryptor({required List<int> iv}) {
+    _aes._check();
+    final counter = _counter(iv);
+    return CipherConverter(
+      (cipherText) => _convert(cipherText, Uint32List.fromList(counter)),
+      (output) => _AESCTRSink(this, Uint32List.fromList(counter), output),
+    );
+  }
+
+  /// Returns the first counter block of the 16-byte [iv], as four
+  /// big-endian words, in a list of its own: each block reads and writes
+  /// them, and a view of a byte list costs more on every access.
+  static Uint32List _counter(List<int> iv) {
+    if (iv.length != 16) {
+      lengthError('iv', iv.length, const {16});
+    }
+    return Uint32List(4)
+      ..[0] = readUint32(iv, 0, msbFirst: true)
+      ..[1] = readUint32(iv, 4, msbFirst: true)
+      ..[2] = readUint32(iv, 8, msbFirst: true)
+      ..[3] = readUint32(iv, 12, msbFirst: true);
+  }
+
+  /// Throws the [ArgumentError] of a message of [length] bytes, over the
+  /// limit.
+  @pragma('vm:never-inline')
+  Never _tooLong(int length) => throw ArgumentError.value(
+        length,
+        'message',
+        'longer than 2^$counterBits blocks of the counter',
+      );
+
+  Uint8List _convert(List<int> message, Uint32List counter) {
+    final rk = _aes._encryption();
+    final n = message.length;
+    if (n > _limit) {
+      _tooLong(n);
+    }
+    final output = toUint8List(message);
+    _run(rk, counterBits, counter, Uint32List(4), output, 16);
+    return output;
+  }
 
   @pragma('vm:prefer-inline')
   @pragma('dart2js:tryInline')
@@ -40,16 +134,18 @@ final class AESInCTRModeCipher extends StreamCipher with SaltedCipher {
     return ((a >>> s) << s) | (b & ((1 << s) - 1));
   }
 
+  /// Adds 1 to the last [bits] bits of the [counter], wrapping around
+  /// within them.
   @pragma('vm:prefer-inline')
   @pragma('dart2js:tryInline')
-  static void _increment(Uint32List counter32, int bits) {
+  static void _increment(Uint32List counter, int bits) {
     int s0, s1, s2, s3;
     int t0, t1, t2, t3;
 
-    t0 = s0 = counter32[0];
-    t1 = s1 = counter32[1];
-    t2 = s2 = counter32[2];
-    t3 = s3 = counter32[3];
+    t0 = s0 = counter[0];
+    t1 = s1 = counter[1];
+    t2 = s2 = counter[2];
+    t3 = s3 = counter[3];
 
     s3 = (s3 + 1) & _mask32;
     if (s3 == 0 && bits > 32) {
@@ -72,182 +168,105 @@ final class AESInCTRModeCipher extends StreamCipher with SaltedCipher {
       s3 = _splitMerge32(t3, s3, bits);
     }
 
-    counter32[0] = s0;
-    counter32[1] = s1;
-    counter32[2] = s2;
-    counter32[3] = s3;
+    counter[0] = s0;
+    counter[1] = s1;
+    counter[2] = s2;
+    counter[3] = s3;
   }
 
+  /// Puts the keystream block of the [counter] in [block], as four
+  /// little-endian words, and moves the [counter] on.
   @pragma('vm:prefer-inline')
   @pragma('dart2js:tryInline')
-  static void _encryptBlock(
-    Uint32List key32,
-    Uint32List block32,
-    Uint32List counter32,
+  static void _next(
+    Uint32List rk,
+    int bits,
+    Uint32List counter,
+    Uint32List block,
   ) {
-    block32[0] = counter32[0];
-    block32[1] = counter32[1];
-    block32[2] = counter32[2];
-    block32[3] = counter32[3];
-    AESCore.$encrypt(block32, key32);
-    block32[0] = AESCore.$swap32(block32[0]);
-    block32[1] = AESCore.$swap32(block32[1]);
-    block32[2] = AESCore.$swap32(block32[2]);
-    block32[3] = AESCore.$swap32(block32[3]);
+    block[0] = counter[0];
+    block[1] = counter[1];
+    block[2] = counter[2];
+    block[3] = counter[3];
+    AESCore.$encrypt(block, rk);
+    block[0] = AESCore.$swap32(block[0]);
+    block[1] = AESCore.$swap32(block[1]);
+    block[2] = AESCore.$swap32(block[2]);
+    block[3] = AESCore.$swap32(block[3]);
+    _increment(counter, bits);
   }
 
-  @override
-  Uint8List convert(List<int> message) {
-    int i, j, n;
-    int b0, b1, b2, b3;
-    n = message.length;
-    final input32 = asUint32List(message);
+  /// XORs the keystream into [output] in place, starting [k] bytes into the
+  /// keystream [block], and returns how many bytes of it are used then.
+  /// The [counter] holds the counter of the block after [block].
+  static int _run(
+    Uint32List rk,
+    int bits,
+    Uint32List counter,
+    Uint32List block,
+    Uint8List output,
+    int k,
+  ) {
+    int i, j;
+    final n = output.length;
 
-    final output = Uint8List(n);
-    final block32 = Uint32List(4); // 128-bit
-    final counter32 = Uint32List(4);
-    final key32 = Uint32List.view(key.buffer);
-    final block = Uint8List.view(block32.buffer);
-    final output32 = Uint32List.view(output.buffer);
-    final xkey32 = AESCore.$expandEncryptionKey(key32);
-
-    // initialize salt (nonce + counter) in little-endian order
-    counter32[0] = (iv[0] << 24) | (iv[1] << 16) | (iv[2] << 8) | iv[3];
-    counter32[1] = (iv[4] << 24) | (iv[5] << 16) | (iv[6] << 8) | iv[7];
-    counter32[2] = (iv[8] << 24) | (iv[9] << 16) | (iv[10] << 8) | iv[11];
-    counter32[3] = (iv[12] << 24) | (iv[13] << 16) | (iv[14] << 8) | iv[15];
-
-    // process every 16-byte block
-    for (i = 0; i + 16 <= n; i += 16) {
-      _encryptBlock(xkey32, block32, counter32);
-      _increment(counter32, counterBits);
-
-      b0 = input32[(i >>> 2) + 0];
-      b1 = input32[(i >>> 2) + 1];
-      b2 = input32[(i >>> 2) + 2];
-      b3 = input32[(i >>> 2) + 3];
-
-      j = i >>> 2;
-      output32[j + 0] = block32[0] ^ b0;
-      output32[j + 1] = block32[1] ^ b1;
-      output32[j + 2] = block32[2] ^ b2;
-      output32[j + 3] = block32[3] ^ b3;
+    // the rest of the block in use
+    for (i = 0; k < 16 && i < n; ++i, ++k) {
+      output[i] ^= block[k >>> 2] >>> ((k & 3) << 3);
     }
 
-    // process remaining bytes
-    if (i < n) {
-      _encryptBlock(xkey32, block32, counter32);
-      for (j = 0; i < n; ++i, ++j) {
-        output[i] = block[j] ^ message[i];
+    // whole blocks a word at a time, when they start at a word
+    if ((i & 3) == 0) {
+      final output32 = Uint32List.view(output.buffer, 0, n >>> 2);
+      for (j = i >>> 2; j + 4 <= output32.length; j += 4) {
+        _next(rk, bits, counter, block);
+        output32[j] ^= block[0];
+        output32[j + 1] ^= block[1];
+        output32[j + 2] ^= block[2];
+        output32[j + 3] ^= block[3];
       }
+      i = j << 2;
     }
 
-    return output;
-  }
-
-  @override
-  Stream<Uint8List> bind(Stream<List<int>> stream) async* {
-    int i;
-    int pos = 16;
-
-    final block32 = Uint32List(4); // 128-bit
-    final counter32 = Uint32List(4);
-    final key32 = Uint32List.view(key.buffer);
-    final block = Uint8List.view(block32.buffer);
-    final xkey32 = AESCore.$expandEncryptionKey(key32);
-
-    // initialize salt (nonce + counter) in little-endian order
-    counter32[0] = (iv[0] << 24) | (iv[1] << 16) | (iv[2] << 8) | iv[3];
-    counter32[1] = (iv[4] << 24) | (iv[5] << 16) | (iv[6] << 8) | iv[7];
-    counter32[2] = (iv[8] << 24) | (iv[9] << 16) | (iv[10] << 8) | iv[11];
-    counter32[3] = (iv[12] << 24) | (iv[13] << 16) | (iv[14] << 8) | iv[15];
-
-    await for (final chunk in stream) {
-      if (chunk.isEmpty) {
-        continue;
+    // the bytes left
+    for (; i < n; ++i, ++k) {
+      if (k == 16) {
+        _next(rk, bits, counter, block);
+        k = 0;
       }
-      final output = Uint8List(chunk.length);
-      for (i = 0; i < chunk.length; ++i, ++pos) {
-        if (pos == 16) {
-          _encryptBlock(xkey32, block32, counter32);
-          _increment(counter32, counterBits);
-          pos = 0;
-        }
-        output[i] = block[pos] ^ chunk[i];
-      }
-      yield output;
+      output[i] ^= block[k >>> 2] >>> ((k & 3) << 3);
     }
+    return k;
   }
 }
 
-/// Provides encryption and decryption for AES cipher in CTR mode.
-final class AESInCTRMode extends StreamCipherPair with SaltedCipher {
-  @override
-  String get name => "AES/CTR/${Padding.none.name}";
+/// One message through [AESCTR.encryptor] or [AESCTR.decryptor] in chunks.
+final class _AESCTRSink extends CipherSink {
+  _AESCTRSink(this._mode, this._counter, super.output);
+
+  final AESCTR _mode;
+
+  /// The counter of the block after [_block].
+  final Uint32List _counter;
+
+  /// The keystream block in use, of which [_k] bytes are used.
+  final Uint32List _block = Uint32List(4);
+  int _k = 16;
+
+  /// The length of the message so far.
+  int _length = 0;
 
   @override
-  final AESInCTRModeCipher encryptor;
-
-  @override
-  final AESInCTRModeCipher decryptor;
-
-  const AESInCTRMode._({
-    required this.encryptor,
-    required this.decryptor,
-  });
-
-  @override
-  Uint8List get iv => encryptor.iv;
-
-  /// Creates AES cipher in CTR mode.
-  ///
-  /// Parameters:
-  /// - [key] The key for encryption and decryption
-  /// - [iv] 128-bit salt (combination of nonce and counter)
-  /// - [counterBits] Number of bits to use for the counter (1-128)
-  factory AESInCTRMode(
-    List<int> key, [
-    List<int>? iv,
-    int counterBits = 64,
-  ]) {
-    if (key.length != 16 && key.length != 24 && key.length != 32) {
-      throw StateError('Key must be 16, 24, or 32 bytes');
+  Uint8List $process(List<int> chunk) {
+    final mode = _mode;
+    final rk = mode._aes._encryption();
+    final length = _length + chunk.length;
+    if (length > mode._limit) {
+      mode._tooLong(length);
     }
-    iv ??= randomBytes(16);
-    if (iv.length != 16) {
-      throw StateError('IV must be exactly 16-bytes');
-    }
-    if (counterBits < 1 || counterBits > 128) {
-      throw StateError('Counter bits must be between 1 and 128');
-    }
-    // Normalised like every other mode: a view into a larger buffer is
-    // copied, so the word view over `key.buffer` starts at the key.
-    final iv8 = toUint8List(iv);
-    final key8 = toUint8List(key);
-    var cipher = AESInCTRModeCipher(key8, iv8, counterBits);
-    return AESInCTRMode._(
-      encryptor: cipher,
-      decryptor: cipher,
-    );
-  }
-
-  /// Creates AES cipher in CTR mode.
-  /// If [nonce] and [counter] are not provided, random values are used.
-  ///
-  /// Parameters:
-  /// - [key] The key for encryption and decryption
-  /// - [nonce] 64-bit nonce
-  /// - [counter] 64-bit counter
-  factory AESInCTRMode.iv(
-    List<int> key, {
-    Nonce64? nonce,
-    Nonce64? counter,
-  }) {
-    final iv = Uint8List(16);
-    nonce ??= Nonce64.random();
-    counter ??= Nonce64.random();
-    iv.setRange(0, 8, nonce.reverse().bytes);
-    iv.setRange(8, 16, counter.reverse().bytes);
-    return AESInCTRMode(key, iv, 64);
+    _length = length;
+    final output = toUint8List(chunk);
+    _k = AESCTR._run(rk, mode.counterBits, _counter, _block, output, _k);
+    return output;
   }
 }

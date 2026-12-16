@@ -16,19 +16,20 @@ void main() {
   final input = Uint8List(64);
   group('AES-CFB parameters', () {
     test("name is correct", () {
-      expect(AES(key).cfb(iv).name, "AES/CFB/NoPadding");
+      expect(AES(key).cfb().name, "AES/CFB/NoPadding");
+      expect(AES(key).cfb8().name, "AES/CFB/NoPadding");
     });
 
-    test("accepts null IV", () {
-      expect(() => AESInCFBMode(key).encrypt(input), returnsNormally);
+    test("sbyte is correct", () {
+      expect(AES(key).cfb().sbyte, 16);
+      expect(AES(key).cfb(sbyte: 5).sbyte, 5);
+      expect(AES(key).cfb8().sbyte, 1);
+      expect(AES(key).cfb64().sbyte, 8);
+      expect(AES(key).cfb128().sbyte, 16);
     });
 
-    test("encryptor name is correct", () {
-      expect(AES(key).cfb(iv).encryptor.name, "AES#encrypt/CFB/NoPadding");
-    });
-
-    test("decryptor name is correct", () {
-      expect(AES(key).cfb(iv).decryptor.name, "AES#decrypt/CFB/NoPadding");
+    test("takes the IV in each call", () {
+      expect(() => AES(key).cfb().encrypt(input, iv: iv), returnsNormally);
     });
   });
 
@@ -39,13 +40,13 @@ void main() {
       var iv = fromHex('000102030405060708090a0b0c0d0e0f');
       var plain = fromHex('6bc1bee22e409f96e93d7e117393172aae2d');
       var cipher = fromHex('3b79424c9c0dd436bace9e0ed4586a4f32b9');
-      var aes = AES(key).cfb8(iv);
+      var aes = AES(key).cfb8();
       test('encrypt', () {
-        var actual = aes.encrypt(plain);
+        var actual = aes.encrypt(plain, iv: iv);
         expect(toHex(actual), equals(toHex(cipher)));
       });
       test('decrypt', () {
-        var reverse = aes.decrypt(cipher);
+        var reverse = aes.decrypt(cipher, iv: iv);
         expect(toHex(reverse), equals(toHex(plain)));
       });
     });
@@ -54,13 +55,13 @@ void main() {
       var iv = fromHex('000102030405060708090a0b0c0d0e0f');
       var plain = fromHex('6bc1bee22e409f96e93d7e117393172aae2d');
       var cipher = fromHex('cda2521ef0a905ca44cd057cbf0d47a0678a');
-      var aes = AES(key).cfb8(iv);
+      var aes = AES(key).cfb8();
       test('encrypt', () {
-        var actual = aes.encrypt(plain);
+        var actual = aes.encrypt(plain, iv: iv);
         expect(toHex(actual), equals(toHex(cipher)));
       });
       test('decrypt', () {
-        var reverse = aes.decrypt(cipher);
+        var reverse = aes.decrypt(cipher, iv: iv);
         expect(toHex(reverse), equals(toHex(plain)));
       });
     });
@@ -72,13 +73,13 @@ void main() {
       var iv = fromHex('000102030405060708090a0b0c0d0e0f');
       var plain = fromHex('6bc1bee22e409f96e93d7e117393172aae2d');
       var cipher = fromHex('dc1f1a8520a64db55fcc8ac554844e889700');
-      var aes = AES(key).cfb8(iv);
+      var aes = AES(key).cfb8();
       test('encrypt', () {
-        var actual = aes.encrypt(plain);
+        var actual = aes.encrypt(plain, iv: iv);
         expect(toHex(actual), equals(toHex(cipher)));
       });
       test('decrypt', () {
-        var reverse = aes.decrypt(cipher);
+        var reverse = aes.decrypt(cipher, iv: iv);
         expect(toHex(reverse), equals(toHex(plain)));
       });
     });
@@ -97,13 +98,13 @@ void main() {
         '26751f67a3cbb140b1808cf187a4f4df'
         'c04b05357c5d1c0eeac4c66f9ff7f2e6',
       );
-      var aes = AES(key).cfb(iv);
+      var aes = AES(key).cfb();
       test('encrypt', () {
-        var actual = aes.encrypt(plain);
+        var actual = aes.encrypt(plain, iv: iv);
         expect(toHex(actual), equals(toHex(cipher)));
       });
       test('decrypt', () {
-        var reverse = aes.decrypt(cipher);
+        var reverse = aes.decrypt(cipher, iv: iv);
         expect(toHex(reverse), equals(toHex(plain)));
       });
     });
@@ -122,13 +123,13 @@ void main() {
         '2e1e8a1dd59b88b1c8e60fed1efac4c9'
         'c05f9f9ca9834fa042ae8fba584b09ff',
       );
-      var aes = AES(key).cfb(iv);
+      var aes = AES(key).cfb();
       test('encrypt', () {
-        var actual = aes.encrypt(plain);
+        var actual = aes.encrypt(plain, iv: iv);
         expect(toHex(actual), equals(toHex(cipher)));
       });
       test('decrypt', () {
-        var reverse = aes.decrypt(cipher);
+        var reverse = aes.decrypt(cipher, iv: iv);
         expect(toHex(reverse), equals(toHex(plain)));
       });
     });
@@ -150,13 +151,13 @@ void main() {
         'df10132415e54b92a13ed0a8267ae2f9'
         '75a385741ab9cef82031623d55b1e471',
       );
-      var aes = AES(key).cfb(iv);
+      var aes = AES(key).cfb();
       test('encrypt', () {
-        var actual = aes.encrypt(plain);
+        var actual = aes.encrypt(plain, iv: iv);
         expect(toHex(actual), equals(toHex(cipher)));
       });
       test('decrypt', () {
-        var reverse = aes.decrypt(cipher);
+        var reverse = aes.decrypt(cipher, iv: iv);
         expect(toHex(reverse), equals(toHex(plain)));
       });
     });
@@ -172,13 +173,13 @@ void main() {
       var cipher = fromHex(
         '3b3fd92eb72dad20',
       );
-      var aes = AES(key).cfb64(iv);
+      var aes = AES(key).cfb64();
       test('encrypt', () {
-        var actual = aes.encrypt(plain);
+        var actual = aes.encrypt(plain, iv: iv);
         expect(toHex(actual), equals(toHex(cipher)));
       });
       test('decrypt', () {
-        var reverse = aes.decrypt(cipher);
+        var reverse = aes.decrypt(cipher, iv: iv);
         expect(toHex(reverse), equals(toHex(plain)));
       });
     });
@@ -191,13 +192,13 @@ void main() {
       var cipher = fromHex(
         '3b3fd92eb72dad20764bc8b40ee0de40',
       );
-      var aes = AES(key).cfb64(iv);
+      var aes = AES(key).cfb64();
       test('encrypt', () {
-        var actual = aes.encrypt(plain);
+        var actual = aes.encrypt(plain, iv: iv);
         expect(toHex(actual), equals(toHex(cipher)));
       });
       test('decrypt', () {
-        var reverse = aes.decrypt(cipher);
+        var reverse = aes.decrypt(cipher, iv: iv);
         expect(toHex(reverse), equals(toHex(plain)));
       });
     });
@@ -208,13 +209,13 @@ void main() {
     var iv = fromHex('000102030405060708090a0b0c0d0e0f');
     var plain = Uint8List(0);
     var cipher = Uint8List(0);
-    var aes = AES(key).cfb(iv);
+    var aes = AES(key).cfb();
     test('encrypt', () {
-      var actual = aes.encrypt(plain);
+      var actual = aes.encrypt(plain, iv: iv);
       expect(toHex(actual), equals(toHex(cipher)));
     });
     test('decrypt', () {
-      var reverse = aes.decrypt(cipher);
+      var reverse = aes.decrypt(cipher, iv: iv);
       expect(toHex(reverse), equals(toHex(plain)));
     });
   });
@@ -228,13 +229,13 @@ void main() {
     var cipher = fromHex(
       '3b3f',
     );
-    var aes = AES(key).cfb(iv);
+    var aes = AES(key).cfb();
     test('encrypt', () {
-      var actual = aes.encrypt(plain);
+      var actual = aes.encrypt(plain, iv: iv);
       expect(toHex(actual), equals(toHex(cipher)));
     });
     test('decrypt', () {
-      var reverse = aes.decrypt(cipher);
+      var reverse = aes.decrypt(cipher, iv: iv);
       expect(toHex(reverse), equals(toHex(plain)));
     });
   });
@@ -245,13 +246,13 @@ void main() {
       var iv = Uint8List(16);
       var plain = 'A not very secret message'.codeUnits;
       var cipher = fromBase64('tEUQSPkqjLK6MZkW7O9DujeXuxsUiJtfyA==');
-      var aes = AES(key).cfb(iv);
+      var aes = AES(key).cfb();
       test('encrypt', () {
-        var actual = aes.encrypt(plain);
+        var actual = aes.encrypt(plain, iv: iv);
         expect(toHex(actual), equals(toHex(cipher)));
       });
       test('decrypt', () {
-        var reverse = aes.decrypt(cipher);
+        var reverse = aes.decrypt(cipher, iv: iv);
         expect(toHex(reverse), equals(toHex(plain)));
       });
     });
@@ -260,13 +261,13 @@ void main() {
       var iv = Uint8List(16);
       var plain = 'A not very secret message'.codeUnits;
       var cipher = fromBase64('umoiqsbvbhRFB+FVYdGjuwfCo5rQFz/uQw==');
-      var aes = AES(key).cfb(iv);
+      var aes = AES(key).cfb();
       test('encrypt', () {
-        var actual = aes.encrypt(plain);
+        var actual = aes.encrypt(plain, iv: iv);
         expect(toHex(actual), equals(toHex(cipher)));
       });
       test('decrypt', () {
-        var reverse = aes.decrypt(cipher);
+        var reverse = aes.decrypt(cipher, iv: iv);
         expect(toHex(reverse), equals(toHex(plain)));
       });
     });
@@ -275,154 +276,151 @@ void main() {
       var plain = 'A not very secret message'.codeUnits;
       var iv = Uint8List(16);
       var cipher = fromBase64('gQOajlfwdgmrSB/mIVYUl1zCxL6F050zRw==');
-      var aes = AES(key).cfb(iv);
+      var aes = AES(key).cfb();
       test('encrypt', () {
-        var actual = aes.encrypt(plain);
+        var actual = aes.encrypt(plain, iv: iv);
         expect(toHex(actual), equals(toHex(cipher)));
       });
       test('decrypt', () {
-        var reverse = aes.decrypt(cipher);
+        var reverse = aes.decrypt(cipher, iv: iv);
         expect(toHex(reverse), equals(toHex(plain)));
       });
     });
   });
 
   group('AES-CFB paths agree', () {
-    test('reset iv', () {
-      var iv = randomBytes(16);
+    test('a new IV for each message', () {
       var key = randomBytes(24);
-      var aes = AES(key).cfb(iv);
+      var aes = AES(key).cfb();
       for (int j = 0; j < 100; j++) {
-        aes.resetIV();
+        var iv = randomBytes(16);
         var inp = randomBytes(j);
-        var cipher = aes.encrypt(inp);
-        var plain = aes.decrypt(cipher);
+        var cipher = aes.encrypt(inp, iv: iv);
+        var plain = aes.decrypt(cipher, iv: iv);
         expect(toHex(plain), equals(toHex(inp)), reason: '[size: $j]');
       }
     });
 
-    test('encryptor bind matches convert for chunked input', () async {
+    test('encryptor stream matches encrypt for chunked input', () async {
       final key = fromHex('2b7e151628aed2a6abf7158809cf4f3c');
       final iv = fromHex('000102030405060708090a0b0c0d0e0f');
       final plain = fromHex(
         '6bc1bee22e409f96e93d7e117393172a'
         'ae2d8a571e03ac9c9eb76fac45af8e51',
       );
-      final aes = AES(key).cfb8(iv);
-      final chunked = <List<int>>[
-        plain.sublist(0, 4),
-        plain.sublist(4, 17),
-        plain.sublist(17, 29),
-        plain.sublist(29),
-      ];
+      final aes = AES(key).cfb8();
+      final actual =
+          await joined(aes.encryptor(iv: iv), chunked(plain, [4, 13, 12, 3]));
 
-      final actual = await aes.encryptor
-          .bind(Stream<List<int>>.fromIterable(chunked))
-          .expand((x) => x)
-          .toList();
-
-      expect(actual, equals(aes.encrypt(plain)));
+      expect(actual, equals(aes.encrypt(plain, iv: iv)));
     });
 
-    test('decryptor bind matches convert for chunked input', () async {
+    test('decryptor stream matches decrypt for chunked input', () async {
       final key = fromHex('2b7e151628aed2a6abf7158809cf4f3c');
       final iv = fromHex('000102030405060708090a0b0c0d0e0f');
       final plain = fromHex(
         '6bc1bee22e409f96e93d7e117393172a'
         'ae2d8a571e03ac9c9eb76fac45af8e51',
       );
-      final aes = AES(key).cfb8(iv);
-      final cipher = aes.encrypt(plain);
-      final chunked = <List<int>>[
-        cipher.sublist(0, 1),
-        cipher.sublist(1, 14),
-        cipher.sublist(14, 31),
-        cipher.sublist(31),
-      ];
+      final aes = AES(key).cfb8();
+      final cipher = aes.encrypt(plain, iv: iv);
+      final actual =
+          await joined(aes.decryptor(iv: iv), chunked(cipher, [1, 13, 17, 1]));
 
-      final actual = await aes.decryptor
-          .bind(Stream<List<int>>.fromIterable(chunked))
-          .expand((x) => x)
-          .toList();
-
-      expect(actual, equals(aes.decrypt(cipher)));
+      expect(actual, equals(aes.decrypt(cipher, iv: iv)));
       expect(actual, equals(plain));
     });
 
-    test('input types agree: AES(Uint8List(16)).cfb(Uint8List(16)).encrypt(b)',
-        () {
-      expectInputTypesAgree(
-          (b) => AES(Uint8List(16)).cfb(Uint8List(16)).encrypt(b));
-    });
-  });
-
-  group('AES-CFB rejection', () {
-    test("key must be 16, 24, or 32 bytes", () {
-      for (int i = 0; i < 40; ++i) {
-        if (i == 16 || i == 24 || i == 32) {
-          expect(() => AESInCFBMode(Uint8List(i), iv: iv), returnsNormally,
-              reason: 'length: $i');
-        } else {
-          expect(
-              () => AESInCFBMode(Uint8List(i), iv: iv),
-              throwsWith<StateError>(
-                  'Bad state: Key must be 16, 24, or 32 bytes'),
-              reason: 'length: $i');
+    test('every segment size: streams match encrypt and decrypt', () async {
+      final aes = AES(randomBytes(16));
+      final iv = randomBytes(16);
+      final plain = randomBytes(203);
+      for (int s = 1; s <= 16; ++s) {
+        final cfb = aes.cfb(sbyte: s);
+        final cipher = cfb.encrypt(plain, iv: iv);
+        expect(cfb.decrypt(cipher, iv: iv), equals(plain), reason: 's: $s');
+        // chunks that end inside a segment, and off a word
+        for (final sizes in [
+          [1],
+          [3, 5],
+          [4, 9, 8],
+          [16, 17],
+        ]) {
+          expect(await joined(cfb.encryptor(iv: iv), chunked(plain, sizes)),
+              equals(cipher),
+              reason: '[s: $s, sizes: $sizes]');
+          expect(await joined(cfb.decryptor(iv: iv), chunked(cipher, sizes)),
+              equals(plain),
+              reason: '[s: $s, sizes: $sizes]');
         }
       }
     });
 
+    test('input types agree: AES(Uint8List(16)).cfb().encrypt(b, iv: iv)', () {
+      expectInputTypesAgree(
+          (b) => AES(Uint8List(16)).cfb().encrypt(b, iv: Uint8List(16)));
+    });
+
+    test('input types agree: AES(Uint8List(16)).cfb8().decrypt(b, iv: iv)', () {
+      expectInputTypesAgree(
+          (b) => AES(Uint8List(16)).cfb8().decrypt(b, iv: Uint8List(16)));
+    });
+  });
+
+  group('AES-CFB rejection', () {
     test('a key that is a view into a larger buffer is accepted', () {
       final backing = Uint8List.fromList(List<int>.generate(64, (i) => i));
       final view = Uint8List.sublistView(backing, 2, 34);
       final copy = Uint8List.fromList(view);
       expect(
-        toHex(AESInCFBMode(view, iv: iv).encrypt(input)),
-        equals(toHex(AESInCFBMode(copy, iv: iv).encrypt(input))),
+        toHex(AES(view).cfb().encrypt(input, iv: iv)),
+        equals(toHex(AES(copy).cfb().encrypt(input, iv: iv))),
       );
     });
 
     test('the key buffer is copied, not aliased', () {
       final callerKey = Uint8List.fromList(List<int>.generate(32, (i) => i));
-      final cipher = AESInCFBMode(callerKey, iv: iv);
-      final before = toHex(cipher.encrypt(input));
+      final cipher = AES(callerKey).cfb();
+      final before = toHex(cipher.encrypt(input, iv: iv));
       callerKey[0] ^= 0xFF;
-      expect(toHex(cipher.encrypt(input)), equals(before));
+      expect(toHex(cipher.encrypt(input, iv: iv)), equals(before));
     });
 
     test("sbyte must be between 1 and 16", () {
       for (int i = -10; i < 20; ++i) {
         if (i >= 1 && i <= 16) {
-          AES(key).cfb(iv, i);
+          expect(() => AES(key).cfb(sbyte: i), returnsNormally);
         } else {
           expect(
-              () => AES(key).cfb(iv, i),
-              throwsWith<StateError>(
-                  'Bad state: sbyte must be between 1 and 16'));
+              () => AES(key).cfb(sbyte: i),
+              throwsWith<RangeError>('RangeError (sbyte): Invalid value: '
+                  'Not in inclusive range 1..16: $i'));
         }
       }
     });
 
-    test("iv must be exactly 16-bytes", () {
-      expect(() => AES(key).cfb(Uint8List(0)),
-          throwsWith<StateError>('Bad state: IV must be exactly 16-bytes'));
-      expect(() => AES(key).cfb(Uint8List(15)),
-          throwsWith<StateError>('Bad state: IV must be exactly 16-bytes'));
-      expect(() => AES(key).cfb(Uint8List(16)), returnsNormally);
-      expect(() => AES(key).cfb(Uint8List(17)),
-          throwsWith<StateError>('Bad state: IV must be exactly 16-bytes'));
-      expect(() => AES(key).cfb(Uint8List(32)),
-          throwsWith<StateError>('Bad state: IV must be exactly 16-bytes'));
-      expect(() => AES(key).cfb(Uint8List(33)),
-          throwsWith<StateError>('Bad state: IV must be exactly 16-bytes'));
-    });
-
-    test('throws error on invalid salt size', () {
-      var aes = AES(Uint8List(16));
-      expect(() => aes.cfb(Uint8List(15)).encrypt([0]),
-          throwsWith<StateError>('Bad state: IV must be exactly 16-bytes'));
-      expect(() => aes.cfb(Uint8List(8)).decrypt([0]),
-          throwsWith<StateError>('Bad state: IV must be exactly 16-bytes'));
+    test('IV must be exactly 16 bytes', () {
+      final cfb = AES(Uint8List(16)).cfb();
+      for (int i = 0; i < 40; ++i) {
+        final iv = Uint8List(i);
+        final calls = <String, Object? Function()>{
+          'encrypt': () => cfb.encrypt([0], iv: iv),
+          'decrypt': () => cfb.decrypt([0], iv: iv),
+          'encryptor': () => cfb.encryptor(iv: iv),
+          'decryptor': () => cfb.decryptor(iv: iv),
+        };
+        calls.forEach((name, call) {
+          if (i == 16) {
+            expect(call, returnsNormally, reason: '$name, length: $i');
+          } else {
+            expect(
+                call,
+                throwsWith<ArgumentError>(
+                    'Invalid argument (iv): length must be 16 bytes: $i'),
+                reason: '$name, length: $i');
+          }
+        });
+      }
     });
   });
 }

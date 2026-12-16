@@ -119,15 +119,17 @@ void main() {
       'AES-256/CTR-32',
       16,
       32,
-      (c, b) =>
-          AES(key32).ctr(_ctrIV(16, 32, c), 32).encrypt(Uint8List(b * 16)),
+      (c, b) => AES(key32)
+          .ctr(counterBits: 32)
+          .encrypt(Uint8List(b * 16), iv: _ctrIV(16, 32, c)),
     ),
     _Subject(
       'AES-256/CTR-64',
       16,
       64,
-      (c, b) =>
-          AES(key32).ctr(_ctrIV(16, 64, c), 64).encrypt(Uint8List(b * 16)),
+      (c, b) => AES(key32)
+          .ctr(counterBits: 64)
+          .encrypt(Uint8List(b * 16), iv: _ctrIV(16, 64, c)),
     ),
     _Subject(
       'Twofish/CTR-64',

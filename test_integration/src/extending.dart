@@ -136,7 +136,7 @@ Future<void> _customMode() async {
   final mode = AesCounter128Pair(key, iv);
   await pairApi('AesCounter128Pair', mode, data);
   check('AesCounter128 == AES/CTR (128-bit counter)', mode.encrypt(data),
-      AES(key).ctr(iv, 128).encrypt(data));
+      AES(key).ctr(counterBits: 128).encrypt(data, iv: iv));
 
   final random = AesCounter128Pair(key);
   final before = Uint8List.fromList(random.iv);

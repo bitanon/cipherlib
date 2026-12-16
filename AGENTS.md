@@ -48,9 +48,10 @@ Layout:
   only after all three steps; keep `show`/export lists alphabetical.
   `aes.dart`, `blowfish.dart`, `mlkem.dart`, `twofish.dart` and `xor.dart`
   are instead one library each, with parts:
-  `algorithms/aes_modes/{ecb,cbc,pcbc,ige,xts}.dart` (`core/aes.dart` stays
-  a separate library while the 0.9-shape CTR, CFB, OFB, GCM and CCM import
-  it; tests and `benchmark/aes_keygen.dart` import `AESCore` from `src`),
+  `algorithms/aes_modes/{cbc,cfb,ctr,ecb,ige,ofb,pcbc,xts}.dart`
+  (`core/aes.dart` stays a separate library while the 0.9-shape GCM and CCM
+  import it; tests and `benchmark/aes_keygen.dart` import `AESCore` from
+  `src`),
   `core/blowfish.dart` and `algorithms/blowfish_modes/{ecb,cbc,ctr}.dart`,
   `algorithms/mlkem/{mlkem,kpke,mlkem_core}.dart` (the arith twins stay
   separate libraries for the conditional import, and tests import its `$`
@@ -143,8 +144,8 @@ private helpers (`_rotl32` is duplicated per file on purpose) → the class.
 | Situation | Extend/mix | Example |
 | --- | --- | --- |
 | 0.10 shape: keyed object, `encrypt`/`decrypt`, `encryptor()`/`decryptor()` converters, `dispose()` | nothing; each converter's chunked sink extends `CipherSink` | `XOR` |
-| 0.10 block mode: the IV per call, padding on the mode, a `CipherConverter` (`once: 'IV'` for an IV-bound encryptor) | sinks extend `BlockEncryptSink`/`BlockDecryptSink` (padded) or `CipherSink` (CTR, XTS) | `AESECB`, `AESCBC`, `AESPCBC`, `AESIGE`, `AESXTS`, `BlowfishECB`, `BlowfishCBC`, `BlowfishCTR`, `TwofishECB`, `TwofishCBC`, `TwofishCTR` |
-| Same transform both ways (keystream XOR) | `StreamCipher` (+ `SaltedCipher` if IV) | `ChaCha20`, AES-CTR/CFB/OFB |
+| 0.10 block mode: the IV per call, padding on the mode, a `CipherConverter` (`once: 'IV'` for an IV-bound encryptor) | sinks extend `BlockEncryptSink`/`BlockDecryptSink` (padded) or `CipherSink` (CTR, CFB, OFB, XTS) | `AESECB`, `AESCBC`, `AESPCBC`, `AESIGE`, `AESCTR`, `AESCFB`, `AESOFB`, `AESXTS`, `BlowfishECB`, `BlowfishCBC`, `BlowfishCTR`, `TwofishECB`, `TwofishCBC`, `TwofishCTR` |
+| Same transform both ways (keystream XOR) | `StreamCipher` (+ `SaltedCipher` if IV) | `ChaCha20` |
 | Encrypt ≠ decrypt | `CipherPair`/`StreamCipherPair` with `...Encrypt`/`...Decrypt` | AES-GCM/CCM |
 | Authenticated | `AEADStreamCipher<Cipher, Poly1305>` | `ChaCha20Poly1305` |
 
@@ -161,8 +162,7 @@ private helpers (`_rotl32` is duplicated per file on purpose) → the class.
 - `_name` = file-private; `$name` = package-internal (`$otk`, `$mac`,
   `AESCore.$encrypt`): never document or rename them.
 - Names: 0.10 modes are `<Cipher><MODE>` (`AESCBC`, `TwofishCTR`). 0.9
-  modes are `<Cipher>In<MODE>Mode` with `...Encrypt`/`...Decrypt` sides, or
-  `...ModeCipher` when both directions are one keystream (CTR/CFB/OFB);
+  modes are `<Cipher>In<MODE>Mode` with `...Encrypt`/`...Decrypt` sides;
   `...CipherCore` is the GCM/CCM engine. AEAD: `<Cipher>Poly1305` via
   `extension <Cipher>ExtensionForPoly1305 on <Cipher>`. One-shot functions are
   lowercase-run-together (`xchacha20poly1305`); block ciphers have none
@@ -225,9 +225,11 @@ mode state and auth failure (`'Message authenticity check failed'`, GCM:
 - **B3.** Round-trips cannot catch keystream bugs (§0).
 - **B4.** AES endianness is per mode: `$encrypt`/`$decrypt` are big-endian,
   `...LE` variants swap, and `$encryptAt`/`$decryptAt` work little-endian
-  in place at a word index. CTR uses `$encrypt` then swaps; CFB/OFB/GCM/CCM
-  use LE; ECB/CBC/PCBC/IGE/XTS use the `At` pair on a plain `Uint32List(4)`,
-  never a view (one mode passing a view made every mode slower on the VM).
+  in place at a word index. CTR uses `$encrypt` then swaps; GCM/CCM use LE;
+  CFB/OFB use `$encryptAt` at word 4 of a plain `Uint32List(8)` (the shift
+  register, then the block); ECB/CBC/PCBC/IGE/XTS use the `At` pair on a
+  plain `Uint32List(4)`, never a view (one mode passing a view made every
+  mode slower on the VM).
   GCM keeps GHASH state pre-swapped. Keep each mode's variant.
 - **B5.** GCM: the counter increments only the last 32 bits big-endian; the
   length block packs **bit** lengths (`<< 3`); streaming decrypt holds back a

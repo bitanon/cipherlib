@@ -1,175 +1,168 @@
 // Copyright (c) 2024, Sudipto Chandra
 // All rights reserved. Check LICENSE file for details.
 
-import 'dart:async' show Stream;
-import 'dart:typed_data';
+part of '../../aes.dart';
 
-import 'package:hashlib/codecs.dart' show toUint8List;
-import 'package:hashlib/random.dart' show randomBytes;
+/// AES in OFB mode, made by [AES.ofb]: the shift register is encrypted over
+/// and over, and the first [sbyte] bytes of each result are both the next
+/// segment of the keystream and what is shifted into the register. The
+/// keystream is XORed with the message, so [encrypt] and [decrypt] are the
+/// same operation, and no padding is needed.
+///
+/// Every call takes the 16-byte IV, the first content of the register.
+/// Never use one IV for two messages: the same keystream would encrypt
+/// both.
+final class AESOFB {
+  const AESOFB._(this._aes, this.sbyte);
 
-import '../../core/aes.dart';
-import '../../core/cipher.dart';
-import '../padding.dart';
+  /// The [AES] object that holds the round keys.
+  final AES _aes;
 
-// TODO: can we use bits instead of blocks of bytes for (sbyte)?
+  /// The number of bytes in a segment, from 1 to 16.
+  ///
+  /// Segments are whole bytes. SP 800-38A defines OFB only with 16-byte
+  /// segments, the default, and a 1-bit segment would run AES once for
+  /// each bit of the message, so bit segments are not offered.
+  final int sbyte;
 
-/// Provides encryption for AES cipher in OFB mode.
-final class AESInOFBModeCipher extends StreamCipher with SaltedCipher {
-  @override
-  String get name =>
-      "AES#${forEncryption ? 'encrypt' : 'decrypt'}/OFB/${Padding.none.name}";
+  /// The name of the algorithm.
+  String get name => "AES/OFB/${Padding.none.name}";
 
-  /// Whether the cipher is for encryption or decryption
-  final bool forEncryption;
+  /// Returns the [message] XORed with the keystream from the [iv].
+  ///
+  /// Throws [ArgumentError] if the [iv] is not 16 bytes, and [StateError]
+  /// after [AES.dispose].
+  Uint8List encrypt(List<int> message, {required List<int> iv}) {
+    _aes._check();
+    return _convert(message, AESCFB._register(iv, sbyte));
+  }
 
-  /// Key for the cipher
-  final Uint8List key; // 16, 24, or 32-bytes
+  /// Returns the [cipherText] XORed with the keystream from the [iv]: the
+  /// message it came from. It does what [encrypt] does.
+  Uint8List decrypt(List<int> cipherText, {required List<int> iv}) =>
+      encrypt(cipherText, iv: iv);
 
-  @override
-  final Uint8List iv; // 16 or 32-bytes
+  /// Encodes the [text] with the [encoding], UTF-8 by default, then does
+  /// what [encrypt] does.
+  Uint8List encryptString(
+    String text, {
+    required List<int> iv,
+    Charset encoding = Codecs.utf8,
+  }) =>
+      encrypt(encoding.encode(text), iv: iv);
 
-  /// Number of bytes to use per block
-  final int sbyte; // 1..16
+  /// Does what [decrypt] does, then decodes the message with the
+  /// [encoding], UTF-8 by default.
+  String decryptString(
+    List<int> cipherText, {
+    required List<int> iv,
+    Charset encoding = Codecs.utf8,
+  }) =>
+      encoding.decode(decrypt(cipherText, iv: iv));
 
-  const AESInOFBModeCipher(
-    this.forEncryption,
-    this.key,
-    this.iv,
-    this.sbyte,
-  );
+  /// Returns a converter that does what [encrypt] does with the [iv]. In a
+  /// stream, the keystream carries on from one chunk to the next, and each
+  /// input chunk gives one output chunk.
+  ///
+  /// The converter encrypts one message: a second use throws [StateError],
+  /// as encrypting two messages with one IV would reuse the keystream.
+  ///
+  /// Throws [ArgumentError] if the [iv] is not 16 bytes, and [StateError]
+  /// after [AES.dispose], and so does a stream that is still running when
+  /// it is called, at its next chunk.
+  Converter<List<int>, Uint8List> encryptor({required List<int> iv}) {
+    _aes._check();
+    final x = AESCFB._register(iv, sbyte);
+    return CipherConverter(
+      (message) => _convert(message, x),
+      (output) => _AESOFBSink(this, x, output),
+      once: 'IV',
+    );
+  }
 
-  @override
-  Uint8List convert(List<int> message) {
-    int i, j, pos;
-    int n = message.length;
+  /// Returns a converter that does what [decrypt] does with the [iv], in
+  /// the same way as [encryptor].
+  ///
+  /// The converter can be used again: each message starts from the [iv].
+  Converter<List<int>, Uint8List> decryptor({required List<int> iv}) {
+    _aes._check();
+    final x = AESCFB._register(iv, sbyte);
+    return CipherConverter(
+      (cipherText) => _convert(cipherText, Uint32List.fromList(x)),
+      (output) => _AESOFBSink(this, Uint32List.fromList(x), output),
+    );
+  }
 
-    final output = Uint8List(n);
-    final salt32 = Uint32List(4);
-    final block32 = Uint32List(4); // 128-bit
-    final iv32 = Uint32List.view(iv.buffer);
-    final key32 = Uint32List.view(key.buffer);
-    final salt = Uint8List.view(salt32.buffer);
-    final block = Uint8List.view(block32.buffer);
-    final xkey32 = AESCore.$expandEncryptionKey(key32);
-
-    salt32[0] = iv32[0];
-    salt32[1] = iv32[1];
-    salt32[2] = iv32[2];
-    salt32[3] = iv32[3];
-
-    pos = sbyte;
-    for (i = 0; i < n; ++i, ++pos) {
-      if (pos == sbyte) {
-        block32[0] = salt32[0];
-        block32[1] = salt32[1];
-        block32[2] = salt32[2];
-        block32[3] = salt32[3];
-        AESCore.$encryptLE(block32, xkey32);
-        for (j = sbyte; j < 16; ++j) {
-          salt[j - sbyte] = salt[j];
-        }
-        for (j = 0; j < sbyte; ++j) {
-          salt[j + 16 - sbyte] = block[j];
-        }
-        j = 16 - sbyte;
-        pos = 0;
-      }
-      output[i] = block[pos] ^ message[i];
-    }
-
+  Uint8List _convert(List<int> message, Uint32List x) {
+    final rk = _aes._encryption();
+    final output = toUint8List(message);
+    _run(rk, sbyte, x, output, sbyte);
     return output;
   }
 
-  @override
-  Stream<Uint8List> bind(Stream<List<int>> stream) async* {
-    int i, j, pos;
+  /// XORs the keystream into [output] in place, with segments of [s] bytes
+  /// and the round keys [rk], starting [k] bytes into the segment in use in
+  /// the state [x], made by [AESCFB._register], and returns how many bytes
+  /// of it are used then.
+  static int _run(
+    Uint32List rk,
+    int s,
+    Uint32List x,
+    Uint8List output,
+    int k,
+  ) {
+    int i, j, t;
+    final n = output.length;
 
-    final salt32 = Uint32List(4);
-    final block32 = Uint32List(4); // 128-bit
-    final iv32 = Uint32List.view(iv.buffer);
-    final key32 = Uint32List.view(key.buffer);
-    final salt = Uint8List.view(salt32.buffer);
-    final block = Uint8List.view(block32.buffer);
-    final xkey32 = AESCore.$expandEncryptionKey(key32);
-
-    salt32[0] = iv32[0];
-    salt32[1] = iv32[1];
-    salt32[2] = iv32[2];
-    salt32[3] = iv32[3];
-
-    pos = sbyte;
-    await for (final chunk in stream) {
-      if (chunk.isEmpty) {
-        continue;
-      }
-      final output = Uint8List(chunk.length);
-      for (i = 0; i < chunk.length; ++i, ++pos) {
-        if (pos == sbyte) {
-          block32[0] = salt32[0];
-          block32[1] = salt32[1];
-          block32[2] = salt32[2];
-          block32[3] = salt32[3];
-          AESCore.$encryptLE(block32, xkey32);
-          for (j = sbyte; j < 16; ++j) {
-            salt[j - sbyte] = salt[j];
-          }
-          for (j = 0; j < sbyte; ++j) {
-            salt[j + 16 - sbyte] = block[j];
-          }
-          pos = 0;
-        }
-        output[i] = block[pos] ^ chunk[i];
-      }
-      yield output;
+    // the rest of the segment in use
+    for (i = 0; k < s && i < n; ++i, ++k) {
+      output[i] ^= x[4 + (k >>> 2)] >>> ((k & 3) << 3);
     }
+
+    // whole segments a word at a time, when they are whole words and
+    // start at a word
+    if ((s & 3) == 0 && (i & 3) == 0) {
+      final m = s >>> 2;
+      final output32 = Uint32List.view(output.buffer, 0, n >>> 2);
+      for (j = i >>> 2; j + m <= output32.length; j += m) {
+        AESCFB._next(rk, s, x);
+        for (t = 0; t < m; ++t) {
+          output32[j + t] ^= x[4 + t];
+        }
+      }
+      i = j << 2;
+    }
+
+    // the bytes left
+    for (; i < n; ++i, ++k) {
+      if (k == s) {
+        AESCFB._next(rk, s, x);
+        k = 0;
+      }
+      output[i] ^= x[4 + (k >>> 2)] >>> ((k & 3) << 3);
+    }
+    return k;
   }
 }
 
-/// Provides encryption and decryption for AES cipher in OFB mode.
-final class AESInOFBMode extends StreamCipherPair with SaltedCipher {
-  @override
-  String get name => "AES/OFB/${Padding.none.name}";
+/// One message through [AESOFB.encryptor] or [AESOFB.decryptor] in chunks.
+final class _AESOFBSink extends CipherSink {
+  _AESOFBSink(this._mode, this._x, super.output) : _k = _mode.sbyte;
+
+  final AESOFB _mode;
+
+  /// The state, as [AESCFB._register] makes it.
+  final Uint32List _x;
+
+  /// The number of bytes used of the segment in use.
+  int _k;
 
   @override
-  final AESInOFBModeCipher encryptor;
-
-  @override
-  final AESInOFBModeCipher decryptor;
-
-  const AESInOFBMode._({
-    required this.encryptor,
-    required this.decryptor,
-  });
-
-  @override
-  Uint8List get iv => encryptor.iv;
-
-  /// Creates AES cipher in OFB mode.
-  ///
-  /// Parameters:
-  /// - [key] The key for encryption and decryption
-  /// - [iv] 128-bit random initialization vector or salt
-  /// - [sbyte] number of bytes between 1 and 16 (Default: 16)
-  factory AESInOFBMode(
-    List<int> key, {
-    List<int>? iv,
-    int sbyte = 16,
-  }) {
-    if (key.length != 16 && key.length != 24 && key.length != 32) {
-      throw StateError('Key must be 16, 24, or 32 bytes');
-    }
-    if (sbyte < 1 || sbyte > 16) {
-      throw StateError('sbyte must be between 1 and 16');
-    }
-    iv ??= randomBytes(16);
-    if (iv.length != 16) {
-      throw StateError('IV must be exactly 16-bytes');
-    }
-    final iv8 = toUint8List(iv);
-    final key8 = toUint8List(key);
-    return AESInOFBMode._(
-      encryptor: AESInOFBModeCipher(true, key8, iv8, sbyte),
-      decryptor: AESInOFBModeCipher(false, key8, iv8, sbyte),
-    );
+  Uint8List $process(List<int> chunk) {
+    final mode = _mode;
+    final rk = mode._aes._encryption();
+    final output = toUint8List(chunk);
+    _k = AESOFB._run(rk, mode.sbyte, _x, output, _k);
+    return output;
   }
 }

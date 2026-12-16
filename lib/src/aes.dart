@@ -2,16 +2,14 @@
 // All rights reserved. Check LICENSE file for details.
 
 import 'dart:convert' show Converter;
+import 'dart:math' show pow;
 import 'dart:typed_data';
 
 import 'package:hashlib/codecs.dart'
     show Charset, Codecs, asUint8List, fromNumber, readUint32, toUint8List;
 
 import 'algorithms/aes_modes/ccm.dart';
-import 'algorithms/aes_modes/cfb.dart';
-import 'algorithms/aes_modes/ctr.dart';
 import 'algorithms/aes_modes/gcm.dart';
-import 'algorithms/aes_modes/ofb.dart';
 import 'algorithms/padding.dart';
 import 'core/aes.dart';
 import 'core/cipher.dart'
@@ -27,8 +25,11 @@ import 'core/cipher.dart'
 import 'utils/wipe.dart';
 
 part 'algorithms/aes_modes/cbc.dart';
+part 'algorithms/aes_modes/cfb.dart';
+part 'algorithms/aes_modes/ctr.dart';
 part 'algorithms/aes_modes/ecb.dart';
 part 'algorithms/aes_modes/ige.dart';
+part 'algorithms/aes_modes/ofb.dart';
 part 'algorithms/aes_modes/pcbc.dart';
 part 'algorithms/aes_modes/xts.dart';
 
@@ -197,15 +198,15 @@ final class AES {
   /// encryption and decryption, making it efficient for high-performance
   /// applications.
   ///
+  /// The 16-byte IV, given to each call, holds the nonce followed by the
+  /// starting counter: its last [counterBits] bits, from 1 to 128, count the
+  /// blocks, and wrap around without touching the nonce. A message of more
+  /// than 2^[counterBits] blocks would repeat the keystream, so it is
+  /// refused.
+  ///
   /// This implementation follows the specification from [(NIST SP 800-38A) -
   /// Recommendation for Block Cipher Modes of Operation: Methods and
   /// Techniques][spec].
-  ///
-  /// Parameters:
-  /// - [iv] (initialization vector) is the random 16-byte salt. For CTR mode
-  ///   this is a combination of 64-bit Nonce and 64-bit Counter values in
-  ///   Big-Endian order.
-  /// - [counterBits] Number of bits to use for the counter (1-128)
   ///
   /// ```
   ///                         (Key)       PT1
@@ -219,9 +220,19 @@ final class AES {
   /// <Nonce, Counter+1> ---> [AES] ---> (XOR) ---> CT2
   /// ```
   ///
+  /// Throws [RangeError] if [counterBits] is not 1 to 128, and [StateError]
+  /// after [dispose].
+  ///
   /// [spec]: https://csrc.nist.gov/pubs/sp/800/38/a/final
-  AESInCTRMode ctr(List<int> iv, [int counterBits = 64]) =>
-      AESInCTRMode(_key(), iv, counterBits);
+  AESCTR ctr({int counterBits = 64}) {
+    _check();
+    if (counterBits < 1 || counterBits > 128) {
+      throw RangeError.range(counterBits, 1, 128, 'counterBits');
+    }
+    // exact as a double for every counterBits, on every platform
+    final limit = 16 * pow(2.0, counterBits).toDouble();
+    return AESCTR._(this, counterBits, limit);
+  }
 
   /// The CFB (Cipher Feedback) mode turns a block cipher into a
   /// self-synchronizing stream cipher. It uses the previous ciphertext block as
@@ -229,13 +240,12 @@ final class AES {
   /// the plaintext to produce ciphertext. CFB does not require a padding to the
   /// plaintext and can be used for error recovery.
   ///
+  /// The message goes in segments of [sbyte] bytes, from 1 to 16, and the
+  /// 16-byte IV is given to each call.
+  ///
   /// This implementation follows the specification from [(NIST SP 800-38A) -
   /// Recommendation for Block Cipher Modes of Operation: Methods and
   /// Techniques][spec].
-  ///
-  /// Parameters:
-  /// - [iv] (initialization vector) is the random 16-byte salt.
-  /// - [sbyte] number of bytes between 1 and 16 (Default: 16).
   ///
   /// ```
   ///          Key                 PT1 (s-bit)
@@ -251,38 +261,38 @@ final class AES {
   ///              ---> [AES] --[>>(16-s)]--> (XOR) --> CT2 (s-bit)
   /// ```
   ///
+  /// Throws [RangeError] if [sbyte] is not 1 to 16, and [StateError] after
+  /// [dispose].
+  ///
   /// [spec]: https://csrc.nist.gov/pubs/sp/800/38/a/final
-  AESInCFBMode cfb(
-    List<int> iv, [
-    int sbyte = 16,
-  ]) =>
-      AESInCFBMode(
-        _key(),
-        iv: iv,
-        sbyte: sbyte,
-      );
+  AESCFB cfb({int sbyte = 16}) {
+    _check();
+    if (sbyte < 1 || sbyte > 16) {
+      throw RangeError.range(sbyte, 1, 16, 'sbyte');
+    }
+    return AESCFB._(this, sbyte);
+  }
 
-  /// Variant of [cfb] with s = 8
-  AESInCFBMode cfb8(List<int> iv) => cfb(iv, 1);
+  /// [cfb] with 8-bit segments.
+  AESCFB cfb8() => cfb(sbyte: 1);
 
-  /// Variant of [cfb] with s = 64
-  AESInCFBMode cfb64(List<int> iv) => cfb(iv, 8);
+  /// [cfb] with 64-bit segments.
+  AESCFB cfb64() => cfb(sbyte: 8);
 
-  /// Variant of [cfb] with s = 128
-  AESInCFBMode cfb128(List<int> iv) => cfb(iv, 16);
+  /// [cfb] with 128-bit segments.
+  AESCFB cfb128() => cfb(sbyte: 16);
 
   /// The Output Feedback (OFB) mode operates similarly to CFB but generates the
   /// keystream independently of both plaintext and ciphertext. This makes OFB
   /// immune to transmission errors but requires careful management of the IV to
   /// avoid security issues.
   ///
+  /// The keystream comes in segments of [sbyte] bytes, from 1 to 16, and the
+  /// 16-byte IV is given to each call.
+  ///
   /// This implementation follows the specification from [(NIST SP 800-38A) -
   /// Recommendation for Block Cipher Modes of Operation: Methods and
   /// Techniques][spec].
-  ///
-  /// Parameters:
-  /// - [iv] (initialization vector) is the random 16-byte salt.
-  /// - [sbyte] number of bytes between 1 and 16 (Default: 16).
   ///
   /// ```
   ///         (Key)          PT1
@@ -297,25 +307,26 @@ final class AES {
   ///    ---> [AES] ------> (XOR) ---> CT2
   /// ```
   ///
+  /// Throws [RangeError] if [sbyte] is not 1 to 16, and [StateError] after
+  /// [dispose].
+  ///
   /// [spec]: https://csrc.nist.gov/pubs/sp/800/38/a/final
-  AESInOFBMode ofb(
-    List<int> iv, [
-    int sbyte = 16,
-  ]) =>
-      AESInOFBMode(
-        _key(),
-        iv: iv,
-        sbyte: sbyte,
-      );
+  AESOFB ofb({int sbyte = 16}) {
+    _check();
+    if (sbyte < 1 || sbyte > 16) {
+      throw RangeError.range(sbyte, 1, 16, 'sbyte');
+    }
+    return AESOFB._(this, sbyte);
+  }
 
-  /// Variant of [ofb] with s = 8
-  AESInOFBMode ofb8(List<int> iv) => ofb(iv, 1);
+  /// [ofb] with 8-bit segments.
+  AESOFB ofb8() => ofb(sbyte: 1);
 
-  /// Variant of [ofb] with s = 64
-  AESInOFBMode ofb64(List<int> iv) => ofb(iv, 8);
+  /// [ofb] with 64-bit segments.
+  AESOFB ofb64() => ofb(sbyte: 8);
 
-  /// Variant of [ofb] with s = 128
-  AESInOFBMode ofb128(List<int> iv) => ofb(iv, 16);
+  /// [ofb] with 128-bit segments.
+  AESOFB ofb128() => ofb(sbyte: 16);
 
   /// The Propagating Cipher Block Chaining (PCBC) mode is a variant of CBC that
   /// propagates changes to both the plaintext and the ciphertext, making it
@@ -476,8 +487,8 @@ final class AES {
   /// on a mode or converter made from it, throws a [StateError], and so does
   /// a stream that is still running, at its next chunk.
   ///
-  /// A CTR, CFB, OFB, GCM or CCM mode made before keeps its own copy of the
-  /// key, and keeps working.
+  /// A GCM or CCM mode made before keeps its own copy of the key, and keeps
+  /// working.
   void dispose() {
     wipe(_enc);
     wipe(_dec);

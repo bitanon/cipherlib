@@ -214,6 +214,7 @@ final out = bytes
 | 0.9                                                                 | 0.10                                                                         |
 | ------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
 | a wrong key, IV or tag size in AES, Blowfish or Twofish throws `StateError` | throws `ArgumentError` naming the parameter, as the stream ciphers already did |
+| a CTR `counterBits` or an AES CFB or OFB `sbyte` out of range throws `StateError` | throws `RangeError` naming it                                      |
 | a failed tag throws `StateError('Message authentication check failed')` or `StateError('Message authenticity check failed')` | throws `AuthenticationException` |
 | authenticated input shorter than the tag throws `StateError('Invalid message size')` | throws `AuthenticationException`                                  |
 | a GCM tag of 1 to 16 bytes                                          | 12 to 16 bytes                                                               |
@@ -260,8 +261,9 @@ With the same key, nonce or IV and options, 0.10 decrypts what 0.9
 encrypted with:
 
 - every AES, Blowfish and Twofish mode, except XTS with a 48-byte key, a
-  key with two equal halves or a data unit over 16 MiB, and Blowfish with
-  a key under 4 bytes;
+  key with two equal halves or a data unit over 16 MiB, Blowfish with a
+  key under 4 bytes, and CTR with a message over 2^counterBits blocks,
+  whose counter wrapped;
 - AES-GCM with a tag of 12 to 16 bytes, and AES-CCM;
 - ChaCha20-Poly1305 with a 32-byte key and a 12-byte nonce, and
   XChaCha20-Poly1305 with a 32-byte key and a 24-byte nonce, when you gave

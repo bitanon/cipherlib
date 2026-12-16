@@ -47,6 +47,9 @@ void main() {
   final aesCbc = aes.cbc(padding: Padding.none);
   final aesPcbc = aes.pcbc(padding: Padding.none);
   final aesIge = aes.ige(padding: Padding.none);
+  final aesCtr = aes.ctr();
+  final aesCfb8 = aes.cfb8();
+  final aesOfb8 = aes.ofb8();
   final xts = AES.xts(key32);
 
   final blowfish = Blowfish(key16);
@@ -73,7 +76,10 @@ void main() {
       (m) => aesIge.encrypt(m, iv: iv32),
       (c) => aesIge.decrypt(c, iv: iv32),
     ),
-    'AES/CTR': Mode.pair(AES(key16).ctr(iv16)),
+    'AES/CTR': Mode(
+      (m) => aesCtr.encrypt(m, iv: iv16),
+      (c) => aesCtr.decrypt(c, iv: iv16),
+    ),
     'AES/XTS': Mode(
       (m) => xts.encrypt(m, tweak: iv16),
       (c) => xts.decrypt(c, tweak: iv16),
@@ -192,9 +198,24 @@ void main() {
       () => aesIgePadded.encryptor(iv: iv32),
       () => aesIgePadded.decryptor(iv: iv32),
     ),
-    'AES/CTR': Mode.pair(AES(key16).ctr(iv16)),
-    'AES/CFB8': Mode.pair(AES(key16).cfb8(iv16)),
-    'AES/OFB8': Mode.pair(AES(key16).ofb8(iv16)),
+    'AES/CTR': Mode(
+      (m) => aesCtr.encrypt(m, iv: iv16),
+      (c) => aesCtr.decrypt(c, iv: iv16),
+      () => aesCtr.encryptor(iv: iv16),
+      () => aesCtr.decryptor(iv: iv16),
+    ),
+    'AES/CFB8': Mode(
+      (m) => aesCfb8.encrypt(m, iv: iv16),
+      (c) => aesCfb8.decrypt(c, iv: iv16),
+      () => aesCfb8.encryptor(iv: iv16),
+      () => aesCfb8.decryptor(iv: iv16),
+    ),
+    'AES/OFB8': Mode(
+      (m) => aesOfb8.encrypt(m, iv: iv16),
+      (c) => aesOfb8.decrypt(c, iv: iv16),
+      () => aesOfb8.encryptor(iv: iv16),
+      () => aesOfb8.decryptor(iv: iv16),
+    ),
     'AES/XTS': Mode(
       (m) => xts.encrypt(m, tweak: iv16),
       (c) => xts.decrypt(c, tweak: iv16),
@@ -254,6 +275,9 @@ void main() {
       'AES/CBC': (k, iv) => AES(k).cbc().encrypt(message, iv: iv),
       'AES/PCBC': (k, iv) => AES(k).pcbc().encrypt(message, iv: iv),
       'AES/IGE': (k, iv) => AES(k).ige().encrypt(message, iv: [...iv, ...iv]),
+      'AES/CTR': (k, iv) => AES(k).ctr().encrypt(message, iv: iv),
+      'AES/CFB': (k, iv) => AES(k).cfb(sbyte: 3).encrypt(message, iv: iv),
+      'AES/OFB': (k, iv) => AES(k).ofb(sbyte: 3).encrypt(message, iv: iv),
       'AES/XTS': (k, iv) => AES.xts([...k, ...k.reversed]).encrypt(
             message,
             tweak: iv,

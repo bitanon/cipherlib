@@ -24,9 +24,9 @@ class CipherlibBenchmark extends SyncBenchmark {
 
   @override
   Object? run() {
-    final aes = AES(key).ofb64(iv);
-    final encrypted = aes.encrypt(input);
-    return aes.decrypt(encrypted);
+    final ofb = AES(key).ofb64();
+    final encrypted = ofb.encrypt(input, iv: iv);
+    return ofb.decrypt(encrypted, iv: iv);
   }
 }
 

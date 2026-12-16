@@ -65,6 +65,30 @@ final streams = <String, List<Benchmark> Function(int size)>{
       StreamBenchmark(() => AES(key).cbc().encryptor(iv: iv), size),
     ];
   },
+  "AES-128 / CTR": (size) {
+    final key = Uint8List.fromList(List.filled(16, 0x9f));
+    final iv = Uint8List.fromList(List.filled(16, 0x87));
+    return [
+      OneShotBenchmark((m) => AES(key).ctr().encrypt(m, iv: iv), size),
+      StreamBenchmark(() => AES(key).ctr().encryptor(iv: iv), size),
+    ];
+  },
+  "AES-128 / CFB-64": (size) {
+    final key = Uint8List.fromList(List.filled(16, 0x9f));
+    final iv = Uint8List.fromList(List.filled(16, 0x87));
+    return [
+      OneShotBenchmark((m) => AES(key).cfb64().encrypt(m, iv: iv), size),
+      StreamBenchmark(() => AES(key).cfb64().encryptor(iv: iv), size),
+    ];
+  },
+  "AES-128 / OFB-64": (size) {
+    final key = Uint8List.fromList(List.filled(16, 0x9f));
+    final iv = Uint8List.fromList(List.filled(16, 0x87));
+    return [
+      OneShotBenchmark((m) => AES(key).ofb64().encrypt(m, iv: iv), size),
+      StreamBenchmark(() => AES(key).ofb64().encryptor(iv: iv), size),
+    ];
+  },
   "AES-128 / XTS": (size) {
     final key = Uint8List.fromList(List.generate(32, (i) => 0x9f ^ i));
     final iv = Uint8List.fromList(List.filled(16, 0x87));

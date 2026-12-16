@@ -416,7 +416,7 @@ void main() {
       for (int j = 16; j < 300; j += 16) {
         var text = randomBytes(j);
         var iv = randomBytes(16);
-        var result = my.AES(key).cfb64(iv).encrypt(text);
+        var result = my.AES(key).cfb64().encrypt(text, iv: iv);
         var instance = pc.BlockCipher('AES/CFB-64');
         instance.init(true, pc.ParametersWithIV(pc.KeyParameter(key), iv));
         var out = Uint8List(j);
@@ -431,7 +431,7 @@ void main() {
       for (int j = 16; j < 300; j += 16) {
         var text = randomBytes(j);
         var iv = randomBytes(16);
-        var result = my.AES(key).cfb64(iv).encrypt(text);
+        var result = my.AES(key).cfb64().encrypt(text, iv: iv);
         var instance = pc.BlockCipher('AES/CFB-64');
         instance.init(true, pc.ParametersWithIV(pc.KeyParameter(key), iv));
         var out = Uint8List(j);
@@ -446,7 +446,7 @@ void main() {
       for (int j = 16; j < 300; j += 16) {
         var text = randomBytes(j);
         var iv = randomBytes(16);
-        var result = my.AES(key).cfb64(iv).encrypt(text);
+        var result = my.AES(key).cfb64().encrypt(text, iv: iv);
         var instance = pc.BlockCipher('AES/CFB-64');
         instance.init(true, pc.ParametersWithIV(pc.KeyParameter(key), iv));
         var out = Uint8List(j);
@@ -463,7 +463,7 @@ void main() {
         for (int j = 16; j < 300; j += 16) {
           var text = randomBytes(j);
           var iv = randomBytes(16);
-          var result = my.AES(key).ofb64(iv).encrypt(text);
+          var result = my.AES(key).ofb64().encrypt(text, iv: iv);
           var instance = pc.BlockCipher('AES/OFB-64');
           instance.init(true, pc.ParametersWithIV(pc.KeyParameter(key), iv));
           var out = Uint8List(j);
@@ -478,7 +478,7 @@ void main() {
         for (int j = 16; j < 300; j += 16) {
           var text = randomBytes(j);
           var iv = randomBytes(16);
-          var result = my.AES(key).ofb64(iv).encrypt(text);
+          var result = my.AES(key).ofb64().encrypt(text, iv: iv);
           var instance = pc.BlockCipher('AES/OFB-64');
           instance.init(true, pc.ParametersWithIV(pc.KeyParameter(key), iv));
           var out = Uint8List(j);
@@ -493,7 +493,7 @@ void main() {
         for (int j = 16; j < 300; j += 16) {
           var text = randomBytes(j);
           var iv = randomBytes(16);
-          var result = my.AES(key).ofb64(iv).encrypt(text);
+          var result = my.AES(key).ofb64().encrypt(text, iv: iv);
           var instance = pc.BlockCipher('AES/OFB-64');
           instance.init(true, pc.ParametersWithIV(pc.KeyParameter(key), iv));
           var out = Uint8List(j);

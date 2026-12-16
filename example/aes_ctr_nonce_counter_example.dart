@@ -8,14 +8,12 @@ void main() {
   final counter = Nonce64.int64(1);
   final plain = toUtf8('Chunk #1');
 
-  final ctr = AESInCTRMode.iv(
-    key,
-    nonce: nonce,
-    counter: counter,
-  );
+  // The IV holds the nonce, then the counter, each big-endian.
+  final iv = [...nonce.reverse().bytes, ...counter.reverse().bytes];
+  final ctr = AES(key).ctr();
 
-  final cipher = ctr.encrypt(plain);
-  final opened = ctr.decrypt(cipher);
+  final cipher = ctr.encrypt(plain, iv: iv);
+  final opened = ctr.decrypt(cipher, iv: iv);
 
   print('AES-CTR with explicit nonce/counter');
   print('key     : ${toHex(key)}');
