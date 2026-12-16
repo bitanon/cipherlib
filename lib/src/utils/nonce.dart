@@ -7,7 +7,7 @@ import 'package:hashlib/codecs.dart'
     show ByteCollector, fromHex, fromNumber, writeUint64;
 import 'package:hashlib/random.dart' show randomBytes;
 
-import '../core/cipher.dart' show validateLength;
+import '../core/checks.dart' show validateLength;
 
 @pragma('vm:prefer-inline')
 Uint8List _copyBytes(int size, List<int> data) {

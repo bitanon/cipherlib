@@ -12,16 +12,10 @@ import 'algorithms/aes_modes/ccm.dart';
 import 'algorithms/aes_modes/gcm.dart';
 import 'algorithms/padding.dart';
 import 'core/aes.dart';
-import 'core/cipher.dart'
-    show
-        BlockDecryptSink,
-        BlockEncryptSink,
-        CipherConverter,
-        CipherSink,
-        disposedError,
-        inputSizeError,
-        lengthError,
-        padMessage;
+import 'core/block_modes.dart'
+    show BlockDecryptSink, BlockEncryptSink, inputSizeError, padMessage;
+import 'core/checks.dart' show disposedError, lengthError;
+import 'core/converter.dart' show CipherConverter, CipherSink;
 import 'utils/wipe.dart';
 
 part 'algorithms/aes_modes/cbc.dart';

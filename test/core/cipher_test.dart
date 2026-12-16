@@ -3,11 +3,12 @@
 
 // ignore_for_file: always_declare_return_types
 
-import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:cipherlib/cipherlib.dart';
-import 'package:cipherlib/src/core/cipher.dart' show CipherSink, disposedError;
+import 'package:cipherlib/codecs.dart' show Codecs;
+import 'package:cipherlib/src/core/checks.dart' show disposedError;
+import 'package:cipherlib/src/core/converter.dart' show CipherSink;
 import 'package:test/test.dart';
 
 import '../utils.dart';
@@ -218,14 +219,14 @@ void main() {
     test('encryptString method with encoding should encrypt string correctly',
         () {
       final message = 'abc';
-      final encrypted = cipher.encryptString(message, utf8);
+      final encrypted = cipher.encryptString(message, Codecs.utf8);
       expect(encrypted, [98, 99, 100]); // 'bcd'
     });
 
     test('decryptString method with encoding should decrypt string correctly',
         () {
       final message = 'abc';
-      final decrypted = cipher.decryptString(message, utf8);
+      final decrypted = cipher.decryptString(message, Codecs.utf8);
       expect(decrypted, [98, 99, 100]); // 'bcd'
     });
   });

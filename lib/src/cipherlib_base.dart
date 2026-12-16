@@ -10,6 +10,7 @@ export 'algorithms/padding.dart' show Padding;
 export 'blowfish.dart' show Blowfish, BlowfishCBC, BlowfishCTR, BlowfishECB;
 export 'chacha20.dart';
 export 'chacha20_poly1305.dart';
+export 'core/aead.dart' show AEAD, AuthenticationException;
 export 'core/cipher.dart'
     show
         Cipher,

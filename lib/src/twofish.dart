@@ -8,16 +8,10 @@ import 'dart:typed_data';
 import 'package:hashlib/codecs.dart' show Charset, Codecs, toUint8List;
 
 import 'algorithms/padding.dart';
-import 'core/cipher.dart'
-    show
-        BlockDecryptSink,
-        BlockEncryptSink,
-        CipherConverter,
-        CipherSink,
-        disposedError,
-        inputSizeError,
-        padMessage,
-        validateLength;
+import 'core/block_modes.dart'
+    show BlockDecryptSink, BlockEncryptSink, inputSizeError, padMessage;
+import 'core/checks.dart' show disposedError, validateLength;
+import 'core/converter.dart' show CipherConverter, CipherSink;
 import 'utils/wipe.dart';
 
 part 'algorithms/twofish_modes/cbc.dart';

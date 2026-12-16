@@ -5,7 +5,7 @@ import 'dart:typed_data';
 
 import 'package:cipherlib/cipherlib.dart';
 import 'package:cipherlib/codecs.dart' show toUint8List;
-import 'package:cipherlib/src/core/cipher.dart' show validateLength;
+import 'package:cipherlib/src/core/checks.dart' show validateLength;
 import 'package:test/test.dart';
 
 import '../utils.dart';

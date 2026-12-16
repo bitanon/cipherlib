@@ -84,6 +84,11 @@ the wrong length are rejected. Bump to hashlib `^4.2.3`.
     where 0.9 cut each UTF-16 code unit to 8 bits. `decryptString` takes the ciphertext bytes and returns the
     text. Text that 0.9 encrypted from Latin-1 characters decrypts with
     `encoding: Codecs.latin1`.
+  - AES GCM and CCM `encryptString` and `decryptString`, and those of a
+    `CipherPair` subclass, take a convertlib `Charset` instead of a
+    `dart:convert` `Encoding`: `gcm.encryptString(text, utf8)` ->
+    `gcm.encryptString(text, Codecs.utf8)`. With no `Charset`, each UTF-16
+    code unit is still one byte.
   - Removed from AES, Blowfish and Twofish: the `noPadding`, `byte`,
     `ansi` and `pkcs7` constructors (pass `padding:` to the mode), the
     `key` and `padding` fields, the random IV of a mode made without one,

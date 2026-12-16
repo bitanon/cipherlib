@@ -4,7 +4,8 @@
 import 'dart:convert' show Converter;
 import 'dart:typed_data';
 
-import 'core/cipher.dart' show CipherSink, disposedError;
+import 'core/checks.dart' show disposedError;
+import 'core/converter.dart' show CipherSink;
 import 'utils/wipe.dart';
 
 part 'algorithms/xor.dart';
