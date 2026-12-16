@@ -502,6 +502,8 @@ the wrong length are rejected. Bump to hashlib `^4.2.3`.
     open under two keys; that a GCM nonce under 12 bytes is too short to
     pick at random; and that a CCM tag of 4 bytes is guessed once in about
     4 billion tries.
+  - SECURITY.md lists the supported versions: security fixes go to the
+    latest minor line only, so 0.9.x and older get none.
 - 📦 **Dependencies**
   - Bump `hashlib` to `^4.2.3`, which needs convertlib `^4.4.2`. Its
     re-exports (`hashlib.dart`, `codecs.dart`, `random.dart`) carry its

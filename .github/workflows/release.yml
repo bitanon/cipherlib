@@ -116,14 +116,20 @@ jobs:
           PREV_TAG=$(git tag --sort=-v:refname | grep '^v[0-9]' | grep -A1 "^v$CUR_TAG" | tail -n1)
           echo -e "\n**Full Changelog**: https://github.com/bitanon/cipherlib/compare/${PREV_TAG}...v${CUR_TAG}" >> RELEASE_NOTES.md
 
+      # GitHub's own CLI, so no third-party action holds the token that can
+      # write releases. A rerun updates the release it made before.
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@v3
-        with:
-          tag_name: ${{ github.ref_name }}
-          name: Version ${{ env.VERSION }}
-          body_path: RELEASE_NOTES.md
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            gh release edit "$GITHUB_REF_NAME" --title "Version $VERSION" \
+              --notes-file RELEASE_NOTES.md
+          else
+            gh release create "$GITHUB_REF_NAME" --verify-tag \
+              --title "Version $VERSION" --notes-file RELEASE_NOTES.md
+          fi
 
   # Starts a bitanon.dev build, so the release shows on the site within
   # minutes. Without the SITE_DISPATCH_TOKEN secret it only warns, and the

@@ -2,7 +2,12 @@
 
 ## Supported versions
 
-Security fixes are published in new releases on [pub.dev](https://pub.dev/packages/cipherlib). We recommend using the latest release compatible with your Dart SDK. Older major or minor lines may not receive backports; ask in a report if you need a fix on a specific version line.
+| Version         | Security fixes |
+| --------------- | -------------- |
+| 0.10.x          | Yes            |
+| 0.9.x and older | No             |
+
+Security fixes are published in new releases of the latest minor line on [pub.dev](https://pub.dev/packages/cipherlib). Older lines receive no backports: 0.9.x and older have flaws that 0.10.0 fixes, listed in the [CHANGELOG](CHANGELOG.md), so upgrade with the [migration guide](guides/migrating-to-0.10.md).
 
 ## Reporting a vulnerability
 

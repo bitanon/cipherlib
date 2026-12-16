@@ -9,8 +9,11 @@ add only what it cannot know, and win where the two disagree.
 
 Callers encrypt with keys they hold. The attacker sees and changes
 ciphertexts, tags and nonces, picks what a caller decrypts, sees error
-text and timing, and gains when a caller keeps every default. Scope:
-SECURITY.md.
+text and timing, and gains when a caller keeps every default. The attacker
+may also read the process memory after the fact, through a crash dump, a
+swap or hibernation file, or a memory-disclosure bug, so a key, keystream,
+one-time key, tag or plaintext copy that a call or a stream leaves
+unzeroed rates Medium. Scope: SECURITY.md.
 
 ## Surfaces
 
@@ -48,7 +51,11 @@ The guides state each one (`guides/nonces-and-limits.md`,
   promises no constant time.
 - **Memory.** The garbage collector may leave copies, and an object never
   disposed keeps its key. `sealString`, `encryptString`, `openString` and
-  `decryptString` do not zero the bytes they encode or decode.
+  `decryptString` do not zero the bytes they encode or decode. The padded
+  modes leave one more copy of the message: a `List<int>` copied before
+  padding, and the decrypted blocks before unpadding. A sink from
+  `startChunkedConversion` that is never closed, or one inside a `fuse`d
+  converter, keeps its state until it is closed.
 - **Stream output.** `unverifiedDecryptor` releases plaintext before the
   tag is checked and ends with an `AuthenticationException`; none of its
   output is usable before a clean end. `opener` releases each chunk only
@@ -63,7 +70,15 @@ The guides state each one (`guides/nonces-and-limits.md`,
   GHASH, the ChaCha and Salsa rounds and keystreams, XOR, the ML-KEM core,
   `wipe`) corrupt memory on a bad index instead of throwing, and only in
   AOT code. Check each against the proof in its
-  comment, and run its tests with `dart test -p vm -c exe`.
+  comment, and run its tests with `dart test -p vm -c exe`. The pragma also
+  drops the checks on a caller's `List<int>` once the compiler resolves its
+  class, and stays in effect where the function is inlined into a caller:
+  a proof must hold for every list a caller can pass, and for every caller.
+- On JavaScript, lengths and offsets of 2^32 or more lose their high bits
+  in `>>>`, `&` and `<<`, and at -O4 a read past a typed list gives
+  `undefined` and a write is lost. Every call and stream chunk checks
+  `checkWebLength` (`core/checks.dart`) before any read: a new entry point
+  needs it too, and a test in `test/regression/web_length_test.dart`.
 - A keystream, counter or tag finding needs a known answer from a
   reference (`.claude/testing-notes.md`).
 - A hash, MAC, KDF or random flaw belongs to hashlib, a codec flaw to
