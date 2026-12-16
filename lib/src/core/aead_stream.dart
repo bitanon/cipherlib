@@ -7,9 +7,9 @@ part of 'aead_core.dart';
 // [AEADCore.sealer] writes and [AEADCore.opener] reads:
 //
 // - a random 16-byte salt;
-// - then the message in chunks of 64 KiB, the last one shorter, and empty
-//   only when the whole message is. Each chunk is sealed as the cipher's
-//   `encrypt` lays it out, with a 16-byte tag, under:
+// - then the message in chunks of 64 KiB, the last one 64 KiB or shorter,
+//   and empty only when the whole message is. Each chunk is sealed as the
+//   cipher's `encrypt` lays it out, with a 16-byte tag, under:
 //   - the stream key: HKDF-SHA256 of the cipher's key, with the salt and
 //     the info `cipherlib/stream/v1/` and [AEADCore.streamName], as long as
 //     the cipher's key;

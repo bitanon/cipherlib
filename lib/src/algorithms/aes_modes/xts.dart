@@ -22,6 +22,8 @@ part of '../../aes.dart';
 /// Cryptographic Protection of Data on Block-Oriented Storage Devices][spec].
 ///
 /// [spec]: https://ieeexplore.ieee.org/document/8637988
+///
+/// {@category Block ciphers}
 final class AESXTS {
   const AESXTS._(this._data, this._tweak);
 
@@ -169,7 +171,7 @@ final class AESXTS {
 
   @pragma('vm:never-inline')
   static Never _tweakOrSector() =>
-      throw ArgumentError('Pass a tweak or a sector, not both');
+      throw ArgumentError('Pass either a tweak or a sector');
 
   @pragma('vm:never-inline')
   static Never _tooShort() =>

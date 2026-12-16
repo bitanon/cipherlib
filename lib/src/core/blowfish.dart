@@ -40,7 +40,7 @@ abstract class _BlowfishCore {
           s[530 + ((x >>> 8) & 0xFF)]) +
       s[786 + (x & 0xFF)];
 
-  /// Expands the [key] of 1 to 56 bytes, each element taken as its low 8
+  /// Expands the [key] of 4 to 56 bytes, each element taken as its low 8
   /// bits, into the cipher state of 1042 words, the 18 P-box entries
   /// followed by the 4 x 256 S-box entries, and one more word for [flag].
   static Uint32List expandKey(List<int> key) {

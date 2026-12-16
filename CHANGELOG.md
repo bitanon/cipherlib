@@ -54,7 +54,7 @@ the wrong length are rejected. Bump to hashlib `^4.2.3`.
     `AES.xts(key).encrypt(unit, sector: n)`. `AES(key)` takes only 16, 24
     or 32 bytes, so it no longer takes a 64-byte XTS key. Passing both a
     tweak and a sector, or neither, throws
-    `Invalid argument(s): Pass a tweak or a sector, not both`. The mode is
+    `Invalid argument(s): Pass either a tweak or a sector`. The mode is
     `AESXTS`; its `encryptor()` and `decryptor()` converters can be reused,
     each conversion one data unit, and `dispose()` zeroes both keys.
   - AES-XTS refuses a data unit longer than 2^20 blocks (16 MiB), the
@@ -446,6 +446,22 @@ the wrong length are rejected. Bump to hashlib `^4.2.3`.
   - Add [guides/migrating-to-0.10.md](guides/migrating-to-0.10.md), which
     maps every 0.9 call to its 0.10 form and lists which 0.9 data still
     decrypts.
+  - New guides in `guides/`, from beginner to contributor: getting
+    started, choosing a cipher, authenticated encryption, large data and
+    files, block cipher modes, stream ciphers, key encapsulation, nonces
+    and limits, secrets in memory, the stream format, performance and
+    platforms, architecture, contributing, testing, benchmarking and a
+    vocabulary.
+  - The API reference groups every symbol in four categories, each with
+    its guide as its page: authenticated encryption, block ciphers, stream
+    ciphers and key encapsulation.
+  - The README shows the output of a new `example/showcase_example.dart`
+    and links the guides. pub.dev shows that output and an excerpt of the
+    benchmark tables as screenshots.
+  - The README and `example/cipherlib_example.dart` recommend
+    XChaCha20-Poly1305 to start with, as the guides do: its random 24-byte
+    nonces are safe for any practical number of messages under one key.
+    AES-256-GCM moves to the recipes, for where AES is required.
 - 📦 **Dependencies**
   - Bump `hashlib` to `^4.2.3`, which needs convertlib `^4.4.2`. Its
     re-exports (`hashlib.dart`, `codecs.dart`, `random.dart`) carry its

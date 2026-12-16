@@ -7,6 +7,8 @@ part of '../../twofish.dart';
 /// encrypted alone, with the [padding] on the last one.
 ///
 /// **Not Recommended: It is vulnerable to pattern analysis.**
+///
+/// {@category Block ciphers}
 final class TwofishECB {
   const TwofishECB._(this._w, this.padding);
 

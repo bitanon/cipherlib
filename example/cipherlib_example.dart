@@ -13,9 +13,9 @@ import 'package:cipherlib/random.dart';
 
 void main() {
   mlkemExample();
+  xchacha20Poly1305Example();
   aesGcmExample();
   chacha20Poly1305Example();
-  xchacha20Poly1305Example();
   tamperedMessageExample();
 }
 
@@ -38,10 +38,10 @@ void mlkemExample() {
 }
 
 // AES-256-GCM via the object API: the AES object holds the key, and seal
-// draws a fresh nonce for every message. A solid default for most
-// applications.
+// draws a fresh nonce for every message. The choice where a standard or the
+// other side requires AES.
 void aesGcmExample() {
-  print('----- AES-256-GCM (recommended for most apps) -----');
+  print('----- AES-256-GCM (where AES is required) -----');
   final text = 'A practical message payload';
   final key = randomBytes(32); // 256-bit key
   final aad = toUtf8('request-id=42'); // authenticated, but not encrypted
@@ -93,9 +93,9 @@ void chacha20Poly1305Example() {
 
 // XChaCha20-Poly1305 takes a 24-byte nonce, large enough to choose at random
 // for every message: sealString draws one and puts it in front of the
-// ciphertext and the tag.
+// ciphertext and the tag. The cipher to start with.
 void xchacha20Poly1305Example() {
-  print('----- XChaCha20-Poly1305 (extended nonce) -----');
+  print('----- XChaCha20-Poly1305 (recommended for most apps) -----');
   final text = 'Hide me!';
   final key = randomBytes(32);
   final aad = toUtf8('demo-aad');

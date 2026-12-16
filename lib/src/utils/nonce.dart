@@ -39,6 +39,8 @@ abstract class _NonceBase extends ByteCollector {
 }
 
 /// Random initialization vector builder.
+///
+/// {@category Stream ciphers}
 final class Nonce extends _NonceBase {
   const Nonce._(this.bytes);
 
@@ -109,6 +111,8 @@ final class Nonce extends _NonceBase {
 }
 
 /// The 64-bit initialization vector builder.
+///
+/// {@category Stream ciphers}
 final class Nonce64 extends Nonce {
   const Nonce64._(super.bytes) : super._();
 
@@ -171,6 +175,8 @@ final class Nonce64 extends Nonce {
 }
 
 /// The 128-bit initialization vector builder.
+///
+/// {@category Stream ciphers}
 final class Nonce128 extends Nonce {
   const Nonce128._(super.bytes) : super._();
 

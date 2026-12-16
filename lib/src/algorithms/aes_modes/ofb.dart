@@ -12,6 +12,8 @@ part of '../../aes.dart';
 /// Every call takes the 16-byte IV, the first content of the register.
 /// Never use one IV for two messages: the same keystream would encrypt
 /// both.
+///
+/// {@category Block ciphers}
 final class AESOFB {
   const AESOFB._(this._aes, this.sbyte);
 

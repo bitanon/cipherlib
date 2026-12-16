@@ -27,6 +27,8 @@ part of '../../aes.dart';
 /// [RFC 3610 - Counter with CBC-MAC (CCM)][spec].
 ///
 /// [spec]: https://datatracker.ietf.org/doc/html/rfc3610
+///
+/// {@category Authenticated encryption}
 final class AESCCM implements AEAD {
   const AESCCM._(this._box);
 

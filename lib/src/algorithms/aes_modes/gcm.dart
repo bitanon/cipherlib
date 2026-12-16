@@ -45,6 +45,8 @@ const List<int> _rem4bit = <int>[
 /// (GCM) and GMAC][spec].
 ///
 /// [spec]: https://csrc.nist.gov/pubs/sp/800/38/d/final
+///
+/// {@category Authenticated encryption}
 final class AESGCM implements AEAD {
   const AESGCM._(this._box);
 

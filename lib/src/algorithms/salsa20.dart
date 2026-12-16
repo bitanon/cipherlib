@@ -29,6 +29,8 @@ const int _mask32 = 0xFFFFFFFF;
 /// This implementation is based on the [Snuffle 2005 specification][spec].
 ///
 /// [spec]: https://cr.yp.to/snuffle/spec.pdf
+///
+/// {@category Stream ciphers}
 final class Salsa20 {
   const Salsa20._(this._state);
 

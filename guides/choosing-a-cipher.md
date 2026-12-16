@@ -1,0 +1,139 @@
+# Choosing a cipher
+
+cipherlib has authenticated ciphers, raw stream ciphers, block cipher
+modes, XOR and a key encapsulation. Most programs need only an
+authenticated cipher. Start from what you want to do:
+
+| You want to                                          | Use                                   | Guide                                                   |
+| ---------------------------------------------------- | ------------------------------------- | ------------------------------------------------------- |
+| Encrypt messages or records of your own              | `XChaCha20Poly1305`                   | [Authenticated encryption](authenticated-encryption.md) |
+| Encrypt where a standard or the other side needs AES | `AES(key).gcm()`                      | [Authenticated encryption](authenticated-encryption.md) |
+| Encrypt under nonces that might repeat               | `AES(key).gcmSiv()`                   | [Authenticated encryption](authenticated-encryption.md) |
+| Encrypt a file or a stream larger than memory        | `sealer` and `opener` of one of these | [Large data and files](large-data.md)                   |
+| Follow RFC 8439, as TLS and WireGuard do             | `ChaCha20Poly1305`                    | [Authenticated encryption](authenticated-encryption.md) |
+| Follow a protocol that names AES-CCM                 | `AES(key).ccm()`                      | [Authenticated encryption](authenticated-encryption.md) |
+| Read or write NaCl's secretbox                       | `XSalsa20Poly1305`                    | [Authenticated encryption](authenticated-encryption.md) |
+| Read or write libsodium's original ChaCha20-Poly1305 | `ChaCha20Poly1305.original`           | [Authenticated encryption](authenticated-encryption.md) |
+| Match a raw ChaCha20, XChaCha20, Salsa20 or XSalsa20 | `ChaCha20` and the others             | [Stream ciphers](stream-ciphers.md)                     |
+| Match AES-CBC, CTR or another block mode             | `AES(key).cbc()` and the others       | [Block cipher modes](block-cipher-modes.md)             |
+| Encrypt the sectors of a disk                        | `AES.xts(key)`                        | [Block cipher modes](block-cipher-modes.md)             |
+| Agree on a key with another party                    | `MLKEM.kem768()`                      | [Key encapsulation](key-encapsulation.md)               |
+
+The table splits on one question first: **does it matter if someone changes
+the data?** It nearly always does. An authenticated cipher (AEAD) encrypts
+the data and makes a tag, and refuses a changed message before it returns
+any byte of it. The raw stream ciphers and the block modes have no tag, so a
+change to their ciphertext goes unnoticed.
+
+## The default: XChaCha20-Poly1305
+
+Pick `XChaCha20Poly1305` when you encrypt data of your own and nothing
+outside your program decides the cipher:
+
+- **Random nonces are safe.** Its 24-byte nonce is long enough to pick at
+  random for any practical number of messages under one key, so `seal` can
+  pick it every time. The random 12-byte nonces of ChaCha20-Poly1305 and AES-GCM
+  may repeat after about 2^32 messages under one key, and a repeated nonce
+  exposes both messages.
+- **It is fast.** On the VM it is more than twice as fast as AES-256-GCM
+  for messages of 1 KB and more, as [BENCHMARK.md](../BENCHMARK.md) shows.
+- **Other libraries read it.** Its output is the same as libsodium's
+  `crypto_aead_xchacha20poly1305_ietf` and Go's `chacha20poly1305.NewX`.
+
+## AES-GCM and AES-GCM-SIV
+
+- **`AES(key).gcm()`** is the choice where a standard or the other side
+  requires AES. Its output is the same as Go's
+  `crypto/cipher` GCM and OpenSSL's. Its random 12-byte nonces have the
+  limit above, and a repeated nonce in GCM also lets anyone forge tags
+  under the key.
+- **`AES(key).gcmSiv()`** (RFC 8452) is for a key whose nonces might
+  repeat. A repeated nonce reveals only whether the two messages under it,
+  with their additional data, are the same. Its random nonces stay safe for
+  2^32 messages of up to 8 GiB under one key, or 2^48 of up to 32 MiB. It
+  takes a 16- or 32-byte key, and reads each message twice.
+
+The AES of cipherlib is pure Dart and uses table lookups, which are not
+guaranteed to run in constant time. Weigh where your program runs before
+you use it where cache-timing side channels matter.
+
+## For compatibility
+
+These fit data or protocols that already name them:
+
+- **`ChaCha20Poly1305`** is RFC 8439, used by TLS and WireGuard, and the
+  same as libsodium's `crypto_aead_chacha20poly1305_ietf` and Go's
+  `chacha20poly1305`. Its nonce is 12 bytes.
+- **`AES(key).ccm()`** is RFC 3610, for protocols that require CCM.
+  AES-GCM is 1.6 to 1.7 times as fast for 1 MB messages on the VM, in
+  [BENCHMARK.md](../BENCHMARK.md).
+- **`XSalsa20Poly1305`** is NaCl's `crypto_secretbox`, byte for byte, with
+  the tag in front of the ciphertext. It takes no additional data.
+- **`ChaCha20Poly1305.original`** is libsodium's
+  `crypto_aead_chacha20poly1305`. Its 8-byte nonce is too short to pick at
+  random, so its `seal`, `open`, `sealer` and `opener` throw an
+  `UnsupportedError`: pass a nonce that never repeats under the key, such
+  as a message counter, to `encrypt` and `decrypt`.
+
+Every one of them implements `AEAD`, so code written against the interface
+takes any of them, and you can change your choice in one place:
+
+```dart
+Uint8List protect(AEAD aead, String text) => aead.sealString(text);
+
+protect(XChaCha20Poly1305(key), 'hello'); // 24 + 5 + 16 = 45 bytes
+protect(AES(key).gcm(), 'hello'); // 12 + 5 + 16 = 33 bytes
+```
+
+## Ciphers without a tag
+
+`ChaCha20`, `XChaCha20`, `Salsa20` and `XSalsa20`, and the block modes of
+`AES`, `Blowfish` and `Twofish`, hide data but do not notice a change. Use
+them to read or write data for software that uses them. Among the block
+modes, ECB is not recommended, as it is open to pattern analysis. XTS is
+made for data on block storage devices, such as a disk. Blowfish has a
+64-bit block, which makes it unsuitable for large volumes of data under one
+key: for new data, use AES.
+
+## XOR
+
+`XOR(key)` XORs each byte of the message with the key, repeated as often as
+the message needs. It is not intended for security, only for basic
+obfuscation. A message that matches the key comes out as zeros:
+
+```dart
+XOR([1, 2, 3]).encrypt([1, 2, 3, 4]); // [0, 0, 0, 5]
+```
+
+## Agreeing on a key: ML-KEM
+
+The ciphers above need a key that both sides already share. ML-KEM (FIPS
+203) lets two parties agree on a 32-byte shared secret, safe against an
+attacker with a quantum computer. `MLKEM.kem512()`, `MLKEM.kem768()` and
+`MLKEM.kem1024()` are its security categories 1, 3 and 5. Derive the
+cipher's key from the secret with a key derivation, such as `hkdf` from
+`hashlib.dart`:
+
+```dart
+final kem = MLKEM.kem768();
+final alice = kem.keygen(); // Alice publishes alice.encapsulationKey
+final bob = kem.encaps(alice.encapsulationKey); // Bob sends bob.cipherText
+final shared = kem.decaps(alice.decapsulationKey, bob.cipherText);
+final key = hkdf(shared.bytes, info: toUtf8('chat v1'), keyLength: 32);
+final aead = XChaCha20Poly1305(key.bytes);
+```
+
+A changed ciphertext does not throw: Alice gets a different secret, and
+the two sides fail to agree. [Key encapsulation](key-encapsulation.md)
+covers the rest.
+
+## Next
+
+- [Authenticated encryption](authenticated-encryption.md): every AEAD, its
+  sizes and its errors.
+- [Nonces and limits](nonces-and-limits.md): when a nonce may be random,
+  and how much one key may encrypt.
+- [Performance and platforms](performance-and-platforms.md): how fast each
+  cipher runs on the VM and on the web.
+
+[All guides](README.md) · Next: [Authenticated encryption](authenticated-encryption.md)

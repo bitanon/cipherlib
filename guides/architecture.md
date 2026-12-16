@@ -1,0 +1,267 @@
+# Architecture
+
+This guide is for people who change cipherlib itself. It shows where the
+code lives, how a call reaches the loop that encrypts, and the rules that
+keep secrets out of errors and out of memory. [AGENTS.md](../AGENTS.md), the
+repository's rules, holds them in full, with the code that looks like a
+mistake and is not.
+
+## Where the code lives
+
+```text
+lib/
+  cipherlib.dart          the public library: exports src/cipherlib_base.dart
+  codecs.dart, hashlib.dart, random.dart
+                          re-export hashlib, the one runtime dependency
+  src/
+    cipherlib_base.dart   exports each family library through a show list
+    aes.dart, blowfish.dart, chacha20.dart, mlkem.dart, salsa20.dart,
+    twofish.dart, xor.dart
+                          one library per family: its imports and parts
+    xchacha20.dart, chacha20_poly1305.dart, xchacha20_poly1305.dart,
+    xsalsa20.dart, xsalsa20_poly1305.dart
+                          parts of the chacha20 and salsa20 libraries
+    algorithms/           the ciphers and modes, as parts; padding.dart
+    core/                 the code the families share, one concern a file
+    utils/                nonce.dart (the Nonce helpers) and wipe.dart
+```
+
+A family is one library whose files are its `part`s, such as `chacha20.dart`
+with ChaCha20, XChaCha20 and their two AEADs. Parts see each other's private
+names, so the code a family shares, such as `_chachaState` and
+`_ChaChaStream`, stays private. Nothing is public until
+`cipherlib_base.dart` names it in a `show` list, kept in alphabetical order
+for the `combinators_ordering` lint. A test that needs an internal imports it
+from `package:cipherlib/src/`, as the tests of `AESCore` and of the ML-KEM
+hooks do; an internal never goes into a `show` list for a test.
+
+A name that starts with `_` is private to its library. One that starts with
+`$`, such as `CipherSink.$process` or `AESCore.$encryptAt`, is internal to
+the package: public so that another library can call or override it, and
+never exported. A public class that nothing extends is `final`. `Padding`
+and `KEMBase` stay open for users, and a user's own cipher is a plain
+`Converter<List<int>, List<int>>`, as `test_integration/src/extending.dart`
+shows.
+
+## The shared code
+
+| File in `core/`                 | What it holds                                                                   |
+| ------------------------------- | ------------------------------------------------------------------------------- |
+| `checks.dart`                   | `lengthError`, `disposedError` and `validateLength`                             |
+| `converter.dart`                | `CipherConverter` and `CipherSink`, under the converters of every cipher        |
+| `block_modes.dart`              | `padMessage`, and the padded sinks `BlockEncryptSink` and `BlockDecryptSink`    |
+| `aead.dart`                     | the public `AEAD` interface and `AuthenticationException`                       |
+| `aead_core.dart`                | `AEADCore` and `AEADMessage`; its part `aead_stream.dart` is the chunked stream |
+| `poly1305_aead.dart`            | `Poly1305AEAD`, `Poly1305Layout` and `Keystream`                                |
+| `kem.dart`                      | `KEMBase`, `KEMKeyPair` and `KEMSecret`                                         |
+| `aes.dart`                      | `AESCore`, a library of its own, outside the exports                            |
+| `blowfish.dart`, `twofish.dart` | the block functions, parts of their family libraries                            |
+
+The tables in `core/aes.dart`, `core/blowfish.dart` and `core/twofish.dart`
+come after a line that names the tool which printed them, such as
+``// Output from `dart run tool/aes_cache_gen.dart` ``. To change a table,
+change its generator, run it, and paste what it prints.
+
+## From a call to an engine
+
+Every cipher has one of three shapes:
+
+- **Stream cipher:** `XOR`, `ChaCha20`, `XChaCha20`, `Salsa20`, `XSalsa20`.
+  A keyed object with `encrypt`, `decrypt`, `encryptor()` and `decryptor()`.
+- **Block mode:** `AESCBC` and every other mode of `AES`, `Blowfish` and
+  `Twofish`, made from the keyed object and sharing its round keys.
+- **AEAD:** `ChaCha20Poly1305`, `XChaCha20Poly1305`, `XSalsa20Poly1305`,
+  `AESGCM`, `AESCCM` and `AESGCMSIV`. Each implements `AEAD` and hands every
+  call to a private subclass of `AEADCore`.
+
+`ChaCha20(key)` checks the key and reads it into a `Uint32List`, which is
+all the object holds. `encrypt(message, nonce: nonce)` then builds the input
+block for the nonce and counter, which checks the nonce and that the object
+is not disposed. It checks that the message ends before the counter wraps,
+copies the message once into a new list, and XORs the keystream into that
+list in place, whole 64-byte blocks a 32-bit word at a time. Last, it zeroes
+the input block and the keystream block.
+
+That loop is the engine. Each mode has one, whose sink runs a chunk in one
+pass and carries to the next chunk only what the mode needs: a keystream
+position, a partial block, a chain value or a counter. `encrypt` runs the
+same engine over the whole message, and a separate one-shot loop stays only
+where a measurement shows the engine slower.
+
+`encryptor()` returns a `CipherConverter`. Its `convert` does what `encrypt`
+does, and each chunked conversion, which `Stream.transform` starts, gets a
+new `CipherSink`:
+
+- `add` passes the output of each chunk on as one new list, never a reused
+  buffer, and skips an empty one.
+- `close` passes on what `$finish()` returns, such as a padded last block or
+  a tag. After it, `add` throws `StateError('The message was already
+  closed')`.
+- Every converter is a `Converter<List<int>, List<int>>` whose lists are
+  `Uint8List`s, so its stream pipes into an `IOSink`.
+- A converter bound to an IV or a nonce is made with `once:`, and a second
+  use throws, such as `StateError('The IV of this encryptor was already
+  used')`. A decryptor can be used again.
+
+A block mode works the same way. `AES(key)` computes the round keys once,
+`aes.cbc()` shares them, and `cbc.encrypt(message, iv: iv)` pads the message
+into a new list with `padMessage`, then encrypts its words in place. The
+stream sink of a padded mode extends `BlockEncryptSink`, which keeps a
+partial block between chunks and pads it at the end, or `BlockDecryptSink`,
+which holds back the last block until the end to remove its pad.
+
+## The AEAD core
+
+A subclass of `AEADCore` gives its sizes (`nonceSize`, `tagSize`,
+`maxLength`), `check()`, which throws after `dispose()`, and
+`begin(nonce, aad, length)`. `begin` starts one message and returns an
+`AEADMessage`: its keystream (`xor`), its MAC (`authenticate`), `finish()`,
+which returns the tag, and `erase()`.
+
+The core does the rest, once for every AEAD:
+
+- It checks the nonce, the additional data and the length, and copies the
+  nonce. `seal` draws a random nonce and puts it in front, and refuses a
+  nonce under 12 bytes (`canSeal`).
+- It puts the tag after the ciphertext, or in front of it (`tagFirst`).
+- It compares tags in `_sameTag`, which reads all `tagSize` bytes whatever
+  they hold.
+- It checks the tag before it decrypts a byte, as the MAC reads the
+  ciphertext. CCM and GCM-SIV MAC the message (`macsMessage`), so the core
+  decrypts first and zeroes the output if the tag does not match. GCM-SIV
+  also overrides `AEADMessage.decrypt`, as its keystream starts from the
+  received tag.
+- It holds `encryptor` and `unverifiedDecryptor`, the single-tag streams,
+  which only `AESGCM`, `ChaCha20Poly1305` and `XChaCha20Poly1305` expose.
+  The unverified sink holds back the last `tagSize` bytes and checks the
+  tag when the stream ends.
+
+A failed check throws `AuthenticationException`, which never says which
+check failed.
+
+## The Poly1305 AEADs
+
+`Poly1305AEAD` is the `AEADCore` of the three Poly1305 ciphers, with a
+16-byte tag. A cipher gives its `layout`, and `start(nonce, otk)`, which
+returns the `Keystream` of one message and writes its 32-byte one-time key
+into `otk`. `Poly1305Message` feeds hashlib's `Poly1305Sink` in the order
+the layout sets, and zeroes the one-time key once Poly1305 has read it.
+
+| `Poly1305Layout` | Used by                                 | The tag covers                                                                    |
+| ---------------- | --------------------------------------- | --------------------------------------------------------------------------------- |
+| `padded`         | `ChaCha20Poly1305`, `XChaCha20Poly1305` | the AAD and the ciphertext, each padded with zeros to 16 bytes, then both lengths |
+| `unpadded`       | `ChaCha20Poly1305.original`             | the AAD, its length, the ciphertext and its length, with no padding               |
+| `secretbox`      | `XSalsa20Poly1305`                      | the ciphertext alone, and the tag goes in front                                   |
+
+Each length is 8 bytes, least significant first. In ChaCha20, block 0 of the
+keystream makes the one-time key and the message starts at block 1; in
+secretbox, the first 32 bytes do, and the message starts at byte 32. A
+change to what the tag covers, or its order, needs the vectors of RFC 8439
+first.
+
+## The chunked stream
+
+`sealer` and `opener` live in `core/aead_stream.dart`, and every AEAD gets
+them from the core. A cipher adds `streamName`, such as `AES-GCM`,
+`streamKey()`, a copy of its key, and `streamCore(key)`, the same algorithm
+under another key with a 12- or 24-byte nonce and a 16-byte tag.
+`ChaCha20Poly1305.original` refuses in `checkStream()`: its 8-byte nonce
+does not fit the format.
+
+A stream starts with a random 16-byte salt. HKDF-SHA256 of the key, with
+the salt and the info `cipherlib/stream/v1/` and `streamName`, gives the key
+of the stream, and each chunk of 64 KiB is sealed under it with a nonce of
+its number and a last-chunk flag. The sealer holds back one chunk until a
+byte after it shows that it is not the last. The opener gives a chunk out
+only once its tag matches and the next byte, or the end, shows whether it
+was the last; after a failed check, every later call throws.
+
+The format is frozen. Data sealed by one release must open in every later
+one, and a change to the format would still round-trip, so no test of the
+code alone would catch it. The salt, the info, the chunk size, the tag size
+and the nonce change only with a new version string.
+`test/aead_chunked_contract.dart` builds streams by hand to hold the code to
+the format, and [The stream format](stream-format.md) gives it byte by byte.
+
+## Checks and errors
+
+`core/checks.dart` holds the errors every cipher shares. `lengthError`
+throws an `ArgumentError` that names the parameter and gives its length,
+never its bytes: `Invalid argument (key): length must be one of [16, 24, 32]
+bytes: 20`. `disposedError` throws `StateError('The cipher is disposed')`.
+No error in `lib/` holds a key, a nonce, a keystream or internal state.
+
+| Error                     | Thrown for                                                                      |
+| ------------------------- | ------------------------------------------------------------------------------- |
+| `ArgumentError`           | a key, nonce, IV, counter or tag of the wrong size, and input past a limit      |
+| `RangeError`              | an option outside its range, such as `counterBits`, `sbyte` or GCM's `tagSize`  |
+| `AuthenticationException` | a tag that does not match, or input too short to hold one                       |
+| `StateError`              | a disposed cipher, a reused encryptor, and a wrong pad or input size in a mode  |
+| `UnsupportedError`        | `seal` with a nonce under 12 bytes, and the chunked stream of the original form |
+
+The tests assert each type and message exactly. A change to one is a
+decision for the maintainer, never a cleanup.
+
+## Keys, wipes and dispose
+
+- An object holds only its key and the key's schedule. The nonce, IV, tweak
+  and additional data come with each call. A key made from a nonce, such as
+  the HChaCha20 subkey of XChaCha20, or the key of a chunked stream, is made
+  for its call or stream and never kept.
+- The factory copies the key once. A call copies what it keeps, and never
+  changes the caller's lists.
+- Round keys, GHASH tables and key states belong to the keyed object, and
+  only `dispose()` zeroes them. It then marks the object disposed: every
+  later call throws, and so does a running stream, at its next chunk.
+- What a call makes for itself is zeroed when it ends or fails:
+  `AEADMessage.erase()` after the tag, `AEADCore.eraseKey()` when a chunked
+  stream ends or fails, and a sink's keystream or MAC in `$finish`.
+- A stream that goes on after an error, such as a chunk refused for its
+  length, keeps its state: zeroed state would encrypt the next chunk with a
+  known keystream. For the same reason, `CipherSink` refuses `add` after
+  `close`.
+
+`wipe()` in `utils/wipe.dart` zeroes any typed list: a `Uint32List` of up to
+256 words in place, 8 words a step, and anything else as bytes. Its two
+loops and every `erase()` are never inlined. They run once per message, and
+inlined they made the functions that call them several times larger.
+[Secrets in memory](secrets-and-memory.md) describes what users see.
+
+## ML-KEM and its web twin
+
+`src/mlkem.dart` is one library: `MLKEM` on `KEMBase`, the K-PKE layer and
+the polynomial code, as parts in `algorithms/mlkem/`. Its leaf arithmetic,
+the Montgomery and Barrett reductions and two compression steps, has two
+versions, and the app picks one when it is compiled:
+
+```dart
+import 'algorithms/mlkem/arith_64bit.dart'
+    if (dart.library.js_interop) 'algorithms/mlkem/arith_32bit.dart';
+```
+
+`dart.library.js_interop` is true on dart2js and on dart2wasm, so both run
+the 32-bit file. It keeps every product exact in a double, below 2^53, and
+never shifts a value that may be negative, which dart2js can turn into its
+unsigned 32-bit form. The two files stay separate libraries, not parts, so
+that the import can choose. A change to one is a change to both, tested with
+`dart test -p node`. They are the only code tuned for the web.
+
+## Speed
+
+The VM comes first: a change that makes the VM faster is wanted even when
+the web gets slower, as long as the web stays correct. Hot state lives in
+`Uint32List` words, rounds are unrolled into local variables, and small hot
+functions carry both `@pragma('vm:prefer-inline')` and
+`@pragma('dart2js:tryInline')`. The AES modes copy each block into a plain
+`Uint32List` before the block function, because one mode that passed a view
+made every AES mode slower. Duplicated helpers, such as `_rotl32` in each
+file, are on purpose too.
+
+## Next
+
+- [Contributing](contributing.md): the checks every change passes, and
+  adding a cipher end to end.
+- [Testing](testing.md): the outside references and the contract tests.
+- [The stream format](stream-format.md): the chunked format, byte by byte.
+
+[All guides](README.md) · Next: [Contributing](contributing.md)

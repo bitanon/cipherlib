@@ -53,7 +53,7 @@ key and its schedule, and any later call throws a `StateError`.
 
 | 0.9                                                                     | 0.10                                                                       |
 | ----------------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| `const AES(key)`                                                        | `AES(key)`, now a factory like the mode classes, which checks and copies the key; `const AES(key)` no longer compiles |
+| `const AES(key)`                                                        | `AES(key)`, now a factory, which checks the key and computes its round keys once; `const AES(key)` no longer compiles |
 | `AES(key, padding)`, `AES.noPadding(key)`, `AES.byte(key)`, `AES.ansi(key)`, `AES.pkcs7(key)` | `AES(key)`, with the padding on the mode: `aes.cbc(padding: Padding.none)` |
 | `aes.key`, `aes.padding`                                                | removed                                                                    |
 | `AES(key).ecb()`                                                        | `AES(key).ecb(padding: ...)`                                               |
@@ -167,8 +167,11 @@ works the same way in 0.10.
 
 Every encryptor and decryptor is a `Converter<List<int>, List<int>>`, so
 one object serves `convert`, `Stream.transform` and chunked conversion, and
-its stream pipes into an `IOSink`. Its lists are `Uint8List`s. It writes one
-output chunk per input chunk: 0.9 wrote one per 16- or 64-byte block.
+its stream pipes into an `IOSink`. Its lists are `Uint8List`s. Where 0.9
+wrote an output chunk per 16- or 64-byte block, it writes the output of an
+input chunk as one chunk. In the padded modes (ECB, CBC, PCBC, IGE) and
+XTS, a chunk gives the whole blocks it completes, and the rest comes when
+the stream ends.
 
 For new data that does not fit in memory, every authenticated cipher except
 `ChaCha20Poly1305.original` has `sealer` and `opener`. They split the data
@@ -232,7 +235,7 @@ final out = bytes
 | `MLKEM.decaps` accepts a decapsulation key whose stored hash of the encapsulation key does not match | throws `ArgumentError` naming `decapsulationKey` |
 | `encryptString` encrypts UTF-16 code units, cutting each to 8 bits | encodes UTF-8 by default                                                      |
 | `decryptString` takes a `String` and returns bytes                  | takes bytes and returns a `String`                                           |
-| `AES`, `Blowfish` and `Twofish` read your key list when you make a mode | read and copy it when you make the `AES`, `Blowfish` or `Twofish` object |
+| `AES`, `Blowfish` and `Twofish` read your key list when you make a mode | read it once, into the key schedule, when you make the `AES`, `Blowfish` or `Twofish` object |
 
 The limits are 2^36 - 32 bytes for GCM, 2^36 bytes for GCM-SIV, and
 2^38 - 64 bytes for the IETF ChaCha20-Poly1305 and XChaCha20-Poly1305. A
@@ -291,4 +294,4 @@ encrypted with:
 To keep such data, decrypt it in a program that depends on cipherlib 0.9.x
 and encrypt it again with 0.10.
 
-[All guides](README.md)
+[All guides](README.md) · Next: [Nonces and limits](nonces-and-limits.md)

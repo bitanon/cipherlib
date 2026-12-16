@@ -7,6 +7,8 @@ part of '../../blowfish.dart';
 /// encrypted alone, with the [padding] on the last one.
 ///
 /// **Not Recommended: It is vulnerable to pattern analysis.**
+///
+/// {@category Block ciphers}
 final class BlowfishECB {
   const BlowfishECB._(this._s, this.padding);
 

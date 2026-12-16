@@ -21,6 +21,12 @@
   Docs, guides, benchmarks and API reference: <a href="https://bitanon.dev/cipherlib/"><b>bitanon.dev/cipherlib</b></a>
 </p>
 
+<p align="center">
+  <img src="https://raw.githubusercontent.com/bitanon/cipherlib/main/screenshots/showcase.png" alt="The output of example/showcase_example.dart in a terminal: a message encrypted and decrypted with XChaCha20-Poly1305, and a changed copy rejected; the same message with AES-GCM, AES-GCM-SIV and AES-CBC; 200 KiB sealed and opened in chunks; and a key agreed with ML-KEM-768" width="560">
+  <br>
+  <sub>The output of <a href="https://github.com/bitanon/cipherlib/blob/main/example/showcase_example.dart"><code>example/showcase_example.dart</code></a>, as printed.</sub>
+</p>
+
 A pure-Dart cryptography library: modern stream ciphers, authenticated
 encryption, a full AES mode set, and post-quantum cryptography with no
 native bindings and a single dependency.
@@ -61,8 +67,9 @@ A single import allows access to every algorithm:
 import 'package:cipherlib/cipherlib.dart';
 ```
 
-Two optional companions pair well with it — `codecs` for hex/UTF-8 conversion
-(re-exported from `hashlib`) and `random` for secure key and nonce generation:
+Two optional companions pair well with it: `codecs` for hex and UTF-8
+conversion (re-exported from `hashlib`), and `random` for secure keys and
+nonces.
 
 ```dart
 import 'package:cipherlib/codecs.dart'; // toHex, fromHex, toUtf8, fromUtf8
@@ -74,11 +81,12 @@ Full API reference:
 
 ## ⚡ Quickstart
 
-AES-256-GCM is the recommended default for most applications: it encrypts and
-authenticates in one step, and decryption fails loudly if the ciphertext or
-the associated data bound to it was modified.
+XChaCha20-Poly1305 is the cipher to start with: it encrypts and authenticates
+in one step, decryption fails loudly if the ciphertext or the associated data
+bound to it was modified, and its 24-byte nonce is long enough for `seal` to
+pick at random for every message.
 
-<!-- file: example/aes_gcm_example.dart -->
+<!-- file: example/xchacha20_poly1305_example.dart -->
 
 ```dart
 import 'package:cipherlib/cipherlib.dart';
@@ -86,29 +94,65 @@ import 'package:cipherlib/codecs.dart';
 import 'package:cipherlib/random.dart';
 
 void main() {
-  final key = randomBytes(32); // AES-256
+  final key = randomBytes(32);
   final aad = toUtf8('order-id=INV-1001');
   final plain = toUtf8('Ship 3 units to dock-7');
 
-  final aes = AES(key);
-  final gcm = aes.gcm();
-  // a new random 12-byte nonce, then the ciphertext and the 16-byte tag
-  final sealed = gcm.seal(plain, aad: aad);
+  final aead = XChaCha20Poly1305(key);
+  // a new random 24-byte nonce, then the ciphertext and the 16-byte tag
+  final sealed = aead.seal(plain, aad: aad);
   // checks the tag before it returns any byte
-  final opened = gcm.open(sealed, aad: aad);
+  final opened = aead.open(sealed, aad: aad);
 
-  print('AES-256-GCM');
+  print('XChaCha20-Poly1305');
   print('key   : ${toHex(key)}');
-  print('nonce : ${toHex(sealed.sublist(0, gcm.nonceSize))}');
+  print('nonce : ${toHex(sealed.sublist(0, aead.nonceSize))}');
   print('aad   : ${fromUtf8(aad)}');
   print('sealed: ${toHex(sealed)}');
   print('plain : ${fromUtf8(opened)}');
-  aes.dispose();
+  aead.dispose();
 }
 ```
 
 Every snippet in this README is also a runnable program in the
-[example](https://github.com/bitanon/cipherlib/tree/main/example) folder.
+[example](https://github.com/bitanon/cipherlib/tree/main/example) folder, and
+[`example/showcase_example.dart`][showcase-example] prints the tour in the
+picture above.
+
+## 📚 Guides
+
+Start with the first three, then pick the task at hand. The
+[guide index][guide-index] says what each one covers, and the
+[API reference](https://pub.dev/documentation/cipherlib/latest/) groups
+every symbol under the same topics.
+
+| Section     | Guides                                                                                                                                                                                     |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Get started | [Getting started][getting-started] · [Choosing a cipher][choosing-a-cipher] · [Authenticated encryption][authenticated-encryption]                                                         |
+| How-to      | [Large data and files][large-data] · [Block cipher modes][block-cipher-modes] · [Stream ciphers][stream-ciphers] · [Key encapsulation][key-encapsulation] · [Migrating to 0.10][migrating] |
+| Advanced    | [Nonces and limits][nonces-and-limits] · [Secrets in memory][secrets-and-memory] · [The stream format][stream-format] · [Performance and platforms][performance-and-platforms]             |
+| Contributor | [Architecture][architecture] · [Contributing][contributing] · [Testing][testing] · [Benchmarking][benchmarking]                                                                            |
+| Reference   | [Vocabulary][vocabulary]                                                                                                                                                                   |
+
+[showcase-example]: https://github.com/bitanon/cipherlib/blob/main/example/showcase_example.dart
+[guide-index]: https://github.com/bitanon/cipherlib/blob/main/guides/README.md
+[getting-started]: https://github.com/bitanon/cipherlib/blob/main/guides/getting-started.md
+[choosing-a-cipher]: https://github.com/bitanon/cipherlib/blob/main/guides/choosing-a-cipher.md
+[authenticated-encryption]: https://github.com/bitanon/cipherlib/blob/main/guides/authenticated-encryption.md
+[large-data]: https://github.com/bitanon/cipherlib/blob/main/guides/large-data.md
+[block-cipher-modes]: https://github.com/bitanon/cipherlib/blob/main/guides/block-cipher-modes.md
+[stream-ciphers]: https://github.com/bitanon/cipherlib/blob/main/guides/stream-ciphers.md
+[key-encapsulation]: https://github.com/bitanon/cipherlib/blob/main/guides/key-encapsulation.md
+[migrating]: https://github.com/bitanon/cipherlib/blob/main/guides/migrating-to-0.10.md
+[nonces-and-limits]: https://github.com/bitanon/cipherlib/blob/main/guides/nonces-and-limits.md
+[secrets-and-memory]: https://github.com/bitanon/cipherlib/blob/main/guides/secrets-and-memory.md
+[stream-format]: https://github.com/bitanon/cipherlib/blob/main/guides/stream-format.md
+[performance-and-platforms]: https://github.com/bitanon/cipherlib/blob/main/guides/performance-and-platforms.md
+[architecture]: https://github.com/bitanon/cipherlib/blob/main/guides/architecture.md
+[contributing]: https://github.com/bitanon/cipherlib/blob/main/guides/contributing.md
+[testing]: https://github.com/bitanon/cipherlib/blob/main/guides/testing.md
+[benchmarking]: https://github.com/bitanon/cipherlib/blob/main/guides/benchmarking.md
+[vocabulary]: https://github.com/bitanon/cipherlib/blob/main/guides/vocabulary.md
 
 ## 🧬 Supported algorithms
 
@@ -197,6 +241,41 @@ generation from a 64-byte seed.
 
 ## 🍳 Recipes
 
+### AES-256-GCM
+
+The choice where a standard or the other side requires AES. `seal` picks a
+random 12-byte nonce, which may repeat after about 2^32 messages under one
+key, and a repeated nonce in GCM also lets anyone forge tags under that key.
+
+<!-- file: example/aes_gcm_example.dart -->
+
+```dart
+import 'package:cipherlib/cipherlib.dart';
+import 'package:cipherlib/codecs.dart';
+import 'package:cipherlib/random.dart';
+
+void main() {
+  final key = randomBytes(32); // AES-256
+  final aad = toUtf8('order-id=INV-1001');
+  final plain = toUtf8('Ship 3 units to dock-7');
+
+  final aes = AES(key);
+  final gcm = aes.gcm();
+  // a new random 12-byte nonce, then the ciphertext and the 16-byte tag
+  final sealed = gcm.seal(plain, aad: aad);
+  // checks the tag before it returns any byte
+  final opened = gcm.open(sealed, aad: aad);
+
+  print('AES-256-GCM');
+  print('key   : ${toHex(key)}');
+  print('nonce : ${toHex(sealed.sublist(0, gcm.nonceSize))}');
+  print('aad   : ${fromUtf8(aad)}');
+  print('sealed: ${toHex(sealed)}');
+  print('plain : ${fromUtf8(opened)}');
+  aes.dispose();
+}
+```
+
 ### ChaCha20-Poly1305
 
 A fast software AEAD, well suited to mobile and network protocols. `seal`
@@ -240,7 +319,8 @@ void main() {
 ### XChaCha20 (extended nonce)
 
 XChaCha20 widens the nonce to 24 bytes, so a random nonce per message is safe
-without tracking a counter. `XChaCha20Poly1305` is the authenticated variant.
+without tracking a counter. `XChaCha20Poly1305`, in the Quickstart, is the
+authenticated variant.
 
 <!-- file: example/xchacha20_example.dart -->
 
@@ -391,9 +471,10 @@ The format, version 1, is cipherlib's own, and the same for every AEAD
 except `ChaCha20Poly1305.original`, which has no `sealer` or `opener`:
 
 - a random 16-byte salt;
-- then the data in chunks of 64 KiB, the last one shorter, and empty only
-  when the whole data is empty. Each chunk is what the AEAD's `encrypt`
-  gives, with a 16-byte tag whatever `tagSize` the object has, under:
+- then the data in chunks of 64 KiB, the last one 64 KiB or shorter, and
+  empty only when the whole data is empty. Each chunk is what the AEAD's
+  `encrypt` gives, with a 16-byte tag whatever `tagSize` the object has,
+  under:
   - the stream key: HKDF-SHA256 of the object's key, with the salt and the
     info `cipherlib/stream/v1/` followed by the AEAD's name (`AES-GCM`,
     `AES-CCM`, `AES-GCM-SIV`, `ChaCha20-Poly1305`, `XChaCha20-Poly1305` or
@@ -478,8 +559,8 @@ void main() {
 
 The shared secret is a `HashDigest`; compare it with `isEqual` (constant-time)
 rather than `==`, and derive symmetric keys from it with a KDF. A tampered
-ciphertext does not throw — ML-KEM performs _implicit rejection_ and returns a
-deterministic but unrelated secret, so the two sides simply fail to agree.
+ciphertext does not throw: ML-KEM performs _implicit rejection_ and returns a
+deterministic but unrelated secret, so the two sides fail to agree.
 
 <!-- file: BENCHMARK.md -->
 

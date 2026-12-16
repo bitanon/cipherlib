@@ -19,10 +19,13 @@ part of 'salsa20.dart';
 /// byte after them. The tag covers the ciphertext alone, and comes in front
 /// of it: [encrypt] returns the tag, then the ciphertext, which is what
 /// `crypto_secretbox_easy` returns, and [seal] puts the nonce in front of
-/// that. It authenticates no additional data, so every call refuses `aad`.
+/// that. It authenticates no additional data, so every call refuses an
+/// `aad` that is not empty.
 ///
 /// The 24-byte nonce is long enough to pick at random, as [seal] does, for
-/// any number of messages under one key.
+/// any practical number of messages under one key.
+///
+/// {@category Authenticated encryption}
 final class XSalsa20Poly1305 implements AEAD {
   const XSalsa20Poly1305._(this._box);
 

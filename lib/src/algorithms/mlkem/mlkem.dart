@@ -19,6 +19,8 @@ part of '../../mlkem.dart';
 ///
 /// [fips]: https://doi.org/10.6028/NIST.FIPS.203
 /// [ref]: https://github.com/pq-crystals/kyber
+///
+/// {@category Key encapsulation}
 final class MLKEM extends KEMBase {
   /// The lattice dimension parameter `k`
   final int k;
@@ -65,7 +67,7 @@ final class MLKEM extends KEMBase {
   ///
   /// If [seed] is `null`, a random one is drawn from a secure random
   /// generator. A [seed] of [seedSize] bytes is the concatenation `d || z`
-  /// of FIPS 203 Section 3.3, which fully determines the key pair, the
+  /// of FIPS 203 Section 3.3, which fully determines the key pair. The
   /// seed form is the standard way to store or transmit an ML-KEM key.
   ///
   /// Throws [ArgumentError] if a provided [seed] is not [seedSize] bytes.
@@ -135,7 +137,8 @@ final class MLKEM extends KEMBase {
   /// Throws [ArgumentError] if the [decapsulationKey] or [cipherText]
   /// lengths are wrong, or if the [decapsulationKey] fails the hash check of
   /// FIPS 203 Section 7.3: the hash of its encapsulation key that it stores
-  /// must match, which a key changed after [keygen] fails.
+  /// must match that key, so a change to either one fails. The check does
+  /// not cover the rest of the key.
   @override
   HashDigest decaps(List<int> decapsulationKey, List<int> cipherText) {
     final dk = validateLength(

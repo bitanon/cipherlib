@@ -7,6 +7,8 @@ part of '../../aes.dart';
 /// alone, with the [padding] on the last one.
 ///
 /// **Not Recommended: It is vulnerable to pattern analysis.**
+///
+/// {@category Block ciphers}
 final class AESECB {
   const AESECB._(this._aes, this.padding);
 

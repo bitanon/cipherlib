@@ -32,6 +32,8 @@ part of '../../aes.dart';
 /// AES-GCM-SIV: Nonce Misuse-Resistant Authenticated Encryption][spec].
 ///
 /// [spec]: https://www.rfc-editor.org/rfc/rfc8452.html
+///
+/// {@category Authenticated encryption}
 final class AESGCMSIV implements AEAD {
   const AESGCMSIV._(this._box);
 

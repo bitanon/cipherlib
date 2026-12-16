@@ -6,6 +6,8 @@ import 'dart:typed_data';
 import 'package:hashlib/hashlib.dart' show HashDigest;
 
 /// A key pair for a Key Encapsulation Mechanism (KEM)
+///
+/// {@category Key encapsulation}
 class KEMKeyPair {
   /// The public key used by [KEMBase.encaps] (FIPS 203: `ek`)
   final Uint8List encapsulationKey;
@@ -17,6 +19,8 @@ class KEMKeyPair {
 }
 
 /// A shared secret together with its encapsulation
+///
+/// {@category Key encapsulation}
 class KEMSecret {
   /// The encapsulated form of the secret to transmit to the other party
   final Uint8List cipherText;
@@ -28,6 +32,8 @@ class KEMSecret {
 }
 
 /// Template for all Key Encapsulation Mechanism algorithms
+///
+/// {@category Key encapsulation}
 abstract class KEMBase {
   const KEMBase();
 

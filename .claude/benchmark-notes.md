@@ -17,8 +17,8 @@ where the two disagree.
 | Stream path | `benchmark/streams.dart` | a suite per cipher on the 0.10 converters: `one-shot` and `stream` rows, 1 MiB in 64 KiB chunks; a second table per AEAD: `one-shot`, `sealer` and `opener`, each returning the message, opened only under `--verify`; not in BENCHMARK.md |
 
 - **Peers:** `pointycastle`, `cryptography` (async: every class in that
-  file is an `AsyncBenchmark`), `pqcrypto`. XOR, the Salsa20 family, PCBC
-  and XTS have only the cipherlib column.
+  file is an `AsyncBenchmark`), `pqcrypto`. XOR, XSalsa20 and its AEAD,
+  PCBC, XTS and GCM-SIV have only the cipherlib column.
 - **Classes:** `CipherlibBenchmark`, `CryptographyBenchmark`,
   `PointyCastleBenchmark`; KEMs `Cipherlib<Op>Benchmark`,
   `Pqcrypto<Op>Benchmark`. `super` names: `'cipherlib'`, `'cryptography'`,

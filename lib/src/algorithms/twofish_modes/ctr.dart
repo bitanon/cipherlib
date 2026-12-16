@@ -10,6 +10,8 @@ part of '../../twofish.dart';
 /// Every call takes the 16-byte IV: the nonce, then the starting counter in
 /// its last [counterBits] bits, big-endian. Never use one IV for two
 /// messages: the same keystream would encrypt both.
+///
+/// {@category Block ciphers}
 final class TwofishCTR {
   const TwofishCTR._(this._w, this.counterBits, this._limit);
 

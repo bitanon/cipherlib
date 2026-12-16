@@ -17,12 +17,15 @@ test/
   core/                shared code: the AES core, the converter sink,
                        length checks and copies (typed_data), the chunked
                        stream
-  compare/             against pointycastle (pointycastle_test.dart;
+  compare/             against pointycastle (pointycastle_test.dart, with
+                       cryptography for the ChaCha20 AEADs;
                        pointycastle_v4_test.dart is stable-only), and
                        pqcrypto for ML-KEM
   regression/          cross-cutting: every cipher's agreement
                        (correctness), counters (counter_boundary),
-                       out-of-range values (list_values), nonces
+                       out-of-range values (list_values), converters that
+                       pipe into an IOSink (converter_output), strict
+                       unpad (unpad), nonces
   fixtures/            bulk vectors, <cipher>_vectors.dart: maps of hex
                        strings
   utils.dart           inputTypes, expectInputTypesAgree

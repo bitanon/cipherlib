@@ -15,6 +15,8 @@ import 'package:hashlib/codecs.dart' show Charset;
 ///
 /// It does not say which check failed: that is no help to a reader, and could
 /// help someone forging messages. No byte of the message is returned with it.
+///
+/// {@category Authenticated encryption}
 final class AuthenticationException implements Exception {
   /// Creates the exception.
   const AuthenticationException();
@@ -46,6 +48,8 @@ Never authenticationError() => throw const AuthenticationException();
 /// encrypt and decrypt in chunks, each checked on its own.
 ///
 /// A failed check throws an [AuthenticationException].
+///
+/// {@category Authenticated encryption}
 abstract interface class AEAD {
   /// The name of the algorithm.
   String get name;
@@ -133,16 +137,17 @@ abstract interface class AEAD {
   /// again. Its output is the chunked stream format of cipherlib, version 1:
   ///
   /// - a random 16-byte salt;
-  /// - then the data in chunks of 64 KiB, the last one shorter, and empty
-  ///   only when the whole data is. Each chunk is encrypted by this
+  /// - then the data in chunks of 64 KiB, the last one 64 KiB or shorter,
+  ///   and empty only when the whole data is. Each chunk is encrypted by this
   ///   algorithm with a 16-byte tag, as [encrypt] lays it out, under:
   ///   - the stream key: HKDF-SHA256 of the key, with the salt and the
   ///     info `cipherlib/stream/v1/` followed by the name of the algorithm,
   ///     as long as the key: `AES-GCM`, `AES-CCM`, `AES-GCM-SIV`,
   ///     `ChaCha20-Poly1305`, `XChaCha20-Poly1305` or `XSalsa20-Poly1305`;
   ///   - a nonce of 12 bytes, or 24 for XChaCha20-Poly1305 and
-  ///     XSalsa20-Poly1305: the number of the chunk from 0, big-endian, then
-  ///     a byte that is 1 for the last chunk and 0 for the others;
+  ///     XSalsa20-Poly1305: zeros, then the number of the chunk from 0 in 4
+  ///     bytes, big-endian, then a byte that is 1 for the last chunk and 0
+  ///     for the others;
   ///   - the additional data [aad], the same for every chunk.
   ///
   /// The format is the same whatever the [nonceSize] and [tagSize] of this

@@ -9,6 +9,8 @@ part of '../../aes.dart';
 ///
 /// Every call takes the 16-byte IV. Use a new random one for each message,
 /// such as `randomBytes(16)`, and send it with the ciphertext.
+///
+/// {@category Block ciphers}
 final class AESPCBC {
   const AESPCBC._(this._aes, this.padding);
 

@@ -1,0 +1,180 @@
+# Testing
+
+A cipher can be wrong and still look right. A wrong keystream, counter or
+tag still decrypts what it encrypted, so a round trip proves nothing about
+it. Only a value from outside the code can show it is wrong. cipherlib's
+tests take every expected value from a spec, from a reference
+implementation or from another Dart package, never from cipherlib itself.
+This guide covers where the tests live, what they check, and how to run
+them on every platform.
+
+## Where the tests live
+
+```text
+test/
+  <cipher>_test.dart          one cipher or mode: known answers, its
+                              parameters, its contract tests, rejection
+  aead_contract.dart          the contract every AEAD meets
+  aead_chunked_contract.dart  the chunked sealer and opener, against the
+                              format built by hand
+  stream_cipher_contract.dart the contract every stream cipher meets
+  padding_test.dart           every padding scheme
+  core/                       the shared code: AES core, converters, the
+                              chunked stream, typed data
+  compare/                    the ciphers against other Dart packages
+  regression/                 checks that cut across the ciphers, for bugs
+                              a round trip misses
+  fixtures/                   long vector tables, <cipher>_vectors.dart
+  utils.dart                  inputTypes, expectInputTypesAgree, throwsWith
+test_integration/             an app that calls every public API element
+```
+
+## Known answers
+
+Every cipher's file starts from the vectors of its standard, and each cites
+its source in a comment above the test. When there is a choice, the source
+comes in this order: the spec itself, Project Wycheproof, libsodium's tests,
+then Go's `x/crypto` vectors.
+
+| Cipher                      | Known answers from                                  |
+| --------------------------- | --------------------------------------------------- |
+| AES block function          | FIPS 197                                            |
+| AES ECB, CBC, CFB, OFB, CTR | NIST SP 800-38A                                     |
+| AES GCM                     | the NIST GCM specification                          |
+| AES CCM                     | RFC 3610                                            |
+| AES GCM-SIV                 | RFC 8452, and Project Wycheproof                    |
+| AES XTS                     | IEEE 1619, and the NIST CAVP vectors                |
+| AES IGE                     | OpenSSL's `igetest.c`                               |
+| Blowfish, Twofish           | the vector files on Bruce Schneier's site           |
+| ChaCha20, ChaCha20-Poly1305 | RFC 8439, an IETF draft of extra vectors, libsodium |
+| XChaCha20, its AEAD         | the IETF XChaCha draft, and Go's `x/crypto` vectors |
+| Salsa20, XSalsa20           | the Salsa20 spec, and Go's `x/crypto` vectors       |
+| XSalsa20-Poly1305           | libsodium's `secretbox_easy.c`                      |
+| ML-KEM                      | the NIST ACVP server vectors, and C2SP's CCTV       |
+
+Some checks need more than a list of vectors:
+
+- **A second reference.** `aes_gcm_test.dart` computes GHASH with `BigInt`
+  from NIST SP 800-38D, `aes_ccm_test.dart` builds CCM from RFC 3610 on
+  AES ECB, and `aes_gcm_siv_test.dart` computes POLYVAL with `BigInt`. Each
+  compares cipherlib with its reference over many sizes.
+- **The construction.** The Poly1305 AEAD tests rebuild each tag from the
+  raw cipher and hashlib's `poly1305auth`, so the layout is checked apart
+  from the vectors.
+- **Constant time.** `CountingTagReadList` in `aes_gcm_test.dart` checks
+  that a tag check reads every byte of the tag, whatever they hold.
+- **No outside vector.** A form that no standard covers has its output
+  pinned as SHA-256 digests, recorded from a reference build, in a group
+  such as `ChaCha20 matches 0.9`.
+
+## Contract tests
+
+Every cipher of one shape runs the same contract, a function each test file
+calls with its sizes:
+
+- `expectStreamCipherContract` (`stream_cipher_contract.dart`) for
+  ChaCha20, XChaCha20, Salsa20 and XSalsa20: the counter and its limit,
+  streams in chunks of many sizes, input types, `dispose()` and rejection.
+- `expectAEADContract` (`aead_contract.dart`) for every AEAD: round trips,
+  `seal` and `open`, a change at every byte, a cut input, a wrong or short
+  tag, nonce rejection and `dispose()`.
+- `expectAEADStreamContract`, in the same file, for the AEADs with a
+  single-tag `encryptor` and `unverifiedDecryptor`: AES-GCM,
+  ChaCha20-Poly1305 and XChaCha20-Poly1305.
+- `expectAEADChunkedContract` (`aead_chunked_contract.dart`) for every
+  AEAD: `sealer` and `opener` against a stream built by hand from
+  `encrypt`, so the code is held to the frozen format.
+
+The contracts check that a call never changes its input and keeps its own
+copy of the key and nonce. They check that every list type in `inputTypes`
+gives the same output, views at offsets 1 to 7 included, and that elements
+outside 0 to 255 are read as their low byte. An error is checked by its
+type and its exact message, with `throwsWith<T>(message)`.
+
+## Other Dart packages
+
+`test/compare/` checks the ciphers byte for byte against other
+implementations over random inputs of many lengths:
+
+- `pointycastle_test.dart`: AES in ECB, CBC, IGE, CFB, OFB, GCM and CCM,
+  ChaCha20, Salsa20, and through `cryptography` the ChaCha20 AEADs.
+- `pointycastle_v4_test.dart`: Blowfish and Twofish, which only
+  pointycastle 4 has.
+- `pqcrypto_test.dart`: ML-KEM.
+
+A reference that disagrees with the spec loses. A mismatch is a finding,
+not a test to adjust: shipped output does not change without the
+maintainer's decision.
+
+## Regression tests
+
+`test/regression/` holds checks that run over many ciphers at once, and the
+tests of the nonce helpers:
+
+- `correctness_test.dart`: round trips at every size from 0 to 24 bytes,
+  and at sizes up to 124568 bytes.
+- `counter_boundary_test.dart`: counter continuity. Block `j` of a run from
+  counter `C` must equal block 0 of a run from `C + j`. Starting near each
+  carry, it reaches the 32-bit and 64-bit carries that no real message
+  could. A wrong carry in AES-GCM on wasm once reached a release this way.
+- `converter_output_test.dart`: every converter pipes into a consumer of
+  `List<int>`, as an `IOSink` is.
+- `list_values_test.dart`: values outside 0 to 255 in messages, keys, IVs
+  and tweaks.
+- `unpad_test.dart`: a pad longer than a block is refused.
+- `nonce_test.dart`: the `Nonce`, `Nonce64` and `Nonce128` helpers.
+
+## Every platform
+
+```sh
+dart test -p vm      # quick, while you work
+dart test            # the VM and node, as dart_test.yaml sets
+dart test -P wasm    # dart2wasm in Chrome; run it on its own
+```
+
+The wasm preset runs two suites at a time, as more could hang a dart2wasm
+compile. Run it as a command of its own, not chained after another.
+
+Tags go on a `library;` directive. `vm-only` marks a test that runs on the
+VM alone, such as one that needs `dart:io`. `stable-only` marks one whose
+package does not resolve on Dart 3.0, such as pqcrypto or pointycastle 4,
+and CI leaves it out on 3.0 and beta.
+`aes_ccm_limit_test.dart` uses `dart:ffi` to fake 4 GiB of additional
+data, so it carries `@TestOn('vm')`. Every test has a 1-minute timeout.
+
+The VM runs `arith_64bit.dart` of ML-KEM and the web runs
+`arith_32bit.dart`, so a change to either needs `dart test -p node`. The
+`ML-KEM serialization` sweeps in `mlkem_test.dart` reach the twin of each
+platform.
+
+## Coverage
+
+`lib/` stays at 100% line coverage. CI collects it, but does not fail on a
+drop, so check it after every change to `lib/`:
+
+```sh
+sh scripts/coverage.sh
+dart run tool/check_coverage.dart
+```
+
+The checker prints each file with uncovered lines, and their numbers.
+Coverage runs on the VM only. Close an uncovered line with a test that
+reaches it for a reason, not by deleting the line.
+
+## The integration app
+
+`test_integration/` is a package of its own that depends on cipherlib and
+uses every public feature the way an app does, one `src/` file per area of
+the README. It proves the package resolves, compiles and works, and prints
+`All checks passed.` at the end. `dart run tool/check_integration_api.dart`
+fails if a public element is never named there, so a new API needs a call
+in `test_integration/src/`.
+
+## Next
+
+- [Benchmarking](benchmarking.md): measure a change against the code
+  before it.
+- [Contributing](contributing.md): the checks every change passes.
+- [Architecture](architecture.md): the code the contracts hold to.
+
+[All guides](README.md) · Next: [Benchmarking](benchmarking.md)

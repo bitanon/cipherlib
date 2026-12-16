@@ -1707,7 +1707,7 @@ void main() {
 
     test('takes a tweak or a sector, not both or neither', () {
       final xts = AES.xts(key);
-      const which = 'Invalid argument(s): Pass a tweak or a sector, not both';
+      const which = 'Invalid argument(s): Pass either a tweak or a sector';
       final calls = <String, Object? Function()>{
         'encrypt': () => xts.encrypt(input),
         'decrypt': () => xts.decrypt(input),

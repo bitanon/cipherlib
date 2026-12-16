@@ -11,6 +11,8 @@ part of '../../aes.dart';
 /// plaintext block before the first. An IV of 16 bytes is the ciphertext
 /// block alone, with a plaintext block of zeros. Use a new random IV for
 /// each message, such as `randomBytes(32)`, and send it with the ciphertext.
+///
+/// {@category Block ciphers}
 final class AESIGE {
   const AESIGE._(this._aes, this.padding);
 

@@ -24,7 +24,7 @@ the web.
 
 ## 1. Orientation
 
-AES in 10 modes; Blowfish and Twofish in ECB/CBC/CTR; ChaCha20, XChaCha20,
+AES in 11 modes; Blowfish and Twofish in ECB/CBC/CTR; ChaCha20, XChaCha20,
 Salsa20, XSalsa20, XOR; their Poly1305 AEADs; ML-KEM (FIPS 203). pub.dev
 `cipherlib`, GitHub `bitanon/cipherlib`, branch **`main`**.
 
@@ -50,6 +50,7 @@ Layout:
   `block_modes.dart` (the padded block sinks), `poly1305_aead.dart` (the
   Poly1305 AEADs on `AEADCore`), `aes.dart`, `blowfish.dart`,
   `twofish.dart` (GENERATED tables, §4 F4), `kem.dart` (`KEMBase`).
+- `lib/src/utils/`: `nonce.dart` (the Nonce helpers) and `wipe.dart`.
 - `lib/src/<family>.dart`: one library per family, with parts;
   `lib/src/cipherlib_base.dart` exports each through a `show` list. A new
   symbol is public only once it is in that list; keep `show`/export lists
@@ -73,7 +74,8 @@ Layout:
   vectors), `test_integration/` (separate
   package: a consumer app that calls every public API element),
   `benchmark/` (on [microbench](https://bitanon.dev/microbench/), a dev
-  dependency), `example/`, `tool/` (table generators, coverage, README sync).
+  dependency), `example/`, `tool/` (table generators, coverage, README sync),
+  `guides/` and `screenshots/` (§3.7).
 - Never hand-edit: `build/`, `coverage/`, `doc/`, `.dart_tool/`, the generated
   table blocks, `BENCHMARK.md`.
 
@@ -129,7 +131,7 @@ read `plugins/dart/skills/<name>/SKILL.md` there, or in a sibling checkout at
 
 ### 3.1 Language
 
-SDK floor **3.0** (CI tests it on all three OSes): Dart 3.0 features
+SDK floor **3.0** (CI tests it on Linux and Windows): Dart 3.0 features
 (records, patterns, `switch` expressions, class modifiers) are allowed;
 nothing newer: no extension types (3.3), digit separators (3.6), wildcard `_`
 variables (3.7) or null-aware elements (3.8). Keep records and closures out
@@ -231,6 +233,29 @@ AEAD whose nonce is too short to pick at random
   markers and `BENCHMARK.md` up to `<!-- end BENCHMARK.md -->`. Touch one →
   update its embed (`dart run tool/sync_benchmark_readme.dart` for
   BENCHMARK.md).
+
+### 3.7 Docs and screenshots
+
+- `guides/`: user and contributor guides, beginner to advanced, indexed
+  by `guides/README.md`; bitanon.dev builds a page from each. `doc/` is
+  only dartdoc output. Every guide ends with an "[All guides](README.md) ·
+  Next: ..." line in the index's order; the last one ends with
+  "[All guides](README.md)". A guide's code is run before it is written
+  down, and its outputs are the ones printed. Change a guide in the same
+  commit as the API it shows.
+- `dartdoc_options.yaml` makes four guides the pages of the API's
+  categories (Authenticated encryption, Block ciphers, Stream ciphers, Key
+  encapsulation). Every public top-level element ends its doc comment with
+  a `{@category ...}` line after an empty `///` line: give a new one the
+  category of its family, and update the guide when it changes what the
+  guide says.
+- `screenshots/`: the images pub.dev shows (`screenshots:` in
+  `pubspec.yaml`), captured from real output on a transparent page,
+  cropped at the frame and near square: `showcase.png`, the output of
+  `example/showcase_example.dart` that the README shows too, and
+  `benchmark.png`, rows of BENCHMARK.md's tables. Capture them again when
+  that output or BENCHMARK.md changes. pana checks them with the WebP
+  tools, which its CI job installs.
 
 ## 4. Traps (named; the rule follows each)
 
@@ -378,7 +403,7 @@ AEAD whose nonce is too short to pick at random
 - **F2.** Only `dart analyze --fatal-infos` matches CI.
 - **F3.** Plain `dart test` runs node; iterate with `-p vm`, `preflight` runs
   node.
-- **F4.** Tables under `Output from 'dart run tool/<cipher>_cache_gen.dart'`
+- **F4.** Tables under ``// Output from `dart run tool/<cipher>_cache_gen.dart` ``
   are generated: change the generator, re-run, paste.
 - **F5.** `BENCHMARK.md` numbers come only from the maintainer's reference
   machines (its last line, `> Measured on ...`, names the one that made
@@ -400,7 +425,8 @@ AEAD whose nonce is too short to pick at random
   byte-identical; delta measured with the `benchmark` skill; BENCHMARK.md only
   from a reference machine, README re-embedded in the same change.
 - **Docs:** every symbol mentioned exists; README embeds match their sources;
-  `dart analyze --fatal-infos` clean.
+  guide snippets run and print what the guide shows; `dart analyze
+  --fatal-infos` clean, and `dart doc` with no warnings (§3.7).
 
 ## 6. Escalation
 

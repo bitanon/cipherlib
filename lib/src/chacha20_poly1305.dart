@@ -30,6 +30,8 @@ part of 'chacha20.dart';
 /// 8-byte nonce.
 ///
 /// [rfc]: https://www.rfc-editor.org/rfc/rfc8439.html
+///
+/// {@category Authenticated encryption}
 final class ChaCha20Poly1305 implements AEAD {
   const ChaCha20Poly1305._(this._box);
 

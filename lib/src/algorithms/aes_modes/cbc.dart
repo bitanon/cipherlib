@@ -9,6 +9,13 @@ part of '../../aes.dart';
 ///
 /// Every call takes the 16-byte IV. Use a new random one for each message,
 /// such as `randomBytes(16)`, and send it with the ciphertext.
+///
+/// It has no tag, so a change to the ciphertext goes unnoticed. If an
+/// attacker can send ciphertexts and learn whether the padding was wrong,
+/// from an error, a status code or the time a reply takes, they can decrypt
+/// the data: a padding oracle. For new data, use [AES.gcm].
+///
+/// {@category Block ciphers}
 final class AESCBC {
   const AESCBC._(this._aes, this.padding);
 

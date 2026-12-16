@@ -11,6 +11,8 @@ part of '../../aes.dart';
 /// Every call takes the 16-byte IV, the first content of the register. Use
 /// a new random one for each message, such as `randomBytes(16)`, and send
 /// it with the ciphertext.
+///
+/// {@category Block ciphers}
 final class AESCFB {
   const AESCFB._(this._aes, this.sbyte);
 

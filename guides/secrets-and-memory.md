@@ -1,0 +1,176 @@
+# Secrets in memory
+
+A key can outlive its use in memory: in a list the garbage collector has not
+reused yet, or in a crash dump. cipherlib keeps its own copy of each key in
+the object that uses it, zeroes the working memory of every call, and gives
+you `dispose()` for the copy it keeps. This guide says what is copied, what
+is zeroed and when, and what no Dart code can wipe.
+
+## What cipherlib copies
+
+A cipher takes its own copy of the key when you make it, in the form it
+works with:
+
+- `AES` reads the key straight into its round keys, whose first words are
+  the key itself, and makes no other copy.
+- `Blowfish` and `Twofish` expand the key into their key schedule.
+- `ChaCha20`, `XChaCha20`, `Salsa20`, `XSalsa20` and their AEADs keep the
+  key in their state.
+- `XOR` keeps the key, repeated to a whole number of 32-bit words.
+
+cipherlib never keeps or changes the list you passed, so you can zero it as
+soon as the object exists:
+
+```dart
+final aead = XChaCha20Poly1305(key);
+final box = aead.seal(message);
+key.fillRange(0, key.length, 0); // zero your list
+aead.open(box); // the message
+```
+
+Each call copies the nonce when it starts, and a converter copies its nonce
+or IV and its additional data when you make it. A message is copied once
+into the output, which is then encrypted in place. Your lists can change, or
+be zeroed, while a stream runs, and cipherlib zeroes only its own copies,
+never a list of yours.
+
+## What each call zeroes
+
+Each call, and each stream once it ends or fails, zeroes the memory it
+worked in:
+
+- the blocks of keystream, and the masks of AES-XTS;
+- the Poly1305 one-time keys, and the state of the MAC, GHASH and POLYVAL;
+- the keys that XChaCha20, XSalsa20 and AES-GCM-SIV derive for each nonce;
+- the key of each `sealer` and `opener` stream;
+- ML-KEM's seeds, messages, keys and secret polynomials, and its copy of the
+  decapsulation key.
+
+When a tag does not match, no byte of the message comes out. AES-GCM and
+the Poly1305 AEADs check the tag before they decrypt. AES-CCM and
+AES-GCM-SIV make the tag from the message, so they decrypt first, and zero
+the output when the tag does not match. An `opener` zeroes the chunk that
+failed.
+
+A stream that has ended has zeroed its state, and a chunk after `close()`
+would be encrypted with a keystream anyone can work out. So a converter's
+sink refuses one:
+
+```dart
+final sink = aead.sealer().startChunkedConversion(output);
+sink.add(message);
+sink.close(); // zeroes the key of the stream
+sink.add(message); // throws
+// StateError: Bad state: The message was already closed
+```
+
+A second `close()` does nothing.
+
+## Objects that keep a key: dispose()
+
+An object keeps its copy of the key until you call `dispose()`:
+
+| Object                                                      | `dispose()` zeroes                                                |
+| ----------------------------------------------------------- | ----------------------------------------------------------------- |
+| `AES`                                                       | the round keys for encryption and decryption, and the GHASH table |
+| `AESXTS`, from `AES.xts`                                    | the round keys of both halves of the key                          |
+| `Blowfish`, `Twofish`                                       | the key schedule                                                  |
+| `ChaCha20`, `XChaCha20`, `Salsa20`, `XSalsa20`              | the cipher's copy of the key                                      |
+| `ChaCha20Poly1305`, `XChaCha20Poly1305`, `XSalsa20Poly1305` | the cipher's copy of the key                                      |
+| `XOR`                                                       | the cipher's copy of the key                                      |
+
+After `dispose()`, every call on the object, or on a mode or converter made
+from it, throws a `StateError` instead of going on with a zeroed key. So
+does a stream that is still running, at its next chunk. A second
+`dispose()` does nothing. The modes of AES, Blowfish and Twofish share the
+key schedule of the object that made them, and have no `dispose()` of their
+own, so dispose that object:
+
+```dart
+final aes = AES(key);
+final gcm = aes.gcm();
+aes.dispose();
+gcm.seal(message); // throws
+// StateError: Bad state: The cipher is disposed
+```
+
+## Keys you hold
+
+The key, the nonces, the messages and the outputs in your lists are yours
+to zero, with `fillRange(0, list.length, 0)`, when you are done with them.
+
+`MLKEM` holds no key, so it has no `dispose()`. `keygen` gives you the
+decapsulation key as a `Uint8List`, yours to zero. `encaps` and `decaps`
+give the shared secret as a `HashDigest`, whose `dispose()` zeroes its
+bytes, and every list that shares them. A key derived from it with `hkdf`,
+from `package:cipherlib/hashlib.dart`, is a `HashDigest` too:
+
+```dart
+final secret = kem.decaps(pair.decapsulationKey, cipherText);
+final key = hkdf(secret.bytes, info: toUtf8('chat key'), keyLength: 32);
+secret.dispose();
+final aead = XChaCha20Poly1305(key.bytes);
+key.dispose(); // the cipher keeps its own copy
+```
+
+## What cannot be wiped
+
+- **Strings.** A Dart `String` cannot be changed, so text stays in memory
+  until the garbage collector reuses the space. `sealString`,
+  `encryptString`, `openString` and `decryptString` do not zero the bytes
+  they encode the text into or decode it from. Keep secrets as bytes where
+  you can, and zero them yourself.
+- **Copies the runtime made.** The garbage collector may move a list and
+  leave the old copy behind. Zeroing lowers the number of copies; it cannot
+  promise none is left.
+- **Objects you drop.** An object you never dispose keeps its key until the
+  garbage collector reuses its memory.
+- **Other code.** A secret you pass to another package, print or log is out
+  of cipherlib's reach.
+
+## Errors
+
+An error names what is wrong and gives its length, never the bytes of a
+key, a nonce or a message. A 20-byte key for `AES` throws:
+
+```text
+Invalid argument (key): length must be one of [16, 24, 32] bytes: 20
+```
+
+The `invalidValue` of the `ArgumentError` is the length, 20. An
+`AuthenticationException` says only
+`AuthenticationException: Message authentication check failed`: not which
+check failed, and no byte of the message, the tag or the key.
+
+## Timing
+
+How long an operation takes can leak a secret too:
+
+- Every AEAD reads the whole tag before it decides, and does not stop at
+  the first byte that differs.
+- Compare shared secrets with `isEqual`, which takes the same time wherever
+  the inputs differ. ML-KEM's decapsulation compares without branches, and
+  on a mismatch returns an unrelated secret instead of failing.
+- AES looks up tables at positions that depend on the key and the data, and
+  so do GHASH and POLYVAL, with a table built from the hash key. Blowfish
+  and Twofish look up their key-dependent S-boxes at positions given by the
+  data. A cache-timing attack can read such positions.
+- ChaCha20 and Salsa20 use only additions, rotations and XORs, with no
+  table to look up. Where an attacker can time many operations closely,
+  prefer `XChaCha20Poly1305`.
+- `AES.xts` compares the two halves of its key in full, so the time it
+  takes says nothing about where they differ.
+- Pure Dart makes no promise of constant time: the compilers and the CPU
+  decide. Weigh that where side channels matter, for ML-KEM too.
+
+[SECURITY.md](../SECURITY.md) describes the security model and how to
+report a vulnerability.
+
+## Next
+
+- [The stream format](stream-format.md): the stream key that a `sealer`
+  derives and zeroes.
+- [Nonces and limits](nonces-and-limits.md): why a nonce never repeats.
+- [Key encapsulation](key-encapsulation.md): the keys of ML-KEM.
+
+[All guides](README.md) · Next: [The stream format](stream-format.md)

@@ -33,12 +33,17 @@ part 'core/twofish.dart';
 /// twofish.dispose();
 /// ```
 ///
+/// Its modes have no tag, so a change to the ciphertext goes unnoticed. For
+/// authenticated encryption, use AES-GCM: `AES(key).gcm()`.
+///
 /// The key schedule is computed once, when the object is made, and every
 /// mode made from it shares it. [dispose] zeroes it.
 ///
 /// This implementation is based on the [Twofish][spec] specification.
 ///
 /// [spec]: https://www.schneier.com/academic/twofish/
+///
+/// {@category Block ciphers}
 final class Twofish {
   /// The key schedule: the 40 round subkeys, the 4 x 256 key-dependent
   /// S-box entries, then one word that [dispose] sets to 1.

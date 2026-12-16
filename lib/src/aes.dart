@@ -49,6 +49,10 @@ part 'algorithms/aes_modes/xts.dart';
 /// aes.dispose();
 /// ```
 ///
+/// [gcm], [ccm] and [gcmSiv] are authenticated: a changed ciphertext fails
+/// to decrypt. The other modes have no tag, so a change to the ciphertext
+/// goes unnoticed: use them for a format that names one.
+///
 /// The round keys are computed once, when the object is made, and every mode
 /// made from it shares them; the round keys for decryption are made on the
 /// first decryption, and the GHASH table of GCM by the first [gcm].
@@ -57,6 +61,8 @@ part 'algorithms/aes_modes/xts.dart';
 /// This implementation is based on **[NIST FIPS 197-upd1][nist]**.
 ///
 /// [nist]: https://doi.org/10.6028/NIST.FIPS.197-upd1
+///
+/// {@category Block ciphers}
 final class AES {
   const AES._(this._state, this._enc, this._dec, this._ghash);
 

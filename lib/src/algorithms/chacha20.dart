@@ -31,8 +31,13 @@ const int _mask32 = 0xFFFFFFFF;
 ///
 /// It has no tag, so a change to the ciphertext goes unnoticed. For
 /// authenticated encryption, use [ChaCha20Poly1305] or [XChaCha20Poly1305].
+/// Never give [ChaCha20Poly1305] a key used here: under one nonce, block 0
+/// of this keystream is the AEAD's one-time Poly1305 key, and the blocks
+/// after it encrypt the AEAD's message.
 ///
 /// [rfc]: https://www.rfc-editor.org/rfc/rfc8439.html
+///
+/// {@category Stream ciphers}
 final class ChaCha20 {
   const ChaCha20._(this._state);
 

@@ -21,11 +21,16 @@ part of 'salsa20.dart';
 /// nonce for two messages under one key.
 ///
 /// It has no tag, so a change to the ciphertext goes unnoticed. For
-/// authenticated encryption, use [XSalsa20Poly1305].
+/// authenticated encryption, use [XSalsa20Poly1305], but never with a key
+/// used here: under one nonce, the first 32 bytes of this keystream are the
+/// AEAD's one-time Poly1305 key, and the bytes after them encrypt the
+/// AEAD's message.
 ///
 /// The key derivation follows [libsodium's core_hsalsa20][git].
 ///
 /// [git]: https://github.com/jedisct1/libsodium/blob/a3d7bc0/src/libsodium/crypto_core/hsalsa20/ref2/core_hsalsa20_ref2.c
+///
+/// {@category Stream ciphers}
 final class XSalsa20 {
   const XSalsa20._(this._state);
 

@@ -28,11 +28,16 @@ part of 'chacha20.dart';
 /// Never use one nonce for two messages under one key.
 ///
 /// It has no tag, so a change to the ciphertext goes unnoticed. For
-/// authenticated encryption, use [XChaCha20Poly1305].
+/// authenticated encryption, use [XChaCha20Poly1305], but never with a key
+/// used here: under one 24-byte nonce, block 0 of this keystream is the
+/// AEAD's one-time Poly1305 key, and the blocks after it encrypt the AEAD's
+/// message.
 ///
 /// This implementation is based on [draft-irtf-cfrg-xchacha-03][rfc].
 ///
 /// [rfc]: https://datatracker.ietf.org/doc/html/draft-irtf-cfrg-xchacha-03
+///
+/// {@category Stream ciphers}
 final class XChaCha20 {
   const XChaCha20._(this._state);
 

@@ -4,7 +4,8 @@
 part of 'chacha20.dart';
 
 /// XChaCha20-Poly1305 is [ChaCha20Poly1305] with a 24-byte nonce, long
-/// enough to pick at random for any number of messages under one key:
+/// enough to pick at random for any practical number of messages under one
+/// key:
 /// [XChaCha20] encrypts the message and Poly1305 makes its 16-byte tag, so a
 /// changed message is refused before any byte of it is returned.
 ///
@@ -24,6 +25,8 @@ part of 'chacha20.dart';
 /// This implementation is based on [draft-irtf-cfrg-xchacha-03][rfc].
 ///
 /// [rfc]: https://datatracker.ietf.org/doc/html/draft-irtf-cfrg-xchacha-03
+///
+/// {@category Authenticated encryption}
 final class XChaCha20Poly1305 implements AEAD {
   const XChaCha20Poly1305._(this._box);
 

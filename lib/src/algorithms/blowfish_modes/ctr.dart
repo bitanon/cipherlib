@@ -10,6 +10,8 @@ part of '../../blowfish.dart';
 /// Every call takes the 8-byte IV: the nonce, then the starting counter in
 /// its last [counterBits] bits, big-endian. Never use one IV for two
 /// messages: the same keystream would encrypt both.
+///
+/// {@category Block ciphers}
 final class BlowfishCTR {
   const BlowfishCTR._(this._s, this.counterBits, this._limit);
 

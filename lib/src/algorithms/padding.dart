@@ -14,6 +14,8 @@ Never _stateError(String message) => throw StateError(message);
 /// block size to be used in the cryptographic algorithms.
 ///
 /// Reference: https://en.wikipedia.org/wiki/Padding_(cryptography)
+///
+/// {@category Block ciphers}
 abstract class Padding {
   const Padding();
 

@@ -26,7 +26,9 @@ part 'core/blowfish.dart';
 ///
 /// It remains widely deployed in legacy protocols, although its 64-bit block
 /// size makes it unsuitable for encrypting large volumes of data with a
-/// single key. For new applications, consider [AES][aes] instead.
+/// single key: change the key well before 2^32 blocks (32 GiB). Its modes
+/// have no tag, so a change to the ciphertext goes unnoticed. For new
+/// applications, consider [AES][aes] instead.
 ///
 /// ```dart
 /// final blowfish = Blowfish(key);
@@ -44,6 +46,8 @@ part 'core/blowfish.dart';
 ///
 /// [spec]: https://www.schneier.com/academic/blowfish/
 /// [aes]: https://doi.org/10.6028/NIST.FIPS.197-upd1
+///
+/// {@category Block ciphers}
 final class Blowfish {
   /// The key schedule: the 18 P-box entries, the 4 x 256 S-box entries,
   /// then one word that [dispose] sets to 1.

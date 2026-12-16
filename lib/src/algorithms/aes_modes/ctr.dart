@@ -12,6 +12,8 @@ const int _mask32 = 0xFFFFFFFF;
 /// Every call takes the 16-byte IV: the nonce, then the starting counter in
 /// its last [counterBits] bits, big-endian. Never use one IV for two
 /// messages: the same keystream would encrypt both.
+///
+/// {@category Block ciphers}
 final class AESCTR {
   const AESCTR._(this._aes, this.counterBits, this._limit);
 

@@ -4,3 +4,17 @@ dartdoc:
   exclude:
     - "package:cipherlib/hashlib.dart"
     - "package:cipherlib/codecs.dart"
+  categoryOrder:
+    - "Authenticated encryption"
+    - "Block ciphers"
+    - "Stream ciphers"
+    - "Key encapsulation"
+  categories:
+    "Authenticated encryption":
+      markdown: guides/authenticated-encryption.md
+    "Block ciphers":
+      markdown: guides/block-cipher-modes.md
+    "Stream ciphers":
+      markdown: guides/stream-ciphers.md
+    "Key encapsulation":
+      markdown: guides/key-encapsulation.md

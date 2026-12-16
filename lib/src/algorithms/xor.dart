@@ -21,6 +21,8 @@ part of '../xor.dart';
 /// This implementation is based on [XOR cipher][wiki] from Wikipedia.
 ///
 /// [wiki]: https://en.wikipedia.org/wiki/XOR_cipher
+///
+/// {@category Stream ciphers}
 final class XOR {
   /// The key repeated to a whole number of 32-bit words, then one byte that
   /// [dispose] sets to 1.
