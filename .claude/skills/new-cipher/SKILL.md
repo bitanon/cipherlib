@@ -117,6 +117,9 @@ House rules that apply here (from AGENTS.md §3.3, §4):
   `encryptor` or `unverifiedDecryptor`. One whose decrypt needs the
   received tag first, as a synthetic-IV mode does, overrides
   `AEADMessage.decrypt` (model: `AESGCMSIV`).
+  Its message's `erase()` zeroes the keystream, MAC state and any subkey
+  of that message, and the core's `eraseKey()` zeroes the key of a
+  cipher `streamCore` made (AGENTS.md D4).
   Every AEAD has the chunked `sealer` and `opener`: the class delegates
   them to the core, which gives the format its `streamName` (a new name,
   never one in use), `streamKey()` (a copy of the key) and

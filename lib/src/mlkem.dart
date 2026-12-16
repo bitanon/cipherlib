@@ -15,6 +15,7 @@ import 'algorithms/mlkem/arith_64bit.dart'
     if (dart.library.js_interop) 'algorithms/mlkem/arith_32bit.dart';
 import 'core/checks.dart' show validateLength;
 import 'core/kem.dart';
+import 'utils/wipe.dart';
 
 part 'algorithms/mlkem/kpke.dart';
 part 'algorithms/mlkem/mlkem.dart';

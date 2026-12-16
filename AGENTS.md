@@ -338,6 +338,18 @@ AEAD whose nonce is too short to pick at random
   `_verify`/`_cmov`.
 - **D3.** Never log, print or put in an exception any key, nonce, keystream or
   internal state in `lib/`.
+- **D4.** Zero what a call made for itself once it ends or fails:
+  `AEADMessage.erase()` after `finish` (in a `finally` around a tag
+  check), `AEADCore.eraseKey()` on a `streamCore` cipher when its stream
+  ends or fails, and a sink's keystream, MAC or mask in `$finish`. Never
+  zero what a stream still uses after an error it survives, such as a
+  chunk refused for its length: zeroed state would encrypt the next chunk
+  with a known keystream. `CipherSink` refuses `add` after `close` for the
+  same reason. Round keys, GHASH tables and key states belong to the
+  keyed object, and only `dispose()` zeroes them. Keep a wipe only if
+  its A/B is neutral. Mark each `erase()` `@pragma('vm:never-inline')`:
+  it runs once per message, and inlined it grew `_decrypt` and
+  `_openChunk` several times over (one program 57 KB larger).
 
 **E. Sign/verify semantics**
 

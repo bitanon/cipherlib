@@ -97,17 +97,22 @@ final class AESCFB {
     );
   }
 
+  /// Encrypts the [message] from the state [x], and zeroes the state, which
+  /// may hold keystream.
   Uint8List _encryptFrom(List<int> message, Uint32List x) {
     final rk = _aes._encryption();
     final output = toUint8List(message);
     _encrypt(rk, sbyte, x, output, sbyte);
+    wipe(x);
     return output;
   }
 
+  /// Decrypts the [cipherText] from the state [x], and zeroes the state.
   Uint8List _decryptFrom(List<int> cipherText, Uint32List x) {
     final rk = _aes._encryption();
     final output = toUint8List(cipherText);
     _decrypt(rk, sbyte, x, output, sbyte);
+    wipe(x);
     return output;
   }
 
@@ -298,5 +303,12 @@ final class _AESCFBSink extends CipherSink {
         ? AESCFB._decrypt(rk, mode.sbyte, _x, output, _k)
         : AESCFB._encrypt(rk, mode.sbyte, _x, output, _k);
     return output;
+  }
+
+  /// Zeroes the state, which may hold keystream.
+  @override
+  Uint8List? $finish() {
+    wipe(_x);
+    return null;
   }
 }

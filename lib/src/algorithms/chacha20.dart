@@ -93,7 +93,7 @@ final class ChaCha20 {
     required List<int> nonce,
     int? counter,
   }) =>
-      _chachaConverter(_state, _chachaInput(_state, nonce, counter), 'nonce');
+      _chachaConverter(_state, _chachaInput, nonce, counter, 'nonce');
 
   /// Returns a converter that does what [decrypt] does, as [encryptor]
   /// does, except that it can be used again: each message starts from the
@@ -102,7 +102,7 @@ final class ChaCha20 {
     required List<int> nonce,
     int? counter,
   }) =>
-      _chachaConverter(_state, _chachaInput(_state, nonce, counter), null);
+      _chachaConverter(_state, _chachaInput, nonce, counter, null);
 
   /// Zeroes this cipher's copy of the key. Every later call throws a
   /// [StateError].
@@ -267,63 +267,82 @@ int _room(Uint32List input) {
 }
 
 /// Throws the [ArgumentError] of a message of [length] bytes that needs
-/// more blocks than the counter of the [input] block has left.
+/// more blocks than the counter of the [input] block has left; with
+/// [erase], it zeroes the block first.
 @pragma('vm:never-inline')
-Never _tooLong(int length, Uint32List input) => throw ArgumentError.value(
-      length,
-      'message',
-      'needs more blocks than the ${input[16] != 0 ? 32 : 64}-bit counter '
-          'has left',
-    );
+Never _tooLong(int length, Uint32List input, bool erase) {
+  final bits = input[16] != 0 ? 32 : 64;
+  if (erase) {
+    wipe(input);
+  }
+  throw ArgumentError.value(
+    length,
+    'message',
+    'needs more blocks than the $bits-bit counter has left',
+  );
+}
 
-/// Returns the [message] XORed with the keystream of the [input] block.
+/// Returns the [message] XORed with the keystream of the [input] block,
+/// and zeroes the block.
 Uint8List _chachaRun(Uint32List input, List<int> message) {
   final n = message.length;
   final room = _room(input);
   if (room >= 0 && n > room) {
-    _tooLong(n, input);
+    _tooLong(n, input, true);
   }
   final output = toUint8List(message);
-  _ChaChaStream(input).xor(output, 0, n);
+  final stream = _ChaChaStream(input);
+  stream.xor(output, 0, n);
+  stream.erase();
   return output;
 }
 
-/// Returns the converter of a cipher with the [state], whose messages start
-/// from the [input] block. With [once], the name of what binds it, it can
-/// be used once.
+/// Makes the input block of a cipher with the [state] for the [nonce] and
+/// the [counter], as [_chachaInput] and [_xchachaInput] do.
+typedef _MakeInput = Uint32List Function(
+  Uint32List state,
+  List<int> nonce,
+  int? counter,
+);
+
+/// Returns the converter of a cipher with the [state], for messages under
+/// the [nonce] and the [counter], whose input block [input] makes. It makes
+/// the block now, which checks them, and again for each message, so that
+/// the converter keeps no copy of the key. With [once], the name of what
+/// binds it, it can be used once.
 Converter<List<int>, List<int>> _chachaConverter(
   Uint32List state,
-  Uint32List input,
+  _MakeInput input,
+  List<int> nonce,
+  int? counter,
   String? once,
-) =>
-    CipherConverter(
-      (message) {
-        if (state[16] != 0) {
-          disposedError();
-        }
-        return _chachaRun(Uint32List.fromList(input), message);
-      },
-      (sink) => _ChaChaSink(
-        state,
-        _ChaChaStream(Uint32List.fromList(input)),
-        _room(input),
-        sink,
-      ),
-      once: once,
-    );
+) {
+  wipe(input(state, nonce, counter));
+  final nonce8 = toUint8List(nonce);
+  return CipherConverter(
+    (message) => _chachaRun(input(state, nonce8, counter), message),
+    (sink) => _ChaChaSink(state, () => input(state, nonce8, counter), sink),
+    once: once,
+  );
+}
 
-/// One message run through a ChaCha20 or XChaCha20 converter in chunks.
+/// One message run through a ChaCha20 or XChaCha20 converter in chunks. Its
+/// keystream starts at the first chunk, and is zeroed when the message
+/// ends, or when the cipher is found disposed.
 final class _ChaChaSink extends CipherSink {
-  _ChaChaSink(this._state, this._stream, this._room, super.output);
+  _ChaChaSink(this._state, this._input, super.output);
 
   /// The state of the cipher, to check that it is not disposed.
   final Uint32List _state;
 
-  /// The keystream of the message.
-  final _ChaChaStream _stream;
+  /// Makes the input block of the message.
+  final Uint32List Function() _input;
+
+  /// The keystream of the message, once it starts.
+  _ChaChaStream? _stream;
 
   /// The bytes the message may hold, or -1 when no limit is in reach.
-  final int _room;
+  int _left = 0;
 
   /// The bytes of the message so far.
   int _length = 0;
@@ -331,24 +350,37 @@ final class _ChaChaSink extends CipherSink {
   @override
   Uint8List $process(List<int> chunk) {
     if (_state[16] != 0) {
+      _stream?.erase();
       disposedError();
+    }
+    var stream = _stream;
+    if (stream == null) {
+      final input = _input();
+      _left = _room(input);
+      stream = _stream = _ChaChaStream(input);
     }
     final n = chunk.length;
     final length = _length + n;
-    if (_room >= 0 && length > _room) {
-      _tooLong(length, _stream._input);
+    if (_left >= 0 && length > _left) {
+      _tooLong(length, stream._input, false);
     }
     _length = length;
     final output = toUint8List(chunk);
-    _stream.xor(output, 0, n);
+    stream.xor(output, 0, n);
     return output;
+  }
+
+  @override
+  Uint8List? $finish() {
+    _stream?.erase();
+    return null;
   }
 }
 
 /// The keystream of one message: the ChaCha20 input block, whose counter
 /// moves on with each block, the current block of keystream, and how many
 /// of its bytes are used.
-final class _ChaChaStream {
+final class _ChaChaStream implements Keystream {
   _ChaChaStream(this._input);
 
   /// The input block, with the counter of the next block in word 12, or
@@ -387,8 +419,17 @@ final class _ChaChaStream {
     _pos = 64;
   }
 
+  /// Zeroes the input block, which holds the key, and the current block of
+  /// keystream.
+  @override
+  void erase() {
+    wipe(_input);
+    wipe(_block);
+  }
+
   /// XORs the next `end - start` bytes of the keystream into [data] from
   /// [start]. [data] starts at a whole word of its buffer.
+  @override
   void xor(Uint8List data, int start, int end) {
     final b = _block;
     int i = start;

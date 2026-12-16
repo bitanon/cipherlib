@@ -84,7 +84,7 @@ final class XSalsa20 {
     required List<int> nonce,
     int? counter,
   }) =>
-      _salsaConverter(_state, _xsalsaInput(_state, nonce, counter), 'nonce');
+      _salsaConverter(_state, _xsalsaInput, nonce, counter, 'nonce');
 
   /// Returns a converter that does what [decrypt] does, as [encryptor]
   /// does, except that it can be used again: each message starts from the
@@ -93,7 +93,7 @@ final class XSalsa20 {
     required List<int> nonce,
     int? counter,
   }) =>
-      _salsaConverter(_state, _xsalsaInput(_state, nonce, counter), null);
+      _salsaConverter(_state, _xsalsaInput, nonce, counter, null);
 
   /// Zeroes this cipher's copy of the key. Every later call throws a
   /// [StateError].

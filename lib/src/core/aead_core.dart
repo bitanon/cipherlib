@@ -50,6 +50,12 @@ abstract class AEADMessage {
   /// Ends what the MAC covers, and returns the tag: at least
   /// [AEADCore.tagSize] bytes, of which the first [AEADCore.tagSize] count.
   Uint8List finish();
+
+  /// Zeroes what the message holds of its keys, keystream and MAC, once it
+  /// ends or fails. No other call follows. It runs once per message: mark
+  /// it `@pragma('vm:never-inline')`, so that its wipes stay out of the
+  /// functions that call it.
+  void erase();
 }
 
 /// The work every authenticated cipher shares: the checks, the framing of
@@ -104,6 +110,10 @@ abstract class AEADCore {
   /// 24 bytes, and a 16-byte tag.
   AEADCore streamCore(Uint8List key);
 
+  /// Zeroes the key of a cipher from [streamCore], once its stream ends or
+  /// fails.
+  void eraseKey();
+
   /// Throws an [UnsupportedError] if the cipher has no chunked stream.
   void checkStream() {}
 
@@ -141,7 +151,9 @@ abstract class AEADCore {
     copyInto(output, 0, message, 0, n);
     final mac = begin(nonce8, aad, n);
     mac.encrypt(output, 0, n);
-    return (cipherText: output, tag: _tag(mac.finish()));
+    final tag = _tag(mac.finish());
+    mac.erase();
+    return (cipherText: output, tag: tag);
   }
 
   /// Checks the tag of [cipherText], at its end or in front of it as
@@ -337,6 +349,7 @@ abstract class AEADCore {
     mac.encrypt(output, at, at + n);
     final t = front ? p : p + n;
     output.setRange(t, t + s, mac.finish());
+    mac.erase();
     return output;
   }
 
@@ -381,20 +394,24 @@ abstract class AEADCore {
     final output = Uint8List(n);
     copyInto(output, 0, input, at, n);
     final mac = begin(nonce, aad, n);
-    if (macsMessage) {
-      mac.decrypt(output, 0, n, tag, t);
+    try {
+      if (macsMessage) {
+        mac.decrypt(output, 0, n, tag, t);
+        if (!_sameTag(mac.finish(), tag, t)) {
+          wipe(output);
+          authenticationError();
+        }
+        return output;
+      }
+      mac.authenticate(output, 0, n);
       if (!_sameTag(mac.finish(), tag, t)) {
-        wipe(output);
         authenticationError();
       }
+      mac.xor(output, 0, n);
       return output;
+    } finally {
+      mac.erase();
     }
-    mac.authenticate(output, 0, n);
-    if (!_sameTag(mac.finish(), tag, t)) {
-      authenticationError();
-    }
-    mac.xor(output, 0, n);
-    return output;
   }
 
   /// Whether the first [tagSize] bytes of [tag] equal the [tagSize] bytes
@@ -438,9 +455,13 @@ final class _EncryptSink extends CipherSink {
 
   @override
   Uint8List $process(List<int> chunk) {
-    _aead.check();
+    _check(_aead, _message);
     final n = chunk.length;
-    _aead._checkLength(_message.length + n);
+    final max = _aead.maxLength;
+    final length = _message.length + n;
+    if (max >= 0 && length > max) {
+      AEADCore._tooLong(length, max);
+    }
     final output = Uint8List(n);
     copyInto(output, 0, chunk, 0, n);
     _message.encrypt(output, 0, n);
@@ -449,8 +470,21 @@ final class _EncryptSink extends CipherSink {
 
   @override
   Uint8List? $finish() {
-    _aead.check();
-    return _aead._tag(_message.finish());
+    _check(_aead, _message);
+    final tag = _aead._tag(_message.finish());
+    _message.erase();
+    return tag;
+  }
+}
+
+/// Checks that [aead] is not disposed, and if it is, zeroes the [message]
+/// before the [StateError] goes on.
+void _check(AEADCore aead, AEADMessage message) {
+  try {
+    aead.check();
+  } on StateError {
+    message.erase();
+    rethrow;
   }
 }
 
@@ -472,7 +506,7 @@ final class _UnverifiedSink extends CipherSink {
 
   @override
   Uint8List $process(List<int> chunk) {
-    _aead.check();
+    _check(_aead, _message);
     final n = chunk.length;
     final h = _h;
     final s = _held.length;
@@ -504,10 +538,14 @@ final class _UnverifiedSink extends CipherSink {
 
   @override
   Uint8List? $finish() {
-    _aead.check();
-    if (_h < _held.length || !_aead._sameTag(_message.finish(), _held, 0)) {
-      authenticationError();
+    _check(_aead, _message);
+    try {
+      if (_h < _held.length || !_aead._sameTag(_message.finish(), _held, 0)) {
+        authenticationError();
+      }
+      return null;
+    } finally {
+      _message.erase();
     }
-    return null;
   }
 }

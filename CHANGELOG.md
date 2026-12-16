@@ -369,6 +369,17 @@ the wrong length are rejected. Bump to hashlib `^4.2.3`.
     32-byte key, and throws `UnsupportedError` for a 24-byte one, which
     the RFC does not define. It reads a message twice, so it works in
     memory, or through `sealer` and `opener`, and has no `encryptor`.
+  - Each call, and each stream once it ends or fails, zeroes the memory
+    it worked in: keystream blocks, Poly1305 one-time keys, MAC and GHASH
+    state, the keys XChaCha20, XSalsa20 and AES-GCM-SIV derive for each
+    nonce, the masks of AES-XTS, the key of each `sealer` and `opener`
+    stream, and ML-KEM's seeds, messages, keys and secret polynomials and
+    its copy of the decapsulation key. The converters of the raw stream
+    ciphers no longer keep a copy of the key. Zeroing is best effort: the
+    garbage collector may leave copies it made. So that a stream never
+    runs on zeroed state, a converter's sink throws
+    `StateError('The message was already closed')` for a chunk after
+    `close()`, and a second `close()` does nothing.
 - ⚡ **Performance** (on the VM)
   - **ML-KEM**: key generation and encapsulation about 10% faster,
     decapsulation about 5% faster with the new hash check included.

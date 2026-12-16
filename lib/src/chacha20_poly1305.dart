@@ -262,6 +262,9 @@ final class _ChaChaBox extends Poly1305AEAD {
   AEADCore streamCore(Uint8List key) =>
       _ChaChaBox(_aeadState(key), nonceSize, Poly1305Layout.padded);
 
+  @override
+  void eraseKey() => _chachaDispose(_state);
+
   /// The chunked stream is defined for the nonces of 12 and 24 bytes.
   @override
   void checkStream() {
@@ -286,6 +289,6 @@ final class _ChaChaBox extends Poly1305AEAD {
         ? _xchachaInput(_state, nonce, null)
         : _chachaInput(_state, nonce, null));
     stream._oneTimeKey(otk);
-    return stream.xor;
+    return stream;
   }
 }

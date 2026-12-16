@@ -194,6 +194,9 @@ final class _Secretbox extends Poly1305AEAD {
   @override
   AEADCore streamCore(Uint8List key) => _Secretbox(_salsaState(key));
 
+  @override
+  void eraseKey() => _salsaDispose(_state);
+
   @pragma('vm:never-inline')
   static Never _aadError() =>
       throw ArgumentError('XSalsa20Poly1305 takes no additional data', 'aad');
@@ -209,6 +212,6 @@ final class _Secretbox extends Poly1305AEAD {
       otk[i] = b[i >>> 2] >>> ((i & 3) << 3);
     }
     stream._pos = 32;
-    return stream.xor;
+    return stream;
   }
 }

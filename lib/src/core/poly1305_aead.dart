@@ -29,10 +29,17 @@ enum Poly1305Layout {
   secretbox,
 }
 
-/// A keystream that carries on from one call to the next: each call XORs
-/// its next `end - start` bytes into [data], from [start]. [data] is a list
-/// made by this library, which starts at a whole word of its buffer.
-typedef Keystream = void Function(Uint8List data, int start, int end);
+/// The keystream of one message, which carries on from one call to the
+/// next.
+abstract class Keystream {
+  /// XORs the next `end - start` bytes of the keystream into [data], from
+  /// [start]. [data] is a list made by this library, which starts at a
+  /// whole word of its buffer.
+  void xor(Uint8List data, int start, int end);
+
+  /// Zeroes the key and the keystream it holds, once the message ends.
+  void erase();
+}
 
 /// An AEAD built on Poly1305, with a 16-byte tag. A cipher gives its nonce
 /// size, its [layout], and the keystream and one-time key of a nonce
@@ -107,7 +114,7 @@ final class Poly1305Message extends AEADMessage {
 
   @override
   @pragma('vm:prefer-inline')
-  void xor(Uint8List data, int start, int end) => _xor(data, start, end);
+  void xor(Uint8List data, int start, int end) => _xor.xor(data, start, end);
 
   /// Feeds the ciphertext in [data] from [start] to [end] to the tag.
   @override
@@ -122,7 +129,7 @@ final class Poly1305Message extends AEADMessage {
   @override
   @pragma('vm:prefer-inline')
   void encrypt(Uint8List data, int start, int end) {
-    _xor(data, start, end);
+    _xor.xor(data, start, end);
     authenticate(data, start, end);
   }
 
@@ -142,6 +149,14 @@ final class Poly1305Message extends AEADMessage {
     }
     _mac.close();
     return _mac.digest().bytes;
+  }
+
+  /// Zeroes the keystream and the key and state of Poly1305.
+  @override
+  @pragma('vm:never-inline')
+  void erase() {
+    _xor.erase();
+    _mac.dispose();
   }
 
   /// Feeds zeros up to the next multiple of 16 after [n] bytes.

@@ -87,7 +87,7 @@ final class Salsa20 {
     required List<int> nonce,
     int? counter,
   }) =>
-      _salsaConverter(_state, _salsaInput(_state, nonce, counter), 'nonce');
+      _salsaConverter(_state, _salsaInput, nonce, counter, 'nonce');
 
   /// Returns a converter that does what [decrypt] does, as [encryptor]
   /// does, except that it can be used again: each message starts from the
@@ -96,7 +96,7 @@ final class Salsa20 {
     required List<int> nonce,
     int? counter,
   }) =>
-      _salsaConverter(_state, _salsaInput(_state, nonce, counter), null);
+      _salsaConverter(_state, _salsaInput, nonce, counter, null);
 
   /// Zeroes this cipher's copy of the key. Every later call throws a
   /// [StateError].
@@ -246,54 +246,68 @@ int _room(Uint32List input) {
 Never _tooLong(int length) => throw ArgumentError.value(
     length, 'message', 'needs more blocks than the 64-bit counter has left');
 
-/// Returns the [message] XORed with the keystream of the [input] block.
+/// Returns the [message] XORed with the keystream of the [input] block,
+/// and zeroes the block.
 Uint8List _salsaRun(Uint32List input, List<int> message) {
   final n = message.length;
   final room = _room(input);
   if (room >= 0 && n > room) {
+    wipe(input);
     _tooLong(n);
   }
   final output = toUint8List(message);
-  _SalsaStream(input).xor(output, 0, n);
+  final stream = _SalsaStream(input);
+  stream.xor(output, 0, n);
+  stream.erase();
   return output;
 }
 
-/// Returns the converter of a cipher with the [state], whose messages start
-/// from the [input] block. With [once], the name of what binds it, it can
-/// be used once.
+/// Makes the input block of a cipher with the [state] for the [nonce] and
+/// the [counter], as [_salsaInput] and [_xsalsaInput] do.
+typedef _MakeInput = Uint32List Function(
+  Uint32List state,
+  List<int> nonce,
+  int? counter,
+);
+
+/// Returns the converter of a cipher with the [state], for messages under
+/// the [nonce] and the [counter], whose input block [input] makes. It makes
+/// the block now, which checks them, and again for each message, so that
+/// the converter keeps no copy of the key. With [once], the name of what
+/// binds it, it can be used once.
 Converter<List<int>, List<int>> _salsaConverter(
   Uint32List state,
-  Uint32List input,
+  _MakeInput input,
+  List<int> nonce,
+  int? counter,
   String? once,
-) =>
-    CipherConverter(
-      (message) {
-        if (state[16] != 0) {
-          disposedError();
-        }
-        return _salsaRun(Uint32List.fromList(input), message);
-      },
-      (sink) => _SalsaSink(
-        state,
-        _SalsaStream(Uint32List.fromList(input)),
-        _room(input),
-        sink,
-      ),
-      once: once,
-    );
+) {
+  wipe(input(state, nonce, counter));
+  final nonce8 = toUint8List(nonce);
+  return CipherConverter(
+    (message) => _salsaRun(input(state, nonce8, counter), message),
+    (sink) => _SalsaSink(state, () => input(state, nonce8, counter), sink),
+    once: once,
+  );
+}
 
-/// One message run through a Salsa20 or XSalsa20 converter in chunks.
+/// One message run through a Salsa20 or XSalsa20 converter in chunks. Its
+/// keystream starts at the first chunk, and is zeroed when the message
+/// ends, or when the cipher is found disposed.
 final class _SalsaSink extends CipherSink {
-  _SalsaSink(this._state, this._stream, this._room, super.output);
+  _SalsaSink(this._state, this._input, super.output);
 
   /// The state of the cipher, to check that it is not disposed.
   final Uint32List _state;
 
-  /// The keystream of the message.
-  final _SalsaStream _stream;
+  /// Makes the input block of the message.
+  final Uint32List Function() _input;
+
+  /// The keystream of the message, once it starts.
+  _SalsaStream? _stream;
 
   /// The bytes the message may hold, or -1 when no limit is in reach.
-  final int _room;
+  int _left = 0;
 
   /// The bytes of the message so far.
   int _length = 0;
@@ -301,24 +315,37 @@ final class _SalsaSink extends CipherSink {
   @override
   Uint8List $process(List<int> chunk) {
     if (_state[16] != 0) {
+      _stream?.erase();
       disposedError();
+    }
+    var stream = _stream;
+    if (stream == null) {
+      final input = _input();
+      _left = _room(input);
+      stream = _stream = _SalsaStream(input);
     }
     final n = chunk.length;
     final length = _length + n;
-    if (_room >= 0 && length > _room) {
+    if (_left >= 0 && length > _left) {
       _tooLong(length);
     }
     _length = length;
     final output = toUint8List(chunk);
-    _stream.xor(output, 0, n);
+    stream.xor(output, 0, n);
     return output;
+  }
+
+  @override
+  Uint8List? $finish() {
+    _stream?.erase();
+    return null;
   }
 }
 
 /// The keystream of one message: the Salsa20 input block, whose counter
 /// moves on with each block, the current block of keystream, and how many
 /// of its bytes are used.
-final class _SalsaStream {
+final class _SalsaStream implements Keystream {
   _SalsaStream(this._input);
 
   /// The input block, with the counter of the next block in words 8 and 9.
@@ -341,8 +368,17 @@ final class _SalsaStream {
     }
   }
 
+  /// Zeroes the input block, which holds the key, and the current block of
+  /// keystream.
+  @override
+  void erase() {
+    wipe(_input);
+    wipe(_block);
+  }
+
   /// XORs the next `end - start` bytes of the keystream into [data] from
   /// [start]. [data] starts at a whole word of its buffer.
+  @override
   void xor(Uint8List data, int start, int end) {
     final b = _block;
     int i = start;

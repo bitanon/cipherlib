@@ -185,6 +185,9 @@ final class _CCMBox extends AEADCore {
   AEADCore streamCore(Uint8List key) =>
       AES._from(key, 0, key.length).ccm()._box;
 
+  @override
+  void eraseKey() => _aes.dispose();
+
   /// RFC 3610 encodes a length of 2^32 or more in 10 bytes; this
   /// implementation stops at the 6-byte form.
   @override
@@ -403,5 +406,17 @@ final class _CCMMessage extends AEADMessage {
       tag[i] = (x[i >>> 2] ^ s[i >>> 2]) >>> ((3 - (i & 3)) << 3);
     }
     return tag;
+  }
+
+  /// Zeroes the CBC-MAC state, the counter block, the tag mask and the
+  /// current block of keystream. The round keys belong to the [AES]
+  /// object.
+  @override
+  @pragma('vm:never-inline')
+  void erase() {
+    wipe(_x);
+    wipe(_counter);
+    wipe(_s0);
+    wipe(_block);
   }
 }

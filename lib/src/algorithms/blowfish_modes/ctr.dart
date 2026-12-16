@@ -123,7 +123,9 @@ final class BlowfishCTR {
       _tooLong(n);
     }
     final output = toUint8List(message);
-    _run(_s, counterBits, counter, Uint32List(2), output, 8);
+    final block = Uint32List(2);
+    _run(_s, counterBits, counter, block, output, 8);
+    wipe(block);
     return output;
   }
 
@@ -256,5 +258,12 @@ final class _BlowfishCTRSink extends CipherSink {
       _k,
     );
     return output;
+  }
+
+  /// Zeroes the keystream block in use.
+  @override
+  Uint8List? $finish() {
+    wipe(_block);
+    return null;
   }
 }

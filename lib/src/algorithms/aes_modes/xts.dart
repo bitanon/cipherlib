@@ -202,31 +202,41 @@ final class AESXTS {
   Uint32List _mask(Uint32List start) =>
       _encryptTweak(Uint32List.fromList(start));
 
-  /// Returns the unit [message] encrypted from the first mask [t].
+  /// Returns the unit [message] encrypted from the first mask [t], and
+  /// zeroes the mask.
   Uint8List _encryptFrom(List<int> message, Uint32List t) {
-    final rk = _data._encryption();
-    final n = message.length;
-    _checkLength(n);
-    final output = toUint8List(message);
-    final words = Uint32List.view(output.buffer);
-    // the last whole block and the bytes after it end the unit
-    final k = n - 16 - (n & 15);
-    _encrypt(rk, words, 0, k >>> 2, t);
-    _encryptLast(rk, output, words, k, n, t);
-    return output;
+    try {
+      final rk = _data._encryption();
+      final n = message.length;
+      _checkLength(n);
+      final output = toUint8List(message);
+      final words = Uint32List.view(output.buffer);
+      // the last whole block and the bytes after it end the unit
+      final k = n - 16 - (n & 15);
+      _encrypt(rk, words, 0, k >>> 2, t);
+      _encryptLast(rk, output, words, k, n, t);
+      return output;
+    } finally {
+      wipe(t);
+    }
   }
 
-  /// Returns the unit [cipherText] decrypted from the first mask [t].
+  /// Returns the unit [cipherText] decrypted from the first mask [t], and
+  /// zeroes the mask.
   Uint8List _decryptFrom(List<int> cipherText, Uint32List t) {
-    final rk = _data._decryption();
-    final n = cipherText.length;
-    _checkLength(n);
-    final output = toUint8List(cipherText);
-    final words = Uint32List.view(output.buffer);
-    final k = n - 16 - (n & 15);
-    _decrypt(rk, words, 0, k >>> 2, t);
-    _decryptLast(rk, output, words, k, n, t);
-    return output;
+    try {
+      final rk = _data._decryption();
+      final n = cipherText.length;
+      _checkLength(n);
+      final output = toUint8List(cipherText);
+      final words = Uint32List.view(output.buffer);
+      final k = n - 16 - (n & 15);
+      _decrypt(rk, words, 0, k >>> 2, t);
+      _decryptLast(rk, output, words, k, n, t);
+      return output;
+    } finally {
+      wipe(t);
+    }
   }
 
   /// Encrypts the whole blocks of [words] from word [start] to [end] in
@@ -268,6 +278,8 @@ final class AESXTS {
     t[1] = t1;
     t[2] = t2;
     t[3] = t3;
+    // the last block, masked, reveals its mask
+    wipe(b);
   }
 
   /// Decrypts the whole blocks of [words] from word [start] to [end] in
@@ -306,6 +318,7 @@ final class AESXTS {
     t[1] = t1;
     t[2] = t2;
     t[3] = t3;
+    wipe(b);
   }
 
   /// Swaps the [r] bytes of [data] from [k] with those from `k + 16`.
@@ -364,6 +377,7 @@ final class AESXTS {
     _decrypt(rk, words, w, w + 4, t);
     _steal(data, k, r);
     _decrypt(rk, words, w, w + 4, own);
+    wipe(own);
   }
 
   /// Multiplies the mask [t] by x in GF(2^128), a little-endian number.
@@ -441,19 +455,24 @@ final class _AESXTSSink extends CipherSink {
     return output;
   }
 
+  /// Ends the unit, and zeroes the mask.
   @override
   Uint8List? $finish() {
-    _xts._data._check();
-    final n = _pos;
-    if (n < 16) {
-      AESXTS._tooShort();
+    try {
+      _xts._data._check();
+      final n = _pos;
+      if (n < 16) {
+        AESXTS._tooShort();
+      }
+      final words = Uint32List.view(_pending.buffer);
+      if (_decrypting) {
+        AESXTS._decryptLast(_rk, _pending, words, 0, n, _t);
+      } else {
+        AESXTS._encryptLast(_rk, _pending, words, 0, n, _t);
+      }
+      return Uint8List.sublistView(_pending, 0, n);
+    } finally {
+      wipe(_t);
     }
-    final words = Uint32List.view(_pending.buffer);
-    if (_decrypting) {
-      AESXTS._decryptLast(_rk, _pending, words, 0, n, _t);
-    } else {
-      AESXTS._encryptLast(_rk, _pending, words, 0, n, _t);
-    }
-    return Uint8List.sublistView(_pending, 0, n);
   }
 }

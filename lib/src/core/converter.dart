@@ -15,11 +15,16 @@ import 'dart:typed_data' show Uint8List;
 /// one list, and skips an empty one. [close] passes the output that ends
 /// the message, if there is any, then closes that sink. A cipher's sink
 /// keeps only what the message needs between chunks, such as a key
-/// position, a partial block or a running tag.
+/// position, a partial block or a running tag, and zeroes it when the
+/// message ends; after [close], [add] throws a [StateError] and [close]
+/// does nothing.
 abstract class CipherSink implements Sink<List<int>> {
   CipherSink(this._output);
 
   final Sink<List<int>> _output;
+
+  /// Whether [close] was called.
+  bool _closed = false;
 
   /// Returns the output for [chunk], which may be empty.
   Uint8List $process(List<int> chunk);
@@ -30,17 +35,29 @@ abstract class CipherSink implements Sink<List<int>> {
 
   @override
   void add(List<int> chunk) {
+    if (_closed) {
+      _closedError();
+    }
     final out = $process(chunk);
     if (out.isNotEmpty) _output.add(out);
   }
 
   @override
   void close() {
+    if (_closed) {
+      return;
+    }
+    _closed = true;
     final out = $finish();
     if (out != null && out.isNotEmpty) _output.add(out);
     _output.close();
   }
 }
+
+/// Throws the [StateError] of a chunk added to a [CipherSink] after it was
+/// closed.
+@pragma('vm:never-inline')
+Never _closedError() => throw StateError('The message was already closed');
 
 /// A cipher's `Converter`: [convert] runs a whole message through one
 /// function, and each chunked conversion gets a new sink from another.

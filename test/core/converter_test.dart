@@ -27,12 +27,16 @@ class TestCipherSink extends CipherSink {
 class Collector implements Sink<List<int>> {
   final chunks = <List<int>>[];
   bool closed = false;
+  int closes = 0;
 
   @override
   void add(List<int> data) => chunks.add(data);
 
   @override
-  void close() => closed = true;
+  void close() {
+    closed = true;
+    closes++;
+  }
 }
 
 void main() {
@@ -82,6 +86,21 @@ void main() {
         ]);
         expect(out.closed, isTrue);
       }
+    });
+
+    test('refuses a chunk after close, and closes once', () {
+      final out = Collector();
+      final sink = TestCipherSink(out, Uint8List.fromList([9]))
+        ..add([1])
+        ..close();
+      expect(() => sink.add([2]),
+          throwsWith<StateError>('Bad state: The message was already closed'));
+      sink.close();
+      expect(out.chunks, [
+        [2],
+        [9],
+      ]);
+      expect(out.closes, equals(1));
     });
 
     test('disposedError throws a StateError', () {

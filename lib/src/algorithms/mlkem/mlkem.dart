@@ -82,6 +82,7 @@ final class MLKEM extends KEMBase {
     dk.setRange(384 * k, 768 * k + 32, ek);
     dk.setRange(768 * k + 32, 768 * k + 64, sha3_256.convert(ek).bytes);
     dk.setRange(768 * k + 64, 768 * k + 96, dz, 32);
+    wipe(dz);
     return KEMKeyPair(ek, dk);
   }
 
@@ -92,21 +93,36 @@ final class MLKEM extends KEMBase {
   /// [encapsulationKeySize] bytes, or if it fails the modulus check of
   /// FIPS 203 Section 7.2.
   @override
-  KEMSecret encaps(List<int> encapsulationKey) =>
-      _encaps(encapsulationKey, randomBytes(32));
+  KEMSecret encaps(List<int> encapsulationKey) {
+    final m = randomBytes(32);
+    try {
+      return _encaps(encapsulationKey, m);
+    } finally {
+      wipe(m);
+    }
+  }
 
-  /// `ML-KEM.Encaps_internal(ek, m)`, FIPS 203 Algorithm 17.
+  /// `ML-KEM.Encaps_internal(ek, m)`, FIPS 203 Algorithm 17. Zeroes what it
+  /// holds of `m`, `K` and `r`.
   KEMSecret _encaps(List<int> encapsulationKey, List<int> m) {
     final ek = validateLength(
         'encapsulationKey', encapsulationKey, {encapsulationKeySize});
-    final mh = Uint8List(64)..setRange(0, 32, validateLength('m', m, {32}));
-    _checkModulus(ek);
-    // (K, r) = G(m || H(ek))
-    mh.setRange(32, 64, sha3_256.convert(ek).bytes);
-    final kr = sha3_512.convert(mh).bytes;
-    final ct = Uint8List(cipherTextSize);
-    _pkeEncrypt(ek, 0, mh, kr, ct);
-    return KEMSecret(ct, HashDigest(kr.sublist(0, 32)));
+    final m8 = validateLength('m', m, {32});
+    final mh = Uint8List(64)..setRange(0, 32, m8);
+    wipe(m8);
+    try {
+      _checkModulus(ek);
+      // (K, r) = G(m || H(ek))
+      mh.setRange(32, 64, sha3_256.convert(ek).bytes);
+      final kr = _g(mh, 64);
+      final ct = Uint8List(cipherTextSize);
+      _pkeEncrypt(ek, 0, mh, kr, ct);
+      final secret = KEMSecret(ct, HashDigest(kr.sublist(0, 32)));
+      wipe(kr);
+      return secret;
+    } finally {
+      wipe(mh);
+    }
   }
 
   /// Recovers the shared secret from the [cipherText] using the
@@ -124,9 +140,18 @@ final class MLKEM extends KEMBase {
   HashDigest decaps(List<int> decapsulationKey, List<int> cipherText) {
     final dk = validateLength(
         'decapsulationKey', decapsulationKey, {decapsulationKeySize});
+    try {
+      return _decaps(dk, cipherText);
+    } finally {
+      wipe(dk);
+    }
+  }
+
+  /// `ML-KEM.Decaps_internal(dk, c)`, FIPS 203 Algorithm 18, with a copy of
+  /// the decapsulation key [dk] = dk_PKE || ek || h || z. Zeroes what it
+  /// holds of `m'`, `K'`, `r'` and the re-encryption.
+  HashDigest _decaps(Uint8List dk, List<int> cipherText) {
     final ct = validateLength('cipherText', cipherText, {cipherTextSize});
-    // ML-KEM.Decaps_internal(dk, c), FIPS 203 Algorithm 18, with
-    // dk = dk_PKE || ek || h || z.
     final ek = 384 * k, h = 768 * k + 32, z = h + 32;
     if (!(sha3_256.createSink()..add(dk, ek, h))
         .digest()
@@ -138,7 +163,7 @@ final class MLKEM extends KEMBase {
     final mh = Uint8List(64);
     _pkeDecrypt(dk, ct, mh);
     mh.setRange(32, 64, dk, h);
-    final kr = sha3_512.convert(mh).bytes;
+    final kr = _g(mh, 64);
 
     // re-encrypt and compare in constant time
     final c = Uint8List(cipherTextSize);
@@ -147,12 +172,15 @@ final class MLKEM extends KEMBase {
 
     // rejection key K-bar = J(z || c), computed unconditionally; the real
     // key overwrites it via a branch-free conditional move on success
-    final ss = (const Shake256(32).createSink()
-          ..add(dk, z)
-          ..add(ct))
-        .digest()
-        .bytes;
+    final j = const Shake256(32).createSink()
+      ..add(dk, z)
+      ..add(ct);
+    final ss = j.digest().bytes;
+    j.dispose();
     _cmov(ss, kr, 1 - fail);
+    wipe(mh);
+    wipe(kr);
+    wipe(c);
     return HashDigest(ss);
   }
 

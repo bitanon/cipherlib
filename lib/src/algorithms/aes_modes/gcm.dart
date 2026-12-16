@@ -229,6 +229,9 @@ final class _GCMBox extends AEADCore {
   AEADCore streamCore(Uint8List key) =>
       AES._from(key, 0, key.length).gcm()._box;
 
+  @override
+  void eraseKey() => _aes.dispose();
+
   /// Derives the first counter block from the nonce, and the block that
   /// masks the tag from it.
   @override
@@ -496,6 +499,18 @@ final class _GCMMessage extends AEADMessage {
       tag[i] = (t[i >>> 2] ^ m[i >>> 2]) >>> ((i & 3) << 3);
     }
     return tag;
+  }
+
+  /// Zeroes the counter block, the tag mask, the current block of
+  /// keystream and GHASH so far. The round keys and the GHASH table belong
+  /// to the [AES] object.
+  @override
+  @pragma('vm:never-inline')
+  void erase() {
+    wipe(_counter);
+    wipe(_mask);
+    wipe(_block);
+    wipe(_tag);
   }
 }
 

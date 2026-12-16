@@ -93,10 +93,13 @@ final class AESOFB {
     );
   }
 
+  /// XORs the keystream from the state [x] into a copy of the [message],
+  /// and zeroes the state, which holds keystream.
   Uint8List _convert(List<int> message, Uint32List x) {
     final rk = _aes._encryption();
     final output = toUint8List(message);
     _run(rk, sbyte, x, output, sbyte);
+    wipe(x);
     return output;
   }
 
@@ -164,5 +167,12 @@ final class _AESOFBSink extends CipherSink {
     final output = toUint8List(chunk);
     _k = AESOFB._run(rk, mode.sbyte, _x, output, _k);
     return output;
+  }
+
+  /// Zeroes the state, which holds keystream.
+  @override
+  Uint8List? $finish() {
+    wipe(_x);
+    return null;
   }
 }

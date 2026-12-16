@@ -181,6 +181,9 @@ final class _GCMSIVBox extends AEADCore {
   AEADCore streamCore(Uint8List key) =>
       AES._from(key, 0, key.length).gcmSiv()._box;
 
+  @override
+  void eraseKey() => _aes.dispose();
+
   /// A_MAX of RFC 8452: 2^36 bytes.
   @override
   void checkAAD(List<int>? aad) {
@@ -244,6 +247,9 @@ final class _GCMSIVBox extends AEADCore {
       n2,
       a,
     );
+    wipe(hk);
+    wipe(ek);
+    wipe(block);
     if (a > 0) {
       message._absorbAAD(aad!, a);
     }
@@ -465,5 +471,18 @@ final class _GCMSIVMessage extends AEADMessage {
       tag[i] = t[i >>> 2] >>> ((3 - (i & 3)) << 3);
     }
     return tag;
+  }
+
+  /// Zeroes the round keys of the message-encryption key, the GHASH table
+  /// of the message-authentication key, POLYVAL so far, the counter block
+  /// and the current block of keystream.
+  @override
+  @pragma('vm:never-inline')
+  void erase() {
+    wipe(_rk);
+    wipe(_h);
+    wipe(_y);
+    wipe(_counter);
+    wipe(_block);
   }
 }

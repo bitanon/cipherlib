@@ -124,7 +124,9 @@ final class TwofishCTR {
       _tooLong(n);
     }
     final output = toUint8List(message);
-    _run(_w, counterBits, counter, Uint32List(4), output, 16);
+    final block = Uint32List(4);
+    _run(_w, counterBits, counter, block, output, 16);
+    wipe(block);
     return output;
   }
 
@@ -273,5 +275,12 @@ final class _TwofishCTRSink extends CipherSink {
       _k,
     );
     return output;
+  }
+
+  /// Zeroes the keystream block in use.
+  @override
+  Uint8List? $finish() {
+    wipe(_block);
+    return null;
   }
 }

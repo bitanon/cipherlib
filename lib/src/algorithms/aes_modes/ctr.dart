@@ -124,7 +124,9 @@ final class AESCTR {
       _tooLong(n);
     }
     final output = toUint8List(message);
-    _run(rk, counterBits, counter, Uint32List(4), output, 16);
+    final block = Uint32List(4);
+    _run(rk, counterBits, counter, block, output, 16);
+    wipe(block);
     return output;
   }
 
@@ -268,5 +270,12 @@ final class _AESCTRSink extends CipherSink {
     final output = toUint8List(chunk);
     _k = AESCTR._run(rk, mode.counterBits, _counter, _block, output, _k);
     return output;
+  }
+
+  /// Zeroes the keystream block in use.
+  @override
+  Uint8List? $finish() {
+    wipe(_block);
+    return null;
   }
 }

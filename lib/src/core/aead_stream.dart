@@ -75,6 +75,7 @@ void _sealChunk(
   mac.encrypt(output, c, c + n);
   final t = front ? at : at + n;
   output.setRange(t, t + s, mac.finish());
+  mac.erase();
 }
 
 /// Opens the chunk from [at] of [input], with [n] bytes of message, into
@@ -99,16 +100,35 @@ bool _openChunk(
   final t = front ? at : at + n;
   copyInto(output, o, input, c, n);
   final mac = cipher.begin(nonce, aad, n);
-  if (cipher.macsMessage) {
-    mac.decrypt(output, o, o + n, input, t);
-    return cipher._sameTag(mac.finish(), input, t);
+  try {
+    if (cipher.macsMessage) {
+      mac.decrypt(output, o, o + n, input, t);
+      return cipher._sameTag(mac.finish(), input, t);
+    }
+    mac.authenticate(output, o, o + n);
+    if (!cipher._sameTag(mac.finish(), input, t)) {
+      return false;
+    }
+    mac.xor(output, o, o + n);
+    return true;
+  } finally {
+    mac.erase();
   }
-  mac.authenticate(output, o, o + n);
-  if (!cipher._sameTag(mac.finish(), input, t)) {
-    return false;
+}
+
+/// Checks that [aead] is not disposed, and if it is, zeroes the key of the
+/// stream's [cipher], and the message it [held], before the [StateError]
+/// goes on.
+void _checkStream(AEADCore aead, AEADCore? cipher, [Uint8List? held]) {
+  try {
+    aead.check();
+  } on StateError {
+    cipher?.eraseKey();
+    if (held != null) {
+      wipe(held);
+    }
+    rethrow;
   }
-  mac.xor(output, o, o + n);
-  return true;
 }
 
 /// One stream sealed in chunks: the salt, then each chunk once a byte after
@@ -166,13 +186,18 @@ final class _Sealer {
   ///
   /// Throws [ArgumentError] if the stream grows longer than it may.
   Uint8List _seal(List<int> chunk, bool end) {
-    _aead.check();
+    _checkStream(_aead, _cipher, _pending);
     final n = chunk.length;
     final size = _size;
     final p = _p;
     final total = p + n;
     final length = _counter * size + total;
     if (length > _max) {
+      // A stream can still end after a chunk it refused, but not after its
+      // end failed
+      if (end) {
+        _cipher.eraseKey();
+      }
       AEADCore._tooLong(length, _max);
     }
     // The whole chunks that more bytes follow, so not the last; at the end,
@@ -209,6 +234,7 @@ final class _Sealer {
     }
     if (end) {
       wipe(_pending);
+      cipher.eraseKey();
     } else {
       copyInto(_pending, 0, chunk, from, n - from);
       _p = n - from;
@@ -263,7 +289,7 @@ final class _Opener {
   /// the last chunk is cut short, or there are more chunks than a stream
   /// may hold.
   Uint8List _open(List<int> chunk, bool end) {
-    _aead.check();
+    _checkStream(_aead, _cipher);
     if (_failed) {
       _fail();
     }
@@ -327,7 +353,9 @@ final class _Opener {
       }
       o += m;
     }
-    if (!end) {
+    if (end) {
+      cipher.eraseKey();
+    } else {
       copyInto(_held, 0, chunk, from, n - from);
       _h = n - from;
     }
@@ -337,6 +365,7 @@ final class _Opener {
   @pragma('vm:never-inline')
   Never _fail() {
     _failed = true;
+    _cipher?.eraseKey();
     authenticationError();
   }
 }

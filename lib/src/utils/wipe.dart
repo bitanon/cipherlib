@@ -32,6 +32,10 @@ void wipe(TypedData data) {
 /// 57 bytes, 9x at 1 KiB and 27x at 64 KiB, and faster than storing 8 zeros
 /// a step from 128 bytes. The block is never kept, so the package holds no
 /// memory for it.
+///
+/// It is never inlined: a wipe runs once per message, not per block, and
+/// each inlined copy made the code around it larger.
+@pragma('vm:never-inline')
 @pragma('vm:unsafe:no-bounds-checks')
 void _wipeBytes(Uint8List bytes) {
   // In range: every index written is below [n], the length of [bytes].
@@ -60,7 +64,9 @@ void _wipeBytes(Uint8List bytes) {
   bytes.setRange(i, n, zeros);
 }
 
-/// Sets every word of [words] to zero, 8 words a step.
+/// Sets every word of [words] to zero, 8 words a step. It is never inlined,
+/// as [_wipeBytes] is not.
+@pragma('vm:never-inline')
 @pragma('vm:unsafe:no-bounds-checks')
 void _wipeWords32(Uint32List words) {
   // In range: every index written is below [n], the length of [words].

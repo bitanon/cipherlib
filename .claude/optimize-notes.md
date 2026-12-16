@@ -35,6 +35,10 @@ where the two disagree.
   and every AES mode benchmarked after ECB slowed down. Over the 42 cells
   of the AES block-mode benchmarks, the geomean against 0.9 went from
   +1.1% with the view to -2.3% once ECB copied too.
+- **Cold code stays out of line:** `wipe`'s loops and every
+  `AEADMessage.erase()` are `vm:never-inline`. Inlined, they made
+  `_decrypt` 4x and `_openChunk` 7x larger and a program with every AEAD
+  57 KB larger, with no change in speed.
 - **Web-only code** is `mlkem/arith_32bit.dart`; everything else is shared
   and decided on the VM.
 - **CFB and OFB at half of CTR is the mode, not overhead:** `cfb64` and

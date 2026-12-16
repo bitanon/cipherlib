@@ -13,10 +13,12 @@ extension _KPKE on MLKEM {
   /// `K-PKE.KeyGen(d)`, FIPS 203 Algorithm 13, from `d` = [dz] bytes 0..31:
   /// writes the encapsulation key into [ek] and `dk_PKE` into the start of
   /// [dk]. Note the FIPS 203 domain separation `(rho, sigma) = G(d || k)`.
+  ///
+  /// Zeroes what it holds of `d`, `sigma` and the secret polynomials.
   void _pkeKeygen(Uint8List dz, Uint8List ek, Uint8List dk) {
     final seed = Uint8List(34)..setRange(0, 32, dz);
     seed[32] = k;
-    final g = (sha3_512.createSink()..add(seed, 0, 33)).digest().bytes;
+    final g = _g(seed, 33);
     seed.setRange(0, 32, g); // rho
     final a = Int16List((k * k) << 8);
     _sampleMatrix(a, seed, false);
@@ -35,11 +37,18 @@ extension _KPKE on MLKEM {
     $polyToBytes(dk, s);
     $polyToBytes(ek, t);
     ek.setRange(384 * k, 384 * k + 32, g);
+    wipe(seed);
+    wipe(g);
+    wipe(s);
+    wipe(e);
   }
 
   /// `K-PKE.Encrypt(ek, m, r)`, FIPS 203 Algorithm 14, with `ek` read from
   /// [ek] at [eo], `m` from [mh] bytes 0..31 and `r` from [kr] bytes
   /// 32..63: writes the cipher text into [ct].
+  ///
+  /// Zeroes what it holds of `r`, `m` and the noise, and the polynomials
+  /// of the cipher text before they are compressed.
   void _pkeEncrypt(
       Uint8List ek, int eo, Uint8List mh, Uint8List kr, Uint8List ct) {
     final t = Int16List(k << 8);
@@ -79,10 +88,19 @@ extension _KPKE on MLKEM {
       $vecCompress11(ct, u);
       $polyCompress5(ct, 352 * k, v);
     }
+    wipe(seed);
+    wipe(y);
+    wipe(e1);
+    wipe(e2);
+    wipe(mu);
+    wipe(u);
+    wipe(v);
   }
 
   /// `K-PKE.Decrypt(dk, c)`, FIPS 203 Algorithm 15, with `dk_PKE` read from
   /// the start of [dk]: writes the 32-byte message into [m].
+  ///
+  /// Zeroes the secret polynomial and the message's.
   void _pkeDecrypt(Uint8List dk, Uint8List ct, Uint8List m) {
     final u = Int16List(k << 8);
     final v = Int16List(256);
@@ -104,6 +122,8 @@ extension _KPKE on MLKEM {
     }
     _reduce(w);
     $polyToMsg(m, w);
+    wipe(s);
+    wipe(w);
   }
 
   /// Expands `rho` in [seed] bytes 0..31 into the `k x k` matrix A (or its
@@ -142,7 +162,7 @@ extension _KPKE on MLKEM {
 /// The PRF is SHAKE256 with `64 * eta` output bytes. One sink serves every
 /// polynomial through `reset()`, as in `_sampleMatrix`. The 128 bytes of
 /// eta 2 fit in the first 136-byte block of its `buffer`; the 192 bytes of
-/// eta 3 take a second block.
+/// eta 3 take a second block. Its state and output are zeroed at the end.
 void _sampleNoise(Int16List r, Uint8List seed, int nonce, int eta) {
   final prf = const Shake256(0).createSink();
   final out = eta == 3 ? Uint8List(192) : prf.buffer;
@@ -158,4 +178,15 @@ void _sampleNoise(Int16List r, Uint8List seed, int nonce, int eta) {
     }
     _cbd(r, off, out, eta);
   }
+  prf.dispose();
+  wipe(out);
+}
+
+/// `G` of FIPS 203: returns SHA3-512 of the first [n] bytes of [data], and
+/// zeroes the state of the hash, which read them.
+Uint8List _g(Uint8List data, int n) {
+  final sink = sha3_512.createSink()..add(data, 0, n);
+  final bytes = sink.digest().bytes;
+  sink.dispose();
+  return bytes;
 }

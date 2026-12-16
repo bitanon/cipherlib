@@ -93,7 +93,7 @@ final class XChaCha20 {
     required List<int> nonce,
     int? counter,
   }) =>
-      _chachaConverter(_state, _xchachaInput(_state, nonce, counter), 'nonce');
+      _chachaConverter(_state, _xchachaInput, nonce, counter, 'nonce');
 
   /// Returns a converter that does what [decrypt] does, as [encryptor]
   /// does, except that it can be used again: each message starts from the
@@ -102,7 +102,7 @@ final class XChaCha20 {
     required List<int> nonce,
     int? counter,
   }) =>
-      _chachaConverter(_state, _xchachaInput(_state, nonce, counter), null);
+      _chachaConverter(_state, _xchachaInput, nonce, counter, null);
 
   /// Zeroes this cipher's copy of the key. Every later call throws a
   /// [StateError].
