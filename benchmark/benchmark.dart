@@ -21,7 +21,6 @@ import 'chacha20.dart' as chacha20;
 import 'chacha20_poly1305.dart' as chacha20poly1305;
 import 'mlkem.dart' as mlkem;
 import 'salsa20.dart' as salsa20;
-import 'salsa20_poly1305.dart' as salsa20poly1305;
 import 'twofish_ecb.dart' as twofish_ecb;
 import 'twofish_cbc.dart' as twofish_cbc;
 import 'twofish_ctr.dart' as twofish_ctr;
@@ -43,19 +42,6 @@ final streamCiphers = <String, List<Benchmark> Function(int size)>{
   "XOR": (size) => [
         xor.CipherlibBenchmark(size),
       ],
-  "Salsa20": (size) => [
-        salsa20.CipherlibBenchmark(size),
-        salsa20.PointyCastleBenchmark(size),
-      ],
-  "Salsa20 / Poly1305": (size) => [
-        salsa20poly1305.CipherlibBenchmark(size),
-      ],
-  "XSalsa20": (size) => [
-        xsalsa20.CipherlibBenchmark(size),
-      ],
-  "XSalsa20 / Poly1305": (size) => [
-        xsalsa20poly1305.CipherlibBenchmark(size),
-      ],
   "ChaCha20": (size) => [
         chacha20.CipherlibBenchmark(size),
         chacha20.CryptographyBenchmark(size),
@@ -74,10 +60,35 @@ final streamCiphers = <String, List<Benchmark> Function(int size)>{
         xchacha20poly1305.CipherlibBenchmark(size),
         xchacha20poly1305.CryptographyBenchmark(size),
       ],
+  "Salsa20": (size) => [
+        salsa20.CipherlibBenchmark(size),
+        salsa20.PointyCastleBenchmark(size),
+      ],
+  "XSalsa20": (size) => [
+        xsalsa20.CipherlibBenchmark(size),
+      ],
+  "XSalsa20 / Poly1305": (size) => [
+        xsalsa20poly1305.CipherlibBenchmark(size),
+      ],
 };
 
 /// The AES modes, one suite per key size, rows for a message of `size` bytes.
 final aesModes = <String, List<Benchmark> Function(int size)>{
+  "AES-128 / GCM": (size) => [
+        aes_gcm.CipherlibBenchmark(size, 16),
+        aes_gcm.CryptographyBenchmark(size, 16),
+        aes_gcm.PointyCastleBenchmark(size, 16),
+      ],
+  "AES-192 / GCM": (size) => [
+        aes_gcm.CipherlibBenchmark(size, 24),
+        aes_gcm.CryptographyBenchmark(size, 24),
+        aes_gcm.PointyCastleBenchmark(size, 24),
+      ],
+  "AES-256 / GCM": (size) => [
+        aes_gcm.CipherlibBenchmark(size, 32),
+        aes_gcm.CryptographyBenchmark(size, 32),
+        aes_gcm.PointyCastleBenchmark(size, 32),
+      ],
   "AES-128 / CBC": (size) => [
         aes_cbc.CipherlibBenchmark(size, 16),
         aes_cbc.CryptographyBenchmark(size, 16),
@@ -117,6 +128,18 @@ final aesModes = <String, List<Benchmark> Function(int size)>{
         aes_cfb.CipherlibBenchmark(size, 32),
         aes_cfb.PointyCastleBenchmark(size, 32),
       ],
+  "AES-128 / OFB": (size) => [
+        aes_ofb.CipherlibBenchmark(size, 16),
+        aes_ofb.PointyCastleBenchmark(size, 16),
+      ],
+  "AES-192 / OFB": (size) => [
+        aes_ofb.CipherlibBenchmark(size, 24),
+        aes_ofb.PointyCastleBenchmark(size, 24),
+      ],
+  "AES-256 / OFB": (size) => [
+        aes_ofb.CipherlibBenchmark(size, 32),
+        aes_ofb.PointyCastleBenchmark(size, 32),
+      ],
   "AES-128 / CTR": (size) => [
         aes_ctr.CipherlibBenchmark(size, 16),
         aes_ctr.CryptographyBenchmark(size, 16),
@@ -132,6 +155,12 @@ final aesModes = <String, List<Benchmark> Function(int size)>{
         aes_ctr.CryptographyBenchmark(size, 32),
         aes_ctr.PointyCastleBenchmark(size, 32),
       ],
+  "AES-128 / XTS": (size) => [
+        aes_xts.CipherlibBenchmark(size, 16),
+      ],
+  "AES-256 / XTS": (size) => [
+        aes_xts.CipherlibBenchmark(size, 32),
+      ],
   "AES-128 / ECB": (size) => [
         aes_ecb.CipherlibBenchmark(size, 16),
         aes_ecb.PointyCastleBenchmark(size, 16),
@@ -143,21 +172,6 @@ final aesModes = <String, List<Benchmark> Function(int size)>{
   "AES-256 / ECB": (size) => [
         aes_ecb.CipherlibBenchmark(size, 32),
         aes_ecb.PointyCastleBenchmark(size, 32),
-      ],
-  "AES-128 / GCM": (size) => [
-        aes_gcm.CipherlibBenchmark(size, 16),
-        aes_gcm.CryptographyBenchmark(size, 16),
-        aes_gcm.PointyCastleBenchmark(size, 16),
-      ],
-  "AES-192 / GCM": (size) => [
-        aes_gcm.CipherlibBenchmark(size, 24),
-        aes_gcm.CryptographyBenchmark(size, 24),
-        aes_gcm.PointyCastleBenchmark(size, 24),
-      ],
-  "AES-256 / GCM": (size) => [
-        aes_gcm.CipherlibBenchmark(size, 32),
-        aes_gcm.CryptographyBenchmark(size, 32),
-        aes_gcm.PointyCastleBenchmark(size, 32),
       ],
   "AES-128 / IGE": (size) => [
         aes_ige.CipherlibBenchmark(size, 16),
@@ -171,18 +185,6 @@ final aesModes = <String, List<Benchmark> Function(int size)>{
         aes_ige.CipherlibBenchmark(size, 32),
         aes_ige.PointyCastleBenchmark(size, 32),
       ],
-  "AES-128 / OFB": (size) => [
-        aes_ofb.CipherlibBenchmark(size, 16),
-        aes_ofb.PointyCastleBenchmark(size, 16),
-      ],
-  "AES-192 / OFB": (size) => [
-        aes_ofb.CipherlibBenchmark(size, 24),
-        aes_ofb.PointyCastleBenchmark(size, 24),
-      ],
-  "AES-256 / OFB": (size) => [
-        aes_ofb.CipherlibBenchmark(size, 32),
-        aes_ofb.PointyCastleBenchmark(size, 32),
-      ],
   "AES-128 / PCBC": (size) => [
         aes_pcbc.CipherlibBenchmark(size, 16),
       ],
@@ -192,52 +194,10 @@ final aesModes = <String, List<Benchmark> Function(int size)>{
   "AES-256 / PCBC": (size) => [
         aes_pcbc.CipherlibBenchmark(size, 32),
       ],
-  "AES-128 / XTS": (size) => [
-        aes_xts.CipherlibBenchmark(size, 16),
-      ],
-  "AES-256 / XTS": (size) => [
-        aes_xts.CipherlibBenchmark(size, 32),
-      ],
 };
 
 /// Blowfish and Twofish, one suite per key size and mode.
 final blockCiphers = <String, List<Benchmark> Function(int size)>{
-  "Twofish-128 / ECB": (size) => [
-        twofish_ecb.CipherlibBenchmark(size, 16),
-        twofish_ecb.PointyCastleBenchmark(size, 16),
-      ],
-  "Twofish-192 / ECB": (size) => [
-        twofish_ecb.CipherlibBenchmark(size, 24),
-        twofish_ecb.PointyCastleBenchmark(size, 24),
-      ],
-  "Twofish-256 / ECB": (size) => [
-        twofish_ecb.CipherlibBenchmark(size, 32),
-        twofish_ecb.PointyCastleBenchmark(size, 32),
-      ],
-  "Twofish-128 / CBC": (size) => [
-        twofish_cbc.CipherlibBenchmark(size, 16),
-        twofish_cbc.PointyCastleBenchmark(size, 16),
-      ],
-  "Twofish-192 / CBC": (size) => [
-        twofish_cbc.CipherlibBenchmark(size, 24),
-        twofish_cbc.PointyCastleBenchmark(size, 24),
-      ],
-  "Twofish-256 / CBC": (size) => [
-        twofish_cbc.CipherlibBenchmark(size, 32),
-        twofish_cbc.PointyCastleBenchmark(size, 32),
-      ],
-  "Twofish-128 / CTR": (size) => [
-        twofish_ctr.CipherlibBenchmark(size, 16),
-        twofish_ctr.PointyCastleBenchmark(size, 16),
-      ],
-  "Twofish-192 / CTR": (size) => [
-        twofish_ctr.CipherlibBenchmark(size, 24),
-        twofish_ctr.PointyCastleBenchmark(size, 24),
-      ],
-  "Twofish-256 / CTR": (size) => [
-        twofish_ctr.CipherlibBenchmark(size, 32),
-        twofish_ctr.PointyCastleBenchmark(size, 32),
-      ],
   "Blowfish-128 / ECB": (size) => [
         blowfish_ecb.CipherlibBenchmark(size, 16),
         blowfish_ecb.PointyCastleBenchmark(size, 16),
@@ -273,6 +233,42 @@ final blockCiphers = <String, List<Benchmark> Function(int size)>{
   "Blowfish-448 / CTR": (size) => [
         blowfish_ctr.CipherlibBenchmark(size, 56),
         blowfish_ctr.PointyCastleBenchmark(size, 56),
+      ],
+  "Twofish-128 / ECB": (size) => [
+        twofish_ecb.CipherlibBenchmark(size, 16),
+        twofish_ecb.PointyCastleBenchmark(size, 16),
+      ],
+  "Twofish-192 / ECB": (size) => [
+        twofish_ecb.CipherlibBenchmark(size, 24),
+        twofish_ecb.PointyCastleBenchmark(size, 24),
+      ],
+  "Twofish-256 / ECB": (size) => [
+        twofish_ecb.CipherlibBenchmark(size, 32),
+        twofish_ecb.PointyCastleBenchmark(size, 32),
+      ],
+  "Twofish-128 / CBC": (size) => [
+        twofish_cbc.CipherlibBenchmark(size, 16),
+        twofish_cbc.PointyCastleBenchmark(size, 16),
+      ],
+  "Twofish-192 / CBC": (size) => [
+        twofish_cbc.CipherlibBenchmark(size, 24),
+        twofish_cbc.PointyCastleBenchmark(size, 24),
+      ],
+  "Twofish-256 / CBC": (size) => [
+        twofish_cbc.CipherlibBenchmark(size, 32),
+        twofish_cbc.PointyCastleBenchmark(size, 32),
+      ],
+  "Twofish-128 / CTR": (size) => [
+        twofish_ctr.CipherlibBenchmark(size, 16),
+        twofish_ctr.PointyCastleBenchmark(size, 16),
+      ],
+  "Twofish-192 / CTR": (size) => [
+        twofish_ctr.CipherlibBenchmark(size, 24),
+        twofish_ctr.PointyCastleBenchmark(size, 24),
+      ],
+  "Twofish-256 / CTR": (size) => [
+        twofish_ctr.CipherlibBenchmark(size, 32),
+        twofish_ctr.PointyCastleBenchmark(size, 32),
       ],
 };
 

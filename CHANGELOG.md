@@ -79,10 +79,10 @@ the wrong length are rejected. Bump to hashlib `^4.2.3`.
     a stream refuses the chunk that crosses it, before any of its output.
     0.9 wrapped the counter and reused the keystream.
   - AES ECB, CBC, PCBC, IGE, CTR, CFB, OFB and XTS, Blowfish and Twofish
-    `encryptString`
-    encode the text as UTF-8, or the `Charset` you pass as `encoding:`,
-    where 0.9 cut each UTF-16 code unit to 8 bits. `decryptString` takes the ciphertext bytes and returns the
-    text. Text that 0.9 encrypted from Latin-1 characters decrypts with
+    `encryptString` encode the text as UTF-8, or the `Charset` you pass as
+    `encoding:`, where 0.9 cut each UTF-16 code unit to 8 bits.
+    `decryptString` takes the ciphertext bytes and returns the text. Text
+    that 0.9 encrypted from Latin-1 characters decrypts with
     `encoding: Charset.latin1`.
   - AES GCM and CCM `encryptString` and `decryptString`, and those of a
     `CipherPair` subclass, encode the text as UTF-8, or the convertlib
@@ -142,6 +142,70 @@ the wrong length are rejected. Bump to hashlib `^4.2.3`.
     the `key` field, and the `kPos` argument of `convert`, which counted
     32-bit words for a long message and bytes for a short one. `XOR` is no
     longer a `StreamCipher`, so it has no `stream` extension.
+  - `Salsa20` and `XSalsa20` are keyed objects that take the nonce, and the
+    block to start from as `counter`, in each call:
+    `Salsa20(key, nonce, counter).convert(message)` and
+    `salsa20(message, key, nonce: nonce, counter: counter)` ->
+    `Salsa20(key).encrypt(message, nonce: nonce, counter: n)`, the same for
+    `XSalsa20`. The counter is an `int`, where 0.9 took a `Nonce64`, and
+    still starts at 0; a 16-byte Salsa20 nonce and a 32-byte XSalsa20 nonce
+    still hold it. Every key size and nonce length of 0.9 gives the same
+    output. For streams, `encryptor()` and `decryptor()` return a
+    `Converter<List<int>, Uint8List>`: `Salsa20(key, nonce).bind(stream)` ->
+    `stream.transform(Salsa20(key).encryptor(nonce: nonce))`. An encryptor
+    encrypts one message, and a second use throws
+    `StateError('The nonce of this encryptor was already used')`.
+    `dispose()` zeroes the key, and any later call throws
+    `StateError('The cipher is disposed')`. Removed: the `salsa20` and
+    `xsalsa20` functions, the random nonce of a cipher made without one,
+    `iv`, `resetIV()`, the `key` and `counter` fields, `$otk()`, the `otk`
+    argument of `convert` and `bind`, `XSalsa20.internal`, `subkey` and
+    `subnonce`, and the `stream` extension.
+  - `XSalsa20` reports a bad key, nonce or counter as the other ciphers
+    do: `Invalid argument (key): length must be one of [16, 32] bytes: 20`,
+    `Invalid argument (nonce): length must be one of [24, 32] bytes: 16`
+    and `Invalid argument(s) (counter): not expected with a 32-byte nonce`,
+    where 0.9 threw `ArgumentError('The key should be either 16 or 32 bytes')`,
+    `ArgumentError('The nonce should be either 24 or 32 bytes')` and
+    `ArgumentError('Counter is not expected with 32-byte nonce')`.
+  - `Salsa20` and `XSalsa20` refuse a message that needs more blocks than
+    the 64-bit counter has left, with
+    `Invalid argument (message): needs more blocks than the 64-bit counter has left: 257`;
+    a stream refuses the chunk that crosses it, before any of its output.
+    0.9 wrapped the counter to 0 and reused the keystream. A negative
+    `counter` throws
+    `RangeError (counter): Invalid value: Not greater than or equal to 0: -1`.
+  - `XSalsa20Poly1305` is NaCl's `crypto_secretbox`, byte for byte, and a
+    keyed object that implements the new `AEAD` interface:
+    `XSalsa20(key, nonce).poly1305().sign(message)` and
+    `xsalsa20poly1305(message, key, nonce: nonce)` ->
+    `XSalsa20Poly1305(key).encrypt(message, nonce: nonce)`, which returns
+    the tag, then the ciphertext, as `crypto_secretbox_easy` does, or
+    `encryptDetached` for the two apart. `decrypt(cipherText, nonce: nonce)`
+    checks the tag before it returns any byte, and takes a detached tag as
+    `tag:`. 0.9 computed the tag differently from libsodium, so its data
+    does not decrypt in 0.10. The cipher takes only a 32-byte key and a
+    24-byte nonce, with no counter and no additional data: a 16-byte key
+    throws `Invalid argument (key): length must be 32 bytes: 16`, and an
+    `aad` that is not empty throws
+    `Invalid argument(s) (aad): XSalsa20Poly1305 takes no additional data`.
+    A tag that does not match, or a ciphertext shorter than a tag, throws
+    `AuthenticationException`, where 0.9 threw
+    `StateError('Message authenticity check failed')`. `dispose()` zeroes
+    the key. Removed: the `poly1305()` extension on `XSalsa20`, the
+    `xsalsa20poly1305` function, `sign`, `verify`, `signStream`,
+    `verifyStream`, `convert`, `bind`, `iv` and `resetIV()`.
+  - `Salsa20Poly1305`, the `poly1305()` extension on `Salsa20` and the
+    `salsa20poly1305` function are removed: no other library makes this
+    construction, so no outside test can check it. Use `XSalsa20Poly1305`
+    or `XChaCha20Poly1305`. Its data decrypts only with 0.9.x.
+- ✨ **New**
+  - The `AEAD` interface, which every authenticated cipher implements:
+    `name`, `nonceSize`, `tagSize`, `encrypt`, `encryptDetached`,
+    `decrypt`, and `seal`, `open`, `sealString` and `openString`, which
+    draw a random nonce for each message and put it in front of the
+    result. `sealString` and `openString` encode UTF-8 by default.
+  - `AuthenticationException`, which every failed tag check throws.
 - ⚡ **Performance** (on the VM)
   - **ML-KEM**: key generation and encapsulation about 10% faster,
     decapsulation about 5% faster with the new hash check included.
@@ -166,6 +230,10 @@ the wrong length are rejected. Bump to hashlib `^4.2.3`.
     1.3-1.7x faster. CFB and OFB are up to 1.25x faster at 1 KiB and 1 MiB,
     and CTR is unchanged there. Their streams are about 1.2-1.3x faster,
     within 5% of one-shot.
+  - **Salsa20** and **XSalsa20** streams are about 3x faster, as fast as
+    one-shot: each chunk gives one output chunk, where 0.9 gave one per
+    64-byte block. One-shot is unchanged at 1 MiB and 1 KiB, and 32 bytes
+    is about 18% faster for Salsa20 and 24% for XSalsa20Poly1305.
 - 🐛 **Fixes**
   - An `ArgumentError` for a key, nonce, seed or ML-KEM input of the wrong
     length held the bytes themselves as its `invalidValue`, so logging the

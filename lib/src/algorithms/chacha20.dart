@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:hashlib/codecs.dart' show toUint8List;
 import 'package:hashlib/random.dart' show randomBytes;
 
+import '../core/checks.dart' show validateLength;
 import '../core/cipher.dart';
 import '../utils/nonce.dart';
 

@@ -17,8 +17,8 @@ class P {
   String toString() => _internal.map((x) => '$x').join('/');
 }
 
-/// A mode that takes an IV or a tweak in each call, called with one, for
-/// messages of [minLength] to [maxLength] bytes.
+/// A mode that takes an IV, a tweak or a nonce in each call, called with
+/// one, for messages of [minLength] to [maxLength] bytes.
 class WithIV {
   const WithIV(
     this.name,
@@ -46,6 +46,9 @@ void main() {
   // 64-bit random counter
   final C = Nonce64.random();
 
+  // A random block counter below 2^48, exact on every platform
+  final counter = R(6).fold<int>(0, (a, b) => a * 256 + b);
+
   // Additional authenticated data
   final aadsList = [0, 1, 3, 9, 15, 16, 17, 32, 63, 229].map(R).toList();
 
@@ -64,50 +67,58 @@ void main() {
   // Salsa20
   // ------------------------------------------------------------
   for (final k in [16, 32]) {
+    final salsa = Salsa20(R(k));
+    final n8 = R(8);
+    final n16 = R(16);
     ciphers.addAll({
-      P([k, null, null]): Salsa20(R(k)),
-      P([k, 8, null]): Salsa20(R(k), R(8)),
-      P([k, 16, null]): Salsa20(R(k), R(16)),
-      P([k, 8, rand]): Salsa20(R(k), R(8), C),
-      P([k, null, rand]): Salsa20(R(k), null, C),
+      P([k, 8, null]): WithIV(
+        salsa.name,
+        (m) => salsa.encrypt(m, nonce: n8),
+        (c) => salsa.decrypt(c, nonce: n8),
+      ),
+      P([k, 16, null]): WithIV(
+        salsa.name,
+        (m) => salsa.encrypt(m, nonce: n16),
+        (c) => salsa.decrypt(c, nonce: n16),
+      ),
+      P([k, 8, rand]): WithIV(
+        salsa.name,
+        (m) => salsa.encrypt(m, nonce: n8, counter: counter),
+        (c) => salsa.decrypt(c, nonce: n8, counter: counter),
+      ),
     });
   }
   // ------------------------------------------------------------
   // XSalsa20
   // ------------------------------------------------------------
   for (final k in [16, 32]) {
+    final xsalsa = XSalsa20(R(k));
+    final n24 = R(24);
+    final n32 = R(32);
     ciphers.addAll({
-      P([k, null, null]): XSalsa20(R(k)),
-      P([k, 24, null]): XSalsa20(R(k), R(24)),
-      P([k, 32, null]): XSalsa20(R(k), R(32)),
-      P([k, 24, rand]): XSalsa20(R(k), R(24), C),
-      P([k, null, rand]): XSalsa20(R(k), null, C),
-    });
-  }
-  // ------------------------------------------------------------
-  // Salsa20-Poly1305
-  // ------------------------------------------------------------
-  for (final k in [16, 32]) {
-    ciphers.addAll({
-      P([k, null, null]): Salsa20(R(k)).poly1305(),
-      P([k, 8, null]): Salsa20(R(k), R(8)).poly1305(),
-      P([k, 16, null]): Salsa20(R(k), R(16)).poly1305(),
-      P([k, 8, rand]): Salsa20(R(k), R(8), C).poly1305(),
-      P([k, null, rand]): Salsa20(R(k), null, C).poly1305(),
+      P([k, 24, null]): WithIV(
+        xsalsa.name,
+        (m) => xsalsa.encrypt(m, nonce: n24),
+        (c) => xsalsa.decrypt(c, nonce: n24),
+      ),
+      P([k, 32, null]): WithIV(
+        xsalsa.name,
+        (m) => xsalsa.encrypt(m, nonce: n32),
+        (c) => xsalsa.decrypt(c, nonce: n32),
+      ),
+      P([k, 24, rand]): WithIV(
+        xsalsa.name,
+        (m) => xsalsa.encrypt(m, nonce: n24, counter: counter),
+        (c) => xsalsa.decrypt(c, nonce: n24, counter: counter),
+      ),
     });
   }
   // ------------------------------------------------------------
   // XSalsa20-Poly1305
   // ------------------------------------------------------------
-  for (final k in [16, 32]) {
-    ciphers.addAll({
-      P([k, null, null]): XSalsa20(R(k)).poly1305(),
-      P([k, 24, null]): XSalsa20(R(k), R(24)).poly1305(),
-      P([k, 32, null]): XSalsa20(R(k), R(32)).poly1305(),
-      P([k, 24, rand]): XSalsa20(R(k), R(24), C).poly1305(),
-      P([k, null, rand]): XSalsa20(R(k), null, C).poly1305(),
-    });
-  }
+  ciphers.addAll({
+    P([32, 24]): XSalsa20Poly1305(R(32)),
+  });
   // ------------------------------------------------------------
   // ChaCha20
   // ------------------------------------------------------------
@@ -395,7 +406,19 @@ void main() {
   // ------------------------------------------------------------
   for (final entry in ciphers.entries) {
     final cipher = entry.value;
-    if (cipher is AEADCipher) {
+    if (cipher is AEAD) {
+      test('seal and open: ${cipher.name}: ${entry.key}', () {
+        for (final message in messages) {
+          final reason = '[size: ${message.length}]';
+          expect(cipher.open(cipher.seal(message)), equals(message),
+              reason: reason);
+          final nonce = R(cipher.nonceSize);
+          final sealed = cipher.encrypt(message, nonce: nonce);
+          expect(cipher.decrypt(sealed, nonce: nonce), equals(message),
+              reason: reason);
+        }
+      });
+    } else if (cipher is AEADCipher) {
       test('sign and verify: ${cipher.name}: ${entry.key} with AAD', () {
         for (final message in messages) {
           for (final aad in [null, ...aadsList]) {

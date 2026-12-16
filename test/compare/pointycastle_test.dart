@@ -113,18 +113,22 @@ void main() {
 
   group('Salsa20', () {
     test('pointycastle', () {
-      var key = randomBytes(32);
-      var nonce = randomBytes(8);
-      for (int j = 0; j < 100; ++j) {
-        var text = randomBytes(j);
-        var result = my.salsa20(text, key, nonce: nonce);
-        var instance = pc.StreamCipher('Salsa20');
-        instance.init(
-          true,
-          pc.ParametersWithIV(pc.KeyParameter(key), nonce),
-        );
-        var out = instance.process(text);
-        expect(toHex(out), equals(toHex(result)), reason: '[text: $j]');
+      for (final k in [16, 32]) {
+        var key = randomBytes(k);
+        var nonce = randomBytes(8);
+        var salsa = my.Salsa20(key);
+        for (int j = 0; j < 300; j += j < 70 ? 1 : 23) {
+          var text = randomBytes(j);
+          var result = salsa.encrypt(text, nonce: nonce);
+          var instance = pc.StreamCipher('Salsa20');
+          instance.init(
+            true,
+            pc.ParametersWithIV(pc.KeyParameter(key), nonce),
+          );
+          var out = instance.process(text);
+          expect(toHex(out), equals(toHex(result)),
+              reason: '[key: $k, text: $j]');
+        }
       }
     });
   });

@@ -155,8 +155,8 @@ encrypt yourself, prefer `sealer` and `opener`, below.
 The counter of `ChaCha20` and `XChaCha20` now starts at 0, as in libsodium
 and Go. 0.9 started both at 1 when you gave no counter, so pass
 `counter: 1` to decrypt that data. `Salsa20` and `XSalsa20` started at 0 in
-0.9 too. A 16-byte ChaCha20 nonce, or a 32-byte XChaCha20 or XSalsa20
-nonce, still carries its counter, and takes no `counter:`.
+0.9 too. A 16-byte ChaCha20 or Salsa20 nonce, or a 32-byte XChaCha20 or
+XSalsa20 nonce, still carries its counter, and takes no `counter:`.
 
 Every key size and nonce length that 0.9 accepted for these four ciphers
 works the same way in 0.10.
@@ -269,7 +269,8 @@ encrypted with:
   XChaCha20-Poly1305 with a 32-byte key and a 24-byte nonce, when you gave
   no counter;
 - ChaCha20, XChaCha20, Salsa20, XSalsa20 and XOR, with `counter: 1` for
-  ChaCha20 and XChaCha20 data made without a counter.
+  ChaCha20 and XChaCha20 data made without a counter, except a message
+  whose counter wrapped.
 
 0.10 cannot read what 0.9 encrypted with:
 

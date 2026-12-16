@@ -79,9 +79,6 @@ class AEADCipher<C extends Cipher, M extends MACHashBase> implements Cipher {
   }
 
   /// Applies the [cipher] to [message] to produce/consume the ciphertext.
-  ///
-  /// Overridden by the Salsa20 family, whose AEAD keeps the message out of the
-  /// Poly1305 one-time key in block 0.
   @pragma('vm:prefer-inline')
   Uint8List $convert(List<int> message) => cipher.convert(message);
 
@@ -143,9 +140,6 @@ class AEADStreamCipher<C extends StreamCipher, M extends MACHashBase>
   const AEADStreamCipher(super.cipher, super.algo);
 
   /// Applies the [cipher] to the [stream] to produce/consume the ciphertext.
-  ///
-  /// Overridden by the Salsa20 family, whose AEAD keeps the message out of the
-  /// Poly1305 one-time key in block 0.
   @pragma('vm:prefer-inline')
   Stream<Uint8List> $bind(Stream<List<int>> stream) => cipher.bind(stream);
 

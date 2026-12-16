@@ -26,13 +26,16 @@ src/cipher_api.dart      pairApi(label, CipherPair, input, strings:)
                          streamCipherApi(label, create, input)
                          aeadPairApi(label, create, input)
                          aeadApi(label, create, input)
+                         aeadInterfaceApi(label, AEAD, input, aad:) for
+                         every member of an AEAD of the 0.10 shape
 src/aes.dart             every key size and mode, ECB/CBC/PCBC/IGE/XTS in
                          the 0.10 shape, the 0.9-shape mode classes, the
                          one-direction classes, the GCM and CCM cores
 src/block_ciphers.dart   Blowfish, Twofish
 src/stream_ciphers.dart  ChaCha20, XChaCha20, Salsa20, XSalsa20, XOR
 src/aead.dart            the Poly1305 AEADs: facades, seal and open,
-                         one-shot helpers, AEADCipher
+                         one-shot helpers, AEADCipher; XSalsa20Poly1305
+                         through aeadInterfaceApi
 src/kem.dart             ML-KEM through KEMBase, and MLKEM's internals
 src/utilities.dart       Padding, Nonce / Nonce64 / Nonce128, stream()
 src/scenarios.dart       end-to-end flows: sealed envelope, password-protected
@@ -55,9 +58,15 @@ the failed checks.
   plus checks that its IV-bound encryptor refuses a second use and that
   `dispose()` stops it.
 - **A new stream cipher:** `streamCipherApi` for every nonce size, and its
-  one-shot helper checked against the class.
+  one-shot helper checked against the class. One of the 0.10 shape
+  (`Salsa20`, `XSalsa20`) gets a `modeApi` entry for every key and nonce
+  size, with and without a counter, plus checks that the long nonce equals
+  the counter, that the counter refuses to wrap, and that `dispose()` stops
+  it.
 - **A new AEAD:** a facade like `ChaCha20Poly1305`: `aeadPairApi` through
-  `withNonce`, and `_sealApi` for `seal`, `sealText` and `sealer`.
+  `withNonce`, and `_sealApi` for `seal`, `sealText` and `sealer`. One of
+  the 0.10 shape (`XSalsa20Poly1305`) gets `aeadInterfaceApi`, a check
+  against its construction from the raw cipher, and `dispose()`.
 - **A new KEM:** add it to the `KEMBase` list in `kem.dart`.
 - **A new core class or primitive:** use it in `extending.dart`.
 
@@ -66,8 +75,7 @@ the failed checks.
 - The app's SDK floor is 3.0 and CI runs it there: no language feature
   newer than 3.0.
 - A 16-byte Salsa20 nonce, and a 32-byte XSalsa20 nonce, carry their own
-  counter: passing a counter too throws. Their `iv` is 16 bytes, counter
-  included.
+  counter: passing a counter too throws.
 - A block mode without padding takes only whole blocks: pass
   `strings: false` to `pairApi`, or no `encryptString` to `modeApi`.
 - A 0.10 encryptor bound to an IV encrypts one message: `modeApi` takes a

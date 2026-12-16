@@ -21,7 +21,7 @@ class CipherlibBenchmark extends SyncBenchmark {
 
   @override
   Object? run() {
-    return XSalsa20(key, nonce).convert(input);
+    return XSalsa20(key).encrypt(input, nonce: nonce);
   }
 }
 

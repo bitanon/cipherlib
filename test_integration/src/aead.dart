@@ -7,25 +7,21 @@ import 'package:cipherlib/hashlib.dart' show Poly1305;
 import 'cipher_api.dart';
 import 'harness.dart';
 
-/// The Poly1305 AEADs: the `poly1305()` extension of each stream cipher,
-/// the one-shot helpers (seal, then open with `mac:`), and the generic
-/// `AEADCipher` / `AEADStreamCipher` built by hand.
+/// The Poly1305 AEADs: the `poly1305()` extension of each ChaCha cipher,
+/// the one-shot helpers (seal, then open with `mac:`), the generic
+/// `AEADCipher` / `AEADStreamCipher` built by hand, and XSalsa20Poly1305
+/// through the `AEAD` interface.
 Future<void> aeadsApi() async {
   section('AEAD');
   final key = bytes(32);
   final counter = Nonce64.int64(42);
 
   final n12 = bytes(12, 2);
-  final n8 = bytes(8, 4);
   final n24 = bytes(24, 3);
   final chacha = await aeadApi(
       'ChaCha20Poly1305', () => ChaCha20(key, n12, counter).poly1305(), data);
   await aeadApi(
       'XChaCha20Poly1305', () => XChaCha20(key, n24, counter).poly1305(), data);
-  await aeadApi(
-      'Salsa20Poly1305', () => Salsa20(key, n8, counter).poly1305(), data);
-  await aeadApi(
-      'XSalsa20Poly1305', () => XSalsa20(key, n24, counter).poly1305(), data);
 
   // One-shot helpers: seal, then open by passing the tag as `mac:`.
   final helpers =
@@ -33,10 +29,6 @@ Future<void> aeadsApi() async {
     'chacha20poly1305': (m, {mac}) => chacha20poly1305(m, key,
         nonce: n12, aad: aad, counter: counter, mac: mac),
     'xchacha20poly1305': (m, {mac}) => xchacha20poly1305(m, key,
-        nonce: n24, aad: aad, counter: counter, mac: mac),
-    'salsa20poly1305': (m, {mac}) => salsa20poly1305(m, key,
-        nonce: n8, aad: aad, counter: counter, mac: mac),
-    'xsalsa20poly1305': (m, {mac}) => xsalsa20poly1305(m, key,
         nonce: n24, aad: aad, counter: counter, mac: mac),
   };
   for (final e in helpers.entries) {
@@ -87,8 +79,7 @@ Future<void> aeadsApi() async {
   check(
       'AEADStreamResultWithIV.mac', (await result.mac).bytes, byHand.mac.bytes);
 
-  // The generic classes transform through $convert / $bind, which the Salsa
-  // family overrides so the message stays out of the Poly1305 key block.
+  // The generic classes transform through $convert / $bind.
   check(r'AEADCipher.$convert', generic.$convert(data), byHand.data);
   final bound = <int>[];
   await for (final chunk in streamed.$bind(chunked(data))) {
@@ -111,37 +102,22 @@ Future<void> aeadsApi() async {
   check(r'XChaCha20.$aead', XChaCha20(key, n24, Nonce64.zero()).$aead().$otk(),
       XChaCha20(key, n24, Nonce64.zero()).$otk());
 
-  // Salsa20 AEAD: the message keystream starts at byte 32 of block 0.
-  final salsa = Salsa20(key, n8, counter);
-  final salsaSealed = salsa.poly1305().sign(data, aad);
-  final keystream = salsa.convert(Uint8List(32 + data.length));
-  check(r'Salsa20Poly1305.$convert',
-      Salsa20(key, n8, counter).poly1305().$convert(data), salsaSealed.data);
+  // XSalsa20-Poly1305 is NaCl's secretbox: the tag comes first, and the
+  // message keystream starts at byte 32 of block 0, after the one-time key.
+  final box = XSalsa20Poly1305(key);
+  final sealed24 = aeadInterfaceApi('XSalsa20Poly1305', box, data);
+  final keystream =
+      XSalsa20(key).encrypt(Uint8List(32 + data.length), nonce: bytes(24, 9));
   check(
-      'Salsa20 AEAD ciphertext == keystream[32..] XOR message',
-      salsaSealed.data,
-      Uint8List.fromList(
-          List<int>.generate(data.length, (i) => data[i] ^ keystream[32 + i])));
-  check('Salsa20 AEAD one-time key == keystream[0..32]',
-      salsa.poly1305().algo.keypair, keystream.sublist(0, 32));
-  // The ciphertext must not share a buffer with the dropped key prefix.
-  check('Salsa20 AEAD ciphertext owns its buffer',
-      salsaSealed.data.buffer.lengthInBytes == salsaSealed.data.length, true);
-  final salsaBound = <int>[];
-  await for (final chunk
-      in Salsa20(key, n8, counter).poly1305().$bind(chunked(data))) {
-    salsaBound.addAll(chunk);
-  }
-  check(r'Salsa20Poly1305.$bind', salsaBound, salsaSealed.data);
-
-  final xsalsa = XSalsa20(key, n24, counter);
-  final xsalsaSealed = xsalsa.poly1305().sign(data, aad);
-  check(r'XSalsa20Poly1305.$convert',
-      XSalsa20(key, n24, counter).poly1305().$convert(data), xsalsaSealed.data);
-  final xsalsaBound = <int>[];
-  await for (final chunk
-      in XSalsa20(key, n24, counter).poly1305().$bind(chunked(data))) {
-    xsalsaBound.addAll(chunk);
-  }
-  check(r'XSalsa20Poly1305.$bind', xsalsaBound, xsalsaSealed.data);
+    'XSalsa20Poly1305 ciphertext == keystream[32..] XOR message',
+    sealed24?.sublist(16),
+    Uint8List.fromList(
+        List<int>.generate(data.length, (i) => data[i] ^ keystream[32 + i])),
+  );
+  checkThrows<ArgumentError>(
+      'XSalsa20Poly1305 refuses aad', () => box.seal(data, aad: aad));
+  run('AuthenticationException.message',
+      () => const AuthenticationException().message);
+  box.dispose();
+  checkThrows<StateError>('XSalsa20Poly1305.dispose', () => box.seal(data));
 }

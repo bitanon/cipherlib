@@ -84,6 +84,45 @@ Future<Uint8List?> modeApi(
   return ct;
 }
 
+/// Every member of an [AEAD]: encrypt and decrypt, with the tag joined and
+/// apart, seal and open, and text. [aad] goes to every call. A changed box
+/// must fail to open. Returns what `encrypt` gives for [input].
+Uint8List? aeadInterfaceApi(
+  String label,
+  AEAD aead,
+  List<int> input, {
+  List<int>? aad,
+}) {
+  run('$label.name', () => aead.name);
+  run('$label.nonceSize', () => aead.nonceSize);
+  run('$label.tagSize', () => aead.tagSize);
+  final nonce = bytes(aead.nonceSize, 9);
+  final sealed =
+      run('$label.encrypt', () => aead.encrypt(input, nonce: nonce, aad: aad));
+  if (sealed == null) return null;
+  check('$label.decrypt', aead.decrypt(sealed, nonce: nonce, aad: aad), input);
+  final (:cipherText, :tag) =
+      aead.encryptDetached(input, nonce: nonce, aad: aad);
+  check('$label.encryptDetached tag length', tag.length, aead.tagSize);
+  check(
+    '$label.decrypt(tag:)',
+    aead.decrypt(cipherText, nonce: nonce, aad: aad, tag: tag),
+    input,
+  );
+  final box = aead.seal(input, aad: aad);
+  check('$label.seal length', box.length,
+      aead.nonceSize + input.length + aead.tagSize);
+  check('$label.open', aead.open(box, aad: aad), input);
+  final textBox = aead.sealString(text, aad: aad);
+  check(
+      '$label.sealString (UTF-8)', aead.open(textBox, aad: aad), toUtf8(text));
+  check('$label.openString', aead.openString(textBox, aad: aad), text);
+  final bad = Uint8List.fromList(box)..[box.length - 1] ^= 1;
+  checkThrows<AuthenticationException>(
+      '$label.open (changed)', () => aead.open(bad, aad: aad));
+  return sealed;
+}
+
 /// Strings: UTF-8 by default, or any Charset.
 void _stringApi(String label, CipherPair pair) {
   final st = pair.encryptString(text);

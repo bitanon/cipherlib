@@ -289,15 +289,6 @@ void main() {
       await chacha.drain();
       await expectLater(chacha.mac, completes);
 
-      final salsaAlgo = Salsa20(randomBytes(32)).poly1305();
-      final salsa = salsaAlgo.signStream(
-        Stream<List<int>>.fromIterable([message]),
-      );
-      expect(salsa, isA<AEADStreamResultWithIV>());
-      expect((salsa as AEADStreamResultWithIV).iv, equals(salsaAlgo.iv));
-      await salsa.drain();
-      await expectLater(salsa.mac, completes);
-
       final xchachaAlgo = XChaCha20(randomBytes(32)).poly1305();
       final xchacha = xchachaAlgo.signStream(
         Stream<List<int>>.fromIterable([message]),
@@ -306,15 +297,6 @@ void main() {
       expect((xchacha as AEADStreamResultWithIV).iv, equals(xchachaAlgo.iv));
       await xchacha.drain();
       await expectLater(xchacha.mac, completes);
-
-      final xsalsaAlgo = XSalsa20(randomBytes(32)).poly1305();
-      final xsalsa = xsalsaAlgo.signStream(
-        Stream<List<int>>.fromIterable([message]),
-      );
-      expect(xsalsa, isA<AEADStreamResultWithIV>());
-      expect((xsalsa as AEADStreamResultWithIV).iv, equals(xsalsaAlgo.iv));
-      await xsalsa.drain();
-      await expectLater(xsalsa.mac, completes);
     });
 
     test('AEADStreamResult.withIV carries stream and tag verification',

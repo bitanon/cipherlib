@@ -60,7 +60,17 @@ class _Subject {
   final int counterBits;
   final _Keystream keystream;
 
-  const _Subject(this.name, this.blockSize, this.counterBits, this.keystream);
+  /// Whether a run that would wrap the counter past 2^64 is refused, as
+  /// the Salsa20 family refuses it, instead of wrapping.
+  final bool refusesWrap;
+
+  const _Subject(
+    this.name,
+    this.blockSize,
+    this.counterBits,
+    this.keystream, {
+    this.refusesWrap = false,
+  });
 }
 
 Uint8List _fill(int size, int mul, int add) {
@@ -91,9 +101,26 @@ Uint8List _ctrIV(int size, int counterBits, _Counter c) {
   return iv;
 }
 
+/// The [c] as 8 bytes, least significant first: the counter half of a
+/// 16-byte Salsa20 or 32-byte XSalsa20 nonce.
+List<int> _le64(_Counter c) => [
+      c.low & 0xFF,
+      (c.low >>> 8) & 0xFF,
+      (c.low >>> 16) & 0xFF,
+      (c.low >>> 24) & 0xFF,
+      c.high & 0xFF,
+      (c.high >>> 8) & 0xFF,
+      (c.high >>> 16) & 0xFF,
+      (c.high >>> 24) & 0xFF,
+    ];
+
+/// Two blocks below the 2^64 wrap.
+const _wrap = _Counter(0xFFFFFFFF, 0xFFFFFFFD);
+
 /// Counters positioned two blocks below each carry boundary reachable within
-/// [bits], so a short run steps over the carry.
-List<_Counter> _boundaries(int bits) {
+/// [bits], so a short run steps over the carry. With [refusesWrap], leaves
+/// out the wrap around modulo 2^64.
+List<_Counter> _boundaries(int bits, bool refusesWrap) {
   final out = <_Counter>[
     const _Counter(0, 0x000000FD), // 8-bit carry
     const _Counter(0, 0x0000FFFD), // 16-bit carry
@@ -104,8 +131,10 @@ List<_Counter> _boundaries(int bits) {
     out.addAll(const [
       _Counter(0x00000001, 0xFFFFFFFD), // carry inside the high word
       _Counter(0x0000FFFF, 0xFFFFFFFD), // 48-bit carry
-      _Counter(0xFFFFFFFF, 0xFFFFFFFD), // wrap around modulo 2^64
     ]);
+    if (!refusesWrap) {
+      out.add(_wrap); // wrap around modulo 2^64
+    }
   }
   return out;
 }
@@ -168,19 +197,24 @@ void main() {
       (c, b) => XChaCha20(key32, _fill(24, 3, 5), Nonce64.int32(c.low, c.high))
           .convert(Uint8List(b * 64)),
     ),
+    // The counter goes in the nonce, which holds all 64 bits exactly on
+    // every platform, where an `int` counter is exact only below 2^53 on
+    // the web.
     _Subject(
       'Salsa20',
       64,
       64,
-      (c, b) => Salsa20(key32, _fill(8, 3, 5), Nonce64.int32(c.low, c.high))
-          .convert(Uint8List(b * 64)),
+      (c, b) => Salsa20(key32)
+          .encrypt(Uint8List(b * 64), nonce: [..._fill(8, 3, 5), ..._le64(c)]),
+      refusesWrap: true,
     ),
     _Subject(
       'XSalsa20',
       64,
       64,
-      (c, b) => XSalsa20(key32, _fill(24, 3, 5), Nonce64.int32(c.low, c.high))
-          .convert(Uint8List(b * 64)),
+      (c, b) => XSalsa20(key32)
+          .encrypt(Uint8List(b * 64), nonce: [..._fill(24, 3, 5), ..._le64(c)]),
+      refusesWrap: true,
     ),
   ];
 
@@ -188,7 +222,7 @@ void main() {
     group(s.name, () {
       test('keystream is continuous across every carry boundary', () {
         const run = 4;
-        for (final start in _boundaries(s.counterBits)) {
+        for (final start in _boundaries(s.counterBits, s.refusesWrap)) {
           final actual = s.keystream(start, run);
           expect(actual.length, equals(run * s.blockSize));
           for (int j = 0; j < run; ++j) {
@@ -220,6 +254,20 @@ void main() {
           );
         }
       });
+
+      if (s.refusesWrap) {
+        test('refuses to wrap the 64-bit counter', () {
+          final last = s.keystream(_wrap, 3);
+          expect(
+            toHex(last.sublist(2 * s.blockSize)),
+            equals(toHex(s.keystream(_wrap.plus(2, s.counterBits), 1))),
+          );
+          expect(
+            () => s.keystream(_wrap, 4),
+            throwsA(isA<ArgumentError>()),
+          );
+        });
+      }
     });
   }
 }

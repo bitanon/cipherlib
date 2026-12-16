@@ -43,7 +43,7 @@ primitives it is built on, and that is its only runtime dependency.
 |     | Feature                            | What you get                                                                                                                                     |
 | :-: | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
 | ⚡  | **Fast**                           | Outperforms `PointyCastle` and `cryptography` in nearly every benchmark. See the [benchmark results](#-benchmarks) for comparisons by algorithm. |
-| 🛡️  | **Authenticated encryption**       | AES-GCM, AES-CCM, and Poly1305 variants of ChaCha20, XChaCha20, Salsa20, and XSalsa20 reject tampered messages with constant-time tag checks.    |
+| 🛡️  | **Authenticated encryption**       | AES-GCM, AES-CCM, and Poly1305 variants of ChaCha20, XChaCha20, and XSalsa20 reject tampered messages with constant-time tag checks.             |
 | 🌍  | **Runs on every Dart platform**    | Pure Dart runs on the VM, on Flutter mobile and desktop, and on the web via dart2js or dart2wasm.                                                |
 | ⚛️  | **Post-quantum key establishment** | Establish a shared secret with ML-KEM-512, ML-KEM-768, or ML-KEM-1024, the three parameter sets standardized in FIPS 203.                        |
 | 🧱  | **Broad AES coverage**             | Choose from ten AES modes, including GCM and CCM for authenticated encryption, XTS for storage, and CBC and ECB.                                 |
@@ -143,19 +143,20 @@ Blowfish and Twofish support 3 modes:
 | XOR       | `XOR`                    |  Wikipedia   |
 | ChaCha20  | `ChaCha20`, `chacha20`   |   RFC-8439   |
 | XChaCha20 | `XChaCha20`, `xchacha20` |  libsodium   |
-| Salsa20   | `Salsa20`, `salsa20`     | Snuffle-2005 |
-| XSalsa20  | `XSalsa20`, `xsalsa20`   |  libsodium   |
+| Salsa20   | `Salsa20`                | Snuffle-2005 |
+| XSalsa20  | `XSalsa20`               |  libsodium   |
 
 ### 🛡️ Authenticated encryption (AEAD)
 
-| Algorithm          | Public class and methods                 |    Source    |
-| ------------------ | ---------------------------------------- | :----------: |
-| ChaCha20/Poly1305  | `ChaCha20Poly1305`, `chacha20poly1305`   |   RFC-8439   |
-| XChaCha20/Poly1305 | `XChaCha20Poly1305`, `xchacha20poly1305` |  libsodium   |
-| Salsa20/Poly1305   | `Salsa20Poly1305`, `salsa20poly1305`     | Snuffle-2005 |
-| XSalsa20/Poly1305  | `XSalsa20Poly1305`, `xsalsa20poly1305`   |  libsodium   |
+| Algorithm          | Public class and methods                 |  Source   |
+| ------------------ | ---------------------------------------- | :-------: |
+| ChaCha20/Poly1305  | `ChaCha20Poly1305`, `chacha20poly1305`   | RFC-8439  |
+| XChaCha20/Poly1305 | `XChaCha20Poly1305`, `xchacha20poly1305` | libsodium |
+| XSalsa20/Poly1305  | `XSalsa20Poly1305`                       | libsodium |
 
 AES adds authenticated encryption through its `GCM` and `CCM` modes.
+`XSalsa20Poly1305` is NaCl's `crypto_secretbox`, byte for byte: the tag
+comes before the ciphertext, and it takes no additional data.
 
 ### ⚛️ Post-Quantum Cryptography
 
@@ -398,6 +399,7 @@ ciphertext does not throw — ML-KEM performs _implicit rejection_ and returns a
 deterministic but unrelated secret, so the two sides simply fail to agree.
 
 <!-- file: BENCHMARK.md -->
+
 ## 🚀 Benchmarks
 
 ### Libraries
@@ -1251,6 +1253,7 @@ deterministic but unrelated secret, so the two sides simply fail to agree.
 </table>
 
 > Measured on AMD Ryzen 7 5800X 8-Core Processor, 16 logical processors; windows "Windows 10 Pro for Workstations" 10.0 (Build 19045); Dart 3.14.3 (stable) (Tue Dec 8 00:01:08 2026 -0800) on "windows_x64", AOT
+
 <!-- end BENCHMARK.md -->
 
 ## 📄 License

@@ -1,3 +1,4 @@
+import 'dart:convert' show Converter;
 import 'dart:typed_data';
 
 import 'package:cipherlib/cipherlib.dart';
@@ -6,8 +7,9 @@ import 'cipher_api.dart';
 import 'harness.dart';
 
 /// ChaCha20, XChaCha20, Salsa20, XSalsa20 and XOR: every nonce size, the
-/// one-shot helper against the class, and the extended-nonce internals. XOR
-/// has the 0.10 shape: `encrypt`, converters and `dispose`.
+/// one-shot helper against the class, and the extended-nonce internals.
+/// Salsa20, XSalsa20 and XOR have the 0.10 shape: `encrypt`, converters and
+/// `dispose`.
 Future<void> streamCiphersApi() async {
   await _chacha20();
   await _xchacha20();
@@ -78,57 +80,114 @@ Future<void> _xchacha20() async {
   check('XChaCha20.resetIV', before.join() == x.iv.join(), false);
 }
 
+/// The 64-bit block counter 13, least significant byte first: the counter
+/// half of a long Salsa20 or XSalsa20 nonce.
+final _counter13 = [13, 0, 0, 0, 0, 0, 0, 0];
+
+/// The last block before the 64-bit counter wraps.
+final _lastBlock = List.filled(8, 0xFF);
+
 Future<void> _salsa20() async {
   section('Salsa20');
-  final key = bytes(32);
-  final counter = Nonce64.int64(13);
-  for (final size in [8, 16]) {
-    final nonce = bytes(size, 4);
-    final ctr = size < 16 ? counter : null;
-    final ct = await streamCipherApi(
-      'Salsa20/nonce-$size',
-      () => Salsa20(key, nonce, ctr),
-      data,
+  // An 8-byte nonce takes a counter; a 16-byte one holds it.
+  for (final k in [16, 32]) {
+    final salsa = Salsa20(bytes(k));
+    final nonce = bytes(8, 4);
+    for (final counter in [null, 13]) {
+      await _salsaApi(
+        'Salsa20/$k-byte key/nonce-8${counter == null ? '' : '/counter'}',
+        input: data,
+        name: salsa.name,
+        encrypt: salsa.encrypt,
+        decrypt: salsa.decrypt,
+        encryptor: salsa.encryptor,
+        decryptor: salsa.decryptor,
+        nonce: nonce,
+        counter: counter,
+      );
+    }
+    check(
+      'Salsa20 counter == 16-byte nonce ($k-byte key)',
+      salsa.encrypt(data, nonce: [...nonce, ..._counter13]),
+      salsa.encrypt(data, nonce: nonce, counter: 13),
     );
-    check('salsa20() == Salsa20 (nonce-$size)',
-        salsa20(data, key, nonce: nonce, counter: ctr), ct);
+    checkThrows<ArgumentError>(
+      'Salsa20 refuses to wrap the counter',
+      () => salsa.encrypt(Uint8List(65), nonce: [...nonce, ..._lastBlock]),
+    );
+    salsa.dispose();
+    checkThrows<StateError>(
+        'Salsa20.dispose', () => salsa.encrypt(data, nonce: nonce));
   }
-  await streamCipherApi(
-      'Salsa20/128-bit key', () => Salsa20(bytes(16), bytes(8)), data);
-  final s = Salsa20(key, bytes(8, 4));
-  check('Salsa20.key', s.key, key);
-  // The IV holds the nonce and the counter: 8 + 8 bytes.
-  check('Salsa20.iv length', s.iv.length, 16);
-  check(r'Salsa20.$otk length', s.$otk().length, 32);
+  checkThrows<ArgumentError>('Salsa20: 24-byte key', () => Salsa20(bytes(24)));
 }
 
 Future<void> _xsalsa20() async {
   section('XSalsa20');
-  final key = bytes(32);
-  for (final size in [24, 32]) {
-    final nonce = bytes(size, 5);
-    final ctr = size < 32 ? Nonce64.int64(17) : null;
-    final ct = await streamCipherApi(
-      'XSalsa20/nonce-$size',
-      () => XSalsa20(key, nonce, ctr),
-      data,
+  // A 24-byte nonce takes a counter; a 32-byte one holds it.
+  for (final k in [16, 32]) {
+    final xsalsa = XSalsa20(bytes(k));
+    final nonce = bytes(24, 5);
+    for (final counter in [null, 13]) {
+      await _salsaApi(
+        'XSalsa20/$k-byte key/nonce-24${counter == null ? '' : '/counter'}',
+        input: data,
+        name: xsalsa.name,
+        encrypt: xsalsa.encrypt,
+        decrypt: xsalsa.decrypt,
+        encryptor: xsalsa.encryptor,
+        decryptor: xsalsa.decryptor,
+        nonce: nonce,
+        counter: counter,
+      );
+    }
+    check(
+      'XSalsa20 counter == 32-byte nonce ($k-byte key)',
+      xsalsa.encrypt(data, nonce: [...nonce, ..._counter13]),
+      xsalsa.encrypt(data, nonce: nonce, counter: 13),
     );
-    check('xsalsa20() == XSalsa20 (nonce-$size)',
-        xsalsa20(data, key, nonce: nonce, counter: ctr), ct);
+    checkThrows<ArgumentError>(
+      'XSalsa20 refuses to wrap the counter',
+      () => xsalsa.encrypt(Uint8List(65), nonce: [...nonce, ..._lastBlock]),
+    );
+    xsalsa.dispose();
+    checkThrows<StateError>(
+        'XSalsa20.dispose', () => xsalsa.encrypt(data, nonce: nonce));
   }
-  final x = XSalsa20(key, bytes(24, 5));
-  check('XSalsa20.key', x.key, key);
-  check('XSalsa20.iv', x.iv, bytes(24, 5));
-  run('XSalsa20.counter', () => x.counter);
-  check('XSalsa20.subkey', x.subkey, x.internal.key);
-  check('XSalsa20.subnonce', x.subnonce, x.internal.iv);
-  check('XSalsa20 == its internal Salsa20', x.convert(data),
-      x.internal.convert(data));
-  check(r'XSalsa20.$otk', x.$otk(), x.internal.$otk());
-  final before = Uint8List.fromList(x.iv);
-  x.resetIV();
-  check('XSalsa20.resetIV', before.join() == x.iv.join(), false);
+  checkThrows<ArgumentError>('XSalsa20: 20-byte nonce',
+      () => XSalsa20(bytes(32)).encrypt(data, nonce: bytes(20)));
 }
+
+/// [modeApi] for a raw Salsa20 or XSalsa20 cipher under the [nonce] and the
+/// [counter].
+Future<void> _salsaApi(
+  String label, {
+  required List<int> input,
+  required String name,
+  required Uint8List Function(List<int>,
+          {required List<int> nonce, int? counter})
+      encrypt,
+  required Uint8List Function(List<int>,
+          {required List<int> nonce, int? counter})
+      decrypt,
+  required Converter<List<int>, Uint8List> Function(
+          {required List<int> nonce, int? counter})
+      encryptor,
+  required Converter<List<int>, Uint8List> Function(
+          {required List<int> nonce, int? counter})
+      decryptor,
+  required List<int> nonce,
+  int? counter,
+}) =>
+    modeApi(
+      label,
+      input,
+      name: name,
+      encrypt: (m) => encrypt(m, nonce: nonce, counter: counter),
+      decrypt: (c) => decrypt(c, nonce: nonce, counter: counter),
+      encryptor: () => encryptor(nonce: nonce, counter: counter),
+      decryptor: () => decryptor(nonce: nonce, counter: counter),
+    );
 
 Future<void> _xor() async {
   section('XOR');

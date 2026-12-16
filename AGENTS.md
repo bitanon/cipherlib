@@ -40,14 +40,18 @@ Layout:
 
 - `lib/src/algorithms/`: implementations (`aes_modes/`, `blowfish_modes/`,
   `twofish_modes/`, `mlkem/` with `arith_64bit`/`_32bit` twins,
-  `aead_cipher.dart`, `padding.dart`).
-- `lib/src/core/`: `cipher.dart` (base classes), `aes.dart`, `blowfish.dart`,
-  `twofish.dart` (GENERATED tables, §4 F4), `kem.dart`.
+  `aead_cipher.dart` (the 0.9 AEAD bases), `padding.dart`).
+- `lib/src/core/`: one concern per file: `checks.dart` (length and dispose
+  errors), `converter.dart` (`CipherConverter`, `CipherSink`), `aead.dart`
+  (`AEAD`, `AuthenticationException`), `block_modes.dart` (the padded block
+  sinks), `poly1305_aead.dart` (the Poly1305 AEAD core), `cipher.dart` (the
+  0.9 base classes), `aes.dart`, `blowfish.dart`, `twofish.dart` (GENERATED
+  tables, §4 F4), `kem.dart`.
 - `lib/src/<family>.dart`: barrel (`export ... show X` + one-shot function);
   `lib/src/cipherlib_base.dart` exports every barrel. A new symbol is public
   only after all three steps; keep `show`/export lists alphabetical.
-  `aes.dart`, `blowfish.dart`, `mlkem.dart`, `twofish.dart` and `xor.dart`
-  are instead one library each, with parts:
+  `aes.dart`, `blowfish.dart`, `mlkem.dart`, `salsa20.dart`, `twofish.dart`
+  and `xor.dart` are instead one library each, with parts:
   `algorithms/aes_modes/{cbc,cfb,ctr,ecb,ige,ofb,pcbc,xts}.dart`
   (`core/aes.dart` stays a separate library while the 0.9-shape GCM and CCM
   import it; tests and `benchmark/aes_keygen.dart` import `AESCore` from
@@ -55,8 +59,10 @@ Layout:
   `core/blowfish.dart` and `algorithms/blowfish_modes/{ecb,cbc,ctr}.dart`,
   `algorithms/mlkem/{mlkem,kpke,mlkem_core}.dart` (the arith twins stay
   separate libraries for the conditional import, and tests import its `$`
-  hooks from `src`), `core/twofish.dart` and
-  `algorithms/twofish_modes/{ecb,cbc,ctr}.dart`, and `algorithms/xor.dart`.
+  hooks from `src`), `algorithms/salsa20.dart` (Salsa20 and the engine
+  XSalsa20 shares), `xsalsa20.dart` and `xsalsa20_poly1305.dart`,
+  `core/twofish.dart` and `algorithms/twofish_modes/{ecb,cbc,ctr}.dart`, and
+  `algorithms/xor.dart`.
 - `test/` (layout in `.claude/testing-notes.md`; `fixtures/` for bulk
   vectors), `test_integration/` (separate
   package: a consumer app that calls every public API element),
@@ -139,15 +145,16 @@ current year):
 Algorithm files: header → imports → `const int _mask32 = 0xFFFFFFFF;` and
 private helpers (`_rotl32` is duplicated per file on purpose) → the class.
 
-### 3.3 Classes (`lib/src/core/cipher.dart`)
+### 3.3 Classes (`lib/src/core/`)
 
 | Situation | Extend/mix | Example |
 | --- | --- | --- |
-| 0.10 shape: keyed object, `encrypt`/`decrypt`, `encryptor()`/`decryptor()` converters, `dispose()` | nothing; each converter's chunked sink extends `CipherSink` | `XOR` |
+| 0.10 shape: keyed object, `encrypt`/`decrypt`, `encryptor()`/`decryptor()` converters, `dispose()` | nothing; each converter's chunked sink extends `CipherSink` | `XOR`, `Salsa20`, `XSalsa20` |
+| 0.10 AEAD: keyed object, the nonce per call, `seal`/`open` | implements `AEAD`; a private class extends `Poly1305AEAD` with its `Poly1305Layout` and keystream | `XSalsa20Poly1305` |
 | 0.10 block mode: the IV per call, padding on the mode, a `CipherConverter` (`once: 'IV'` for an IV-bound encryptor) | sinks extend `BlockEncryptSink`/`BlockDecryptSink` (padded) or `CipherSink` (CTR, CFB, OFB, XTS) | `AESECB`, `AESCBC`, `AESPCBC`, `AESIGE`, `AESCTR`, `AESCFB`, `AESOFB`, `AESXTS`, `BlowfishECB`, `BlowfishCBC`, `BlowfishCTR`, `TwofishECB`, `TwofishCBC`, `TwofishCTR` |
-| Same transform both ways (keystream XOR) | `StreamCipher` (+ `SaltedCipher` if IV) | `ChaCha20` |
-| Encrypt ≠ decrypt | `CipherPair`/`StreamCipherPair` with `...Encrypt`/`...Decrypt` | AES-GCM/CCM |
-| Authenticated | `AEADStreamCipher<Cipher, Poly1305>` | `ChaCha20Poly1305` |
+| 0.9: same transform both ways (keystream XOR) | `StreamCipher` (+ `SaltedCipher` if IV) | `ChaCha20` |
+| 0.9: encrypt ≠ decrypt | `CipherPair`/`StreamCipherPair` with `...Encrypt`/`...Decrypt` | AES-GCM/CCM |
+| 0.9: authenticated | `AEADStreamCipher<Cipher, Poly1305>` | `ChaCha20Poly1305` |
 
 - A public class nothing subclasses is `final` (modifiers are per file, so
   a class extended from another file stays open). Open on purpose: the bases
@@ -179,8 +186,10 @@ algorithms` tables have a Source column, and every symbol they name must exist
 
 ### 3.5 Errors (tests assert exact types and messages; never change them)
 
-`ArgumentError` for bad key/nonce/counter sizes; `StateError` for invalid AES
-mode state and auth failure (`'Message authenticity check failed'`, GCM:
+`ArgumentError` for bad key/nonce/counter sizes; `AuthenticationException`
+for a failed tag in a 0.10 AEAD; `StateError` for a disposed cipher, a
+reused encryptor, invalid AES mode state, and a failed tag in a 0.9-shape
+AEAD (`'Message authenticity check failed'`, GCM:
 `'Message authentication check failed'`); `UnsupportedError` for
 `StreamCipher.cast`; never `throw 'string'`.
 
@@ -280,6 +289,9 @@ mode state and auth failure (`'Message authenticity check failed'`, GCM:
   vectors.
 - **E3.** Poly1305 feed order: AAD, pad to 16, ciphertext, pad to 16, 16-byte
   LE `len(aad) ‖ len(ct)`, `close()`. Pad only when `(len & 15) != 0`.
+  `Poly1305Layout.secretbox` (`XSalsa20Poly1305`) differs: the MAC covers
+  the ciphertext alone, the one-time key is the first 32 keystream bytes,
+  the message starts at byte 32, and the tag comes before the ciphertext.
 
 **F. Process and tooling**
 

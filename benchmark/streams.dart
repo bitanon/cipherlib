@@ -129,6 +129,22 @@ final streams = <String, List<Benchmark> Function(int size)>{
       StreamBenchmark(() => Twofish(key).ctr().encryptor(iv: iv), size),
     ];
   },
+  "Salsa20": (size) {
+    final key = Uint8List.fromList(List.filled(32, 0x9f));
+    final nonce = Uint8List.fromList(List.filled(8, 0x87));
+    return [
+      OneShotBenchmark((m) => Salsa20(key).encrypt(m, nonce: nonce), size),
+      StreamBenchmark(() => Salsa20(key).encryptor(nonce: nonce), size),
+    ];
+  },
+  "XSalsa20": (size) {
+    final key = Uint8List.fromList(List.filled(32, 0x9f));
+    final nonce = Uint8List.fromList(List.filled(24, 0x87));
+    return [
+      OneShotBenchmark((m) => XSalsa20(key).encrypt(m, nonce: nonce), size),
+      StreamBenchmark(() => XSalsa20(key).encryptor(nonce: nonce), size),
+    ];
+  },
   "XOR": (size) {
     final key = Uint8List.fromList(List.filled(100, 0x9f));
     return [

@@ -1,27 +1,18 @@
 // Copyright (c) 2024, Sudipto Chandra
 // All rights reserved. Check LICENSE file for details.
 
+import 'dart:convert' show Converter;
 import 'dart:typed_data';
 
-import 'algorithms/salsa20.dart';
-import 'utils/nonce.dart';
+import 'package:hashlib/codecs.dart'
+    show Charset, fromNumber, readUint32, toUint8List;
 
-export 'algorithms/salsa20.dart' show Salsa20;
+import 'core/aead.dart' show AEAD, AuthenticationException;
+import 'core/checks.dart' show disposedError, lengthError;
+import 'core/converter.dart' show CipherConverter, CipherSink;
+import 'core/poly1305_aead.dart' show Keystream, Poly1305AEAD, Poly1305Layout;
+import 'utils/wipe.dart';
 
-/// Apply [Salsa20] cipher with the follwing parameters:
-///
-/// Parameters:
-/// - [message] : arbitrary length plain-text.
-/// - [key] : Either 16 or 32 bytes key.
-/// - [nonce] : Either 8 or 16 bytes nonce. (Default: random)
-/// - [counter] : 64-bit counter. (Default: 0)
-///
-/// Both the encryption and decryption can be done using this same method.
-@pragma('vm:prefer-inline')
-Uint8List salsa20(
-  List<int> message,
-  List<int> key, {
-  List<int>? nonce,
-  Nonce64? counter,
-}) =>
-    Salsa20(key, nonce, counter).convert(message);
+part 'algorithms/salsa20.dart';
+part 'xsalsa20.dart';
+part 'xsalsa20_poly1305.dart';

@@ -22,7 +22,7 @@ class CipherlibBenchmark extends SyncBenchmark {
 
   @override
   Object? run() {
-    return Salsa20(key, nonce).convert(input);
+    return Salsa20(key).encrypt(input, nonce: nonce);
   }
 }
 

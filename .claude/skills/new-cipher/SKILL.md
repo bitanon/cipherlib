@@ -94,7 +94,7 @@ House rules that apply here (from AGENTS.md §3.3, §4):
   must be ...')`. Never throw strings.
 - Convert inputs to `Uint8List` exactly once at the factory boundary. If the
   spec requires the cipher to own the buffer (it will be mutated, e.g. by
-  `resetIV`), copy explicitly with `.sublist(0)` — see XSalsa20's constructor.
+  `resetIV`), copy explicitly with `.sublist(0)`.
 - Hot state: `Uint32List` aliased with `Uint8List.view(state32.buffer)`;
   unrolled rounds with locals `s0..s15`; C-style loops with pre-declared ints;
   `@pragma('vm:prefer-inline')` + `@pragma('dart2js:tryInline')` on small hot
@@ -200,11 +200,14 @@ void main() {
 }
 ```
 
-AEAD test files additionally run the facade through `expectAEADContract`
-(`test/aead_contract.dart`: round trips, one pair per message, tampering at
-every byte, stream cuts and the length limit), and check combined and
-detached known answers from both references, plus a wipe test through
-`SpyCore`. Model: `test/chacha20_poly1305_test.dart`.
+AEAD test files additionally run the cipher through `expectAEADContract`
+(`test/aead_contract.dart`: round trips, seal and open, a change at every
+byte, a cut input, a wrong or short tag, nonce rejection and `dispose()`),
+and check combined and detached known answers from both references. Model:
+`test/xsalsa20_poly1305_test.dart`. A stream cipher of the 0.10 shape runs
+`expectStreamCipherContract` (`test/stream_cipher_contract.dart`: counter,
+wrap refusal, streams, input copies, `dispose()` and rejection); model:
+`test/salsa20_test.dart`.
 
 Bulk vectors (more than ~5): put them in `test/fixtures/<name>_vectors.dart`
 as the `testing` skill describes, named in camelCase after the cipher

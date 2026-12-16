@@ -24,6 +24,10 @@ test/
   fixtures/            bulk vectors, <cipher>_vectors.dart: maps of hex
                        strings
   utils.dart           inputTypes, expectInputTypesAgree
+  aead_contract.dart   expectAEADContract, run by every 0.10 AEAD
+  stream_cipher_contract.dart
+                       expectStreamCipherContract, run by every 0.10
+                       stream cipher (Salsa20, XSalsa20)
 ```
 
 - **Groups:** KATs from several sources keep the source in the group name
