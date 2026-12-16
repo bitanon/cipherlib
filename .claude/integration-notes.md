@@ -31,7 +31,8 @@ src/cipher_api.dart      pairApi(label, CipherPair, input, strings:)
                          encryptor:, unverifiedDecryptor:, aad:) for the
                          single-tag streams
 src/aes.dart             every key size and mode; GCM (with its single-tag
-                         streams) and CCM through the AEAD interface
+                         streams), CCM and GCM-SIV through the AEAD
+                         interface
 src/block_ciphers.dart   Blowfish, Twofish
 src/stream_ciphers.dart  ChaCha20, XChaCha20, Salsa20, XSalsa20, XOR
 src/aead.dart            the Poly1305 AEADs: ChaCha20Poly1305 (and

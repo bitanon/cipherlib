@@ -24,6 +24,7 @@ part 'algorithms/aes_modes/cfb.dart';
 part 'algorithms/aes_modes/ctr.dart';
 part 'algorithms/aes_modes/ecb.dart';
 part 'algorithms/aes_modes/gcm.dart';
+part 'algorithms/aes_modes/gcm_siv.dart';
 part 'algorithms/aes_modes/ige.dart';
 part 'algorithms/aes_modes/ofb.dart';
 part 'algorithms/aes_modes/pcbc.dart';
@@ -407,6 +408,32 @@ final class AES {
           tagSize, 'tagSize', 'must be 4, 6, 8, 10, 12, 14 or 16');
     }
     return AESCCM._(_CCMBox(this, nonceSize, tagSize));
+  }
+
+  /// AES-GCM-SIV is an authenticated mode that resists the reuse of a
+  /// nonce: a repeated nonce reveals only whether the two messages under
+  /// it, with their additional data, are the same, where GCM exposes both
+  /// messages and lets anyone forge tags. Each nonce derives its own keys
+  /// from the key.
+  ///
+  /// Every call takes a nonce of 12 bytes, and gives a tag of 16 bytes.
+  /// The key must be 16 or 32 bytes: the specification defines no
+  /// 24-byte form.
+  ///
+  /// This implementation follows the specification from [RFC 8452 -
+  /// AES-GCM-SIV: Nonce Misuse-Resistant Authenticated Encryption][spec].
+  ///
+  /// Throws [UnsupportedError] for a key of 24 bytes, and [StateError] after
+  /// [dispose].
+  ///
+  /// [spec]: https://www.rfc-editor.org/rfc/rfc8452.html
+  AESGCMSIV gcmSiv() {
+    final rk = _encryption();
+    if (rk.length == 52) {
+      throw UnsupportedError(
+          'AES-GCM-SIV takes a key of 16 or 32 bytes, not 24');
+    }
+    return AESGCMSIV._(_GCMSIVBox(this));
   }
 
   /// The Infinite Garble Extension (IGE) mode is specifically designed to

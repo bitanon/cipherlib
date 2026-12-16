@@ -54,7 +54,7 @@ Layout:
   `lib/src/cipherlib_base.dart` exports each through a `show` list. A new
   symbol is public only once it is in that list; keep `show`/export lists
   alphabetical. The family libraries: `aes.dart`, with
-  `algorithms/aes_modes/{cbc,ccm,cfb,ctr,ecb,gcm,ige,ofb,pcbc,xts}.dart`
+  `algorithms/aes_modes/{cbc,ccm,cfb,ctr,ecb,gcm,gcm_siv,ige,ofb,pcbc,xts}.dart`
   (`core/aes.dart` stays a library of its own, out of the barrel: tests
   and `benchmark/aes_keygen.dart` import `AESCore` from `src`),
   `blowfish.dart`, with `core/blowfish.dart` and
@@ -156,7 +156,7 @@ private helpers (`_rotl32` is duplicated per file on purpose) → the class.
 | Situation | Extend/mix | Example |
 | --- | --- | --- |
 | 0.10 shape: keyed object, `encrypt`/`decrypt`, `encryptor()`/`decryptor()` converters, `dispose()` | nothing; each converter's chunked sink extends `CipherSink` | `XOR`, `Salsa20`, `XSalsa20`, `ChaCha20`, `XChaCha20` |
-| 0.10 AEAD: keyed object, the nonce per call, `seal`/`open` | implements `AEAD`; a private class extends `AEADCore` and its `begin` returns an `AEADMessage` (the keystream and the MAC of one message); the Poly1305 ones extend `Poly1305AEAD` with their `Poly1305Layout` and keystream | `XSalsa20Poly1305`, `ChaCha20Poly1305`, `XChaCha20Poly1305`, `AESGCM`, `AESCCM` |
+| 0.10 AEAD: keyed object, the nonce per call, `seal`/`open` | implements `AEAD`; a private class extends `AEADCore` and its `begin` returns an `AEADMessage` (the keystream and the MAC of one message); the Poly1305 ones extend `Poly1305AEAD` with their `Poly1305Layout` and keystream | `XSalsa20Poly1305`, `ChaCha20Poly1305`, `XChaCha20Poly1305`, `AESGCM`, `AESCCM`, `AESGCMSIV` |
 | 0.10 block mode: the IV per call, padding on the mode, a `CipherConverter` (`once: 'IV'` for an IV-bound encryptor) | sinks extend `BlockEncryptSink`/`BlockDecryptSink` (padded) or `CipherSink` (CTR, CFB, OFB, XTS) | `AESECB`, `AESCBC`, `AESPCBC`, `AESIGE`, `AESCTR`, `AESCFB`, `AESOFB`, `AESXTS`, `BlowfishECB`, `BlowfishCBC`, `BlowfishCTR`, `TwofishECB`, `TwofishCBC`, `TwofishCTR` |
 | 0.9: encrypt ≠ decrypt | `CipherPair`/`StreamCipherPair` with `...Encrypt`/`...Decrypt`, each a `StreamCipher` with `SaltedCipher` | none left in `lib/`: the bases stay only for user subclasses |
 
@@ -194,9 +194,10 @@ algorithms` tables have a Source column, and every symbol they name must exist
 `nonceSize` and `tagSize`, CCM's `nonceSize`); `AuthenticationException`
 for a failed tag, or input shorter than one, in every AEAD; `StateError`
 for a disposed cipher, a reused encryptor and invalid AES mode state;
-`UnsupportedError` for `StreamCipher.cast` and for the `seal` family of an
+`UnsupportedError` for `StreamCipher.cast`, for the `seal` family of an
 AEAD whose nonce is too short to pick at random
-(`ChaCha20Poly1305.original`, GCM and CCM under 12 bytes); never
+(`ChaCha20Poly1305.original`, GCM and CCM under 12 bytes), and for
+`gcmSiv()` on a 24-byte AES key, which RFC 8452 does not define; never
 `throw 'string'`.
 
 ### 3.6 Git and release
@@ -223,8 +224,8 @@ AEAD whose nonce is too short to pick at random
 - **A1.** There are no top-level `*Stream` helpers (the README once claimed
   them). Streaming is `stream.transform(cipher.encryptor(nonce: nonce))`;
   `bind` and `StreamCipherExtension.stream()` remain only on the 0.9
-  `StreamCipher` base. CCM has no stream. Grep `lib/` before using or
-  documenting any symbol.
+  `StreamCipher` base. CCM and GCM-SIV have no stream. Grep `lib/` before
+  using or documenting any symbol.
 - **A2.** `encrypt` returns ciphertext‖tag, except `XSalsa20Poly1305`,
   which puts the tag first as secretbox does; `seal` puts the nonce in
   front. `encryptDetached` returns the record `(:cipherText, :tag)`.
@@ -268,6 +269,12 @@ AEAD whose nonce is too short to pick at random
 - **B7.** Validation is intentionally non-uniform: ChaCha nonce ∈ {8,12,16},
   XChaCha {24,28,32}, Salsa {8,16}, XSalsa {24,32}; a 16/32-byte nonce forbids
   an explicit counter. Don't unify.
+- **B8.** GCM-SIV's POLYVAL runs on the GHASH multiply through RFC 8452
+  Appendix A: the hash key is byte-reversed and multiplied by x, and each
+  block enters the state reversed (`y[k] ^= swap32(d[3 - k])`). Its
+  counter is the first 32 bits, little-endian, and wraps; decrypt starts
+  the keystream from the received tag (`AEADMessage.decrypt`). Its tests
+  check POLYVAL against a BigInt reference and RFC 8452 Appendix A.
 
 **C. Buffers and aliasing**
 
@@ -305,9 +312,10 @@ AEAD whose nonce is too short to pick at random
 
 - **E1.** The tag covers the CIPHERTEXT: `encrypt` MACs its output,
   `decrypt` its input, and checks the tag before it releases a byte.
-  `unverifiedDecryptor` alone releases first, and throws at close. CCM is
-  the exception (`AEADCore.macsMessage`): its CBC-MAC covers the message,
-  so `decrypt` makes the message first, checks, and zeroes it on failure.
+  `unverifiedDecryptor` alone releases first, and throws at close. CCM and
+  GCM-SIV are the exceptions (`AEADCore.macsMessage`): their MAC covers
+  the message, so `decrypt` makes the message first, checks, and zeroes it
+  on failure.
 - **E2.** The Poly1305 length block is `len(aad)` then `len(ct)`, each 8
   bytes little-endian. Frozen unless armed with RFC-8439 §2.8.2 vectors.
 - **E3.** Poly1305 feed order: AAD, pad to 16, ciphertext, pad to 16, 16-byte

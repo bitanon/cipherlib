@@ -10,6 +10,7 @@ export 'aes.dart'
         AESCTR,
         AESECB,
         AESGCM,
+        AESGCMSIV,
         AESIGE,
         AESOFB,
         AESPCBC,

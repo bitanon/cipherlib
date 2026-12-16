@@ -61,7 +61,7 @@ abstract class Poly1305AEAD extends AEADCore {
 
 /// One message of a [Poly1305AEAD] in progress: its keystream, and the
 /// Poly1305 tag of what the layout covers.
-final class Poly1305Message implements AEADMessage {
+final class Poly1305Message extends AEADMessage {
   Poly1305Message._(this._xor, this._mac, this._layout, this._aadLength);
 
   /// Starts a message under [nonce], and feeds the additional data [aad] to

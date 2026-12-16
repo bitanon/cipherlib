@@ -243,7 +243,7 @@ final class _GCMBox extends AEADCore {
 
 /// One message of an [AESGCM]: the counter blocks that make its keystream,
 /// and GHASH over the additional data and the ciphertext.
-final class _GCMMessage implements AEADMessage {
+final class _GCMMessage extends AEADMessage {
   _GCMMessage(this._rk, this._h, this._counter, this._mask, this._aadLength);
 
   /// The round keys for encryption.
@@ -467,18 +467,24 @@ final class _GCMMessage implements AEADMessage {
   }
 }
 
-/// Builds the GHASH table of the round keys [rk] in [h]: H * n for every
-/// 4-bit n, as big-endian words, where H = E(K, 0). The bits of n are, from
-/// the highest, the coefficients of x^0, x^1, x^2 and x^3.
+/// Builds the GHASH table of the round keys [rk] in [h], for H = E(K, 0).
 void _ghashTable(Uint32List rk, Uint32List h) {
-  int i, j, c, v0, v1, v2, v3;
   final block = Uint32List(4);
   AESCore.$encrypt(block, rk); // H = E(K, 0), big-endian
-  v0 = h[32] = block[0];
-  v1 = h[33] = block[1];
-  v2 = h[34] = block[2];
-  v3 = h[35] = block[3];
+  _hashTable(h, block[0], block[1], block[2], block[3]);
   wipe(block);
+}
+
+/// Builds in [h] the table of the GHASH key H, given as the big-endian
+/// words [v0] to [v3]: H * n for every 4-bit n, as big-endian words. The
+/// bits of n are, from the highest, the coefficients of x^0, x^1, x^2 and
+/// x^3.
+void _hashTable(Uint32List h, int v0, int v1, int v2, int v3) {
+  int i, j, c;
+  h[32] = v0;
+  h[33] = v1;
+  h[34] = v2;
+  h[35] = v3;
   for (i = 16; i >= 4; i >>>= 1) {
     // H * x^k: shift right by one bit, reducing by P
     c = v3 & 1;

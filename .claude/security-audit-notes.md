@@ -14,7 +14,8 @@ SECURITY.md.
 
 ## Surfaces
 
-- Every AEAD and its streams: the Poly1305 AEADs, AES-GCM and AES-CCM.
+- Every AEAD and its streams: the Poly1305 AEADs, AES-GCM, AES-CCM and
+  AES-GCM-SIV.
 - The AES, Blowfish and Twofish modes, and the raw stream ciphers.
 - The nonce helpers (`Nonce64`, `Nonce128`) and padding.
 - ML-KEM: keygen, encapsulation, decapsulation and seeds, and its

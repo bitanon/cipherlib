@@ -4,7 +4,8 @@ import 'cipher_api.dart';
 import 'harness.dart';
 
 /// AES: every key size; ECB, CBC, PCBC, IGE, CTR, CFB, OFB and XTS; GCM
-/// with its single-tag streams and CCM through the `AEAD` interface.
+/// with its single-tag streams, and CCM and GCM-SIV through the `AEAD`
+/// interface.
 Future<void> aesApi() async {
   section('AES');
   final key = bytes(32);
@@ -93,6 +94,8 @@ Future<void> aesApi() async {
     aeadInterfaceApi('AES/${e.key}', ccm, data,
         aad: aad, seals: ccm.nonceSize >= 12);
   }
+  aeadInterfaceApi('AES/GCM-SIV', aes.gcmSiv(), data, aad: aad);
+  aeadInterfaceApi('AES-128/GCM-SIV', AES(bytes(16)).gcmSiv(), data, aad: aad);
 
   // Padding: every scheme on the block modes. PKCS#5 is defined for 8-byte
   // blocks only.
@@ -140,6 +143,10 @@ Future<void> aesApi() async {
     'AESCCM: past the length field',
     () => aes.ccm(nonceSize: 13).encrypt(bytes(65536), nonce: bytes(13)),
   );
+  checkThrows<UnsupportedError>(
+      'AES-192.gcmSiv', () => AES(bytes(24)).gcmSiv());
+  checkThrows<ArgumentError>('AESGCMSIV: 16-byte nonce',
+      () => aes.gcmSiv().encrypt(data, nonce: bytes(16)));
 
   final cbc = aes.cbc();
   final once = cbc.encryptor(iv: iv);
@@ -182,6 +189,7 @@ Future<void> aesApi() async {
 
   final ctr = aes.ctr();
   final ccm = aes.ccm();
+  final gcmSiv = aes.gcmSiv();
   aes.dispose();
   checkThrows<StateError>('AES.dispose', () => cbc.encrypt(data, iv: iv));
   checkThrows<StateError>('AES.dispose (ecb())', () => aes.ecb());
@@ -189,6 +197,7 @@ Future<void> aesApi() async {
       'AES.dispose (AESCTR)', () => ctr.encrypt(data, iv: iv));
   checkThrows<StateError>('AES.dispose (AESGCM)', () => gcm.seal(data));
   checkThrows<StateError>('AES.dispose (AESCCM)', () => ccm.seal(data));
+  checkThrows<StateError>('AES.dispose (AESGCMSIV)', () => gcmSiv.seal(data));
   xts.dispose();
   checkThrows<StateError>('AESXTS.dispose', () => xts.encrypt(data, tweak: iv));
 }

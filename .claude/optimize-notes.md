@@ -12,14 +12,16 @@ where the two disagree.
   AES, Blowfish and Twofish mode) copies the message once into the output
   and works on its words in place (section 6); CFB and OFB take words only
   when a segment is whole words (4, 8, 12 or 16 bytes), and go byte by
-  byte otherwise. GCM and CCM take words only from a chunk position that
-  is a whole word, and a GCM stream carries a partial block across
+  byte otherwise. GCM, CCM and GCM-SIV take words only from a chunk
+  position that is a whole word, and a GCM stream carries a partial block across
   chunks. `toUint8List` copies into a new buffer at offset 0, so key, IV
   and state word views are always aligned.
 - **GHASH uses the 4-bit table** (`_rem4bit`, section 11): the maintainer
   chose it over the constant-time bit loop. The table of the key lives in
   the `AES` object, built by the first `gcm()`; one-shot GCM runs CTR and
-  GHASH in one fused loop.
+  GHASH in one fused loop. GCM-SIV's POLYVAL uses the same table and
+  multiply, but its hash key comes from the nonce, so it builds a table
+  and expands a key for every message.
 - **No core is exported since 0.10.** The Blowfish and Twofish cores are
   private to their libraries, so their block functions work in place at a
   word index, and Blowfish's S-boxes could be passed as separate views

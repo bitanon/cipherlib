@@ -205,7 +205,7 @@ final class _CCMBox extends AEADCore {
 /// One message of an [AESCCM]: the CBC-MAC of the message, and the counter
 /// blocks that make its keystream. It takes the whole message in one call
 /// of each method, as [AEADCore] gives it.
-final class _CCMMessage implements AEADMessage {
+final class _CCMMessage extends AEADMessage {
   _CCMMessage(this._rk, this._x, this._counter, this._s0);
 
   /// The round keys for encryption.

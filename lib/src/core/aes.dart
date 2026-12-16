@@ -306,6 +306,16 @@ abstract class AESCore {
     return _expand(w);
   }
 
+  /// Expands for AES encryption the [key] given as big-endian words: 4, 6
+  /// or 8 of them.
+  static Uint32List $expandEncryptionKeyBE(Uint32List key) {
+    final w = _roundKeys(key.lengthInBytes);
+    for (int i = 0; i < key.length; ++i) {
+      w[i] = key[i];
+    }
+    return _expand(w);
+  }
+
   /// The round keys for a key of [n] bytes, all zero.
   static Uint32List _roundKeys(int n) => switch (n) {
         16 => Uint32List(44), // 128-bit

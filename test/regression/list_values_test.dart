@@ -44,6 +44,7 @@ void main() {
   final aesOfb8 = aes.ofb8();
   final aesGcm = aes.gcm();
   final aesCcm = aes.ccm();
+  final aesGcmSiv = aes.gcmSiv();
   final nonce = iv16.sublist(0, 12);
   final xts = AES.xts(key32);
 
@@ -86,6 +87,10 @@ void main() {
     'AES/CCM': Mode(
       (m) => aesCcm.encrypt(m, nonce: nonce),
       (c) => aesCcm.decrypt(c, nonce: nonce),
+    ),
+    'AES/GCM-SIV': Mode(
+      (m) => aesGcmSiv.encrypt(m, nonce: nonce),
+      (c) => aesGcmSiv.decrypt(c, nonce: nonce),
     ),
     'Blowfish/ECB': Mode(bfEcb.encrypt, bfEcb.decrypt),
     'Blowfish/CBC': Mode(
@@ -233,6 +238,10 @@ void main() {
       (m) => aesCcm.encrypt(m, nonce: nonce),
       (c) => aesCcm.decrypt(c, nonce: nonce),
     ),
+    'AES/GCM-SIV': Mode(
+      (m) => aesGcmSiv.encrypt(m, nonce: nonce),
+      (c) => aesGcmSiv.decrypt(c, nonce: nonce),
+    ),
     'Blowfish/ECB': Mode(
       bfEcbPadded.encrypt,
       bfEcbPadded.decrypt,
@@ -295,6 +304,8 @@ void main() {
           AES(k).gcm().encrypt(message, nonce: iv.sublist(0, 12)),
       'AES/CCM': (k, iv) =>
           AES(k).ccm().encrypt(message, nonce: iv.sublist(0, 12)),
+      'AES/GCM-SIV': (k, iv) =>
+          AES(k).gcmSiv().encrypt(message, nonce: iv.sublist(0, 12)),
       'Blowfish/CBC': (k, iv) =>
           Blowfish(k).cbc().encrypt(message, iv: iv.sublist(0, 8)),
       'Blowfish/CTR': (k, iv) =>

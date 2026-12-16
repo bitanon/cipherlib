@@ -108,7 +108,9 @@ House rules that apply here (from AGENTS.md §3.3, §4):
   `encrypt`, `decrypt`, `encryptDetached`, `seal`, `open` and the String
   forms to it. A MAC that reads the message rather than the ciphertext
   sets `macsMessage` (model: `AESCCM`); such an AEAD gets no
-  `encryptor` or `unverifiedDecryptor`.
+  `encryptor` or `unverifiedDecryptor`. One whose decrypt needs the
+  received tag first, as a synthetic-IV mode does, overrides
+  `AEADMessage.decrypt` (model: `AESGCMSIV`).
   Show only the class in the export, and run it through
   `expectAEADContract` (`test/aead_contract.dart`), plus
   `expectAEADStreamContract` (with its `tagSize`) when it has `encryptor`

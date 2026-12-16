@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  AES(10 modes) &middot; Blowfish &middot; Twofish &middot; ChaCha20 &middot; XChaCha20 &middot; Salsa20 &middot; XSalsa20 &middot; Poly1305-AEAD &middot; AES-GCM &middot; AES-CCM &middot; ML-KEM &middot; XOR
+  AES(11 modes) &middot; Blowfish &middot; Twofish &middot; ChaCha20 &middot; XChaCha20 &middot; Salsa20 &middot; XSalsa20 &middot; Poly1305-AEAD &middot; AES-GCM &middot; AES-CCM &middot; AES-GCM-SIV &middot; ML-KEM &middot; XOR
 </p>
 
 <p align="center">
@@ -43,10 +43,10 @@ primitives it is built on, and that is its only runtime dependency.
 |     | Feature                            | What you get                                                                                                                                     |
 | :-: | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
 | ⚡  | **Fast**                           | Outperforms `PointyCastle` and `cryptography` in nearly every benchmark. See the [benchmark results](#-benchmarks) for comparisons by algorithm. |
-| 🛡️  | **Authenticated encryption**       | AES-GCM, AES-CCM, and Poly1305 variants of ChaCha20, XChaCha20, and XSalsa20 reject tampered messages with constant-time tag checks.             |
+| 🛡️  | **Authenticated encryption**       | AES-GCM, AES-CCM, AES-GCM-SIV, and the Poly1305 AEADs of ChaCha20, XChaCha20, and XSalsa20 reject tampered messages with constant-time checks.   |
 | 🌍  | **Runs on every Dart platform**    | Pure Dart runs on the VM, on Flutter mobile and desktop, and on the web via dart2js or dart2wasm.                                                |
 | ⚛️  | **Post-quantum key establishment** | Establish a shared secret with ML-KEM-512, ML-KEM-768, or ML-KEM-1024, the three parameter sets standardized in FIPS 203.                        |
-| 🧱  | **Broad AES coverage**             | Choose from ten AES modes, including GCM and CCM for authenticated encryption, XTS for storage, and CBC and ECB.                                 |
+| 🧱  | **Broad AES coverage**             | Choose from eleven AES modes, including GCM, CCM, and GCM-SIV for authenticated encryption, XTS for storage, and CBC and ECB.                    |
 | 🌊  | **One-shot or streaming**          | Encrypt a buffer in one call or pipe a `Stream<List<int>>` through any cipher using its `StreamTransformer` interface.                           |
 
 ## 📦 Install
@@ -120,13 +120,14 @@ Every snippet in this README is also a runnable program in the
 | Blowfish  | `Blowfish`               | Blowfish-1993 |
 | Twofish   | `Twofish`                | Twofish-1998  |
 
-AES supports 10 modes:
+AES supports 11 modes:
 
 - `ECB` - Electronic Codebook
 - `CBC` - Cipher Block Chaining
 - `CTR` - Counter
 - `GCM` - Galois/Counter Mode _(authenticated)_
 - `CCM` - Counter with CBC-MAC _(authenticated)_
+- `GCM-SIV` - Galois/Counter Mode with a synthetic IV _(authenticated)_
 - `CFB` - Cipher Feedback
 - `OFB` - Output Feedback
 - `IGE` - Infinite Garble Extension
@@ -157,7 +158,10 @@ Blowfish and Twofish support 3 modes:
 | XChaCha20/Poly1305 | `XChaCha20Poly1305`      | libsodium |
 | XSalsa20/Poly1305  | `XSalsa20Poly1305`       | libsodium |
 
-AES adds authenticated encryption through its `GCM` and `CCM` modes.
+AES adds authenticated encryption through its `GCM`, `CCM` and `GCM-SIV`
+(RFC-8452) modes. `GCM-SIV` is for keys whose nonces might repeat: a
+repeated nonce reveals only whether two messages, with their additional
+data, are the same. It takes a 16- or 32-byte key.
 `XSalsa20Poly1305` is NaCl's `crypto_secretbox`, byte for byte: the tag
 comes before the ciphertext, and it takes no additional data.
 `ChaCha20Poly1305.original` is libsodium's original construction, with an
@@ -181,7 +185,8 @@ generation from a 64-byte seed.
   destroys confidentiality — and for GCM/CCM it also lets an attacker forge
   tags. Use a fresh random nonce (or a strictly increasing counter) per
   message; XChaCha20/XSalsa20's 24-byte nonce is large enough to randomize
-  safely.
+  safely. AES-GCM-SIV is the exception: under a repeated nonce it reveals
+  only whether two messages are the same.
 - **AES is not constant-time.** The pure-Dart AES uses table lookups, which
   are not guaranteed to run in constant time. Weigh the deployment environment
   before using it where cache-timing side channels matter.

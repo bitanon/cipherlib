@@ -471,6 +471,7 @@ void main() {
         'ofb128()': () => aes.ofb128(),
         'gcm()': () => aes.gcm(),
         'ccm()': () => aes.ccm(),
+        'gcmSiv()': () => aes.gcmSiv(),
         for (final mode in modes) ...{
           '${mode.name}.encrypt': () => mode.encrypt(input),
           '${mode.name}.decrypt': () => mode.decrypt(input),
@@ -557,10 +558,10 @@ void main() {
       expect(b.ecb().encrypt(input), equals(expected));
     });
 
-    test('GCM and CCM made before dispose stop with it', () {
+    test('GCM, CCM and GCM-SIV made before dispose stop with it', () {
       final aes = AES(key);
       final nonce = iv.sublist(0, 12);
-      final aeads = <AEAD>[aes.gcm(), aes.ccm()];
+      final aeads = <AEAD>[aes.gcm(), aes.ccm(), aes.gcmSiv()];
       final boxes = [for (final aead in aeads) aead.seal(input)];
       aes.dispose();
       for (int i = 0; i < aeads.length; ++i) {
@@ -763,6 +764,11 @@ void main() {
     test('AES CCM Mode', () {
       final ccm = AES(key).ccm();
       expect(ccm.open(ccm.seal(plaintext)), equals(plaintext));
+    });
+
+    test('AES GCM-SIV Mode', () {
+      final siv = AES(key).gcmSiv();
+      expect(siv.open(siv.seal(plaintext)), equals(plaintext));
     });
   });
 }

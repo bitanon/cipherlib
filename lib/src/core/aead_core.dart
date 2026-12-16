@@ -34,6 +34,15 @@ abstract class AEADMessage {
   /// it covers: the ciphertext, or the message for [AEADCore.macsMessage].
   void encrypt(Uint8List data, int start, int end);
 
+  /// Decrypts [data] from [start] to [end] in place, and feeds the MAC the
+  /// message, for [AEADCore.macsMessage]. The [AEADCore.tagSize] bytes from
+  /// [t] of [tag] hold the tag the message will be checked against, from
+  /// which a cipher such as AES-GCM-SIV starts its keystream.
+  void decrypt(Uint8List data, int start, int end, List<int> tag, int t) {
+    xor(data, start, end);
+    authenticate(data, start, end);
+  }
+
   /// Ends what the MAC covers, and returns the tag: at least
   /// [AEADCore.tagSize] bytes, of which the first [AEADCore.tagSize] count.
   Uint8List finish();
@@ -302,8 +311,7 @@ abstract class AEADCore {
     copyInto(output, 0, input, at, n);
     final mac = begin(nonce, aad, n);
     if (macsMessage) {
-      mac.xor(output, 0, n);
-      mac.authenticate(output, 0, n);
+      mac.decrypt(output, 0, n, tag, t);
       if (!_sameTag(mac.finish(), tag, t)) {
         wipe(output);
         authenticationError();

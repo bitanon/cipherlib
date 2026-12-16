@@ -345,6 +345,13 @@ the wrong length are rejected. Bump to hashlib `^4.2.3`.
     message before it checks the tag, and throws `AuthenticationException`
     when the stream ends if the tag does not match: use its output only
     after a clean end.
+  - **AES-GCM-SIV** (RFC 8452): `AES(key).gcmSiv()` gives an `AESGCMSIV`,
+    an `AEAD` with a 12-byte nonce and a 16-byte tag, for a key whose
+    nonces might repeat. A repeated nonce reveals only whether two
+    messages, with their additional data, are the same. It takes a 16- or
+    32-byte key, and throws `UnsupportedError` for a 24-byte one, which
+    the RFC does not define. It reads a message twice, so it works in
+    memory and has no `encryptor`.
 - ⚡ **Performance** (on the VM)
   - **ML-KEM**: key generation and encapsulation about 10% faster,
     decapsulation about 5% faster with the new hash check included.
