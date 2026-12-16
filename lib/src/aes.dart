@@ -376,7 +376,9 @@ final class AES {
   /// gives a tag of [tagSize] bytes, 12 to 16, 16 by default, as Go's
   /// `crypto/cipher` allows: a shorter tag is easier to forge. A nonce of 12
   /// bytes is the one to use; any other length is hashed into the first
-  /// counter block, as SP 800-38D says.
+  /// counter block, as SP 800-38D says. A nonce shorter than 12 bytes is too
+  /// short to pick at random, so [AESGCM.seal] refuses one: use it only as
+  /// a counter that never repeats under the key.
   ///
   /// The first call builds the GHASH table of the key, which this object
   /// keeps for every [AESGCM] made from it.
@@ -412,6 +414,11 @@ final class AES {
   /// and gives a tag of [tagSize] bytes, an even number from 4 to 16, 16 by
   /// default. The longer the nonce, the shorter the longest message: 2^(8 *
   /// (15 - [nonceSize])) - 1 bytes.
+  ///
+  /// A guess passes a tag of t bytes once in 2^(8t) tries: a 4-byte tag
+  /// once in about 4 billion, few enough for someone who can send many
+  /// forged messages. Keep the 16-byte default unless a protocol fixes a
+  /// shorter tag.
   ///
   /// This implementation follows the specification from
   /// [RFC 3610 - Counter with CBC-MAC (CCM)][spec].

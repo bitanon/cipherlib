@@ -10,7 +10,8 @@ part of '../../aes.dart';
 /// ```dart
 /// final ccm = AES(key).ccm();
 /// final sealed = ccm.seal(message, aad: header);
-/// final opened = ccm.open(sealed, aad: header); // throws AuthenticationException
+/// // Throws AuthenticationException if sealed or header was changed
+/// final opened = ccm.open(sealed, aad: header);
 /// ```
 ///
 /// [encrypt] returns the ciphertext, then the tag, as RFC 3610 and NIST
@@ -18,6 +19,10 @@ part of '../../aes.dart';
 /// nonce leaves `15 - nonceSize` bytes for the message length, so a message
 /// may be up to 2^(8 * (15 - [nonceSize])) - 1 bytes long: 16 MiB - 1 with
 /// the 12-byte default, 65,535 bytes with a 13-byte nonce.
+///
+/// A guess passes a tag of [tagSize] bytes once in 2^(8 * [tagSize])
+/// tries, once in about 4 billion for the shortest, 4 bytes. Keep the
+/// 16-byte default unless a protocol fixes a shorter tag.
 ///
 /// CCM needs the length of the message before its MAC can start, so it has
 /// no single-tag stream: decrypt in memory, or use [sealer] and [opener]

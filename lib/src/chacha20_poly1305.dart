@@ -11,7 +11,8 @@ part of 'chacha20.dart';
 /// ```dart
 /// final aead = ChaCha20Poly1305(key);
 /// final sealed = aead.seal(message, aad: header);
-/// final opened = aead.open(sealed, aad: header); // throws AuthenticationException
+/// // Throws AuthenticationException if sealed or header was changed
+/// final opened = aead.open(sealed, aad: header);
 /// aead.dispose();
 /// ```
 ///

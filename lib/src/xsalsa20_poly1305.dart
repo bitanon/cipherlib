@@ -10,7 +10,8 @@ part of 'salsa20.dart';
 /// ```dart
 /// final box = XSalsa20Poly1305(key);
 /// final sealed = box.seal(message);
-/// final opened = box.open(sealed); // throws AuthenticationException
+/// // Throws AuthenticationException if sealed was changed
+/// final opened = box.open(sealed);
 /// box.dispose();
 /// ```
 ///

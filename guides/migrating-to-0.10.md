@@ -38,7 +38,8 @@ final plainText = aead.convert(result.data);
 // 0.10
 final aead = ChaCha20Poly1305(key);
 final box = aead.seal(message, aad: aad);
-final plainText = aead.open(box, aad: aad); // throws AuthenticationException
+// Throws AuthenticationException if box or aad was changed
+final plainText = aead.open(box, aad: aad);
 ```
 
 When a protocol fixes the nonce, pass it yourself:

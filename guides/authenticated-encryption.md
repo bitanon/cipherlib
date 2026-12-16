@@ -116,10 +116,18 @@ aead.decrypt(cipherText, nonce: nonce, tag: tag); // the message
 ## Nonce and tag sizes, and limits
 
 A GCM nonce of 12 bytes is the one to use: any other length is hashed into
-the first counter block, as SP 800-38D says. A GCM tag may be 12 to 16
-bytes, as Go's `crypto/cipher` allows, and a shorter tag is easier to
-forge. A CCM nonce leaves `15 - nonceSize` bytes for the length of the
-message, so a longer nonce allows a shorter message.
+the first counter block, as SP 800-38D says. `gcm()` takes a nonce of 1
+byte or more, as Go's `crypto/cipher` does, but a nonce of n bytes has only
+2^(8n) values: one shorter than 12 bytes is too short to pick at random,
+so use it only as a counter that never repeats under the key. A CCM nonce
+leaves `15 - nonceSize` bytes for the length of the message, so a longer
+nonce allows a shorter message.
+
+A guess passes a tag of t bytes once in 2^(8t) tries. A GCM tag may be 12
+to 16 bytes, as Go's `crypto/cipher` allows. A CCM tag may be as short as
+4 bytes, which a guess passes once in about 4 billion tries: few enough
+for someone who can send many forged messages. Keep the 16-byte default
+unless a protocol fixes a shorter tag.
 
 `seal`, `open`, `sealString` and `openString` need a nonce of 12 bytes or
 more, which is safe to pick at random. With a shorter one, as in
@@ -166,7 +174,15 @@ also have `encryptor` and `unverifiedDecryptor`, which are not part of
 | `StateError`              | any call after `dispose()`, or an `encryptor` used twice      |
 
 A tag does not match when the ciphertext, the tag, the nonce or the
-additional data changed, or the key is not the one that sealed it.
+additional data changed, or the key is not the one that sealed it, with one
+exception: none of these AEADs commits to its key. Whoever knows two keys
+can make one box that opens under both, to two different messages. That
+matters only where the one who seals may be the attacker, and the box may
+be opened with more than one key: a message whose sender picks the key and
+someone else checks it later, or a server that tries a box against a list
+of keys, such as keys derived from guessed passwords. There, send a value
+derived from the key with the box, such as an `hkdf` output under its own
+`info`, and compare it with `isEqual` before you open.
 `AuthenticationException` does not say which: that is no help to a reader,
 and could help someone forging messages. No byte of the message comes
 with it, and it prints as

@@ -49,6 +49,12 @@ Never authenticationError() => throw const AuthenticationException();
 ///
 /// A failed check throws an [AuthenticationException].
 ///
+/// No AEAD here commits to its key: whoever knows two keys can make one
+/// ciphertext that opens under both, to two different messages. Where the
+/// one who seals may be the attacker and a ciphertext may be opened with
+/// more than one key, send a value derived from the key with it, and check
+/// that first.
+///
 /// {@category Authenticated encryption}
 abstract interface class AEAD {
   /// The name of the algorithm.

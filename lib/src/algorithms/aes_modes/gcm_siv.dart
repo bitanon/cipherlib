@@ -12,7 +12,8 @@ part of '../../aes.dart';
 /// ```dart
 /// final siv = AES(key).gcmSiv();
 /// final sealed = siv.seal(message, aad: header);
-/// final opened = siv.open(sealed, aad: header); // throws AuthenticationException
+/// // Throws AuthenticationException if sealed or header was changed
+/// final opened = siv.open(sealed, aad: header);
 /// ```
 ///
 /// [encrypt] returns the ciphertext, then the 16-byte tag, as RFC 8452 lays

@@ -131,9 +131,10 @@ bytes), then the last chunk (17 bytes).
    has gone out as incomplete.
 
 cipherlib's `opener` follows these steps and throws `AuthenticationException`
-at a failure, and at every call after one. Given the salt and one whole
-sealed chunk, it gives out nothing; given one more byte, the chunk's 65,536
-bytes.
+at a failure, and at every call after one until it is closed. A chunk added
+after `close()` throws a `StateError`, as in every cipherlib stream. Given
+the salt and one whole sealed chunk, it gives out nothing; given one more
+byte, the chunk's 65,536 bytes.
 
 ## What the rules catch
 

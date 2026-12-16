@@ -25,7 +25,8 @@ const List<int> _rem4bit = <int>[
 /// ```dart
 /// final gcm = AES(key).gcm();
 /// final sealed = gcm.seal(message, aad: header);
-/// final opened = gcm.open(sealed, aad: header); // throws AuthenticationException
+/// // Throws AuthenticationException if sealed or header was changed
+/// final opened = gcm.open(sealed, aad: header);
 /// ```
 ///
 /// Its output is the same as Go's `crypto/cipher` GCM and OpenSSL's:
