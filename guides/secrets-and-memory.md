@@ -49,7 +49,8 @@ worked in:
 - the key of each `sealer` and `opener` stream;
 - ML-KEM's seeds, messages, keys and secret polynomials, and its copy of the
   decapsulation key;
-- X25519's copy of the private key and the field elements of its ladder.
+- X25519's copy of the private key, and the field elements of its ladder
+  or, for the base point on the VM, its digits and points.
 
 When a tag does not match, no byte of the message comes out. AES-GCM and
 the Poly1305 AEADs check the tag before they decrypt. AES-CCM and
@@ -171,7 +172,10 @@ How long an operation takes can leak a secret too:
   the inputs differ. ML-KEM's decapsulation compares without branches, and
   on a mismatch returns an unrelated secret instead of failing.
 - X25519 runs the same 255 ladder steps for every private key, and swaps
-  with a mask instead of a branch.
+  with a mask instead of a branch. On the VM, the base point takes 64 table
+  additions instead: each reads every entry of its table row and keeps one
+  with masks, and negates it with a mask, so no table position depends on
+  the key.
 - AES looks up tables at positions that depend on the key and the data, and
   so do GHASH and POLYVAL, with a table built from the hash key. Blowfish
   and Twofish look up their key-dependent S-boxes at positions given by the

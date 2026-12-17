@@ -26,23 +26,34 @@
 // keeping the squares of [_invert] in locals between them nor writing out
 // its loops of squares gained 1%.
 //
+// The base point, for key generation, takes ref10's fixed-base multiply
+// instead of the ladder: [_scalarMultBase], 64 additions of points from a
+// table built on first use, and 4 doublings, on the Edwards curve. Its
+// formulas pass [_mul] sums and differences of up to 4 carried elements,
+// whose sums of products an interval analysis keeps below 2^61.6, within 64
+// bits. The web twin keeps the ladder.
+//
 // Each function that indexes runs under `vm:unsafe:no-bounds-checks`, which
 // made X25519 7.5-9% faster on AOT. They index the field elements, each an
-// `Int64List(10)` that [$scalarMult] makes, at indices below 10, and the
-// 32-byte lists [$scalarMult] takes and writes.
+// `Int64List(10)`, at indices below 10, the 32-byte lists [$scalarMult]
+// takes and writes, and the comb's digits and table, as [_scalarMultBase],
+// [_select] and [_copy] show.
 
 import 'dart:typed_data';
 
 /// Writes X25519(k, u) of RFC 7748, section 5, to the 32 bytes of [out]: the
 /// u-coordinate of [k] times the point whose u-coordinate is [u]. [k] is a
 /// clamped scalar and [u] is read without its bit 255, 32 bytes each; a null
-/// [u] is the base point, whose u-coordinate is 9. Returns 0 exactly when
-/// [out] is all zero.
+/// [u] is the base point, whose u-coordinate is 9, which [_scalarMultBase]
+/// takes. Returns 0 exactly when [out] is all zero.
 ///
 /// The ladder runs 255 steps for every scalar and swaps with a mask, so no
 /// branch or index depends on [k]. It zeroes every buffer it makes.
 @pragma('vm:unsafe:no-bounds-checks')
 int $scalarMult(Uint8List out, Uint8List k, Uint8List? u) {
+  if (u == null) {
+    return _scalarMultBase(out, k);
+  }
   final x1 = Int64List(10);
   final x2 = Int64List(10);
   final z2 = Int64List(10);
@@ -61,41 +72,36 @@ int $scalarMult(Uint8List out, Uint8List k, Uint8List? u) {
   // it is the 4 bytes from byte p >> 3, shifted right by p & 7 and masked to
   // its width, as (p & 7) plus the width is at most 32. The last limb ends at
   // bit 254, in byte 31.
-  if (u == null) {
-    x1[0] = 9;
-    x3[0] = 9;
-  } else {
-    v = (u[0] | u[1] << 8 | u[2] << 16 | u[3] << 24) & 0x3ffffff;
-    x1[0] = v;
-    x3[0] = v;
-    v = ((u[3] | u[4] << 8 | u[5] << 16 | u[6] << 24) >> 2) & 0x1ffffff;
-    x1[1] = v;
-    x3[1] = v;
-    v = ((u[6] | u[7] << 8 | u[8] << 16 | u[9] << 24) >> 3) & 0x3ffffff;
-    x1[2] = v;
-    x3[2] = v;
-    v = ((u[9] | u[10] << 8 | u[11] << 16 | u[12] << 24) >> 5) & 0x1ffffff;
-    x1[3] = v;
-    x3[3] = v;
-    v = ((u[12] | u[13] << 8 | u[14] << 16 | u[15] << 24) >> 6) & 0x3ffffff;
-    x1[4] = v;
-    x3[4] = v;
-    v = (u[16] | u[17] << 8 | u[18] << 16 | u[19] << 24) & 0x1ffffff;
-    x1[5] = v;
-    x3[5] = v;
-    v = ((u[19] | u[20] << 8 | u[21] << 16 | u[22] << 24) >> 1) & 0x3ffffff;
-    x1[6] = v;
-    x3[6] = v;
-    v = ((u[22] | u[23] << 8 | u[24] << 16 | u[25] << 24) >> 3) & 0x1ffffff;
-    x1[7] = v;
-    x3[7] = v;
-    v = ((u[25] | u[26] << 8 | u[27] << 16 | u[28] << 24) >> 4) & 0x3ffffff;
-    x1[8] = v;
-    x3[8] = v;
-    v = ((u[28] | u[29] << 8 | u[30] << 16 | u[31] << 24) >> 6) & 0x1ffffff;
-    x1[9] = v;
-    x3[9] = v;
-  }
+  v = (u[0] | u[1] << 8 | u[2] << 16 | u[3] << 24) & 0x3ffffff;
+  x1[0] = v;
+  x3[0] = v;
+  v = ((u[3] | u[4] << 8 | u[5] << 16 | u[6] << 24) >> 2) & 0x1ffffff;
+  x1[1] = v;
+  x3[1] = v;
+  v = ((u[6] | u[7] << 8 | u[8] << 16 | u[9] << 24) >> 3) & 0x3ffffff;
+  x1[2] = v;
+  x3[2] = v;
+  v = ((u[9] | u[10] << 8 | u[11] << 16 | u[12] << 24) >> 5) & 0x1ffffff;
+  x1[3] = v;
+  x3[3] = v;
+  v = ((u[12] | u[13] << 8 | u[14] << 16 | u[15] << 24) >> 6) & 0x3ffffff;
+  x1[4] = v;
+  x3[4] = v;
+  v = (u[16] | u[17] << 8 | u[18] << 16 | u[19] << 24) & 0x1ffffff;
+  x1[5] = v;
+  x3[5] = v;
+  v = ((u[19] | u[20] << 8 | u[21] << 16 | u[22] << 24) >> 1) & 0x3ffffff;
+  x1[6] = v;
+  x3[6] = v;
+  v = ((u[22] | u[23] << 8 | u[24] << 16 | u[25] << 24) >> 3) & 0x1ffffff;
+  x1[7] = v;
+  x3[7] = v;
+  v = ((u[25] | u[26] << 8 | u[27] << 16 | u[28] << 24) >> 4) & 0x3ffffff;
+  x1[8] = v;
+  x3[8] = v;
+  v = ((u[28] | u[29] << 8 | u[30] << 16 | u[31] << 24) >> 6) & 0x1ffffff;
+  x1[9] = v;
+  x3[9] = v;
   x2[0] = 1;
   z3[0] = 1;
 
@@ -595,10 +601,11 @@ void _sumE(Int64List f, Int64List g) {
 }
 
 /// h = f * g, carried: each limb in [0, 2^26) (even) or [0, 2^25) (odd), but
-/// h1 and h5 also hold the last carry into them, below 2^10 in magnitude.
-/// Every limb of [f] and [g] is below 1.01 times 2^27 (even) or 2^26 (odd)
-/// in magnitude, as a sum or difference of two carried elements is, so each
-/// sum of products stays below 2^61. [h] may be [f] or [g].
+/// h1 and h5 also hold the last carry into them. In the ladder, every limb
+/// of [f] and [g] is below 1.01 times 2^27 (even) or 2^26 (odd) in
+/// magnitude, as a sum or difference of two carried elements is, so each
+/// sum of products stays below 2^61, and that carry below 2^10. The comb's
+/// sums of up to 4 elements keep them below 2^61.6. [h] may be [f] or [g].
 @pragma('vm:unsafe:no-bounds-checks')
 void _mul(Int64List h, Int64List f, Int64List g) {
   // In range: h, f and g are field elements, 10 limbs each.
@@ -868,4 +875,539 @@ void _sq(Int64List h, Int64List f) {
   h[7] = h7;
   h[8] = h8;
   h[9] = h9;
+}
+
+/// The table of [_scalarMultBase], made on first use: entry j of row i is
+/// (j + 1) * 256^i * B, for j < 8 and i < 32, as y + x, y - x and
+/// 2 * d * x * y of its affine (x, y), 10 limbs each.
+final Int64List _base = _baseTable();
+
+/// Writes X25519(k, 9) to the 32 bytes of [out], and returns 0 exactly when
+/// [out] is all zero. [k] is a clamped scalar of 32 bytes. It zeroes every
+/// buffer it makes.
+///
+/// This is ref10's fixed-base multiply. The point whose u-coordinate is 9
+/// is B of RFC 8032 on the twisted Edwards curve -x^2 + y^2 = 1 +
+/// d * x^2 * y^2, and u = (1 + y) / (1 - y), so X25519(k, 9) is that u of
+/// k * B. With k as 64 signed digits of 4 bits, k * B takes 64 additions of
+/// table points and 4 doublings, against the ladder's 255 steps. The row
+/// each addition reads follows from the digit's position, and the entry is
+/// picked from all 8 with masks, so no branch or index depends on [k].
+@pragma('vm:unsafe:no-bounds-checks')
+int _scalarMultBase(Uint8List out, Uint8List k) {
+  final table = _base;
+  final e = Int8List(64);
+  final x = Int64List(10);
+  final y = Int64List(10);
+  final z = Int64List(10);
+  final t = Int64List(10);
+  final tp = Int64List(10);
+  final tm = Int64List(10);
+  final td = Int64List(10);
+  final a = Int64List(10);
+  final b = Int64List(10);
+  final c = Int64List(10);
+  final d = Int64List(10);
+
+  // In range: k is 32 bytes, as `_scalarMult` makes it, and e is the 64
+  // digits made here, read below 64.
+  int i, v, carry = 0;
+
+  // e[i] = bits 4i to 4i + 3 of k, then carried up so that e[0] to e[62]
+  // are in [-8, 8): as bit 255 of k is 0, e[63] ends at most 8
+  for (i = 0; i < 32; i++) {
+    v = k[i];
+    e[2 * i] = v & 15;
+    e[2 * i + 1] = v >> 4;
+  }
+  for (i = 0; i < 63; i++) {
+    v = e[i] + carry;
+    carry = (v + 8) >> 4;
+    e[i] = v - (carry << 4);
+  }
+  e[63] += carry;
+
+  // (x, y, z, t) = the sum of e[i] * 16^(i - 1) * B over odd i, from the
+  // neutral point (0, 1, 1, 0); then 16 times that, plus e[i] * 16^i * B
+  // over even i
+  y[0] = 1;
+  z[0] = 1;
+  for (i = 1; i < 64; i += 2) {
+    _select(tp, tm, td, table, i >> 1, e[i]);
+    _madd(x, y, z, t, tp, tm, td, a, b, c, d);
+  }
+
+  for (i = 0; i < 4; i++) {
+    _dbl(x, y, z, a, b, c, d);
+    _mul(x, a, d);
+    _mul(y, b, c);
+    _mul(z, c, d);
+  }
+  _mul(t, a, b);
+  for (i = 0; i < 64; i += 2) {
+    _select(tp, tm, td, table, i >> 1, e[i]);
+    _madd(x, y, z, t, tp, tm, td, a, b, c, d);
+  }
+
+  // u = (1 + y) / (1 - y) = (z + y) / (z - y). z - y is not 0: k * B is the
+  // neutral point only if B's order L divides k, and a clamped k, a
+  // multiple of 8, would then be at least 8 * L, above 2^255
+  _addSub(a, b, z, y);
+  _invert(b, b, c, d, tp, tm);
+  _mul(a, a, b);
+  v = _toBytes(out, a);
+
+  for (i = 0; i < 64; i++) {
+    e[i] = 0;
+  }
+  _zero(x);
+  _zero(y);
+  _zero(z);
+  _zero(t);
+  _zero(tp);
+  _zero(tm);
+  _zero(td);
+  _zero(a);
+  _zero(b);
+  _zero(c);
+  _zero(d);
+  return v;
+}
+
+/// Writes e * 256^pos * B to [tp], [tm] and [td], from row [pos] of
+/// [table]: entry |e| - 1, negated if e is negative, or the neutral point
+/// (1, 1, 0) if e is 0. Each limb is the OR of all 8 entries' limbs under
+/// masks, so no branch or index depends on [e], which is in [-8, 8].
+@pragma('vm:unsafe:no-bounds-checks')
+void _select(
+    Int64List tp, Int64List tm, Int64List td, Int64List table, int pos, int e) {
+  // In range: table is the 7680 limbs of [_base], read from pos * 240,
+  // with pos < 32, to 239 further on.
+  final int neg = e >> 63;
+  final int a = (e ^ neg) - neg;
+  final int m0 = (a - 1) >> 63;
+  final int m1 = ((a ^ 1) - 1) >> 63;
+  final int m2 = ((a ^ 2) - 1) >> 63;
+  final int m3 = ((a ^ 3) - 1) >> 63;
+  final int m4 = ((a ^ 4) - 1) >> 63;
+  final int m5 = ((a ^ 5) - 1) >> 63;
+  final int m6 = ((a ^ 6) - 1) >> 63;
+  final int m7 = ((a ^ 7) - 1) >> 63;
+  final int m8 = ((a ^ 8) - 1) >> 63;
+  final int o = pos * 240;
+  int i, j, p, q, x;
+  for (i = 0; i < 10; i++) {
+    j = o + i;
+    tp[i] = m1 & table[j] |
+        m2 & table[j + 30] |
+        m3 & table[j + 60] |
+        m4 & table[j + 90] |
+        m5 & table[j + 120] |
+        m6 & table[j + 150] |
+        m7 & table[j + 180] |
+        m8 & table[j + 210];
+    j += 10;
+    tm[i] = m1 & table[j] |
+        m2 & table[j + 30] |
+        m3 & table[j + 60] |
+        m4 & table[j + 90] |
+        m5 & table[j + 120] |
+        m6 & table[j + 150] |
+        m7 & table[j + 180] |
+        m8 & table[j + 210];
+    j += 10;
+    td[i] = m1 & table[j] |
+        m2 & table[j + 30] |
+        m3 & table[j + 60] |
+        m4 & table[j + 90] |
+        m5 & table[j + 120] |
+        m6 & table[j + 150] |
+        m7 & table[j + 180] |
+        m8 & table[j + 210];
+  }
+  tp[0] |= m0 & 1;
+  tm[0] |= m0 & 1;
+  // -(x, y) = (-x, y): swap y + x with y - x, and negate 2 * d * x * y
+  for (i = 0; i < 10; i++) {
+    p = tp[i];
+    q = tm[i];
+    x = neg & (p ^ q);
+    tp[i] = p ^ x;
+    tm[i] = q ^ x;
+    p = td[i];
+    td[i] = p ^ (neg & (p ^ -p));
+  }
+}
+
+/// (x, y, z, t) += the table point (tp, tm, td), with [a] to [d] as
+/// scratch: ref10's ge_madd, then ge_p1p1_to_p3.
+@pragma('vm:unsafe:no-bounds-checks')
+void _madd(
+    Int64List x,
+    Int64List y,
+    Int64List z,
+    Int64List t,
+    Int64List tp,
+    Int64List tm,
+    Int64List td,
+    Int64List a,
+    Int64List b,
+    Int64List c,
+    Int64List d) {
+  // In range: all eleven are field elements, 10 limbs each.
+  int p, q, z2, s;
+  _addSub(a, b, y, x);
+  _mul(a, a, tp);
+  _mul(b, b, tm);
+  _mul(c, td, t);
+  p = a[0];
+  q = b[0];
+  z2 = z[0] << 1;
+  s = c[0];
+  a[0] = p - q;
+  b[0] = p + q;
+  c[0] = z2 + s;
+  d[0] = z2 - s;
+  p = a[1];
+  q = b[1];
+  z2 = z[1] << 1;
+  s = c[1];
+  a[1] = p - q;
+  b[1] = p + q;
+  c[1] = z2 + s;
+  d[1] = z2 - s;
+  p = a[2];
+  q = b[2];
+  z2 = z[2] << 1;
+  s = c[2];
+  a[2] = p - q;
+  b[2] = p + q;
+  c[2] = z2 + s;
+  d[2] = z2 - s;
+  p = a[3];
+  q = b[3];
+  z2 = z[3] << 1;
+  s = c[3];
+  a[3] = p - q;
+  b[3] = p + q;
+  c[3] = z2 + s;
+  d[3] = z2 - s;
+  p = a[4];
+  q = b[4];
+  z2 = z[4] << 1;
+  s = c[4];
+  a[4] = p - q;
+  b[4] = p + q;
+  c[4] = z2 + s;
+  d[4] = z2 - s;
+  p = a[5];
+  q = b[5];
+  z2 = z[5] << 1;
+  s = c[5];
+  a[5] = p - q;
+  b[5] = p + q;
+  c[5] = z2 + s;
+  d[5] = z2 - s;
+  p = a[6];
+  q = b[6];
+  z2 = z[6] << 1;
+  s = c[6];
+  a[6] = p - q;
+  b[6] = p + q;
+  c[6] = z2 + s;
+  d[6] = z2 - s;
+  p = a[7];
+  q = b[7];
+  z2 = z[7] << 1;
+  s = c[7];
+  a[7] = p - q;
+  b[7] = p + q;
+  c[7] = z2 + s;
+  d[7] = z2 - s;
+  p = a[8];
+  q = b[8];
+  z2 = z[8] << 1;
+  s = c[8];
+  a[8] = p - q;
+  b[8] = p + q;
+  c[8] = z2 + s;
+  d[8] = z2 - s;
+  p = a[9];
+  q = b[9];
+  z2 = z[9] << 1;
+  s = c[9];
+  a[9] = p - q;
+  b[9] = p + q;
+  c[9] = z2 + s;
+  d[9] = z2 - s;
+  _mul(x, a, d);
+  _mul(y, b, c);
+  _mul(z, c, d);
+  _mul(t, a, b);
+}
+
+/// 2 * (x, y, z) into [a] to [d], as ref10's ge_p2_dbl does, for the
+/// caller to multiply out: x = a * d, y = b * c, z = c * d and t = a * b.
+@pragma('vm:unsafe:no-bounds-checks')
+void _dbl(Int64List x, Int64List y, Int64List z, Int64List a, Int64List b,
+    Int64List c, Int64List d) {
+  // In range: all seven are field elements, 10 limbs each.
+  int xx, yy, ny, nz;
+  b[0] = x[0] + y[0];
+  b[1] = x[1] + y[1];
+  b[2] = x[2] + y[2];
+  b[3] = x[3] + y[3];
+  b[4] = x[4] + y[4];
+  b[5] = x[5] + y[5];
+  b[6] = x[6] + y[6];
+  b[7] = x[7] + y[7];
+  b[8] = x[8] + y[8];
+  b[9] = x[9] + y[9];
+  _sq(a, x);
+  _sq(c, y);
+  _sq(d, z);
+  _sq(b, b);
+  xx = a[0];
+  yy = c[0];
+  ny = yy + xx;
+  nz = yy - xx;
+  a[0] = b[0] - ny;
+  b[0] = ny;
+  c[0] = nz;
+  d[0] = (d[0] << 1) - nz;
+  xx = a[1];
+  yy = c[1];
+  ny = yy + xx;
+  nz = yy - xx;
+  a[1] = b[1] - ny;
+  b[1] = ny;
+  c[1] = nz;
+  d[1] = (d[1] << 1) - nz;
+  xx = a[2];
+  yy = c[2];
+  ny = yy + xx;
+  nz = yy - xx;
+  a[2] = b[2] - ny;
+  b[2] = ny;
+  c[2] = nz;
+  d[2] = (d[2] << 1) - nz;
+  xx = a[3];
+  yy = c[3];
+  ny = yy + xx;
+  nz = yy - xx;
+  a[3] = b[3] - ny;
+  b[3] = ny;
+  c[3] = nz;
+  d[3] = (d[3] << 1) - nz;
+  xx = a[4];
+  yy = c[4];
+  ny = yy + xx;
+  nz = yy - xx;
+  a[4] = b[4] - ny;
+  b[4] = ny;
+  c[4] = nz;
+  d[4] = (d[4] << 1) - nz;
+  xx = a[5];
+  yy = c[5];
+  ny = yy + xx;
+  nz = yy - xx;
+  a[5] = b[5] - ny;
+  b[5] = ny;
+  c[5] = nz;
+  d[5] = (d[5] << 1) - nz;
+  xx = a[6];
+  yy = c[6];
+  ny = yy + xx;
+  nz = yy - xx;
+  a[6] = b[6] - ny;
+  b[6] = ny;
+  c[6] = nz;
+  d[6] = (d[6] << 1) - nz;
+  xx = a[7];
+  yy = c[7];
+  ny = yy + xx;
+  nz = yy - xx;
+  a[7] = b[7] - ny;
+  b[7] = ny;
+  c[7] = nz;
+  d[7] = (d[7] << 1) - nz;
+  xx = a[8];
+  yy = c[8];
+  ny = yy + xx;
+  nz = yy - xx;
+  a[8] = b[8] - ny;
+  b[8] = ny;
+  c[8] = nz;
+  d[8] = (d[8] << 1) - nz;
+  xx = a[9];
+  yy = c[9];
+  ny = yy + xx;
+  nz = yy - xx;
+  a[9] = b[9] - ny;
+  b[9] = ny;
+  c[9] = nz;
+  d[9] = (d[9] << 1) - nz;
+}
+
+/// Makes [_base]. Each row makes 2P to 8P of its point P by additions, and
+/// the next row's point, 256P, by 5 doublings of 8P, all projective, with
+/// the X, Y and Z of each entry kept in its place in the table. One
+/// inversion then takes all 256 to affine. Its limbs stay as [_mul] leaves
+/// them.
+Int64List _baseTable() {
+  final table = Int64List(7680);
+  // B of RFC 8032, section 5.1, and 2 * d, with d = -121665 / 121666
+  final x = Int64List.fromList(const [
+    52811034, 25909283, 16144682, 17082669, 27570973, //
+    30858332, 40966398, 8378388, 20764389, 8758491,
+  ]);
+  final y = Int64List.fromList(const [
+    40265304, 26843545, 13421772, 20132659, 26843545, //
+    6710886, 53687091, 13421772, 40265318, 26843545,
+  ]);
+  final d2 = Int64List.fromList(const [
+    45281625, 27714825, 36363642, 13898781, 229458, //
+    15978800, 54557047, 27058993, 29715967, 9444199,
+  ]);
+  // Z0 * ... * Zk-1 of the entries' Z's, at 10 * k. Entries and products
+  // reach [_mul] only through copies into the lists below: an `Int64List`
+  // taken from a list of lists made [_mul] and [_sq] larger, as the compiler
+  // could no longer tell its class.
+  final pq = Int64List(2560);
+  final z = Int64List(10);
+  final t = Int64List(10);
+  final rz = Int64List(10);
+  final tp = Int64List(10);
+  final tm = Int64List(10);
+  final td = Int64List(10);
+  final a = Int64List(10);
+  final b = Int64List(10);
+  final c = Int64List(10);
+  final d = Int64List(10);
+  int i;
+  z[0] = 1;
+  _mul(t, x, y);
+  for (i = 0; i < 7680; i += 240) {
+    // P is (x, y, z, t), and R runs from P to 8P in x, y, rz and t: only P's
+    // z is read after tp, tm and td. [_madd] adds a point with z = 1, so R's
+    // z is multiplied by P's first: with D = 2 * Z1 * Z2, it is the addition
+    // of RFC 8032, section 5.1.4
+    _addSub(tp, tm, y, x);
+    _mul(td, t, d2);
+    _copy(table, i, x, 0);
+    _copy(table, i + 10, y, 0);
+    _copy(table, i + 20, z, 0);
+    _mul(rz, z, z);
+    _madd(x, y, rz, t, tp, tm, td, a, b, c, d);
+    _copy(table, i + 30, x, 0);
+    _copy(table, i + 40, y, 0);
+    _copy(table, i + 50, rz, 0);
+    _mul(rz, rz, z);
+    _madd(x, y, rz, t, tp, tm, td, a, b, c, d);
+    _copy(table, i + 60, x, 0);
+    _copy(table, i + 70, y, 0);
+    _copy(table, i + 80, rz, 0);
+    _mul(rz, rz, z);
+    _madd(x, y, rz, t, tp, tm, td, a, b, c, d);
+    _copy(table, i + 90, x, 0);
+    _copy(table, i + 100, y, 0);
+    _copy(table, i + 110, rz, 0);
+    _mul(rz, rz, z);
+    _madd(x, y, rz, t, tp, tm, td, a, b, c, d);
+    _copy(table, i + 120, x, 0);
+    _copy(table, i + 130, y, 0);
+    _copy(table, i + 140, rz, 0);
+    _mul(rz, rz, z);
+    _madd(x, y, rz, t, tp, tm, td, a, b, c, d);
+    _copy(table, i + 150, x, 0);
+    _copy(table, i + 160, y, 0);
+    _copy(table, i + 170, rz, 0);
+    _mul(rz, rz, z);
+    _madd(x, y, rz, t, tp, tm, td, a, b, c, d);
+    _copy(table, i + 180, x, 0);
+    _copy(table, i + 190, y, 0);
+    _copy(table, i + 200, rz, 0);
+    _mul(rz, rz, z);
+    _madd(x, y, rz, t, tp, tm, td, a, b, c, d);
+    _copy(table, i + 210, x, 0);
+    _copy(table, i + 220, y, 0);
+    _copy(table, i + 230, rz, 0);
+
+    // the next row's point: 256P, by 5 doublings of 8P
+    _dbl(x, y, rz, a, b, c, d);
+    _mul(x, a, d);
+    _mul(y, b, c);
+    _mul(z, c, d);
+    _dbl(x, y, z, a, b, c, d);
+    _mul(x, a, d);
+    _mul(y, b, c);
+    _mul(z, c, d);
+    _dbl(x, y, z, a, b, c, d);
+    _mul(x, a, d);
+    _mul(y, b, c);
+    _mul(z, c, d);
+    _dbl(x, y, z, a, b, c, d);
+    _mul(x, a, d);
+    _mul(y, b, c);
+    _mul(z, c, d);
+    _dbl(x, y, z, a, b, c, d);
+    _mul(x, a, d);
+    _mul(y, b, c);
+    _mul(z, c, d);
+    _mul(t, a, b);
+  }
+
+  // 1 / Z of all 256: c is the product of all Z's, inverted once, then
+  // unwound from the last entry, with a = 1 / Zk and c = 1 / (Z0 * ... *
+  // Zk-1) at entry k
+  _copy(c, 0, table, 20);
+  for (i = 10; i < 2560; i += 10) {
+    _copy(pq, i, c, 0);
+    _copy(a, 0, table, 3 * i + 20);
+    _mul(c, c, a);
+  }
+  _invert(c, c, a, b, d, tp);
+  for (i = 2550; i > 0; i -= 10) {
+    final o = 3 * i;
+    _copy(b, 0, pq, i);
+    _mul(a, c, b);
+    _copy(b, 0, table, o + 20);
+    _mul(c, c, b);
+    // the entry: x = X / Z and y = Y / Z, as y + x, y - x and 2 * d * x * y
+    _copy(x, 0, table, o);
+    _copy(y, 0, table, o + 10);
+    _mul(x, x, a);
+    _mul(y, y, a);
+    _addSub(tp, tm, y, x);
+    _mul(td, x, y);
+    _mul(td, td, d2);
+    _copy(table, o, tp, 0);
+    _copy(table, o + 10, tm, 0);
+    _copy(table, o + 20, td, 0);
+  }
+
+  // the last entry, with c = 1 / Z0
+  _copy(x, 0, table, 0);
+  _copy(y, 0, table, 10);
+  _mul(x, x, c);
+  _mul(y, y, c);
+  _addSub(tp, tm, y, x);
+  _mul(td, x, y);
+  _mul(td, td, d2);
+  _copy(table, 0, tp, 0);
+  _copy(table, 10, tm, 0);
+  _copy(table, 20, td, 0);
+
+  return table;
+}
+
+/// Copies 10 limbs of [src], from [s], to [dst], from [d].
+@pragma('vm:prefer-inline')
+@pragma('vm:unsafe:no-bounds-checks')
+void _copy(Int64List dst, int d, Int64List src, int s) {
+  // In range: [_baseTable], the only caller, copies whole field elements,
+  // at offsets of at most the list's length minus 10.
+  for (int i = 0; i < 10; i++) {
+    dst[d + i] = src[s + i];
+  }
 }

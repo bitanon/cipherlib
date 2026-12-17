@@ -60,6 +60,28 @@ where the two disagree.
   - A clamped scalar's bit 0 is 0, so the ladder ends unswapped. A null u
     is the base point, and `$scalarMult` returns the OR of its output
     words, which `sharedSecret`'s all-zero check reads.
+  - The base point takes ref10's fixed-base comb (`_scalarMultBase`):
+    65.6 to 24.7 µs a key, 2.65x; `sharedSecret` unchanged. Its table
+    (60 KiB, a top-level `final`) is built on first read: a process's
+    first key takes 255 µs, against 86 for the ladder's cold first call,
+    so the comb wins from the 6th base-point multiply. The select
+    reads all 8 entries of a row in one 10-limb loop of three 8-way masked
+    ORs: 5.6 µs for 64 selects, against 11.9 for one pass per entry. The
+    Edwards formulas pass `_mul` up to 4 carried elements; the interval
+    analysis gives 2^61.54, within 64 bits, with no extra carries. The
+    32-bit twin keeps the ladder.
+  - The table builder copies into `Int64List(10)`s before each multiply:
+    passing an element of a `List<Int64List>` grew `_mul` from 2028 to
+    2204 bytes and `_sq` from 1264 to 1304, in the ladder too, as the
+    compiler lost the list's class.
+  - The builder keeps X, Y and Z of all 256 entries in their table slots
+    and takes them to affine with one inversion: 321 to 182 µs warm, and
+    168 with a 10-limb copy loop for its 21 `setRange`/`setAll` calls. A
+    projective P adds through `_madd` once R's z is multiplied by P's.
+  - A generated `const` table lost: reading a `const List<int>` checks and
+    untags each value (`_select` 952 to 1240 bytes, keys 6.6% slower), and
+    it holds about 170 KiB from launch in any program with X25519, called
+    or not. Copied into an `Int64List` on first use, it adds 120 KiB more.
   - Tried, each under 1%: a multiply that reads `g` from the list,
     DA ± CB folded into the squares, the inversion's squares in locals,
     `vm:prefer-inline` on `_sumE`, `vm:unsafe:no-interrupts` on

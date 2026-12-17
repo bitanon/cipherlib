@@ -251,8 +251,13 @@ twins each hold the field arithmetic modulo 2^255 - 19 and the whole
 ladder: `arith_64bit.dart` keeps an element in ten limbs of 26 and 25
 bits, whose products fit in 64 bits, and `arith_32bit.dart` in sixteen
 limbs of 16 bits, whose products stay below 2^53. Since each twin holds the
-ladder, a VM test runs both against every vector. The twins of ML-KEM and
-X25519 are the only code tuned for the web.
+ladder, a VM test runs both against every vector. For the base point, which
+`keygen` and `publicKey` multiply, `arith_64bit.dart` takes ref10's
+fixed-base method instead: 64 additions of points from a 60 KiB table,
+built on first use, on the Edwards form of the curve, 2.65x faster than
+its ladder. The web twin keeps the ladder, and a VM test checks the two
+paths against each other. The twins of ML-KEM and X25519 are the only code
+tuned for the web.
 
 ## Speed
 

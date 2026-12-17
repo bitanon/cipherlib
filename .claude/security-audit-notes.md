@@ -30,6 +30,7 @@ unzeroed rates Medium. Scope: SECURITY.md.
 - ML-KEM: keygen, encapsulation, decapsulation with its H(ek) check, and
   seeds, and its web-only 32-bit arithmetic (`mlkem/arith_32bit.dart`).
 - X25519: the clamped private key copy, the ladder's masked swap, the
+  fixed-base comb's masked select and negation (VM only), the
   low-order refusal in `sharedSecret`, and both field twins
   (`x25519/arith_64bit.dart`, `x25519/arith_32bit.dart`).
 - `lib/src/core/` and `lib/src/utils/`, which every cipher shares.

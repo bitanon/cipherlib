@@ -280,6 +280,24 @@ void main() {
       expect(ladder(web.$scalarMult, a, null), ka);
     }, testOn: 'vm');
 
+    // The 64-bit twin takes a null u through its fixed-base comb, and u = 9
+    // through its ladder. 1,000 random scalars reach every entry of every
+    // row of the comb's table, with both signs; repeated bytes give runs of
+    // one digit, and 0x78 the digit -8 in every place but the last.
+    test('the comb gives what the ladder gives for u = 9', () {
+      final scalars = <Uint8List>[
+        for (int b = 0; b < 256; b += 17)
+          Uint8List.fromList(List.filled(32, b)),
+        Uint8List.fromList(List.filled(32, 0x78)),
+        for (int i = 0; i < 1000; i++) randomBytes(32),
+      ];
+      for (final k in scalars) {
+        expect(ladder(vm.$scalarMult, k, null),
+            ladder(vm.$scalarMult, k, basePoint),
+            reason: 'k ${toHex(k)}');
+      }
+    }, testOn: 'vm');
+
     test('the twins agree on random and extreme inputs', () {
       final inputs = <Uint8List>[
         Uint8List(32),

@@ -9,8 +9,9 @@ X25519 key agreement (RFC 7748).
     a key pair, `publicKey` gives the public key of a private one, and
     `sharedSecret` gives the 32 bytes both sides agree on. It throws an
     `ArgumentError` for a public key of small order, which would make the
-    secret all zero. About 7x the speed of the `cryptography` package's
-    pure-Dart X25519 on the VM.
+    secret all zero. On the VM, `keygen` and `publicKey` run at about 18x
+    the speed of the `cryptography` package's pure-Dart X25519, and
+    `sharedSecret` at about 7x.
 
 # 0.10.0
 
