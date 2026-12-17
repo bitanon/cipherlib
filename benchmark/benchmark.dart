@@ -12,6 +12,7 @@ import 'aes_ecb.dart' as aes_ecb;
 import 'aes_gcm.dart' as aes_gcm;
 import 'aes_gcm_siv.dart' as aes_gcm_siv;
 import 'aes_ige.dart' as aes_ige;
+import 'aes_kw.dart' as aes_kw;
 import 'aes_ofb.dart' as aes_ofb;
 import 'aes_pcbc.dart' as aes_pcbc;
 import 'aes_xts.dart' as aes_xts;
@@ -305,6 +306,13 @@ Future<void> main(List<String> args) => microbench(args, () async {
       writeHeaders(RunSettings.current.out!);
       await measureSizes('Stream Ciphers', streamCiphers);
       await measureSizes('AES', aesModes);
+      await measureTable<int>(
+        'Key Wrap',
+        [0, 1],
+        (op) => aes_kw.operations[op],
+        aes_kw.wrapSuites,
+        metric: Metric.rate,
+      );
       await measureSizes('Blowfish & Twofish', blockCiphers);
       await measureTable<int>(
         'Key Encapsulation',

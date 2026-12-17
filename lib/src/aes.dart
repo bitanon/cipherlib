@@ -9,7 +9,7 @@ import 'package:hashlib/codecs.dart'
     show Charset, asUint8List, fromNumber, readUint32, toUint8List;
 
 import 'algorithms/padding.dart';
-import 'core/aead.dart' show AEAD, AuthenticationException;
+import 'core/aead.dart' show AEAD, AuthenticationException, authenticationError;
 import 'core/aead_core.dart' show AEADCore, AEADMessage;
 import 'core/aes.dart';
 import 'core/block_modes.dart'
@@ -26,6 +26,8 @@ part 'algorithms/aes_modes/ecb.dart';
 part 'algorithms/aes_modes/gcm.dart';
 part 'algorithms/aes_modes/gcm_siv.dart';
 part 'algorithms/aes_modes/ige.dart';
+part 'algorithms/aes_modes/kw.dart';
+part 'algorithms/aes_modes/kwp.dart';
 part 'algorithms/aes_modes/ofb.dart';
 part 'algorithms/aes_modes/pcbc.dart';
 part 'algorithms/aes_modes/xts.dart';
@@ -50,8 +52,9 @@ part 'algorithms/aes_modes/xts.dart';
 /// ```
 ///
 /// [gcm], [ccm] and [gcmSiv] are authenticated: a changed ciphertext fails
-/// to decrypt. The other modes have no tag, so a change to the ciphertext
-/// goes unnoticed: use them for a format that names one.
+/// to decrypt. [kw] and [kwp] wrap keys with a check that a change fails.
+/// The other modes have no tag, so a change to the ciphertext goes
+/// unnoticed: use them for a format that names one.
 ///
 /// The round keys are computed once, when the object is made, and every mode
 /// made from it shares them; the round keys for decryption are made on the
@@ -495,6 +498,47 @@ final class AES {
   AESIGE ige({Padding padding = Padding.pkcs7}) {
     _check();
     return AESIGE._(this, padding);
+  }
+
+  /// AES Key Wrap (KW) wraps key data, such as another key, under this
+  /// key, the key-encryption key. The output is 8 bytes longer and holds a
+  /// check, so [AESKW.unwrap] refuses a changed byte or a wrong key.
+  ///
+  /// The key data is a multiple of 8 bytes, at least 16; [kwp] takes any
+  /// length from 1 byte. There is no nonce: the same key data always
+  /// wraps to the same bytes, which is safe for keys, as they are random.
+  ///
+  /// This implementation follows the specification from [(NIST SP 800-38F)
+  /// - Recommendation for Block Cipher Modes of Operation: Methods for Key
+  /// Wrapping][spec], which is [RFC 3394][rfc] with its default initial
+  /// value.
+  ///
+  /// Throws [StateError] after [dispose].
+  ///
+  /// [spec]: https://csrc.nist.gov/pubs/sp/800/38/f/final
+  /// [rfc]: https://www.rfc-editor.org/rfc/rfc3394
+  AESKW kw() {
+    _check();
+    return AESKW._(this);
+  }
+
+  /// AES Key Wrap with Padding (KWP) wraps key data of any length from 1
+  /// byte under this key, the key-encryption key: it pads the data with
+  /// zeros to a multiple of 8 bytes and keeps its length in the check, so
+  /// [AESKWP.unwrap] gives back the exact bytes, and refuses a changed byte
+  /// or a wrong key. Its output differs from [kw]'s for the same data.
+  ///
+  /// This implementation follows the specification from [(NIST SP 800-38F)
+  /// - Recommendation for Block Cipher Modes of Operation: Methods for Key
+  /// Wrapping][spec], the same as [RFC 5649][rfc].
+  ///
+  /// Throws [StateError] after [dispose].
+  ///
+  /// [spec]: https://csrc.nist.gov/pubs/sp/800/38/f/final
+  /// [rfc]: https://www.rfc-editor.org/rfc/rfc5649
+  AESKWP kwp() {
+    _check();
+    return AESKWP._(this);
   }
 
   /// The XTS or XEX (XOR-Encrypt-XOR) Tweakable Block Cipher with Ciphertext

@@ -15,11 +15,12 @@ where the two disagree.
 | Blowfish / Twofish mode | `benchmark/blowfish_cbc.dart`, `twofish_cbc.dart` | size + key size arguments |
 | KEM | `benchmark/mlkem.dart` | one class per operation (keygen, encaps, decaps) |
 | Key agreement | `benchmark/x25519.dart` | one class per operation (keygen, shared secret) |
+| Key wrap | `benchmark/aes_kw.dart` | one class per operation (wrap, unwrap) on a 32-byte key, KW and KWP per key size; each run makes the `AES` too |
 | Stream path | `benchmark/streams.dart` | a suite per cipher on the 0.10 converters: `one-shot` and `stream` rows, 1 MiB in 64 KiB chunks; a second table per AEAD: `one-shot`, `sealer` and `opener`, each returning the message, opened only under `--verify`; not in BENCHMARK.md |
 
 - **Peers:** `pointycastle`, `cryptography` (async: every class in that
   file is an `AsyncBenchmark`), `pqcrypto`. XOR, XSalsa20 and its AEAD,
-  PCBC, XTS, GCM-SIV and X-Wing have only the cipherlib column.
+  PCBC, XTS, GCM-SIV, KW, KWP and X-Wing have only the cipherlib column.
 - **Classes:** `CipherlibBenchmark`, `CryptographyBenchmark`,
   `PointyCastleBenchmark`; KEMs `Cipherlib<Op>Benchmark`,
   `Pqcrypto<Op>Benchmark`. `super` names: `'cipherlib'`, `'cryptography'`,
@@ -69,6 +70,8 @@ Traps found in review:
   `xwing.kemSuites`, joined into the same `'Key Encapsulation'` table.
 - Key agreements: `x25519.agreementSuites`, in the `'Key Agreement'`
   table.
+- Key wrap: `aes_kw.wrapSuites`, `"AES-<bits> / KW"` and `"AES-<bits> /
+  KWP"` for 128 and 256 bits, in the `'Key Wrap'` table after `'AES'`.
 - A package that does not support Dart 3.0 needs the CI step that removes
   it on 3.0 (see `pqcrypto` in `.github/workflows/test.yml`).
 

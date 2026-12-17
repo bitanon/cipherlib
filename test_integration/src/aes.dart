@@ -3,9 +3,9 @@ import 'package:cipherlib/cipherlib.dart';
 import 'cipher_api.dart';
 import 'harness.dart';
 
-/// AES: every key size; ECB, CBC, PCBC, IGE, CTR, CFB, OFB and XTS; GCM
-/// with its single-tag streams, and CCM and GCM-SIV through the `AEAD`
-/// interface.
+/// AES: every key size; ECB, CBC, PCBC, IGE, CTR, CFB, OFB and XTS; KW and
+/// KWP key wrapping; GCM with its single-tag streams, and CCM and GCM-SIV
+/// through the `AEAD` interface.
 Future<void> aesApi() async {
   section('AES');
   final key = bytes(32);
@@ -54,6 +54,38 @@ Future<void> aesApi() async {
   await _aesXts('AES.xts/tweak', xts, data, tweak: iv);
   await _aesXts('AES.xts/sector', xts, data, sector: 99);
   await _aesXts('AES-128.xts', AES.xts(bytes(32)), data, tweak: iv);
+
+  // Key wrap under every key size: KW for whole semiblocks, KWP for any
+  // length, each unwrapped to the same bytes, with a changed byte refused
+  final keyData = bytes(32, 8);
+  for (final size in [16, 24, 32]) {
+    final label = 'AES-${size * 8}';
+    final kek = AES(bytes(size, 7));
+    final kw = kek.kw();
+    check('AESKW.name', kw.name, 'AES/KW');
+    final wrapped = kw.wrap(keyData);
+    check('$label/KW: 8 bytes longer', wrapped.length, 40);
+    check('$label/KW: unwrap', kw.unwrap(wrapped), keyData);
+    wrapped[5] ^= 1;
+    checkThrows<AuthenticationException>(
+        '$label/KW: changed', () => kw.unwrap(wrapped));
+    final kwp = kek.kwp();
+    check('AESKWP.name', kwp.name, 'AES/KWP');
+    for (final n in [1, 8, 9, 20, 32]) {
+      final padded = kwp.wrap(keyData.sublist(0, n));
+      check('$label/KWP: $n bytes padded', padded.length, (n + 7) ~/ 8 * 8 + 8);
+      check('$label/KWP: unwrap $n bytes', kwp.unwrap(padded),
+          keyData.sublist(0, n));
+      padded[padded.length - 1] ^= 1;
+      checkThrows<AuthenticationException>(
+          '$label/KWP: $n bytes changed', () => kwp.unwrap(padded));
+    }
+  }
+  checkThrows<ArgumentError>(
+      'AESKW: 20-byte key data', () => aes.kw().wrap(bytes(20)));
+  checkThrows<ArgumentError>('AESKWP: no key data', () => aes.kwp().wrap([]));
+  checkThrows<AuthenticationException>(
+      'AESKW: 20-byte wrapped', () => aes.kw().unwrap(bytes(20)));
 
   final gcms = <String, AESGCM>{
     'GCM': aes.gcm(),
@@ -194,6 +226,8 @@ Future<void> aesApi() async {
   final ctr = aes.ctr();
   final ccm = aes.ccm();
   final gcmSiv = aes.gcmSiv();
+  final kw = aes.kw();
+  final kwp = aes.kwp();
   aes.dispose();
   checkThrows<StateError>('AES.dispose', () => cbc.encrypt(data, iv: iv));
   checkThrows<StateError>('AES.dispose (ecb())', () => aes.ecb());
@@ -202,6 +236,9 @@ Future<void> aesApi() async {
   checkThrows<StateError>('AES.dispose (AESGCM)', () => gcm.seal(data));
   checkThrows<StateError>('AES.dispose (AESCCM)', () => ccm.seal(data));
   checkThrows<StateError>('AES.dispose (AESGCMSIV)', () => gcmSiv.seal(data));
+  checkThrows<StateError>('AES.dispose (AESKW)', () => kw.wrap(keyData));
+  checkThrows<StateError>('AES.dispose (AESKWP)', () => kwp.wrap(keyData));
+  checkThrows<StateError>('AES.dispose (kw())', () => aes.kw());
   xts.dispose();
   checkThrows<StateError>('AESXTS.dispose', () => xts.encrypt(data, tweak: iv));
 }

@@ -3,13 +3,14 @@
 A block cipher encrypts one block of 16 bytes, or 8 for Blowfish, under a
 key. A mode chains blocks so that the cipher can encrypt a message of any
 length. This guide covers AES, Blowfish and Twofish, each of their modes,
-the IV that every call takes, padding, text and streams, and what these
-modes do not protect.
+the IV that every call takes, padding, text and streams, what these modes
+do not protect, and AES key wrap.
 
-None of these modes has a tag, so a changed ciphertext decrypts to changed
-data without an error. For new data, use an authenticated mode such as
-`AES(key).gcm()`, which [Authenticated encryption](authenticated-encryption.md)
-covers. Use the modes here to read or write a format that names one.
+Apart from key wrap, none of these modes has a tag, so a changed
+ciphertext decrypts to changed data without an error. For new data, use an
+authenticated mode such as `AES(key).gcm()`, which
+[Authenticated encryption](authenticated-encryption.md) covers. Use the
+modes here to read or write a format that names one.
 
 ## Make a mode
 
@@ -167,6 +168,44 @@ xts.encrypt(fromHex('44' * 32), sector: 0x3333333333);
 Pass exactly one of `tweak:` (16 bytes) or `sector:`, the tweak as a
 little-endian number; on the web a sector is exact up to 2^53. A unit is
 16 bytes to 2^20 blocks (16 MiB). XTS has no tag either.
+
+## Key wrap
+
+A key wrap encrypts a key, the key data, under another key, the
+key-encryption key (KEK), so that it can be stored or sent beside the data
+it protects. `aes.kw()` gives an `AESKW` (RFC 3394) and `aes.kwp()` an
+`AESKWP` (RFC 5649), both as NIST SP 800-38F defines them. This is the
+first example of RFC 3394, section 4.1:
+
+```dart
+final kw = AES(fromHex('000102030405060708090a0b0c0d0e0f')).kw();
+final wrapped = kw.wrap(fromHex('00112233445566778899aabbccddeeff'));
+// 1fa68b0a8112b447aef34bd8fb5a7b829d3e862371d2cfe5
+kw.unwrap(wrapped); // the key data again
+```
+
+| Class    | Key data                           | Wrapped                               |
+| -------- | ---------------------------------- | ------------------------------------- |
+| `AESKW`  | a multiple of 8 bytes, at least 16 | 8 bytes longer                        |
+| `AESKWP` | 1 to 4294967295 bytes              | rounded up to a multiple of 8, plus 8 |
+
+- **Checked.** `unwrap` checks an 8-byte value that `wrap` puts in front,
+  and for KWP the length and the zero pad. A changed byte, a wrong key, or
+  a length `wrap` never gives throws
+  `AuthenticationException: Message authentication check failed`, the same
+  for every failure, after the same work. A length `wrap` cannot take
+  throws an `ArgumentError`, such as
+  `Invalid argument (keyData): length must be a multiple of 8 bytes, at least 16: 20`.
+- **No nonce.** The same key data under the same KEK always wraps to the
+  same bytes. That reveals nothing for keys, which are random, but shows a
+  repeat of anything else, so wrap only keys and other random secrets.
+- **KW or KWP.** The two give different output for the same key data, so
+  use the one the format names. KWP is the one for a key whose length is
+  not a multiple of 8, such as a private key in an encoding.
+- **8 bytes.** RFC 3394 also lets KW wrap 8 bytes of key data in one AES
+  block. SP 800-38F does not, so `AESKW` refuses it; use KWP.
+- **Many steps.** Each wrap runs AES 6 times per 8 bytes of key data, so
+  it is made for keys, not bulk data.
 
 ## Blowfish and Twofish
 

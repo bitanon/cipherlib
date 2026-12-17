@@ -1,8 +1,16 @@
 # _next_
 
-X25519 key agreement (RFC 7748), and X-Wing, a hybrid post-quantum KEM.
+X25519 key agreement (RFC 7748), X-Wing, a hybrid post-quantum KEM, and
+AES key wrap.
 
 - ✨ **New**
+  - `AES.kw()` and `AES.kwp()`: AES Key Wrap (RFC 3394) and Key Wrap with
+    Padding (RFC 5649), as NIST SP 800-38F defines them
+    ([#14](https://github.com/bitanon/cipherlib/issues/14)). `AESKW` wraps
+    key data of a multiple of 8 bytes, at least 16, and `AESKWP` any length
+    from 1 byte; `unwrap` throws an `AuthenticationException` for a changed
+    byte, a wrong key or a length `wrap` never gives. They pass the RFC
+    examples and every Wycheproof case.
   - `XWing`: the X-Wing hybrid KEM of draft-connolly-cfrg-xwing-kem-11,
     which joins ML-KEM-768 and X25519 so that the shared secret stays safe
     while either holds. It extends `KEMBase` like `MLKEM`, with a 32-byte

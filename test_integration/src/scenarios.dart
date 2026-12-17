@@ -11,6 +11,7 @@ import 'harness.dart';
 /// End-to-end flows an application writes with cipherlib.
 Future<void> scenarios() async {
   _sealedEnvelope();
+  _wrappedDataKey();
   await _passwordProtectedFile();
   await _encryptedBackup();
   _postQuantumKeyExchange();
@@ -37,6 +38,29 @@ void _sealedEnvelope() {
   checkThrows<AuthenticationException>(
       'open(tampered)', () => open(toBase64(raw)));
   aead.dispose();
+}
+
+/// Envelope encryption: each record gets its own random data key, stored
+/// wrapped with AES-KW under a long-lived master key beside the record.
+/// Rotating the master key rewraps the data keys without touching the
+/// records.
+void _wrappedDataKey() {
+  section('Scenario: data key wrapped with AES-KW + AES-256-GCM');
+  final master = AES(randomBytes(32));
+  final dataKey = randomBytes(32);
+  final record = AES(dataKey).gcm().sealString(text, aad: aad);
+  final stored = master.kw().wrap(dataKey);
+  check('stored key: 40 bytes', stored.length, 40);
+
+  final rotated = AES(randomBytes(32));
+  final rewrapped = rotated.kw().wrap(master.kw().unwrap(stored));
+  master.dispose();
+  final opened =
+      AES(rotated.kw().unwrap(rewrapped)).gcm().openString(record, aad: aad);
+  check('record opened with the rewrapped key', opened, text);
+  checkThrows<AuthenticationException>(
+      'stored key under the new master', () => rotated.kw().unwrap(stored));
+  rotated.dispose();
 }
 
 /// A file encrypted under a password: PBKDF2 derives the key, AES-GCM

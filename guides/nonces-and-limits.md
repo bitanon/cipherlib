@@ -1,7 +1,8 @@
 # Nonces and limits
 
-Every cipher in cipherlib but ECB, XTS and `XOR` takes a nonce or an IV
-with each message, and under one key it must never take the same one twice.
+Every cipher in cipherlib but ECB, XTS, key wrap and `XOR` takes a nonce or
+an IV with each message, and under one key it must never take the same one
+twice.
 This guide shows what a repeated nonce gives away, how many random nonces a
 key can take, when AES-GCM-SIV helps, and every limit on the length of a
 message, with the error each one throws.
@@ -37,7 +38,9 @@ What a repeat gives away depends on the cipher:
 | CBC, PCBC, IGE                                           | where the messages start the same, in whole blocks                               |
 
 ECB and XTS take no nonce: the same data under the same key, and for XTS
-the same tweak, always gives the same ciphertext.
+the same tweak, always gives the same ciphertext. AES key wrap takes none
+either, so the same key data under the same KEK always wraps to the same
+bytes; that is why it wraps only keys and other random secrets.
 
 A counter that never goes back makes a good nonce for the authenticated
 ciphers, for CTR and OFB, and for the stream ciphers. CBC, PCBC, IGE and CFB
@@ -131,6 +134,8 @@ AES(key).ccm().encrypt(Uint8List(1 << 24), nonce: nonce);
 | `sealer` of any of these                                         | 2^48 bytes (281474976710656) in one stream  | as for its cipher       |
 | `ctr()` of AES, Twofish and Blowfish                             | 2^`counterBits` blocks                      |                         |
 | `AES.xts(key)`                                                   | 2^20 blocks (16 MiB) in one data unit       |                         |
+| `kw()` of AES                                                    | no limit                                    |                         |
+| `kwp()` of AES                                                   | 2^32 - 1 bytes (4294967295) of key data     |                         |
 | `ChaCha20` with a 12-byte nonce, `XChaCha20` with 28             | the 64-byte blocks left in a 32-bit counter |                         |
 | `ChaCha20`, `XChaCha20`, `Salsa20`, `XSalsa20` with other nonces | the 64-byte blocks left in a 64-bit counter |                         |
 
@@ -145,9 +150,9 @@ AES(key).ccm().encrypt(Uint8List(1 << 24), nonce: nonce);
   `StateError: Bad state: The message must be at least 16 bytes`.
 - An `encryptor` or `sealer` throws at the chunk that crosses the limit,
   before that chunk's output.
-- `decrypt`, `open`, `opener` and `unverifiedDecryptor` throw
-  `AuthenticationException` for a ciphertext over the limit, since no
-  encryption could have made it.
+- `decrypt`, `open`, `opener`, `unverifiedDecryptor` and key wrap's
+  `unwrap` throw `AuthenticationException` for a ciphertext over the limit,
+  since no encryption could have made it.
 - On the web, under dart2js, one call or one stream chunk takes at most
   4292870144 bytes (2^32 - 2^21, just under 4 GiB), for every cipher and
   mode, decryption included. A longer list throws before any output:

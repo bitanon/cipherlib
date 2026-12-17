@@ -558,6 +558,45 @@
 
 > **Warning:** "AES-256 / CFB / PointyCastle" varied by ±10% between batches in "1 MiB message": the machine was busy. Close other programs and run again.
 
+### Key Wrap
+
+<table>
+<thead>
+  <tr>
+    <th>Algorithm</th>
+    <th>Library</th>
+    <th>Wrap</th>
+    <th>Unwrap</th>
+  </tr>
+</thead>
+<tbody>
+  <tr>
+    <td>AES-128 / KW</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>484 kops/s</b> ±0.5% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>445 kops/s</b> ±1.2% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>AES-128 / KWP</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>481 kops/s</b> ±0.9% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>449 kops/s</b> ±1.6% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>AES-256 / KW</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>355 kops/s</b> ±0.6% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>327 kops/s</b> ±2.4% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>AES-256 / KWP</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>353 kops/s</b> ±0.3% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>321 kops/s</b> ±0.9% &#127775;</small></td>
+  </tr>
+</tbody>
+</table>
+
 ### Blowfish & Twofish
 
 <table>
@@ -862,9 +901,42 @@
     <td><code>██░░░░░░░░░░░░░░</code> <br> <small>1.12 kops/s ±0.7% &#128315;10.39x</small></td>
     <td><code>██░░░░░░░░░░░░░░</code> <br> <small>952 ops/s ±1% &#128315;9.65x</small></td>
   </tr>
+  <tr>
+    <td>X-Wing</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>13.4 kops/s</b> ±0.6% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>6.73 kops/s</b> ±2.1% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>4.67 kops/s</b> ±1.3% &#127775;</small></td>
+  </tr>
 </tbody>
 </table>
 
 > **Geomean vs baseline:** pqcrypto 9.74x slower (9 cells)
 
-> Measured on 16 logical processors; windows "Windows 10 Pro for Workstations" 10.0 (Build 19045); Dart 3.14.3 (stable) (Tue Dec 8 00:01:08 2026 -0800) on "windows_x64", AOT; peak memory 83.3 MiB
+### Key Agreement
+
+<table>
+<thead>
+  <tr>
+    <th>Algorithm</th>
+    <th>Library</th>
+    <th>Key Generation</th>
+    <th>Shared Secret</th>
+  </tr>
+</thead>
+<tbody>
+  <tr>
+    <td rowspan="2">X25519</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>40.7 kops/s</b> ±0.2% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>15.2 kops/s</b> ±0.2% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>cryptography</td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>2.15 kops/s ±2.2% &#128315;18.89x</small></td>
+    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>2.17 kops/s ±0.2% &#128315;7.01x</small></td>
+  </tr>
+</tbody>
+</table>
+
+> Measured on 16 logical processors; windows "Windows 10 Pro for Workstations" 10.0 (Build 19045); Dart 3.14.3 (stable) (Tue Dec 8 00:01:08 2026 -0800) on "windows_x64", AOT; peak memory 62 MiB

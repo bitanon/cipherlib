@@ -31,7 +31,8 @@ src/cipher_api.dart      modeApi(label, input, name:, encrypt:, ...) for
                          for sealer and opener, past one 64 KiB chunk
 src/aes.dart             every key size and mode; GCM (with its single-tag
                          streams), CCM and GCM-SIV through the AEAD
-                         interface, each with its chunked stream
+                         interface, each with its chunked stream; KW and
+                         KWP wrap and unwrap
 src/block_ciphers.dart   Blowfish, Twofish
 src/stream_ciphers.dart  ChaCha20, XChaCha20, Salsa20, XSalsa20, XOR
 src/aead.dart            the Poly1305 AEADs: ChaCha20Poly1305 (and
@@ -39,11 +40,12 @@ src/aead.dart            the Poly1305 AEADs: ChaCha20Poly1305 (and
 src/kem.dart             ML-KEM and X-Wing through KEMBase, and MLKEM's
                          internals; X25519 and X25519KeyPair
 src/utilities.dart       Padding, Nonce / Nonce64 / Nonce128
-src/scenarios.dart       end-to-end flows: sealed envelope, password-protected
-                         file, ML-KEM key exchange, X-Wing to a stored seed,
-                         X25519 key agreement with HKDF, authenticated
-                         upload, disk sectors, request bound to its ID,
-                         legacy Blowfish, encrypted backup
+src/scenarios.dart       end-to-end flows: sealed envelope, data key wrapped
+                         with AES-KW, password-protected file, ML-KEM key
+                         exchange, X-Wing to a stored seed, X25519 key
+                         agreement with HKDF, authenticated upload, disk
+                         sectors, request bound to its ID, legacy
+                         Blowfish, encrypted backup
 src/extending.dart       a user Padding, a user mode on AES ECB as a
                          Converter, a user KEM on KEMBase
 ```
@@ -67,6 +69,8 @@ the failed checks.
 - **A new KEM:** add it to the `KEMBase` list in `kem.dart`.
 - **A new key agreement:** a section in `kem.dart` like `x25519Api`: both
   sides agree, and a point of small order is refused.
+- **A one-shot AES method** such as `kw()`: for each key size, a round
+  trip, a changed byte refused, each length error, and `dispose()`.
 - **A new core class or primitive:** use it in `extending.dart`.
 
 ## Traps

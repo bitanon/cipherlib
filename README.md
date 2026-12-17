@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  AES(11 modes) &middot; Blowfish &middot; Twofish &middot; ChaCha20 &middot; XChaCha20 &middot; Salsa20 &middot; XSalsa20 &middot; Poly1305-AEAD &middot; AES-GCM &middot; AES-CCM &middot; AES-GCM-SIV &middot; ML-KEM &middot; X-Wing &middot; X25519 &middot; XOR
+  AES(13 modes) &middot; Blowfish &middot; Twofish &middot; ChaCha20 &middot; XChaCha20 &middot; Salsa20 &middot; XSalsa20 &middot; Poly1305-AEAD &middot; AES-GCM &middot; AES-CCM &middot; AES-GCM-SIV &middot; AES-KW &middot; ML-KEM (Kyber) &middot; X-Wing &middot; X25519 &middot; XOR
 </p>
 
 <p align="center">
@@ -47,14 +47,14 @@ primitives it is built on, and that is its only runtime dependency.
 
 ## ✨ Highlights
 
-|     | Feature                            | What you get                                                                                                                                     |
-| :-: | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| ⚡  | **Fast**                           | Outperforms `PointyCastle` and `cryptography` in nearly every benchmark. See the [benchmark results](#-benchmarks) for comparisons by algorithm. |
-| 🛡️  | **Authenticated encryption**       | AES-GCM, AES-CCM, AES-GCM-SIV, and the Poly1305 AEADs of ChaCha20, XChaCha20, and XSalsa20 reject tampered messages with constant-time checks.   |
-| 🌍  | **Runs on every Dart platform**    | Pure Dart runs on the VM, on Flutter mobile and desktop, and on the web via dart2js or dart2wasm.                                                |
-| ⚛️  | **Post-quantum key establishment** | Establish a shared secret with ML-KEM-512, ML-KEM-768, or ML-KEM-1024, the three parameter sets standardized in FIPS 203, or with X-Wing, which pairs ML-KEM-768 with X25519. |
-| 🧱  | **Broad AES coverage**             | Choose from eleven AES modes, including GCM, CCM, and GCM-SIV for authenticated encryption, XTS for storage, and CBC and ECB.                    |
-| 🌊  | **One-shot or streaming**          | Encrypt a buffer in one call or pipe a `Stream<List<int>>` through any cipher; `sealer` and `opener` check large data chunk by chunk.            |
+|     | Feature                            | What you get                                                                                                                                                                          |
+| :-: | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ⚡  | **Fast**                           | Outperforms `PointyCastle` and `cryptography` in nearly every benchmark. See the [benchmark results](#-benchmarks) for comparisons by algorithm.                                      |
+| 🛡️  | **Authenticated encryption**       | AES-GCM, AES-CCM, AES-GCM-SIV, and the Poly1305 AEADs of ChaCha20, XChaCha20, and XSalsa20 reject tampered messages with constant-time checks.                                        |
+| 🌍  | **Runs on every Dart platform**    | Pure Dart runs on the VM, on Flutter mobile and desktop, and on the web via dart2js or dart2wasm.                                                                                     |
+| ⚛️  | **Post-quantum key establishment** | Establish a shared secret with ML-KEM-512, ML-KEM-768, or ML-KEM-1024 (Kyber), the three parameter sets standardized in FIPS 203, or with X-Wing, which pairs ML-KEM-768 with X25519. |
+| 🧱  | **Broad AES coverage**             | Choose from thirteen AES modes, including GCM, CCM, and GCM-SIV for authenticated encryption, KW and KWP for wrapping keys, XTS for storage, and CBC and ECB.                         |
+| 🌊  | **One-shot or streaming**          | Encrypt a buffer in one call or pipe a `Stream<List<int>>` through any cipher; `sealer` and `opener` check large data chunk by chunk.                                                 |
 
 ## 📦 Install
 
@@ -135,49 +135,32 @@ every symbol under the same topics.
 | Contributor | [Architecture][architecture] · [Contributing][contributing] · [Testing][testing] · [Benchmarking][benchmarking]                                                                            |
 | Reference   | [Vocabulary][vocabulary]                                                                                                                                                                   |
 
-[showcase-example]: https://github.com/bitanon/cipherlib/blob/main/example/showcase_example.dart
-[guide-index]: https://github.com/bitanon/cipherlib/blob/main/guides/README.md
-[getting-started]: https://github.com/bitanon/cipherlib/blob/main/guides/getting-started.md
-[choosing-a-cipher]: https://github.com/bitanon/cipherlib/blob/main/guides/choosing-a-cipher.md
-[authenticated-encryption]: https://github.com/bitanon/cipherlib/blob/main/guides/authenticated-encryption.md
-[large-data]: https://github.com/bitanon/cipherlib/blob/main/guides/large-data.md
-[block-cipher-modes]: https://github.com/bitanon/cipherlib/blob/main/guides/block-cipher-modes.md
-[stream-ciphers]: https://github.com/bitanon/cipherlib/blob/main/guides/stream-ciphers.md
-[key-encapsulation]: https://github.com/bitanon/cipherlib/blob/main/guides/key-encapsulation.md
-[migrating]: https://github.com/bitanon/cipherlib/blob/main/guides/migrating-to-0.10.md
-[nonces-and-limits]: https://github.com/bitanon/cipherlib/blob/main/guides/nonces-and-limits.md
-[secrets-and-memory]: https://github.com/bitanon/cipherlib/blob/main/guides/secrets-and-memory.md
-[stream-format]: https://github.com/bitanon/cipherlib/blob/main/guides/stream-format.md
-[performance-and-platforms]: https://github.com/bitanon/cipherlib/blob/main/guides/performance-and-platforms.md
-[architecture]: https://github.com/bitanon/cipherlib/blob/main/guides/architecture.md
-[contributing]: https://github.com/bitanon/cipherlib/blob/main/guides/contributing.md
-[testing]: https://github.com/bitanon/cipherlib/blob/main/guides/testing.md
-[benchmarking]: https://github.com/bitanon/cipherlib/blob/main/guides/benchmarking.md
-[vocabulary]: https://github.com/bitanon/cipherlib/blob/main/guides/vocabulary.md
-
 ## 🧬 Supported algorithms
 
 ### 🧱 Block ciphers
 
-| Algorithm | Public class and methods |    Source     |
-| --------- | ------------------------ | :-----------: |
-| AES       | `AES`                    | NIST.FIPS.197 |
-| Blowfish  | `Blowfish`               | Blowfish-1993 |
-| Twofish   | `Twofish`                | Twofish-1998  |
+| Algorithm | Also known as | Public class and methods |          Source           |
+| --------- | ------------- | ------------------------ | :-----------------------: |
+| AES       | Rijndael      | `AES`                    | [NIST.FIPS.197][fips197]  |
+| Blowfish  |               | `Blowfish`               | [Blowfish-1993][blowfish] |
+| Twofish   |               | `Twofish`                |  [Twofish-1998][twofish]  |
 
-AES supports 11 modes:
+AES supports 13 modes:
 
 - `ECB` - Electronic Codebook
 - `CBC` - Cipher Block Chaining
-- `CTR` - Counter
+- `CTR` - Counter, also called SIC (Segmented Integer Counter)
 - `GCM` - Galois/Counter Mode _(authenticated)_
 - `CCM` - Counter with CBC-MAC _(authenticated)_
 - `GCM-SIV` - Galois/Counter Mode with a synthetic IV _(authenticated)_
+- `KW` - Key Wrap, [RFC-3394][rfc3394] _(authenticated)_
+- `KWP` - Key Wrap with Padding, [RFC-5649][rfc5649] _(authenticated)_
 - `CFB` - Cipher Feedback
 - `OFB` - Output Feedback
 - `IGE` - Infinite Garble Extension
 - `PCBC` - Propagating Cipher Block Chaining
-- `XTS` - XEX Tweakable Block Cipher with Ciphertext Stealing
+- `XTS` - XEX Tweakable Block Cipher with Ciphertext Stealing (XTS-AES,
+  [IEEE 1619][ieee1619])
 
 Blowfish and Twofish support 3 modes:
 
@@ -187,26 +170,26 @@ Blowfish and Twofish support 3 modes:
 
 ### 🌊 Stream ciphers
 
-| Algorithm | Public class and methods |    Source    |
-| --------- | ------------------------ | :----------: |
-| XOR       | `XOR`                    |  Wikipedia   |
-| ChaCha20  | `ChaCha20`               |   RFC-8439   |
-| XChaCha20 | `XChaCha20`              |  libsodium   |
-| Salsa20   | `Salsa20`                | Snuffle-2005 |
-| XSalsa20  | `XSalsa20`               |  libsodium   |
+| Algorithm | Also known as            | Public class and methods |           Source            |
+| --------- | ------------------------ | ------------------------ | :-------------------------: |
+| XOR       | XOR cipher               | `XOR`                    |    [Wikipedia][xor-wiki]    |
+| ChaCha20  |                          | `ChaCha20`               |     [RFC-8439][rfc8439]     |
+| XChaCha20 |                          | `XChaCha20`              | [libsodium][sodium-xchacha] |
+| Salsa20   | Salsa20/20, Snuffle 2005 | `Salsa20`                |   [Snuffle-2005][snuffle]   |
+| XSalsa20  |                          | `XSalsa20`               | [libsodium][sodium-xsalsa]  |
 
 ### 🛡️ Authenticated encryption (AEAD)
 
-| Algorithm          | Public class and methods |  Source   |
-| ------------------ | ------------------------ | :-------: |
-| ChaCha20/Poly1305  | `ChaCha20Poly1305`       | RFC-8439  |
-| XChaCha20/Poly1305 | `XChaCha20Poly1305`      | libsodium |
-| XSalsa20/Poly1305  | `XSalsa20Poly1305`       | libsodium |
+| Algorithm          | Also known as                                 | Public class and methods |              Source              |
+| ------------------ | --------------------------------------------- | ------------------------ | :------------------------------: |
+| ChaCha20/Poly1305  | ChaCha20-Poly1305, `AEAD_CHACHA20_POLY1305`   | `ChaCha20Poly1305`       |       [RFC-8439][rfc8439]        |
+| XChaCha20/Poly1305 | XChaCha20-Poly1305, `AEAD_XChaCha20_Poly1305` | `XChaCha20Poly1305`      | [libsodium][sodium-xchacha-aead] |
+| XSalsa20/Poly1305  | NaCl secretbox, `crypto_secretbox`            | `XSalsa20Poly1305`       |  [libsodium][sodium-secretbox]   |
 
 AES adds authenticated encryption through its `GCM`, `CCM` and `GCM-SIV`
-(RFC-8452) modes. `GCM-SIV` is for keys whose nonces might repeat: a
-repeated nonce reveals only whether two messages, with their additional
-data, are the same. It takes a 16- or 32-byte key.
+([RFC-8452][rfc8452]) modes. `GCM-SIV` is for keys whose nonces might
+repeat: a repeated nonce reveals only whether two messages, with their
+additional data, are the same. It takes a 16- or 32-byte key.
 `XSalsa20Poly1305` is NaCl's `crypto_secretbox`, byte for byte: the tag
 comes before the ciphertext, and it takes no additional data.
 `ChaCha20Poly1305.original` is libsodium's original construction, with an
@@ -215,14 +198,16 @@ or `open`: pass a nonce to `encrypt` and `decrypt`.
 
 ### ⚛️ Post-Quantum Cryptography
 
-| Algorithm | Public class and methods |    Source     |
-| --------- | ------------------------ | :-----------: |
-| ML-KEM    | `MLKEM`                  | NIST.FIPS.203 |
-| X-Wing    | `XWing`                  | [draft-connolly-cfrg-xwing-kem-11][xwing-draft] |
+| Algorithm | Also known as         | Public class and methods |                     Source                      |
+| --------- | --------------------- | ------------------------ | :---------------------------------------------: |
+| ML-KEM    | Kyber, CRYSTALS-Kyber | `MLKEM`                  |            [NIST.FIPS.203][fips203]             |
+| X-Wing    | MLKEM768-X25519       | `XWing`                  | [draft-connolly-cfrg-xwing-kem-11][xwing-draft] |
 
 `MLKEM.kem512()`, `MLKEM.kem768()`, and `MLKEM.kem1024()` provide key
 generation, encapsulation, and decapsulation, with optional deterministic key
-generation from a 64-byte seed.
+generation from a 64-byte seed. ML-KEM is CRYSTALS-Kyber as NIST
+standardized it: its keys and shared secrets differ from those of Kyber's
+round-3 submission, so the two do not interoperate.
 
 `XWing` is a hybrid KEM: ML-KEM-768 and X25519, whose secrets are hashed
 into one that stays safe while either holds. Its decapsulation key is a
@@ -230,13 +215,11 @@ into one that stays safe while either holds. Its decapsulation key is a
 change; the CFRG's MLKEM768-X25519 is the same KEM, and TLS's
 X25519MLKEM768 a different one.
 
-[xwing-draft]: https://datatracker.ietf.org/doc/html/draft-connolly-cfrg-xwing-kem-11
-
 ### 🤝 Key agreement
 
-| Algorithm | Public class and methods | Source   |
-| --------- | ------------------------ | :------: |
-| X25519    | `X25519`                 | RFC-7748 |
+| Algorithm | Also known as | Public class and methods |       Source        |
+| --------- | ------------- | ------------------------ | :-----------------: |
+| X25519    | Curve25519    | `X25519`                 | [RFC-7748][rfc7748] |
 
 `X25519` makes key pairs of 32-byte keys, the public key of a private key,
 and the shared secret of a private key and the other side's public key. It
@@ -555,6 +538,56 @@ void main() {
 }
 ```
 
+### Wrapping keys (AES-KW)
+
+A master key, the key-encryption key, protects the keys stored beside
+the data they encrypt. `kw()` wraps a key of a multiple of 8 bytes, at
+least 16, into 8 bytes more; `kwp()` wraps any length from 1 byte. Both
+take no nonce and refuse a changed byte or a wrong key on unwrap. The
+same key always wraps to the same bytes, which is safe for random keys
+but shows a repeat of anything else.
+
+<!-- file: example/aes_kw_example.dart -->
+
+```dart
+import 'package:cipherlib/cipherlib.dart';
+import 'package:cipherlib/random.dart';
+
+void main() {
+  // A long-lived master key, the key-encryption key, protects many data
+  // keys: each record is sealed under its own random data key
+  final master = AES(randomBytes(32));
+  final dataKey = randomBytes(32);
+  final record = AES(dataKey).gcm().sealString('a record');
+
+  // Store the data key wrapped beside the record: 8 bytes longer, and
+  // nothing to keep besides it, as there is no nonce
+  final kw = master.kw();
+  final stored = kw.wrap(dataKey);
+  print('${kw.name}: ${dataKey.length} -> ${stored.length} bytes');
+
+  // Unwrap it to open the record; never print or log a key
+  print('opened: ${AES(kw.unwrap(stored)).gcm().openString(record)}');
+
+  // A changed byte, or another master key, is refused
+  stored[0] ^= 1;
+  try {
+    kw.unwrap(stored);
+  } on AuthenticationException {
+    print('changed: refused');
+  }
+
+  // KWP takes any length, such as a 20-byte secret, and gives it back exact
+  final kwp = master.kwp();
+  final secret = randomBytes(20);
+  final padded = kwp.wrap(secret);
+  print('${kwp.name}: ${secret.length} -> ${padded.length} bytes');
+  print('same length back: ${kwp.unwrap(padded).length}');
+
+  master.dispose();
+}
+```
+
 ### Post-quantum key exchange (ML-KEM)
 
 Two parties agree on a shared secret that stays safe even against an attacker
@@ -636,7 +669,8 @@ void main() {
   final box = AES(bob.sharedSecret.bytes).gcm().sealString('hello Alice');
   print('opened: ${AES(shared.bytes).gcm().openString(box)}');
 }
-```n
+```
+
 Each `decaps` derives the ML-KEM-768 and X25519 keys from the seed again,
 and zeroes them when done. Like ML-KEM, X-Wing rejects a tampered cipher
 text implicitly: the two sides get different secrets, and nothing throws.
@@ -1246,6 +1280,45 @@ computer.
 
 > **Warning:** "AES-256 / CFB / PointyCastle" varied by ±10% between batches in "1 MiB message": the machine was busy. Close other programs and run again.
 
+### Key Wrap
+
+<table>
+<thead>
+  <tr>
+    <th>Algorithm</th>
+    <th>Library</th>
+    <th>Wrap</th>
+    <th>Unwrap</th>
+  </tr>
+</thead>
+<tbody>
+  <tr>
+    <td>AES-128 / KW</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>484 kops/s</b> ±0.5% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>445 kops/s</b> ±1.2% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>AES-128 / KWP</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>481 kops/s</b> ±0.9% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>449 kops/s</b> ±1.6% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>AES-256 / KW</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>355 kops/s</b> ±0.6% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>327 kops/s</b> ±2.4% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>AES-256 / KWP</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>353 kops/s</b> ±0.3% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>321 kops/s</b> ±0.9% &#127775;</small></td>
+  </tr>
+</tbody>
+</table>
+
 ### Blowfish & Twofish
 
 <table>
@@ -1550,12 +1623,45 @@ computer.
     <td><code>██░░░░░░░░░░░░░░</code> <br> <small>1.12 kops/s ±0.7% &#128315;10.39x</small></td>
     <td><code>██░░░░░░░░░░░░░░</code> <br> <small>952 ops/s ±1% &#128315;9.65x</small></td>
   </tr>
+  <tr>
+    <td>X-Wing</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>13.4 kops/s</b> ±0.6% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>6.73 kops/s</b> ±2.1% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>4.67 kops/s</b> ±1.3% &#127775;</small></td>
+  </tr>
 </tbody>
 </table>
 
 > **Geomean vs baseline:** pqcrypto 9.74x slower (9 cells)
 
-> Measured on 16 logical processors; windows "Windows 10 Pro for Workstations" 10.0 (Build 19045); Dart 3.14.3 (stable) (Tue Dec 8 00:01:08 2026 -0800) on "windows_x64", AOT; peak memory 83.3 MiB
+### Key Agreement
+
+<table>
+<thead>
+  <tr>
+    <th>Algorithm</th>
+    <th>Library</th>
+    <th>Key Generation</th>
+    <th>Shared Secret</th>
+  </tr>
+</thead>
+<tbody>
+  <tr>
+    <td rowspan="2">X25519</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>40.7 kops/s</b> ±0.2% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>15.2 kops/s</b> ±0.2% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>cryptography</td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>2.15 kops/s ±2.2% &#128315;18.89x</small></td>
+    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>2.17 kops/s ±0.2% &#128315;7.01x</small></td>
+  </tr>
+</tbody>
+</table>
+
+> Measured on 16 logical processors; windows "Windows 10 Pro for Workstations" 10.0 (Build 19045); Dart 3.14.3 (stable) (Tue Dec 8 00:01:08 2026 -0800) on "windows_x64", AOT; peak memory 62 MiB
 <!-- end BENCHMARK.md -->
 
 ## 📄 License
@@ -1563,3 +1669,40 @@ computer.
 BSD 3-Clause License. See the [LICENSE](LICENSE) file for details. Issues and
 contributions are welcome at
 [github.com/bitanon/cipherlib](https://github.com/bitanon/cipherlib).
+
+[showcase-example]: https://github.com/bitanon/cipherlib/blob/main/example/showcase_example.dart
+[guide-index]: https://github.com/bitanon/cipherlib/blob/main/guides/README.md
+[getting-started]: https://github.com/bitanon/cipherlib/blob/main/guides/getting-started.md
+[choosing-a-cipher]: https://github.com/bitanon/cipherlib/blob/main/guides/choosing-a-cipher.md
+[authenticated-encryption]: https://github.com/bitanon/cipherlib/blob/main/guides/authenticated-encryption.md
+[large-data]: https://github.com/bitanon/cipherlib/blob/main/guides/large-data.md
+[block-cipher-modes]: https://github.com/bitanon/cipherlib/blob/main/guides/block-cipher-modes.md
+[stream-ciphers]: https://github.com/bitanon/cipherlib/blob/main/guides/stream-ciphers.md
+[key-encapsulation]: https://github.com/bitanon/cipherlib/blob/main/guides/key-encapsulation.md
+[migrating]: https://github.com/bitanon/cipherlib/blob/main/guides/migrating-to-0.10.md
+[nonces-and-limits]: https://github.com/bitanon/cipherlib/blob/main/guides/nonces-and-limits.md
+[secrets-and-memory]: https://github.com/bitanon/cipherlib/blob/main/guides/secrets-and-memory.md
+[stream-format]: https://github.com/bitanon/cipherlib/blob/main/guides/stream-format.md
+[performance-and-platforms]: https://github.com/bitanon/cipherlib/blob/main/guides/performance-and-platforms.md
+[architecture]: https://github.com/bitanon/cipherlib/blob/main/guides/architecture.md
+[contributing]: https://github.com/bitanon/cipherlib/blob/main/guides/contributing.md
+[testing]: https://github.com/bitanon/cipherlib/blob/main/guides/testing.md
+[benchmarking]: https://github.com/bitanon/cipherlib/blob/main/guides/benchmarking.md
+[vocabulary]: https://github.com/bitanon/cipherlib/blob/main/guides/vocabulary.md
+[fips197]: https://doi.org/10.6028/NIST.FIPS.197-upd1
+[blowfish]: https://www.schneier.com/academic/blowfish/
+[twofish]: https://www.schneier.com/academic/twofish/
+[xor-wiki]: https://en.wikipedia.org/wiki/XOR_cipher
+[rfc8439]: https://www.rfc-editor.org/rfc/rfc8439.html
+[sodium-xchacha]: https://doc.libsodium.org/advanced/stream_ciphers/xchacha20
+[snuffle]: https://cr.yp.to/snuffle/spec.pdf
+[sodium-xsalsa]: https://doc.libsodium.org/advanced/stream_ciphers/xsalsa20
+[sodium-xchacha-aead]: https://doc.libsodium.org/secret-key_cryptography/aead/chacha20-poly1305/xchacha20-poly1305_construction
+[sodium-secretbox]: https://doc.libsodium.org/secret-key_cryptography/secretbox
+[rfc8452]: https://www.rfc-editor.org/rfc/rfc8452.html
+[rfc3394]: https://www.rfc-editor.org/rfc/rfc3394
+[rfc5649]: https://www.rfc-editor.org/rfc/rfc5649
+[fips203]: https://doi.org/10.6028/NIST.FIPS.203
+[xwing-draft]: https://datatracker.ietf.org/doc/html/draft-connolly-cfrg-xwing-kem-11
+[rfc7748]: https://www.rfc-editor.org/rfc/rfc7748
+[ieee1619]: https://standards.ieee.org/ieee/1619/11552/

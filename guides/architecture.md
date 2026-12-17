@@ -64,7 +64,7 @@ change its generator, run it, and paste what it prints.
 
 ## From a call to an engine
 
-Every cipher has one of three shapes:
+Every cipher has one of four shapes:
 
 - **Stream cipher:** `XOR`, `ChaCha20`, `XChaCha20`, `Salsa20`, `XSalsa20`.
   A keyed object with `encrypt`, `decrypt`, `encryptor()` and `decryptor()`.
@@ -73,6 +73,11 @@ Every cipher has one of three shapes:
 - **AEAD:** `ChaCha20Poly1305`, `XChaCha20Poly1305`, `XSalsa20Poly1305`,
   `AESGCM`, `AESCCM` and `AESGCMSIV`. Each implements `AEAD` and hands every
   call to a private subclass of `AEADCore`.
+- **Key wrap:** `AESKW` and `AESKWP`, the parts `aes_modes/kw.dart` and
+  `aes_modes/kwp.dart`, with `wrap` and `unwrap` and no converter: each
+  call reads the key data six times, so it has no stream. `AESKWP` runs
+  the steps of `AESKW` on its padded input, or one AES block when that
+  input is 8 bytes.
 
 `ChaCha20(key)` checks the key and reads it into a `Uint32List`, which is
 all the object holds. `encrypt(message, nonce: nonce)` then builds the input

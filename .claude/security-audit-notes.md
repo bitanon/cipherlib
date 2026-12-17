@@ -35,6 +35,10 @@ unzeroed rates Medium. Scope: SECURITY.md.
   (`x25519/arith_64bit.dart`, `x25519/arith_32bit.dart`).
 - X-Wing: the seed expansion and its wipes, the order of the combiner's
   inputs, and the ML-KEM-768 modulus check in `encaps`.
+- AES key wrap (`aes_modes/kw.dart`, `kwp.dart`): `unwrap`'s one
+  accumulator over the check value, KWP's length and its zero pad, with no
+  early exit; the wipes of the block and of a failed unwrap; the 64-bit
+  counter.
 - `lib/src/core/` and `lib/src/utils/`, which every cipher shares.
 
 ## Accepted risks
@@ -70,6 +74,9 @@ The guides state each one (`guides/nonces-and-limits.md`,
   point of small order there, as the draft says: its all-zero X25519 secret
   is hashed with the ML-KEM-768 one, so `decaps` never throws for a cipher
   text of the right length. `X25519.sharedSecret` itself still refuses it.
+- **Deterministic key wrap.** `AESKW` and `AESKWP` take no nonce, as SP
+  800-38F defines them, so the same key data under one KEK wraps to the
+  same bytes. The guides say to wrap only keys and other random secrets.
 
 ## Traps
 
@@ -92,6 +99,10 @@ The guides state each one (`guides/nonces-and-limits.md`,
   needs it too, and a test in `test/regression/web_length_test.dart`. An
   input of a fixed length, which `validateLength` checks before any read,
   as ML-KEM's, X25519's and X-Wing's are, needs neither.
+- KW's step counter goes into its check value as 64 bits. The high word is
+  non-zero only past about 5.3 GiB of key data, which no test reaches, and
+  `checkWebLength` keeps it zero on the web; dropping it survives every
+  test, so check it by reading.
 - A keystream, counter or tag finding needs a known answer from a
   reference (`.claude/testing-notes.md`).
 - A hash, MAC, KDF or random flaw belongs to hashlib, a codec flaw to

@@ -13,7 +13,7 @@ with the migration guide.
 | Get started | [Choosing a cipher](choosing-a-cipher.md)                 | Which class fits new data, data for other software, repeated nonces or a key swap.   |
 | Get started | [Authenticated encryption](authenticated-encryption.md)  | Every AEAD: seal and open, additional data, explicit nonces and detached tags.       |
 | How-to      | [Large data and files](large-data.md)                     | Encrypt files and streams chunk by chunk, and single-tag streams for other software. |
-| How-to      | [Block cipher modes](block-cipher-modes.md)               | AES, Blowfish and Twofish modes, IVs, padding, and what these modes do not protect.  |
+| How-to      | [Block cipher modes](block-cipher-modes.md)               | AES, Blowfish and Twofish modes, IVs, padding, what they leave open, and key wrap.   |
 | How-to      | [Stream ciphers](stream-ciphers.md)                       | ChaCha20, XChaCha20, Salsa20 and XSalsa20: nonces, counters and the nonce helpers.   |
 | How-to      | [Key encapsulation](key-encapsulation.md)                 | ML-KEM and X-Wing encapsulation, X25519 key agreement, and a shared key for an AEAD. |
 | How-to      | [Migrating to 0.10](migrating-to-0.10.md)                 | The new shape, every renamed and removed call, and which 0.9 data decrypts.          |

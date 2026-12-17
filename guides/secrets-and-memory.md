@@ -47,6 +47,7 @@ worked in:
 - the Poly1305 one-time keys, and the state of the MAC, GHASH and POLYVAL;
 - the keys that XChaCha20, XSalsa20 and AES-GCM-SIV derive for each nonce;
 - the key of each `sealer` and `opener` stream;
+- the AES block in which AES key wrap's `unwrap` decrypts the key data;
 - ML-KEM's seeds, messages, keys and secret polynomials, and its copy of the
   decapsulation key;
 - X25519's copy of the private key, and the field elements of its ladder
@@ -58,7 +59,8 @@ When a tag does not match, no byte of the message comes out. AES-GCM and
 the Poly1305 AEADs check the tag before they decrypt. AES-CCM and
 AES-GCM-SIV make the tag from the message, so they decrypt first, and zero
 the output when the tag does not match. An `opener` zeroes the chunk that
-failed.
+failed. AES key wrap's `unwrap` also decrypts first, and zeroes the key data
+when its check fails.
 
 A stream zeroes its state when its message ends, and only then. Through
 `stream.transform(converter)`, the message ends when the source ends, when
@@ -119,6 +121,8 @@ gcm.seal(message); // throws
 
 The key, the nonces, the messages and the outputs in your lists are yours
 to zero, with `fillRange(0, list.length, 0)`, when you are done with them.
+The key data that `unwrap` returns is a view of the list it decrypted in,
+past the 8 bytes it checked, so cipherlib keeps no other copy of it.
 
 `MLKEM`, `XWing` and `X25519` hold no key, so they have no `dispose()`.
 Their `keygen` gives you the decapsulation key or the private key as a

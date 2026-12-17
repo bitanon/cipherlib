@@ -45,6 +45,7 @@ then Go's `x/crypto` vectors.
 | AES GCM-SIV                 | RFC 8452, and Project Wycheproof                    |
 | AES XTS                     | IEEE 1619, and the NIST CAVP vectors                |
 | AES IGE                     | OpenSSL's `igetest.c`                               |
+| AES KW, KWP                 | RFC 3394 and RFC 5649, and Project Wycheproof       |
 | Blowfish, Twofish           | the vector files on Bruce Schneier's site           |
 | ChaCha20, ChaCha20-Poly1305 | RFC 8439, an IETF draft of extra vectors, libsodium |
 | XChaCha20, its AEAD         | the IETF XChaCha draft, and Go's `x/crypto` vectors |
@@ -105,8 +106,9 @@ implementations over random inputs of many lengths:
 - `pqcrypto_test.dart`: ML-KEM.
 - `cryptography_test.dart`: X25519.
 
-No Dart package has X-Wing, so the vectors of its two drafts are its
-references.
+No Dart package has X-Wing or AES key wrap, so their vectors are their
+references: those of X-Wing's two drafts, and for key wrap the RFC examples
+and every Wycheproof case, the invalid ones included.
 
 A reference that disagrees with the spec loses. A mismatch is a finding,
 not a test to adjust: shipped output does not change without the
