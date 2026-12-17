@@ -156,8 +156,8 @@ and `opener`.
 
 These two need a cipher whose tag follows the ciphertext and whose MAC
 reads the ciphertext. CCM needs the length of the message before its MAC
-can start, AES-GCM-SIV makes its tag from the whole message before it
-encrypts any of it, and `XSalsa20Poly1305` puts its tag first:
+can start, AES-GCM-SIV and AES-SIV make their tag from the whole message
+before they encrypt any of it, and `XSalsa20Poly1305` puts its tag first:
 
 | Cipher                      | `sealer`, `opener` | `encryptor`, `unverifiedDecryptor` |
 | --------------------------- | ------------------ | ---------------------------------- |
@@ -168,6 +168,7 @@ encrypts any of it, and `XSalsa20Poly1305` puts its tag first:
 | `AESGCM`                    | yes                | yes                                |
 | `AESCCM`                    | yes                | no                                 |
 | `AESGCMSIV`                 | yes                | no                                 |
+| `AESSIV`                    | yes                | no                                 |
 
 ## Next
 

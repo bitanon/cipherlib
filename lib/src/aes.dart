@@ -33,6 +33,7 @@ part 'algorithms/aes_modes/kw.dart';
 part 'algorithms/aes_modes/kwp.dart';
 part 'algorithms/aes_modes/ofb.dart';
 part 'algorithms/aes_modes/pcbc.dart';
+part 'algorithms/aes_modes/siv.dart';
 part 'algorithms/aes_modes/xts.dart';
 
 /// AES (Advanced Encryption Standard) is a symmetric encryption algorithm used
@@ -55,7 +56,8 @@ part 'algorithms/aes_modes/xts.dart';
 /// ```
 ///
 /// [gcm], [ccm] and [gcmSiv] are authenticated: a changed ciphertext fails
-/// to decrypt. [kw] and [kwp] wrap keys with a check that a change fails,
+/// to decrypt. So is [siv], made from a key twice as long instead of from
+/// this object. [kw] and [kwp] wrap keys with a check that a change fails,
 /// and [cmac] makes a tag for a message it does not encrypt. The other
 /// modes have no tag, so a change to the ciphertext goes unnoticed: use
 /// them for a format that names one.
@@ -71,31 +73,6 @@ part 'algorithms/aes_modes/xts.dart';
 ///
 /// {@category Block ciphers}
 final class AES {
-  const AES._(this._state, this._enc, this._dec, this._ghash, this._subkeys);
-
-  /// Byte [_disposed], which [dispose] sets to 1; byte [_ready], set to 1
-  /// once [_dec] holds the round keys for decryption; byte [_hashed], set
-  /// to 1 once [_ghash] holds the GHASH table; byte [_keyed], set to 1 once
-  /// [_subkeys] holds the subkeys of CMAC.
-  final Uint8List _state;
-
-  /// The round keys for encryption.
-  final Uint32List _enc;
-
-  /// The round keys for decryption, all zero until the first decryption.
-  final Uint32List _dec;
-
-  /// The GHASH table of GCM, all zero until the first [gcm].
-  final Uint32List _ghash;
-
-  /// The subkeys of CMAC, all zero until the first [cmac].
-  final Uint32List _subkeys;
-
-  static const int _disposed = 0;
-  static const int _ready = 1;
-  static const int _hashed = 2;
-  static const int _keyed = 3;
-
   /// Creates an AES cipher with the [key] of 16, 24 or 32 bytes (128, 192
   /// or 256 bits), each element taken as its low 8 bits. The round keys are
   /// computed from it here.
@@ -121,6 +98,38 @@ final class AES {
       Uint32List(8),
     );
   }
+
+  /// Private constant constructor for the class
+  const AES._(
+    this._state,
+    this._enc,
+    this._dec,
+    this._ghash,
+    this._subkeys,
+  );
+
+  static const int _disposed = 0;
+  static const int _ready = 1;
+  static const int _hashed = 2;
+  static const int _keyed = 3;
+
+  /// Byte [_disposed], which [dispose] sets to 1; byte [_ready], set to 1
+  /// once [_dec] holds the round keys for decryption; byte [_hashed], set
+  /// to 1 once [_ghash] holds the GHASH table; byte [_keyed], set to 1 once
+  /// [_subkeys] holds the subkeys of CMAC.
+  final Uint8List _state;
+
+  /// The round keys for encryption.
+  final Uint32List _enc;
+
+  /// The round keys for decryption, all zero until the first decryption.
+  final Uint32List _dec;
+
+  /// The GHASH table of GCM, all zero until the first [gcm].
+  final Uint32List _ghash;
+
+  /// The subkeys of CMAC, all zero until the first [cmac].
+  final Uint32List _subkeys;
 
   /// Throws a [StateError] after [dispose].
   @pragma('vm:prefer-inline')
@@ -588,6 +597,41 @@ final class AES {
       _state[_keyed] = 1;
     }
     return AESCMAC._(this, _subkeys, tagSize);
+  }
+
+  /// AES-SIV is an authenticated mode that resists the reuse of a nonce,
+  /// and can do without one: a repeated nonce shows only whether the two
+  /// messages under it, with their additional data, are the same. With a
+  /// [nonceSize] of 0 it is deterministic, and each call takes an empty
+  /// nonce. The tag, 16 bytes, comes before the ciphertext.
+  ///
+  /// The [key] of 32, 48 or 64 bytes holds two AES keys of the same size:
+  /// the first half makes the tag with CMAC, and the second half encrypts
+  /// in counter mode.
+  ///
+  /// [AESSIV.seal] and [AESSIV.open] pick a random nonce, and take a
+  /// [nonceSize] of 12 bytes or more.
+  ///
+  /// This implementation follows the specification from [RFC 5297 -
+  /// Synthetic Initialization Vector (SIV) Authenticated Encryption Using
+  /// the Advanced Encryption Standard (AES)][spec].
+  ///
+  /// Throws [ArgumentError] if the [key] is not 32, 48 or 64 bytes long,
+  /// and [RangeError] if [nonceSize] is negative.
+  ///
+  /// [spec]: https://www.rfc-editor.org/rfc/rfc5297
+  static AESSIV siv(List<int> key, {int nonceSize = 16}) {
+    final n = key.length;
+    if (n != 32 && n != 48 && n != 64) {
+      lengthError('key', n, const {32, 48, 64});
+    }
+    if (nonceSize < 0) {
+      throw RangeError.range(nonceSize, 0, null, 'nonceSize');
+    }
+    final mid = n >>> 1;
+    return AESSIV._(
+      _SIVBox(AES._from(key, 0, mid), AES._from(key, mid, mid), nonceSize),
+    );
   }
 
   /// The XTS or XEX (XOR-Encrypt-XOR) Tweakable Block Cipher with Ciphertext

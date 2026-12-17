@@ -17,8 +17,9 @@ unzeroed rates Medium. Scope: SECURITY.md.
 
 ## Surfaces
 
-- Every AEAD: the Poly1305 AEADs, AES-GCM, AES-CCM and AES-GCM-SIV, with
-  `seal`/`open`, detached tags, `encryptor` and `unverifiedDecryptor`.
+- Every AEAD: the Poly1305 AEADs, AES-GCM, AES-CCM, AES-GCM-SIV and
+  AES-SIV, with `seal`/`open`, detached tags, `encryptor` and
+  `unverifiedDecryptor`.
 - The chunked stream format v1 (`sealer`, `opener`,
   `core/aead_stream.dart`): chunk boundaries, the last-chunk flag, an early
   end.
@@ -44,6 +45,14 @@ unzeroed rates Medium. Scope: SECURITY.md.
   the sink holding back the last 1 to 16 bytes; the wipes of the state and
   of the bytes held back; the subkeys that `AES.dispose` zeroes. `verify`
   is hashlib's constant-time compare.
+- AES-SIV (`aes_modes/siv.dart`): S2V's components in order (the
+  additional data always, empty or not, then the nonce when `nonceSize` is
+  above 0, then the message); the last block's xorend in place, undone
+  after; bits 31 and 63 of the counter cleared, and the 32-bit add that
+  `maxLength` (2^35 bytes) keeps from carrying; decryption before the tag
+  check, with the output zeroed on a mismatch; the wipes of `begin`'s
+  block, of each message's state, of the stream key halves, and of the
+  first S2V step that `dispose` zeroes with both halves' `AES` objects.
 - `lib/src/core/` and `lib/src/utils/`, which every cipher shares.
 
 ## Accepted risks
@@ -86,6 +95,11 @@ The guides state each one (`guides/nonces-and-limits.md`,
   tag, and a message sent again with its tag passes again; the guides say
   to put a counter or a time in it. A `tagSize` of 4 passes a guess once in
   2^32 tries; the dartdoc says to keep 16 unless a protocol fixes less.
+- **AES-SIV shows equal messages.** Under a repeated nonce, and always
+  with `nonceSize: 0`, equal messages with equal additional data give equal
+  output, as RFC 5297 defines it; the guides say the deterministic form
+  shows which values are equal. Its 2^35-byte limit is below RFC 5297's
+  P_MAX of 2^132, from the 32-bit counter add its section 5 allows.
 
 ## Traps
 

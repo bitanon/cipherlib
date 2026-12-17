@@ -20,6 +20,7 @@ Future<void> scenarios() async {
   await _authenticatedUpload();
   _diskSectors();
   _requestBoundToId();
+  _searchableColumn();
   _sensorFrames();
   _legacyBlowfish();
 }
@@ -270,6 +271,36 @@ void _requestBoundToId() {
     'fails under another ID',
     () => gcm.open(body, aad: toUtf8(uuid.v4())),
   );
+}
+
+/// A searchable encrypted column: AES-SIV with no nonce gives the same
+/// ciphertext for the same email, so the database finds a row by the
+/// ciphertext of the email it looks for. The column name is the additional
+/// data, so a value copied to another column fails to open. Equal
+/// ciphertexts show equal emails, and nothing more.
+void _searchableColumn() {
+  section('Scenario: searchable encrypted column (AES-SIV, no nonce)');
+  final siv = AES.siv(randomBytes(64), nonceSize: 0);
+  final column = toUtf8('users.email');
+  String seal(String email) =>
+      toBase64(siv.encrypt(toUtf8(email), nonce: const [], aad: column));
+  final rows = {
+    seal('ada@example.com'): 1,
+    seal('alan@example.com'): 2,
+  };
+  check('row found by its email', rows[seal('alan@example.com')], 2);
+  check('no row for another email', rows[seal('grace@example.com')], null);
+  final stored = fromBase64(rows.keys.first);
+  check(
+    'stored email opens',
+    fromUtf8(siv.decrypt(stored, nonce: const [], aad: column)),
+    'ada@example.com',
+  );
+  checkThrows<AuthenticationException>(
+    'fails under another column',
+    () => siv.decrypt(stored, nonce: const [], aad: toUtf8('users.name')),
+  );
+  siv.dispose();
 }
 
 /// Short radio frames from a sensor, as LoRaWAN sends them: a header, a

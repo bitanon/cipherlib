@@ -2,10 +2,10 @@
 
 Every cipher in cipherlib but ECB, XTS, key wrap and `XOR` takes a nonce or
 an IV with each message, and under one key it must never take the same one
-twice.
+twice. AES-SIV takes one too, unless you make it without.
 This guide shows what a repeated nonce gives away, how many random nonces a
-key can take, when AES-GCM-SIV helps, and every limit on the length of a
-message, with the error each one throws.
+key can take, when AES-GCM-SIV and AES-SIV help, and every limit on the
+length of a message, with the error each one throws.
 
 ## One nonce, one message
 
@@ -32,7 +32,7 @@ What a repeat gives away depends on the cipher:
 | -------------------------------------------------------- | -------------------------------------------------------------------------------- |
 | AES-GCM                                                  | both messages, and anyone can forge tags under the key                           |
 | ChaCha20-Poly1305, XChaCha20-Poly1305, XSalsa20-Poly1305 | both messages, and anyone can forge tags under that nonce                        |
-| AES-GCM-SIV                                              | only whether the two messages, with their additional data, are the same          |
+| AES-GCM-SIV, AES-SIV                                     | only whether the two messages, with their additional data, are the same          |
 | AES-CCM, CTR, OFB, and the raw ChaCha and Salsa ciphers  | both messages                                                                    |
 | CFB                                                      | where the messages start the same, and the XOR of the first segment that differs |
 | CBC, PCBC, IGE                                           | where the messages start the same, in whole blocks                               |
@@ -42,7 +42,8 @@ the same tweak, always gives the same ciphertext. AES key wrap takes none
 either, so the same key data under the same KEK always wraps to the same
 bytes; that is why it wraps only keys and other random secrets. AES-CMAC,
 which only makes a tag, takes none: the same message under the same key
-always gives the same tag.
+always gives the same tag. Nor does AES-SIV made with `nonceSize: 0`: the
+same message and additional data always give the same output.
 
 A counter that never goes back makes a good nonce for the authenticated
 ciphers, for CTR and OFB, and for the stream ciphers. CBC, PCBC, IGE and CFB
@@ -67,6 +68,7 @@ Random nonces can collide, and short ones sooner:
 | 24 bytes | XChaCha20-Poly1305, XSalsa20-Poly1305 | about 2^80 messages, more than any program sends      |
 | 12 bytes | AES-GCM, AES-CCM, ChaCha20-Poly1305   | about 2^32 messages, after which two may repeat       |
 | 12 bytes | AES-GCM-SIV                           | 2^32 messages of up to 8 GiB, or 2^48 of up to 32 MiB |
+| 16 bytes | AES-SIV                               | 2^48 messages, the most RFC 5297 advises under a key  |
 
 Before a key with 12-byte nonces seals that many messages, change the key,
 or seal with `XChaCha20Poly1305` from the start.
@@ -113,6 +115,32 @@ comes before any ciphertext, it has no `encryptor`; use `sealer` and
 `opener` for large data. It takes a key of 16 or 32 bytes: `gcmSiv()` on a
 24-byte key throws an `UnsupportedError`.
 
+## When to use AES-SIV
+
+`AES.siv(key)` resists a repeated nonce as AES-GCM-SIV does: its tag, made
+from the whole message, starts the counter that encrypts it. It takes a key
+of 32, 48 or 64 bytes, two AES keys, and derives no keys per nonce. Its
+default nonce is 16 bytes, so random ones do not collide in practice; RFC
+5297 advises at most 2^48 messages under one key.
+
+With `nonceSize: 0` it takes no nonce, and the same message with the same
+additional data always encrypts the same. That is the point where a value
+must be found by its ciphertext, such as an email address in a database
+column, and the cost everywhere else: anyone who sees the ciphertexts sees
+which values are equal. Use the additional data to keep columns apart:
+
+```dart
+final lookup = AES.siv(key, nonceSize: 0);
+final column = toUtf8('users.email');
+final a = lookup.encrypt(toUtf8('ada@example.com'), nonce: [], aad: column);
+final b = lookup.encrypt(toUtf8('ada@example.com'), nonce: [], aad: column);
+toHex(a) == toHex(b); // true
+```
+
+`seal` and `open` need a nonce of 12 bytes or more, so with a shorter one,
+or none, they throw an `UnsupportedError`. `sealer` and `opener` work with
+any, as each stream gets a random salt.
+
 ## Length limits
 
 Most limits sit where a counter would run out and its keystream repeat.
@@ -129,6 +157,7 @@ AES(key).ccm().encrypt(Uint8List(1 << 24), nonce: nonce);
 | ---------------------------------------------------------------- | ------------------------------------------- | ----------------------- |
 | `gcm()`                                                          | 2^36 - 32 bytes (68719476704)               | no limit                |
 | `gcmSiv()`                                                       | 2^36 bytes (68719476736)                    | 2^36 bytes              |
+| `AES.siv(key)`                                                   | 2^35 bytes (34359738368)                    | no limit                |
 | `ccm()`                                                          | 2^(8 * (15 - nonceSize)) - 1 bytes          | 2^32 - 1 bytes          |
 | `ChaCha20Poly1305`, `XChaCha20Poly1305`                          | 2^38 - 64 bytes (274877906880)              | no limit                |
 | `ChaCha20Poly1305.original`                                      | no limit                                    | no limit                |
@@ -145,6 +174,9 @@ AES(key).ccm().encrypt(Uint8List(1 << 24), nonce: nonce);
 - A CCM nonce of 13 bytes allows 65535 bytes, 12 bytes (the default)
   16777215, 11 bytes 2^32 - 1, 10 bytes 2^40 - 1 and 9 bytes 2^48 - 1. With
   7 or 8 bytes the limit is past any list.
+- AES-SIV adds to the low 32 bits of its counter, as RFC 5297, section
+  5, allows, and stops at 2^35 bytes, before those bits could carry. Its
+  full 128-bit counter would allow 2^132 bytes, more than any list holds.
 - A CTR block is 16 bytes for AES and Twofish and 8 for Blowfish.
   `counterBits` is 64 by default; out of range, it throws a `RangeError`
   when you make the mode, such as

@@ -28,14 +28,15 @@ the algorithm, the key and the additional data.
 
 ## Algorithms
 
-| Name                 | Made by                  | Key bytes    | Nonce bytes | Each chunk is sealed by                                                |
-| -------------------- | ------------------------ | ------------ | ----------- | ---------------------------------------------------------------------- |
-| `AES-GCM`            | `AES(key).gcm()`         | 16, 24 or 32 | 12          | AES-GCM (NIST SP 800-38D): ciphertext, then tag                        |
-| `AES-CCM`            | `AES(key).ccm()`         | 16, 24 or 32 | 12          | AES-CCM (RFC 3610): ciphertext, then tag                               |
-| `AES-GCM-SIV`        | `AES(key).gcmSiv()`      | 16 or 32     | 12          | AES-GCM-SIV (RFC 8452): ciphertext, then tag                           |
-| `ChaCha20-Poly1305`  | `ChaCha20Poly1305(key)`  | 32           | 12          | ChaCha20-Poly1305 (RFC 8439): ciphertext, then tag                     |
-| `XChaCha20-Poly1305` | `XChaCha20Poly1305(key)` | 32           | 24          | libsodium's `crypto_aead_xchacha20poly1305_ietf`: ciphertext, then tag |
-| `XSalsa20-Poly1305`  | `XSalsa20Poly1305(key)`  | 32           | 24          | NaCl's `crypto_secretbox`: tag, then ciphertext                        |
+| Name                 | Made by                  | Key bytes    | Nonce bytes | Each chunk is sealed by                                                       |
+| -------------------- | ------------------------ | ------------ | ----------- | ----------------------------------------------------------------------------- |
+| `AES-GCM`            | `AES(key).gcm()`         | 16, 24 or 32 | 12          | AES-GCM (NIST SP 800-38D): ciphertext, then tag                               |
+| `AES-CCM`            | `AES(key).ccm()`         | 16, 24 or 32 | 12          | AES-CCM (RFC 3610): ciphertext, then tag                                      |
+| `AES-GCM-SIV`        | `AES(key).gcmSiv()`      | 16 or 32     | 12          | AES-GCM-SIV (RFC 8452): ciphertext, then tag                                  |
+| `AES-SIV`            | `AES.siv(key)`           | 32, 48 or 64 | 12          | AES-SIV (RFC 5297), the nonce after the additional data: tag, then ciphertext |
+| `ChaCha20-Poly1305`  | `ChaCha20Poly1305(key)`  | 32           | 12          | ChaCha20-Poly1305 (RFC 8439): ciphertext, then tag                            |
+| `XChaCha20-Poly1305` | `XChaCha20Poly1305(key)` | 32           | 24          | libsodium's `crypto_aead_xchacha20poly1305_ietf`: ciphertext, then tag        |
+| `XSalsa20-Poly1305`  | `XSalsa20Poly1305(key)`  | 32           | 24          | NaCl's `crypto_secretbox`: tag, then ciphertext                               |
 
 The tag is always 16 bytes, and the nonce the size above, whatever
 `nonceSize` and `tagSize` the object has. A GCM made with
@@ -86,7 +87,9 @@ A 24-byte nonce has 19 zeros before the same five bytes.
 
 A chunk is the one-shot encryption of its data by the algorithm, under the
 stream key, the chunk nonce and the additional data: the ciphertext, then
-the 16-byte tag, or for `XSalsa20-Poly1305` the tag, then the ciphertext.
+the 16-byte tag, or for `AES-SIV` and `XSalsa20-Poly1305` the tag, then the
+ciphertext. `AES-SIV` takes the additional data, then the chunk nonce, as
+its list of associated data.
 
 The additional data is the same bytes for every chunk, those given to
 `sealer(aad:)` and `opener(aad:)`. Empty additional data and none are the
@@ -149,7 +152,7 @@ byte, the chunk's 65,536 bytes.
 
 ## Test vectors
 
-Three streams of one chunk, each of the 5-byte message `hello`
+Four streams of one chunk, each of the 5-byte message `hello`
 (`68656c6c6f`) under the salt `a0a1a2a3a4a5a6a7a8a9aaabacadaeaf`. The stream
 is shown in its parts: the salt, then the chunk.
 
@@ -180,6 +183,15 @@ nonce       000000000000000000000000000000000000000000000001
 stream      a0a1a2a3a4a5a6a7a8a9aaabacadaeaf
             1e6f76fdb24303feefb6beca5ae84e7e    tag
             a00316e1e8                          ciphertext
+
+AES-SIV
+key         000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f
+aad         686561646572 ("header")
+stream key  f68cd1866c1a45be9bea2702e62ed039bd83046406bb6c1d1e5e9effec05e0f9
+nonce       000000000000000000000001
+stream      a0a1a2a3a4a5a6a7a8a9aaabacadaeaf
+            c3f66c38e581fd90fb338cfc7c90e9cf    tag
+            dd362e1efb                          ciphertext
 ```
 
 ## How this guide was checked
@@ -199,6 +211,13 @@ The format on this page was checked against cipherlib, not copied from it:
   cipherlib's `opener` opens them.
 - Each change in the table above was made to a stream, and cipherlib's
   `opener` refused it.
+- `AES-SIV`, added later, was checked the same way. A Python reader on
+  `cryptography`, written from this page, opened 144 of 144 streams that
+  cipherlib sealed with every key size and nonce sizes 0, 12 and 16, at
+  the lengths above, in one call and in uneven pieces. It refused each
+  with a bit flipped, and each of more than one chunk with its last chunk
+  dropped. Its writer
+  made the `AES-SIV` vector above, which cipherlib's `opener` opens.
 
 The repository's `test/aead_chunked_contract.dart` builds streams by hand
 from the one-shot `encrypt` in the same way, for every algorithm.

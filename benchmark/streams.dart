@@ -122,6 +122,10 @@ final chunked = <String, List<Benchmark> Function(int size)>{
     final key = Uint8List.fromList(List.filled(16, 0x9f));
     return chunkedRows(() => AES(key).gcmSiv(), size);
   },
+  "AES-128 / SIV": (size) {
+    final key = Uint8List.fromList(List.filled(32, 0x9f));
+    return chunkedRows(() => AES.siv(key), size);
+  },
   "ChaCha20 / Poly1305": (size) {
     final key = Uint8List.fromList(List.filled(32, 0x9f));
     return chunkedRows(() => ChaCha20Poly1305(key), size);

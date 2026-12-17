@@ -17,12 +17,14 @@ implements the `AEAD` interface, and a failed check throws
 | `AESGCM`            | `AES(key).gcm()`                 | 16, 24 or 32 | 12 (1 or more) | 16 (12 to 16)      |
 | `AESCCM`            | `AES(key).ccm()`                 | 16, 24 or 32 | 12 (7 to 13)   | 16 (4 to 16, even) |
 | `AESGCMSIV`         | `AES(key).gcmSiv()`              | 16 or 32     | 12             | 16                 |
+| `AESSIV`            | `AES.siv(key)`                   | 32, 48 or 64 | 16 (0 or more) | 16                 |
 
 `gcm()` and `ccm()` take any size in brackets as `nonceSize:` and
-`tagSize:`, such as `AES(key).ccm(nonceSize: 13, tagSize: 8)`, and use the
-number before the brackets when you pass none. Each object reports its
-sizes as `nonceSize` and `tagSize`, and its algorithm as `name`, such as
-`XChaCha20/Poly1305` or `AES/GCM/NoPadding`.
+`tagSize:`, such as `AES(key).ccm(nonceSize: 13, tagSize: 8)`, and
+`AES.siv()` as `nonceSize:`; each uses the number before the brackets when
+you pass none. Each object reports its sizes as `nonceSize` and `tagSize`,
+and its algorithm as `name`, such as `XChaCha20/Poly1305` or
+`AES/GCM/NoPadding`.
 
 - `XChaCha20Poly1305` is libsodium's `crypto_aead_xchacha20poly1305_ietf`
   and Go's `chacha20poly1305.NewX`. Its nonce is long enough to pick at
@@ -40,6 +42,15 @@ sizes as `nonceSize` and `tagSize`, and its algorithm as `name`, such as
   `crypto/cipher` and OpenSSL. `AESCCM` follows RFC 3610. `AESGCMSIV`
   follows RFC 8452: a repeated nonce reveals only whether the two messages
   under it, with their additional data, are the same.
+- `AESSIV` follows RFC 5297, as the AEAD of its section 6, and resists a
+  repeated nonce the same way. Its key is two AES keys of the same size,
+  the CMAC key first, and its 16-byte tag, the synthetic IV, comes in front
+  of the ciphertext. Its tag covers the additional data, then the nonce,
+  then the message. With `nonceSize: 0` it takes an empty nonce and is
+  deterministic: equal messages with equal additional data encrypt the
+  same. RFC 5297 allows a list of additional data; `AESSIV` takes one, so
+  a library that takes the list gives the same bytes for the list
+  `[aad, nonce]`, or `[aad]` without a nonce.
 
 [Choosing a cipher](choosing-a-cipher.md) says which to use.
 
@@ -145,6 +156,7 @@ Some ciphers limit the length of a message or of its additional data:
 | `ChaCha20Poly1305`, `XChaCha20Poly1305` | 2^38 - 64 bytes                    |                |
 | `AESGCM`                                | 2^36 - 32 bytes                    |                |
 | `AESGCMSIV`                             | 2^36 bytes                         | 2^36 bytes     |
+| `AESSIV`                                | 2^35 bytes                         |                |
 | `AESCCM`                                | 2^(8 * (15 - nonceSize)) - 1 bytes | 2^32 - 1 bytes |
 
 That is 16 MiB - 1 bytes for CCM with its default 12-byte nonce.
@@ -158,20 +170,21 @@ output: a CCM with a 13-byte nonce, given 65,536 bytes, throws
 For a file or a stream too large for memory, `sealer` and `opener` work in
 chunks of 64 KiB, each checked on its own. `ChaCha20Poly1305.original`
 throws an `UnsupportedError` from both, as its nonce does not fit their
-format. `AESGCM`, `ChaCha20Poly1305` (both forms) and `XChaCha20Poly1305`
+format. `AESSIV` takes them at any `nonceSize`, even 0, as the format
+picks its own key and nonces. `AESGCM`, `ChaCha20Poly1305` (both forms) and `XChaCha20Poly1305`
 also have `encryptor` and `unverifiedDecryptor`, which are not part of
 `AEAD`, for data with one tag that another program reads or wrote.
 [Large data and files](large-data.md) covers both.
 
 ## Errors
 
-| Error                     | Thrown for                                                    |
-| ------------------------- | ------------------------------------------------------------- |
-| `AuthenticationException` | a tag that does not match, or input too short to hold one     |
-| `ArgumentError`           | a size, a length or additional data that the cipher refuses   |
-| `RangeError`              | a `gcm()` size or a `ccm()` nonce size out of range           |
-| `UnsupportedError`        | a call that the cipher, its nonce or its key size cannot make |
-| `StateError`              | any call after `dispose()`, or an `encryptor` used twice      |
+| Error                     | Thrown for                                                           |
+| ------------------------- | -------------------------------------------------------------------- |
+| `AuthenticationException` | a tag that does not match, or input too short to hold one            |
+| `ArgumentError`           | a size, a length or additional data that the cipher refuses          |
+| `RangeError`              | a `gcm()` size, or a `ccm()` or `AES.siv()` nonce size, out of range |
+| `UnsupportedError`        | a call that the cipher, its nonce or its key size cannot make        |
+| `StateError`              | any call after `dispose()`, or an `encryptor` used twice             |
 
 A tag does not match when the ciphertext, the tag, the nonce or the
 additional data changed, or the key is not the one that sealed it, with one
@@ -202,7 +215,9 @@ Unsupported operation: AES-GCM-SIV takes a key of 16 or 32 bytes, not 24
 `XSalsa20Poly1305` zeroes the cipher's copy of the key. `AESGCM`, `AESCCM`
 and `AESGCMSIV` use the round keys of the `AES` object that made them, so
 `AES.dispose()` zeroes those and the GHASH table, and stops every mode made
-from it. Any later call throws:
+from it. `AESSIV` holds the round keys of its own two halves: its
+`dispose()` zeroes them, the CMAC subkeys and the first step of its tag.
+Any later call throws:
 
 ```text
 StateError: Bad state: The cipher is disposed

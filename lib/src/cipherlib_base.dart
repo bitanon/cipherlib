@@ -17,6 +17,7 @@ export 'aes.dart'
         AESKWP,
         AESOFB,
         AESPCBC,
+        AESSIV,
         AESXTS;
 export 'algorithms/padding.dart' show Padding;
 export 'blowfish.dart' show Blowfish, BlowfishCBC, BlowfishCTR, BlowfishECB;

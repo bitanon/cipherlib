@@ -16,6 +16,7 @@ import 'aes_ige.dart' as aes_ige;
 import 'aes_kw.dart' as aes_kw;
 import 'aes_ofb.dart' as aes_ofb;
 import 'aes_pcbc.dart' as aes_pcbc;
+import 'aes_siv.dart' as aes_siv;
 import 'aes_xts.dart' as aes_xts;
 import 'blowfish_ecb.dart' as blowfish_ecb;
 import 'blowfish_cbc.dart' as blowfish_cbc;
@@ -211,6 +212,12 @@ final aesModes = <String, List<Benchmark> Function(int size)>{
       ],
   "AES-256 / CMAC": (size) => [
         aes_cmac.CipherlibBenchmark(size, 32),
+      ],
+  "AES-128 / SIV": (size) => [
+        aes_siv.CipherlibBenchmark(size, 32),
+      ],
+  "AES-256 / SIV": (size) => [
+        aes_siv.CipherlibBenchmark(size, 64),
       ],
 };
 

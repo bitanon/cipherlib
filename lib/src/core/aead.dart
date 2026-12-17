@@ -148,7 +148,7 @@ abstract interface class AEAD {
   ///   algorithm with a 16-byte tag, as [encrypt] lays it out, under:
   ///   - the stream key: HKDF-SHA256 of the key, with the salt and the
   ///     info `cipherlib/stream/v1/` followed by the name of the algorithm,
-  ///     as long as the key: `AES-GCM`, `AES-CCM`, `AES-GCM-SIV`,
+  ///     as long as the key: `AES-GCM`, `AES-CCM`, `AES-GCM-SIV`, `AES-SIV`,
   ///     `ChaCha20-Poly1305`, `XChaCha20-Poly1305` or `XSalsa20-Poly1305`;
   ///   - a nonce of 12 bytes, or 24 for XChaCha20-Poly1305 and
   ///     XSalsa20-Poly1305: zeros, then the number of the chunk from 0 in 4

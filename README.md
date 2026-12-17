@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  AES(13 modes) &middot; Blowfish &middot; Twofish &middot; ChaCha20 &middot; XChaCha20 &middot; Salsa20 &middot; XSalsa20 &middot; Poly1305-AEAD &middot; AES-GCM &middot; AES-CCM &middot; AES-GCM-SIV &middot; AES-KW &middot; AES-CMAC &middot; ML-KEM (Kyber) &middot; X-Wing &middot; X25519 &middot; XOR
+  AES(14 modes) &middot; Blowfish &middot; Twofish &middot; ChaCha20 &middot; XChaCha20 &middot; Salsa20 &middot; XSalsa20 &middot; Poly1305-AEAD &middot; AES-GCM &middot; AES-CCM &middot; AES-GCM-SIV &middot; AES-SIV &middot; AES-KW &middot; AES-CMAC &middot; ML-KEM (Kyber) &middot; X-Wing &middot; X25519 &middot; XOR
 </p>
 
 <p align="center">
@@ -50,10 +50,10 @@ primitives it is built on, and that is its only runtime dependency.
 |     | Feature                            | What you get                                                                                                                                                                          |
 | :-: | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | ⚡  | **Fast**                           | Outperforms `PointyCastle` and `cryptography` in nearly every benchmark. See the [benchmark results](#-benchmarks) for comparisons by algorithm.                                      |
-| 🛡️  | **Authenticated encryption**       | AES-GCM, AES-CCM, AES-GCM-SIV, and the Poly1305 AEADs of ChaCha20, XChaCha20, and XSalsa20 reject tampered messages with constant-time checks.                                        |
+| 🛡️  | **Authenticated encryption**       | AES-GCM, AES-CCM, AES-GCM-SIV, AES-SIV, and the Poly1305 AEADs of ChaCha20, XChaCha20, and XSalsa20 reject tampered messages with constant-time checks.                               |
 | 🌍  | **Runs on every Dart platform**    | Pure Dart runs on the VM, on Flutter mobile and desktop, and on the web via dart2js or dart2wasm.                                                                                     |
 | ⚛️  | **Post-quantum key establishment** | Establish a shared secret with ML-KEM-512, ML-KEM-768, or ML-KEM-1024 (Kyber), the three parameter sets standardized in FIPS 203, or with X-Wing, which pairs ML-KEM-768 with X25519. |
-| 🧱  | **Broad AES coverage**             | Choose from thirteen AES modes, including GCM, CCM, and GCM-SIV for authenticated encryption, KW and KWP for wrapping keys, XTS for storage, and CBC and ECB, plus CMAC tags.         |
+| 🧱  | **Broad AES coverage**             | Choose from fourteen AES modes, including GCM, CCM, GCM-SIV, and SIV for authenticated encryption, KW and KWP for wrapping keys, XTS for storage, and CBC and ECB, plus CMAC tags.    |
 | 🌊  | **One-shot or streaming**          | Encrypt a buffer in one call or pipe a `Stream<List<int>>` through any cipher; `sealer` and `opener` check large data chunk by chunk.                                                 |
 
 ## 📦 Install
@@ -145,7 +145,7 @@ every symbol under the same topics.
 | Blowfish  |               | `Blowfish`               | [Blowfish-1993][blowfish] |
 | Twofish   |               | `Twofish`                |  [Twofish-1998][twofish]  |
 
-AES supports 13 modes:
+AES supports 14 modes:
 
 - `ECB` - Electronic Codebook
 - `CBC` - Cipher Block Chaining
@@ -153,6 +153,8 @@ AES supports 13 modes:
 - `GCM` - Galois/Counter Mode _(authenticated)_
 - `CCM` - Counter with CBC-MAC _(authenticated)_
 - `GCM-SIV` - Galois/Counter Mode with a synthetic IV _(authenticated)_
+- `SIV` - Synthetic Initialization Vector, also called SIV-AES, AES-SIV-CMAC
+  or deterministic AEAD, [RFC-5297][rfc5297] _(authenticated)_
 - `KW` - Key Wrap, [RFC-3394][rfc3394] _(authenticated)_
 - `KWP` - Key Wrap with Padding, [RFC-5649][rfc5649] _(authenticated)_
 - `CFB` - Cipher Feedback
@@ -161,6 +163,10 @@ AES supports 13 modes:
 - `PCBC` - Propagating Cipher Block Chaining
 - `XTS` - XEX Tweakable Block Cipher with Ciphertext Stealing (XTS-AES,
   [IEEE 1619][ieee1619])
+
+AES also makes `CMAC` tags, also called OMAC1, [RFC-4493][rfc4493]: a
+message authentication code that encrypts nothing, under
+[Message authentication](#-message-authentication-mac) below.
 
 Blowfish and Twofish support 3 modes:
 
@@ -190,6 +196,11 @@ AES adds authenticated encryption through its `GCM`, `CCM` and `GCM-SIV`
 ([RFC-8452][rfc8452]) modes. `GCM-SIV` is for keys whose nonces might
 repeat: a repeated nonce reveals only whether two messages, with their
 additional data, are the same. It takes a 16- or 32-byte key.
+`AES.siv(key)` ([RFC-5297][rfc5297], `AEAD_AES_SIV_CMAC_256`, `_384` and
+`_512`) resists a repeated nonce the same way. It takes a 32-, 48- or
+64-byte key, two AES keys, and puts the tag before the ciphertext. With
+`nonceSize: 0` it is deterministic: the same message and additional data
+always encrypt the same.
 `XSalsa20Poly1305` is NaCl's `crypto_secretbox`, byte for byte: the tag
 comes before the ciphertext, and it takes no additional data.
 `ChaCha20Poly1305.original` is libsodium's original construction, with an
@@ -245,8 +256,9 @@ refuses a public key of small order, whose shared secret is all zero.
   under the key, and with the Poly1305 AEADs under that nonce. `seal` picks
   a random nonce for every message: a 24-byte one, as in
   XChaCha20-Poly1305, is safe for any practical number of messages, and a
-  12-byte one for about 2^32 under one key. AES-GCM-SIV is the exception:
-  under a repeated nonce it reveals only whether two messages are the same.
+  12-byte one for about 2^32 under one key. AES-GCM-SIV and AES-SIV are
+  the exception: under a repeated nonce they reveal only whether two
+  messages are the same.
   See [Nonces and limits][nonces-and-limits].
 - **Never share a key between a raw cipher and its AEAD.** Under one nonce,
   raw ChaCha20, XChaCha20 or XSalsa20 gives out the AEAD's one-time
@@ -511,8 +523,9 @@ except `ChaCha20Poly1305.original`, which has no `sealer` or `opener`:
   under:
   - the stream key: HKDF-SHA256 of the object's key, with the salt and the
     info `cipherlib/stream/v1/` followed by the AEAD's name (`AES-GCM`,
-    `AES-CCM`, `AES-GCM-SIV`, `ChaCha20-Poly1305`, `XChaCha20-Poly1305` or
-    `XSalsa20-Poly1305`), as long as the object's key;
+    `AES-CCM`, `AES-GCM-SIV`, `AES-SIV`, `ChaCha20-Poly1305`,
+    `XChaCha20-Poly1305` or `XSalsa20-Poly1305`), as long as the object's
+    key;
   - a nonce of 12 bytes, or 24 for `XChaCha20Poly1305` and
     `XSalsa20Poly1305`, whatever `nonceSize` the object has: zeros, then
     the chunk's number from 0 in 4 bytes, big-endian, then a byte that is 1
@@ -547,6 +560,54 @@ void main() {
     print('rejected: ${e.message}');
   }
   aead.dispose();
+}
+```
+
+### Nonces that may repeat, or none (AES-SIV)
+
+AES-SIV takes a nonce like the other AEADs, but a repeated one reveals
+only whether two messages, with their additional data, are the same. With
+`nonceSize: 0` it takes none: equal values encrypt the same, so a column
+can be looked up by its ciphertext, and only that equality shows. Its key
+holds two AES keys, 32, 48 or 64 bytes in all.
+
+<!-- file: example/aes_siv_example.dart -->
+
+```dart
+import 'package:cipherlib/cipherlib.dart';
+import 'package:cipherlib/codecs.dart';
+import 'package:cipherlib/random.dart';
+
+void main() {
+  // 64 bytes: an AES-256 key for the tag (S2V), then one for the counter
+  // mode; AES-SIV also takes 32 or 48 bytes
+  final key = randomBytes(64);
+  final aad = toUtf8('order-id=INV-1001');
+  final plain = toUtf8('Ship 3 units to dock-7');
+
+  final siv = AES.siv(key);
+  // a new random 16-byte nonce, then the 16-byte tag and the ciphertext
+  final sealed = siv.seal(plain, aad: aad);
+  // checks the tag before it returns any byte
+  final opened = siv.open(sealed, aad: aad);
+  print('${siv.name}, ${siv.nonceSize}-byte nonce');
+  print('sealed: ${toHex(sealed)}');
+  print('opened: ${fromUtf8(opened)}');
+
+  // With no nonce, the same message and additional data always give the
+  // same output: a value can be looked up by its ciphertext, and only
+  // equal values show as equal
+  final lookup = AES.siv(key, nonceSize: 0);
+  final column = toUtf8('users.email');
+  final a = lookup.encrypt(toUtf8('ada@example.com'), nonce: [], aad: column);
+  final b = lookup.encrypt(toUtf8('alan@example.com'), nonce: [], aad: column);
+  final c = lookup.encrypt(toUtf8('ada@example.com'), nonce: [], aad: column);
+  print('no nonce, different value: ${toHex(a) == toHex(b)}');
+  print('no nonce, same value     : ${toHex(a) == toHex(c)}');
+  print('opened: ${fromUtf8(lookup.decrypt(a, nonce: [], aad: column))}');
+
+  siv.dispose();
+  lookup.dispose();
 }
 ```
 
@@ -1111,15 +1172,15 @@ computer.
   <tr>
     <td rowspan="2">AES-256 / CFB</td>
     <td>cipherlib</td>
-    <td><code>████████████████</code> <br> <small><b>70.1 MB/s</b> ±5.2% &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>57.2 MB/s</b> ±39.8% &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>45.9 MB/s</b> ±8.5% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>72.5 MB/s</b> ±0.2% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>72.1 MB/s</b> ±0.4% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>47.6 MB/s</b> ±1.1% &#127775;</small></td>
   </tr>
   <tr>
     <td>PointyCastle</td>
-    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>94.8 kB/s ±23.5% &#128315;739.14x</small></td>
-    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>7.2 MB/s ±28.6% &#128315;7.94x</small></td>
-    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>4.04 MB/s ±6.8% &#128315;11.34x</small></td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>104 kB/s ±0.9% &#128315;697.3x</small></td>
+    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>8.45 MB/s ±0.2% &#128315;8.54x</small></td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>4.08 MB/s ±5% &#128315;11.67x</small></td>
   </tr>
   <tr>
     <td rowspan="2">AES-128 / OFB</td>
@@ -1330,12 +1391,44 @@ computer.
     <td><code>████████████████</code> <br> <small><b>126 MB/s</b> ±2.8% &#127775;</small></td>
     <td><code>████████████████</code> <br> <small><b>33.8 MB/s</b> ±2.7% &#127775;</small></td>
   </tr>
+  <tr>
+    <td rowspan="2">AES-128 / CMAC</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>209 MB/s</b> ±7.3% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>202 MB/s</b> ±0.5% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>78.8 MB/s</b> ±0.6% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>PointyCastle</td>
+    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>22.6 MB/s ±1.9% &#128315;9.23x</small></td>
+    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>21.8 MB/s ±0.3% &#128315;9.26x</small></td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>6.88 MB/s ±0.7% &#128315;11.46x</small></td>
+  </tr>
+  <tr>
+    <td>AES-256 / CMAC</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>149 MB/s</b> ±0.3% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>142 MB/s</b> ±0.8% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>60.7 MB/s</b> ±0.6% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>AES-128 / SIV</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>101 MB/s</b> ±0.9% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>91.7 MB/s</b> ±0.4% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>20.2 MB/s</b> ±0.4% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>AES-256 / SIV</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>71.1 MB/s</b> ±0.5% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>65.9 MB/s</b> ±0.5% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>16.6 MB/s</b> ±0.3% &#127775;</small></td>
+  </tr>
 </tbody>
 </table>
 
-> **Geomean vs baseline:** cryptography 2.97x slower (27 cells) · PointyCastle 13.36x slower (72 cells)
-
-> **Warning:** "AES-256 / CFB / PointyCastle" varied by ±10% between batches in "1 MiB message": the machine was busy. Close other programs and run again.
+> **Geomean vs baseline:** cryptography 2.97x slower (27 cells) · PointyCastle 13.21x slower (75 cells)
 
 ### Key Wrap
 
@@ -1718,7 +1811,7 @@ computer.
 </tbody>
 </table>
 
-> Measured on 16 logical processors; windows "Windows 10 Pro for Workstations" 10.0 (Build 19045); Dart 3.14.3 (stable) (Tue Dec 8 00:01:08 2026 -0800) on "windows_x64", AOT; peak memory 62 MiB
+> Measured on 16 logical processors; windows "Windows 10 Pro for Workstations" 10.0 (Build 19045); Dart 3.14.3 (stable) (Tue Dec 8 00:01:08 2026 -0800) on "windows_x64", AOT; peak memory 71.1 MiB
 <!-- end BENCHMARK.md -->
 
 ## 📄 License
@@ -1757,6 +1850,7 @@ contributions are welcome at
 [sodium-xchacha-aead]: https://doc.libsodium.org/secret-key_cryptography/aead/chacha20-poly1305/xchacha20-poly1305_construction
 [sodium-secretbox]: https://doc.libsodium.org/secret-key_cryptography/secretbox
 [rfc8452]: https://www.rfc-editor.org/rfc/rfc8452.html
+[rfc5297]: https://www.rfc-editor.org/rfc/rfc5297
 [rfc3394]: https://www.rfc-editor.org/rfc/rfc3394
 [rfc5649]: https://www.rfc-editor.org/rfc/rfc5649
 [rfc4493]: https://www.rfc-editor.org/rfc/rfc4493

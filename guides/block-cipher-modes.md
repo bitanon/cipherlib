@@ -259,8 +259,8 @@ Twofish, an AES finalist, has 16-byte blocks like AES.
 
 ## Next
 
-- [Authenticated encryption](authenticated-encryption.md): AES-GCM, AES-CCM
-  and AES-GCM-SIV add the tag these modes lack.
+- [Authenticated encryption](authenticated-encryption.md): AES-GCM,
+  AES-CCM, AES-GCM-SIV and AES-SIV add the tag these modes lack.
 - [Large data and files](large-data.md): files checked chunk by chunk.
 - [Nonces and limits](nonces-and-limits.md): every length limit and its
   error.

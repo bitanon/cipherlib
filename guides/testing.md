@@ -47,6 +47,7 @@ then Go's `x/crypto` vectors.
 | AES IGE                     | OpenSSL's `igetest.c`                               |
 | AES KW, KWP                 | RFC 3394 and RFC 5649, and Project Wycheproof       |
 | AES CMAC                    | RFC 4493 and RFC 4494, and Project Wycheproof       |
+| AES SIV                     | RFC 5297, and Project Wycheproof                    |
 | Blowfish, Twofish           | the vector files on Bruce Schneier's site           |
 | ChaCha20, ChaCha20-Poly1305 | RFC 8439, an IETF draft of extra vectors, libsodium |
 | XChaCha20, its AEAD         | the IETF XChaCha draft, and Go's `x/crypto` vectors |
@@ -60,8 +61,10 @@ Some checks need more than a list of vectors:
 
 - **A second reference.** `aes_gcm_test.dart` computes GHASH with `BigInt`
   from NIST SP 800-38D, `aes_ccm_test.dart` builds CCM from RFC 3610 on
-  AES ECB, and `aes_gcm_siv_test.dart` computes POLYVAL with `BigInt`. Each
-  compares cipherlib with its reference over many sizes.
+  AES ECB, `aes_gcm_siv_test.dart` computes POLYVAL with `BigInt`, and
+  `aes_siv_test.dart` builds S2V and SIV from RFC 5297 on AES ECB and
+  AES-CMAC, with a 128-bit counter. Each compares cipherlib with its
+  reference over many sizes.
 - **The construction.** The Poly1305 AEAD tests rebuild each tag from the
   raw cipher and hashlib's `poly1305auth`, so the layout is checked apart
   from the vectors.
@@ -109,9 +112,10 @@ implementations over random inputs of many lengths:
 - `pqcrypto_test.dart`: ML-KEM.
 - `cryptography_test.dart`: X25519.
 
-No Dart package has X-Wing or AES key wrap, so their vectors are their
-references: those of X-Wing's two drafts, and for key wrap the RFC examples
-and every Wycheproof case, the invalid ones included.
+No Dart package has X-Wing, AES key wrap or AES-SIV, so their vectors are
+their references: those of X-Wing's two drafts, and for key wrap and
+AES-SIV the RFC examples and every Wycheproof case, the invalid ones
+included. AES-SIV also has its reference S2V and SIV, built from RFC 5297.
 
 A reference that disagrees with the spec loses. A mismatch is a finding,
 not a test to adjust: shipped output does not change without the

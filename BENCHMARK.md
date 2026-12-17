@@ -332,15 +332,15 @@
   <tr>
     <td rowspan="2">AES-256 / CFB</td>
     <td>cipherlib</td>
-    <td><code>████████████████</code> <br> <small><b>70.1 MB/s</b> ±5.2% &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>57.2 MB/s</b> ±39.8% &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>45.9 MB/s</b> ±8.5% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>72.5 MB/s</b> ±0.2% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>72.1 MB/s</b> ±0.4% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>47.6 MB/s</b> ±1.1% &#127775;</small></td>
   </tr>
   <tr>
     <td>PointyCastle</td>
-    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>94.8 kB/s ±23.5% &#128315;739.14x</small></td>
-    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>7.2 MB/s ±28.6% &#128315;7.94x</small></td>
-    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>4.04 MB/s ±6.8% &#128315;11.34x</small></td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>104 kB/s ±0.9% &#128315;697.3x</small></td>
+    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>8.45 MB/s ±0.2% &#128315;8.54x</small></td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>4.08 MB/s ±5% &#128315;11.67x</small></td>
   </tr>
   <tr>
     <td rowspan="2">AES-128 / OFB</td>
@@ -551,12 +551,44 @@
     <td><code>████████████████</code> <br> <small><b>126 MB/s</b> ±2.8% &#127775;</small></td>
     <td><code>████████████████</code> <br> <small><b>33.8 MB/s</b> ±2.7% &#127775;</small></td>
   </tr>
+  <tr>
+    <td rowspan="2">AES-128 / CMAC</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>209 MB/s</b> ±7.3% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>202 MB/s</b> ±0.5% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>78.8 MB/s</b> ±0.6% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>PointyCastle</td>
+    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>22.6 MB/s ±1.9% &#128315;9.23x</small></td>
+    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>21.8 MB/s ±0.3% &#128315;9.26x</small></td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>6.88 MB/s ±0.7% &#128315;11.46x</small></td>
+  </tr>
+  <tr>
+    <td>AES-256 / CMAC</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>149 MB/s</b> ±0.3% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>142 MB/s</b> ±0.8% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>60.7 MB/s</b> ±0.6% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>AES-128 / SIV</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>101 MB/s</b> ±0.9% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>91.7 MB/s</b> ±0.4% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>20.2 MB/s</b> ±0.4% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>AES-256 / SIV</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>71.1 MB/s</b> ±0.5% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>65.9 MB/s</b> ±0.5% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>16.6 MB/s</b> ±0.3% &#127775;</small></td>
+  </tr>
 </tbody>
 </table>
 
-> **Geomean vs baseline:** cryptography 2.97x slower (27 cells) · PointyCastle 13.36x slower (72 cells)
-
-> **Warning:** "AES-256 / CFB / PointyCastle" varied by ±10% between batches in "1 MiB message": the machine was busy. Close other programs and run again.
+> **Geomean vs baseline:** cryptography 2.97x slower (27 cells) · PointyCastle 13.21x slower (75 cells)
 
 ### Key Wrap
 
@@ -939,4 +971,4 @@
 </tbody>
 </table>
 
-> Measured on 16 logical processors; windows "Windows 10 Pro for Workstations" 10.0 (Build 19045); Dart 3.14.3 (stable) (Tue Dec 8 00:01:08 2026 -0800) on "windows_x64", AOT; peak memory 62 MiB
+> Measured on 16 logical processors; windows "Windows 10 Pro for Workstations" 10.0 (Build 19045); Dart 3.14.3 (stable) (Tue Dec 8 00:01:08 2026 -0800) on "windows_x64", AOT; peak memory 71.1 MiB

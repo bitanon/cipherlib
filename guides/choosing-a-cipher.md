@@ -10,6 +10,7 @@ what you want to do:
 | Encrypt messages or records of your own              | `XChaCha20Poly1305`                   | [Authenticated encryption](authenticated-encryption.md) |
 | Encrypt where a standard or the other side needs AES | `AES(key).gcm()`                      | [Authenticated encryption](authenticated-encryption.md) |
 | Encrypt under nonces that might repeat               | `AES(key).gcmSiv()`                   | [Authenticated encryption](authenticated-encryption.md) |
+| Encrypt with no nonce, so equal values look alike    | `AES.siv(key, nonceSize: 0)`          | [Authenticated encryption](authenticated-encryption.md) |
 | Encrypt a file or a stream larger than memory        | `sealer` and `opener` of one of these | [Large data and files](large-data.md)                   |
 | Follow RFC 8439, as TLS and WireGuard do             | `ChaCha20Poly1305`                    | [Authenticated encryption](authenticated-encryption.md) |
 | Follow a protocol that names AES-CCM                 | `AES(key).ccm()`                      | [Authenticated encryption](authenticated-encryption.md) |
@@ -45,7 +46,7 @@ outside your program decides the cipher:
 - **Other libraries read it.** Its output is the same as libsodium's
   `crypto_aead_xchacha20poly1305_ietf` and Go's `chacha20poly1305.NewX`.
 
-## AES-GCM and AES-GCM-SIV
+## AES-GCM, AES-GCM-SIV and AES-SIV
 
 - **`AES(key).gcm()`** is the choice where a standard or the other side
   requires AES. Its output is the same as Go's
@@ -57,6 +58,13 @@ outside your program decides the cipher:
   with their additional data, are the same. Its random nonces stay safe for
   2^32 messages of up to 8 GiB under one key, or 2^48 of up to 32 MiB. It
   takes a 16- or 32-byte key, and reads each message twice.
+- **`AES.siv(key)`** (RFC 5297) resists a repeated nonce the same way,
+  with a 16-byte nonce by default, and with `nonceSize: 0` needs none:
+  equal values with equal additional data then encrypt the same, so a
+  stored value can be found by its ciphertext. That equality is all it
+  shows, but it shows it to anyone who sees the ciphertexts, so use it
+  only where that is the point. It takes a 32-, 48- or 64-byte key, two
+  AES keys, and also reads each message twice.
 
 The AES of cipherlib is pure Dart and uses table lookups, which are not
 guaranteed to run in constant time. Weigh where your program runs before

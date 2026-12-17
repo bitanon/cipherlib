@@ -50,6 +50,7 @@ worked in:
 - the AES block in which AES key wrap's `unwrap` decrypts the key data;
 - the CBC-MAC state of AES-CMAC, and the bytes its sink holds back for the
   last block, once the tag is made;
+- the S2V state of AES-SIV, its tag and its counter block;
 - ML-KEM's seeds, messages, keys and secret polynomials, and its copy of the
   decapsulation key;
 - X25519's copy of the private key, and the field elements of its ladder
@@ -58,8 +59,8 @@ worked in:
   it, the encapsulation randomness, and the secrets of both halves.
 
 When a tag does not match, no byte of the message comes out. AES-GCM and
-the Poly1305 AEADs check the tag before they decrypt. AES-CCM and
-AES-GCM-SIV make the tag from the message, so they decrypt first, and zero
+the Poly1305 AEADs check the tag before they decrypt. AES-CCM, AES-GCM-SIV
+and AES-SIV make the tag from the message, so they decrypt first, and zero
 the output when the tag does not match. An `opener` zeroes the chunk that
 failed. AES key wrap's `unwrap` also decrypts first, and zeroes the key data
 when its check fails.
@@ -99,6 +100,7 @@ An object keeps its copy of the key until you call `dispose()`:
 | ----------------------------------------------------------- | ---------------------------------------------------------------------------------- |
 | `AES`                                                       | the round keys for encryption and decryption, the GHASH table and the CMAC subkeys |
 | `AESXTS`, from `AES.xts`                                    | the round keys of both halves of the key                                           |
+| `AESSIV`, from `AES.siv`                                    | the round keys of both halves of the key, the CMAC subkeys and dbl(CMAC(0))        |
 | `Blowfish`, `Twofish`                                       | the key schedule                                                                   |
 | `ChaCha20`, `XChaCha20`, `Salsa20`, `XSalsa20`              | the cipher's copy of the key                                                       |
 | `ChaCha20Poly1305`, `XChaCha20Poly1305`, `XSalsa20Poly1305` | the cipher's copy of the key                                                       |

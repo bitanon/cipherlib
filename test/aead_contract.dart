@@ -23,7 +23,8 @@ const authFailed =
 /// [dispose] disposes one. With [takesAAD] false the cipher refuses
 /// additional data, and no check passes any. With [tagFirst] the tag comes
 /// in front of the ciphertext. With [canSeal] false the nonce is too short
-/// to pick at random, and the seal family refuses every call.
+/// to pick at random, and the seal family refuses every call. A [nonceSize]
+/// of 0 is a deterministic cipher, whose calls take an empty nonce.
 void expectAEADContract({
   required String name,
   required int nonceSize,
@@ -229,8 +230,10 @@ void expectAEADContract({
     test('a wrong nonce or additional data is caught', () {
       final aead = create();
       final sealed = aead.encrypt(randomBytes(40), nonce: nonce, aad: aad);
-      final badNonce = Uint8List.fromList(nonce)..[0] ^= 0x80;
-      expect(() => aead.decrypt(sealed, nonce: badNonce, aad: aad), failed);
+      if (nonceSize > 0) {
+        final badNonce = Uint8List.fromList(nonce)..[0] ^= 0x80;
+        expect(() => aead.decrypt(sealed, nonce: badNonce, aad: aad), failed);
+      }
       if (takesAAD) {
         final badAAD = Uint8List.fromList(aad!)..[20] ^= 0x01;
         expect(() => aead.decrypt(sealed, nonce: nonce, aad: badAAD), failed);

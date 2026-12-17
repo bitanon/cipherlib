@@ -162,6 +162,25 @@ Future<void> aesApi() async {
   aeadInterfaceApi('AES-128/GCM-SIV', AES(bytes(16)).gcmSiv(), data, aad: aad);
   await chunkedApi('AES/GCM-SIV', aes.gcmSiv(), large, aad: aad);
   await chunkedApi('AES-128/GCM-SIV', AES(bytes(16)).gcmSiv(), large, aad: aad);
+  // AES-SIV takes a key of two halves, and its tag comes first
+  for (final n in [32, 48, 64]) {
+    final label = 'AES-${n * 4}/SIV';
+    final siv = AES.siv(bytes(n, 11));
+    aeadInterfaceApi(label, siv, data, aad: aad);
+    await chunkedApi(label, siv, large, aad: aad);
+    siv.dispose();
+    checkThrows<StateError>('$label: AESSIV.dispose', () => siv.seal(data));
+  }
+  final noNonce = AES.siv(bytes(32, 11), nonceSize: 0);
+  final firstSealed = aeadInterfaceApi('AES/SIV/no nonce', noNonce, data,
+      aad: aad, seals: false);
+  check('AES/SIV/no nonce: the same output again',
+      noNonce.encrypt(data, nonce: const [], aad: aad), firstSealed);
+  await chunkedApi('AES/SIV/no nonce', noNonce, large, aad: aad);
+  noNonce.dispose();
+  final siv1 = AES.siv(bytes(32, 11), nonceSize: 1);
+  aeadInterfaceApi('AES/SIV/1-byte nonce', siv1, data, aad: aad, seals: false);
+  siv1.dispose();
 
   // Padding: every scheme on the block modes. PKCS#5 is defined for 8-byte
   // blocks only.
@@ -213,6 +232,11 @@ Future<void> aesApi() async {
       'AES-192.gcmSiv', () => AES(bytes(24)).gcmSiv());
   checkThrows<ArgumentError>('AESGCMSIV: 16-byte nonce',
       () => aes.gcmSiv().encrypt(data, nonce: bytes(16)));
+  checkThrows<ArgumentError>('AES.siv: 16-byte key', () => AES.siv(bytes(16)));
+  checkThrows<RangeError>(
+      'AES.siv: nonceSize -1', () => AES.siv(bytes(32), nonceSize: -1));
+  checkThrows<ArgumentError>('AESSIV: 12-byte nonce',
+      () => AES.siv(bytes(32)).encrypt(data, nonce: bytes(12)));
 
   final cbc = aes.cbc();
   final once = cbc.encryptor(iv: iv);

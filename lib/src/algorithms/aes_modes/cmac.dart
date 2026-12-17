@@ -137,10 +137,8 @@ final class AESCMAC extends HashBase<MACSinkBase>
     }
   }
 
-  /// Runs the CBC-MAC [x] over the last block, the 0 to 16 bytes of [data]
-  /// from [start] to [end]: XORed with K1 of the subkeys [k] if it is
-  /// whole, or padded with 0x80 and zeros and XORed with K2. Zeroes [x],
-  /// and returns the first [tagSize] bytes of the result.
+  /// Runs [_last], then zeroes [x] and returns the first [tagSize] bytes of
+  /// the CMAC.
   static Uint8List _finish(
     Uint32List x,
     Uint32List rk,
@@ -149,6 +147,29 @@ final class AESCMAC extends HashBase<MACSinkBase>
     int start,
     int end,
     int tagSize,
+  ) {
+    _last(x, rk, k, data, start, end);
+    final tag = Uint8List(tagSize);
+    for (int i = 0; i < tagSize; ++i) {
+      tag[i] = x[i >>> 2] >>> ((3 - (i & 3)) << 3);
+    }
+    wipe(x);
+    return tag;
+  }
+
+  /// Runs the CBC-MAC [x] over the last block, the 0 to 16 bytes of [data]
+  /// from [start] to [end]: XORed with K1 of the subkeys [k] if it is
+  /// whole, or padded with 0x80 and zeros and XORed with K2. [x] then holds
+  /// the CMAC, as big-endian words.
+  @pragma('vm:prefer-inline')
+  @pragma('dart2js:prefer-inline')
+  static void _last(
+    Uint32List x,
+    Uint32List rk,
+    Uint32List k,
+    List<int> data,
+    int start,
+    int end,
   ) {
     final n = end - start;
     for (int i = 0; i < n; ++i) {
@@ -164,12 +185,6 @@ final class AESCMAC extends HashBase<MACSinkBase>
     x[2] ^= k[o + 2];
     x[3] ^= k[o + 3];
     AESCore.$encrypt(x, rk);
-    final tag = Uint8List(tagSize);
-    for (int i = 0; i < tagSize; ++i) {
-      tag[i] = x[i >>> 2] >>> ((3 - (i & 3)) << 3);
-    }
-    wipe(x);
-    return tag;
   }
 }
 

@@ -1,7 +1,7 @@
 # _next_
 
 X25519 key agreement (RFC 7748), X-Wing, a hybrid post-quantum KEM, AES
-key wrap and AES-CMAC.
+key wrap, AES-CMAC and AES-SIV.
 
 - ✨ **New**
   - `AES.cmac()`: AES-CMAC (RFC 4493), as NIST SP 800-38B defines it, a
@@ -15,6 +15,16 @@ key wrap and AES-CMAC.
     key data of a multiple of 8 bytes, at least 16, and `AESKWP` any length
     from 1 byte; `unwrap` throws an `AuthenticationException` for a changed
     byte, a wrong key or a length `wrap` never gives. They pass the RFC
+    examples and every Wycheproof case.
+  - `AES.siv()`: AES-SIV (RFC 5297), for a key whose nonces might repeat,
+    or that has none ([#2](https://github.com/bitanon/cipherlib/issues/2)).
+    A repeated nonce reveals only whether two messages, with their
+    additional data, are the same. `AESSIV` is an `AEAD` with a key of 32,
+    48 or 64 bytes, its CMAC half first, and the 16-byte tag in front of
+    the cipher text. `nonceSize: 0` makes it deterministic, with an empty
+    nonce in each call. It takes one `aad`, not RFC 5297's list. `seal` and
+    `open` need a nonce of 12 bytes or more; `sealer` and `opener` work with
+    any, and the stream format names it `AES-SIV`. It passes the RFC
     examples and every Wycheproof case.
   - `XWing`: the X-Wing hybrid KEM of draft-connolly-cfrg-xwing-kem-11,
     which joins ML-KEM-768 and X25519 so that the shared secret stays safe

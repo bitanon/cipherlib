@@ -62,6 +62,8 @@ void main() {
     'AES-GCM': (aes.gcm(), n12),
     'AES-CCM with a 7-byte nonce': (aes.ccm(nonceSize: 7), Uint8List(7)),
     'AES-GCM-SIV': (aes.gcmSiv(), n12),
+    'AES-SIV': (AES.siv(key), iv16),
+    'AES-SIV, deterministic': (AES.siv(key, nonceSize: 0), Uint8List(0)),
     'ChaCha20Poly1305': (ChaCha20Poly1305(key), n12),
     'XChaCha20Poly1305': (XChaCha20Poly1305(key), n24),
     'XSalsa20Poly1305': (XSalsa20Poly1305(key), n24),
