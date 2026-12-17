@@ -68,12 +68,14 @@ A single import allows access to every algorithm:
 import 'package:cipherlib/cipherlib.dart';
 ```
 
-Two optional companions pair well with it: `codecs` for hex and UTF-8
-conversion (re-exported from `hashlib`), and `random` for secure keys and
-nonces.
+Three optional companions come with it, all re-exported from `hashlib`:
+`codecs` for hex, base64 and UTF-8 conversion, `random` for secure keys
+and nonces, and `hashlib` itself for hashes, MACs and key derivation, such
+as Argon2 for passwords and HKDF.
 
 ```dart
-import 'package:cipherlib/codecs.dart'; // toHex, fromHex, toUtf8, fromUtf8
+import 'package:cipherlib/codecs.dart'; // toHex, toBase64, toUtf8 and back
+import 'package:cipherlib/hashlib.dart'; // argon2id, hkdf, sha256 and more
 import 'package:cipherlib/random.dart'; // randomBytes
 ```
 
@@ -82,43 +84,57 @@ Full API reference:
 
 ## ⚡ Quickstart
 
-XChaCha20-Poly1305 is the cipher to start with: it encrypts and authenticates
-in one step, decryption fails loudly if the ciphertext or the associated data
-bound to it was modified, and its 24-byte nonce is long enough for `seal` to
-pick at random for every message.
+Encrypt and decrypt a message in a few lines. XChaCha20-Poly1305 is the
+cipher to start with: it encrypts and detects any change in one step, and
+its 24-byte nonce is long enough to pick at random for every message,
+which `sealString` does for you.
 
 <!-- file: example/xchacha20_poly1305_example.dart -->
 
 ```dart
 import 'package:cipherlib/cipherlib.dart';
-import 'package:cipherlib/codecs.dart';
 import 'package:cipherlib/random.dart';
 
 void main() {
+  // 1. Make a 32-byte key once, and keep it secret: whoever has it can
+  //    read every message
   final key = randomBytes(32);
-  final aad = toUtf8('order-id=INV-1001');
-  final plain = toUtf8('Ship 3 units to dock-7');
+  final cipher = XChaCha20Poly1305(key);
 
-  final aead = XChaCha20Poly1305(key);
-  // a new random 24-byte nonce, then the ciphertext and the 16-byte tag
-  final sealed = aead.seal(plain, aad: aad);
-  // checks the tag before it returns any byte
-  final opened = aead.open(sealed, aad: aad);
+  // 2. Encrypt: a new random nonce is picked and stored in the box, with
+  //    the encrypted text and a tag that detects any change
+  final box = cipher.sealString('Meet me at 6');
 
-  print('XChaCha20-Poly1305');
-  print('key   : ${toHex(key)}');
-  print('nonce : ${toHex(sealed.sublist(0, aead.nonceSize))}');
-  print('aad   : ${fromUtf8(aad)}');
-  print('sealed: ${toHex(sealed)}');
-  print('plain : ${fromUtf8(opened)}');
-  aead.dispose();
+  // 3. Decrypt: the tag is checked first, and a changed box throws an
+  //    AuthenticationException
+  print(cipher.openString(box)); // Meet me at 6
+
+  // 4. When done, zero the cipher's copy of the key
+  cipher.dispose();
 }
 ```
 
-Every snippet in this README is also a runnable program in the
-[example](https://github.com/bitanon/cipherlib/tree/main/example) folder, and
-[`example/showcase_example.dart`][showcase-example] prints the tour in the
-picture above.
+The box is 40 bytes longer than the text: the 24-byte nonce in front and
+the 16-byte tag at the end. Use one key for many messages and keep it
+secret; the nonce needs no care. `seal` and `open` do the same for bytes.
+
+## 🧭 Which one to use
+
+| You want to                                        | Use                                       |
+| -------------------------------------------------- | ----------------------------------------- |
+| Encrypt data of your own                           | `XChaCha20Poly1305(key)`                  |
+| Encrypt with AES                                   | `AES(key).gcmSiv()`                       |
+| Encrypt where the other side requires AES-GCM      | `AES(key).gcm()`                          |
+| Encrypt a file larger than memory                  | `sealer()` and `opener()` of any of these |
+| Encrypt with a password                            | `argon2id` from `hashlib`, then a cipher  |
+| Agree on a key with someone                        | `X25519()`                                |
+| Agree on a key that resists quantum computers      | `XWing()`                                 |
+| Find a record by its encrypted value               | `AES.siv(key, nonceSize: 0)`              |
+| Store data keys under a master key                 | `AES(key).kw()`                           |
+| Tag a message without encrypting it                | `AES(key).cmac()`                         |
+| Talk to a system that uses AES-CBC or another mode | `AES(key).cbc()` and the others           |
+
+The [Choosing a cipher][choosing-a-cipher] guide covers the rest, and why.
 
 ## 📚 Guides
 
@@ -248,6 +264,249 @@ X25519MLKEM768 a different one.
 and the shared secret of a private key and the other side's public key. It
 refuses a public key of small order, whose shared secret is all zero.
 
+## 🍳 Recipes
+
+Each recipe is a complete program from the [example folder][examples]:
+copy it into a file and run it with `dart run`.
+
+### Encrypt bytes, bound to their record
+
+The associated data (`aad`) is not encrypted, but a box opens only with
+the same bytes. Bind each box to where it belongs, such as its user or
+record id, and a box copied elsewhere does not open. `toBase64` and
+`fromBase64` turn a box into text and back.
+
+<!-- file: example/associated_data_example.dart -->
+
+```dart
+import 'package:cipherlib/cipherlib.dart';
+import 'package:cipherlib/codecs.dart';
+import 'package:cipherlib/random.dart';
+
+void main() {
+  final cipher = XChaCha20Poly1305(randomBytes(32));
+
+  // 1. Encrypt any bytes, bound to the record they belong to: the record
+  //    id is not encrypted, but the box opens only with the same id
+  final photo = randomBytes(1000);
+  final box = cipher.seal(photo, aad: toUtf8('user:1001'));
+
+  // 2. Store the box as text, such as in a database column or JSON
+  final stored = toBase64(box);
+
+  // 3. The same id opens it
+  final opened = cipher.open(fromBase64(stored), aad: toUtf8('user:1001'));
+  print('opened ${opened.length} bytes');
+
+  // 4. A box copied into another user's record does not open
+  try {
+    cipher.open(fromBase64(stored), aad: toUtf8('user:1002'));
+  } on AuthenticationException {
+    print('another record: refused');
+  }
+  cipher.dispose();
+}
+```
+
+### Encrypt with AES
+
+AES-GCM-SIV is the AES mode to pick: should a nonce ever repeat, it shows
+only whether two messages are the same. It reads each message twice, so
+it encrypts more slowly than AES-GCM. AES-GCM is the one most standards
+and services name; the random 12-byte nonce that `seal` picks keeps it
+safe for about 2^32 messages under one key.
+
+<!-- file: example/aes_gcm_siv_example.dart -->
+
+```dart
+import 'package:cipherlib/cipherlib.dart';
+import 'package:cipherlib/random.dart';
+
+void main() {
+  // 1. Make an AES-256 key of 32 random bytes (16 bytes is AES-128)
+  final aes = AES(randomBytes(32));
+
+  // 2. AES-GCM-SIV: should a nonce ever repeat by mistake, it shows only
+  //    whether two messages are the same, and nothing else
+  final gcmSiv = aes.gcmSiv();
+  final box = gcmSiv.sealString('Ship 3 units to dock 7');
+  print(gcmSiv.openString(box)); // Ship 3 units to dock 7
+
+  // 3. AES-GCM takes the same calls: use it where the other side requires
+  //    it, and never let its nonce repeat
+  final gcm = aes.gcm();
+  print(gcm.openString(gcm.sealString('Ship 3 units to dock 7')));
+
+  // 4. When done, zero the key and everything made from it
+  aes.dispose();
+}
+```
+
+### Encrypt a large file
+
+`sealer` and `opener` work on a stream in chunks of 64 KiB, each with its
+own tag, so memory use stays small however large the file is. Every AEAD
+has them. The format is cipherlib's own, described byte by byte in
+[The stream format][stream-format].
+
+<!-- file: example/sealer_example.dart -->
+
+```dart
+import 'dart:io';
+
+import 'package:cipherlib/cipherlib.dart';
+import 'package:cipherlib/random.dart';
+
+Future<void> main() async {
+  final dir = Directory.systemTemp.createTempSync('cipherlib_');
+  final plain = File('${dir.path}/backup.tar')
+    ..writeAsBytesSync(randomBytes(200 * 1024));
+  final sealed = File('${dir.path}/backup.tar.sealed');
+  final opened = File('${dir.path}/backup.opened.tar');
+  final cipher = XChaCha20Poly1305(randomBytes(32));
+
+  // 1. Encrypt the file in chunks of 64 KiB, each with its own tag, so
+  //    memory use stays small however large the file is
+  await plain.openRead().transform(cipher.sealer()).pipe(sealed.openWrite());
+
+  // 2. Decrypt: each chunk is checked before it is written. A changed,
+  //    missing or cut chunk throws an AuthenticationException; then
+  //    delete the output, which is whole only when no error came
+  await sealed.openRead().transform(cipher.opener()).pipe(opened.openWrite());
+
+  print('${plain.lengthSync()} bytes, sealed ${sealed.lengthSync()}, '
+      'opened ${opened.lengthSync()}');
+  cipher.dispose();
+  dir.deleteSync(recursive: true);
+}
+```
+
+### Encrypt with a password
+
+A password is too short and too easy to guess to be a key. Argon2id, from
+`hashlib` (re-exported as `package:cipherlib/hashlib.dart`), turns it into
+a key, slowly on purpose. Store the salt beside the box. A wrong password
+gives another key, and `openString` throws an `AuthenticationException`.
+`Argon2Security.owasp` is OWASP's first setting: 46 MiB of memory and one
+pass.
+
+<!-- file: example/password_example.dart -->
+
+```dart
+import 'package:cipherlib/cipherlib.dart';
+import 'package:cipherlib/codecs.dart';
+import 'package:cipherlib/hashlib.dart' show Argon2Security, argon2id;
+import 'package:cipherlib/random.dart';
+
+void main() {
+  const password = 'correct horse battery staple';
+
+  // 1. Make a new random salt for each password. It is not secret: store
+  //    it beside the box
+  final salt = randomBytes(16);
+
+  // 2. Argon2id turns the password into a 32-byte key. It is slow and
+  //    needs memory on purpose, so that guessing passwords is slow too
+  final key = argon2id(toUtf8(password), salt,
+      hashLength: 32, security: Argon2Security.owasp);
+
+  // 3. Encrypt with the key
+  final box = XChaCha20Poly1305(key.bytes).sealString('my diary');
+
+  // 4. Later, the same password and salt give the same key again
+  final again = argon2id(toUtf8(password), salt,
+      hashLength: 32, security: Argon2Security.owasp);
+  print(XChaCha20Poly1305(again.bytes).openString(box)); // my diary
+}
+```
+
+### Agree on a key (X25519)
+
+Two sides agree on a secret by sending each other only their public keys.
+
+<!-- file: example/x25519_example.dart -->
+
+```dart
+import 'package:cipherlib/cipherlib.dart';
+import 'package:cipherlib/hashlib.dart' show hkdf;
+
+void main() {
+  const x25519 = X25519();
+
+  // 1. Alice and Bob each make a key pair, and send each other only the
+  //    public key
+  final alice = x25519.keygen();
+  final bob = x25519.keygen();
+
+  // 2. Each side combines its own private key with the other's public
+  //    key, and both get the same secret
+  final atAlice = x25519.sharedSecret(alice.privateKey, bob.publicKey);
+  final atBob = x25519.sharedSecret(bob.privateKey, alice.publicKey);
+
+  // 3. HKDF turns the secret into a cipher key, over both public keys
+  final info = [...alice.publicKey, ...bob.publicKey];
+  final aliceKey = hkdf(atAlice.bytes, info: info).bytes;
+  final bobKey = hkdf(atBob.bytes, info: info).bytes;
+
+  // 4. Now only Bob can read what Alice sends him
+  final box = XChaCha20Poly1305(aliceKey).sealString('hello Bob');
+  print(XChaCha20Poly1305(bobKey).openString(box)); // hello Bob
+}
+```
+
+Each side must get the other's public key intact and from the right
+party, such as signed or pinned: an attacker who swaps them in transit
+reads every message. X25519 alone is not safe against a quantum computer;
+the next recipe is.
+
+### Agree on a key that resists quantum computers (X-Wing)
+
+X-Wing pairs ML-KEM-768, also known as Kyber, with X25519, so its secret
+holds while either one does. Alice publishes an encapsulation key, Bob
+makes a secret and a cipher text from it, and Alice gets the same secret
+from the cipher text.
+
+<!-- file: example/xwing_example.dart -->
+
+```dart
+import 'package:cipherlib/cipherlib.dart';
+import 'package:cipherlib/random.dart';
+
+void main() {
+  const xwing = XWing();
+
+  // 1. Alice keeps a 32-byte seed, her whole secret key, and publishes the
+  //    encapsulation key made from it
+  final seed = randomBytes(xwing.seedSize);
+  final alice = xwing.keygen(seed: seed);
+
+  // 2. Bob makes a shared secret and a cipher text from Alice's
+  //    encapsulation key, and sends her the cipher text
+  final bob = xwing.encaps(alice.encapsulationKey);
+
+  // 3. Alice gets the same secret from the cipher text, with her seed
+  final atAlice = xwing.decaps(seed, bob.cipherText);
+
+  // 4. The secret is a 32-byte key, ready for a cipher
+  final box = XChaCha20Poly1305(bob.sharedSecret.bytes).sealString('hi Alice');
+  print(XChaCha20Poly1305(atAlice.bytes).openString(box)); // hi Alice
+}
+```
+
+Where a standard names ML-KEM alone, `MLKEM.kem512()`, `MLKEM.kem768()`
+and `MLKEM.kem1024()` take the same calls, but decapsulate with the full
+`decapsulationKey` that `keygen` returns ([example][mlkem-example]). Both
+refuse a changed cipher text without an error: the two sides just get
+different secrets. Compare secrets with `isEqual`, which takes constant
+time, not `==`.
+
+### More examples
+
+The [example folder][examples] has a program for every algorithm, such as
+AES-SIV lookups, AES key wrap, AES-CMAC, AES-CBC and raw ChaCha20, and
+[`showcase_example.dart`][showcase-example] prints the tour in the picture
+at the top.
+
 ## 🔐 Security notes
 
 - **Never reuse a `(key, nonce)` pair.** Two messages under one key and
@@ -285,559 +544,8 @@ refuses a public key of small order, whose shared secret is all zero.
   `unverifiedDecryptor` gives out bytes before it checks the tag: use none
   of them until it ends without an exception.
 
-## 🍳 Recipes
-
-### AES-256-GCM
-
-The choice where a standard or the other side requires AES. `seal` picks a
-random 12-byte nonce, which may repeat after about 2^32 messages under one
-key, and a repeated nonce in GCM also lets anyone forge tags under that key.
-
-<!-- file: example/aes_gcm_example.dart -->
-
-```dart
-import 'package:cipherlib/cipherlib.dart';
-import 'package:cipherlib/codecs.dart';
-import 'package:cipherlib/random.dart';
-
-void main() {
-  final key = randomBytes(32); // AES-256
-  final aad = toUtf8('order-id=INV-1001');
-  final plain = toUtf8('Ship 3 units to dock-7');
-
-  final aes = AES(key);
-  final gcm = aes.gcm();
-  // a new random 12-byte nonce, then the ciphertext and the 16-byte tag
-  final sealed = gcm.seal(plain, aad: aad);
-  // checks the tag before it returns any byte
-  final opened = gcm.open(sealed, aad: aad);
-
-  print('AES-256-GCM');
-  print('key   : ${toHex(key)}');
-  print('nonce : ${toHex(sealed.sublist(0, gcm.nonceSize))}');
-  print('aad   : ${fromUtf8(aad)}');
-  print('sealed: ${toHex(sealed)}');
-  print('plain : ${fromUtf8(opened)}');
-  aes.dispose();
-}
-```
-
-### ChaCha20-Poly1305
-
-A fast software AEAD, well suited to mobile and network protocols. `seal`
-picks the nonce and puts it in front of the ciphertext and the tag; `open`
-checks the tag before it returns a byte, and a mismatch throws
-`AuthenticationException`. When a protocol fixes the nonce, pass it to
-`encrypt` and `decrypt`.
-
-<!-- file: example/chacha20_poly1305_example.dart -->
-
-```dart
-import 'package:cipherlib/cipherlib.dart';
-import 'package:cipherlib/codecs.dart';
-import 'package:cipherlib/random.dart';
-
-void main() {
-  final aead = ChaCha20Poly1305(randomBytes(32));
-  final aad = toUtf8('content-type=application/json');
-  final message = toUtf8('{"event":"payment.settled","id":42}');
-
-  // seal picks a random 12-byte nonce and returns nonce, ciphertext and tag;
-  // open checks the tag before it returns any byte.
-  final box = aead.seal(message, aad: aad);
-  final opened = aead.open(box, aad: aad);
-
-  // When a protocol fixes the nonce, pass it to encrypt and decrypt.
-  final nonce = randomBytes(12);
-  final cipher = aead.encrypt(message, nonce: nonce, aad: aad);
-  final plain = aead.decrypt(cipher, nonce: nonce, aad: aad);
-
-  print('ChaCha20-Poly1305');
-  print('sealed: ${toHex(box)}');
-  print('opened: ${fromUtf8(opened)}');
-  print('nonce : ${toHex(nonce)}');
-  print('cipher: ${toHex(cipher)}');
-  print('plain : ${fromUtf8(plain)}');
-  aead.dispose();
-}
-```
-
-### XChaCha20 (extended nonce)
-
-XChaCha20 widens the nonce to 24 bytes, so a random nonce per message is safe
-without tracking a counter. `XChaCha20Poly1305`, in the Quickstart, is the
-authenticated variant.
-
-<!-- file: example/xchacha20_example.dart -->
-
-```dart
-import 'package:cipherlib/cipherlib.dart';
-import 'package:cipherlib/codecs.dart';
-import 'package:cipherlib/random.dart';
-
-void main() {
-  final key = randomBytes(32);
-  final nonce = randomBytes(24); // Extended nonce
-  final plain = toUtf8('XChaCha20 extended nonce payload');
-
-  final xchacha = XChaCha20(key);
-  final cipher = xchacha.encrypt(plain, nonce: nonce);
-  final opened = xchacha.decrypt(cipher, nonce: nonce);
-
-  print('XChaCha20');
-  print('key   : ${toHex(key)}');
-  print('nonce : ${toHex(nonce)}');
-  print('cipher: ${toHex(cipher)}');
-  print('plain : ${fromUtf8(opened)}');
-  xchacha.dispose();
-}
-```
-
-### AES-CBC with PKCS#7 padding
-
-For interoperability with systems that expect classic block modes. `AES(key)`
-schedules the key once, and `cbc()` adds and strips PKCS#7 padding unless
-another `padding:` is given. The IV goes in each call, and
-`encryptString`/`decryptString` handle the UTF-8 conversion.
-
-<!-- file: example/aes_cbc_example.dart -->
-
-```dart
-import 'package:cipherlib/cipherlib.dart';
-import 'package:cipherlib/codecs.dart';
-import 'package:cipherlib/random.dart';
-
-void main() {
-  final key = randomBytes(32);
-  final iv = randomBytes(16); // a new IV for every message
-  final plain = 'Confidential invoice payload';
-
-  // PKCS7 is the default padding for block modes like CBC.
-  final cbc = AES(key).cbc();
-  final cipher = cbc.encryptString(plain, iv: iv);
-  final opened = cbc.decryptString(cipher, iv: iv);
-
-  print('AES-256-CBC + PKCS7');
-  print('key   : ${toHex(key)}');
-  print('iv    : ${toHex(iv)}');
-  print('cipher: ${toHex(cipher)}');
-  print('plain : $opened');
-}
-```
-
-### Streaming large data
-
-Every `encryptor` and `decryptor` is a `Converter<List<int>, List<int>>` whose
-lists are `Uint8List`s, so a `Stream<List<int>>` can be piped through
-`stream.transform(...)`, and on into a file's `openWrite()`, chunk by chunk
-without buffering the whole message in memory. Each input chunk gives one
-output chunk:
-
-```dart
-import 'package:cipherlib/cipherlib.dart';
-import 'package:cipherlib/codecs.dart';
-import 'package:cipherlib/random.dart';
-
-Future<void> main() async {
-  final chacha = ChaCha20(randomBytes(32));
-  final nonce = randomBytes(12);
-
-  final plainChunks = Stream<List<int>>.fromIterable([
-    toUtf8('a streamed '),
-    toUtf8('message'),
-  ]);
-
-  final encrypted = plainChunks.transform(chacha.encryptor(nonce: nonce));
-  await for (final chunk in encrypted) {
-    print(toHex(chunk));
-  }
-  chacha.dispose();
-}
-```
-
-### Large files, checked chunk by chunk
-
-An AEAD's single tag can be checked only at the end of the message, so a
-stream decrypted that way gives out bytes before it knows they are genuine.
-Every AEAD's `sealer` and `opener` split the data into chunks of 64 KiB, each
-with its own tag: the opener gives out a chunk only once its tag matches,
-holds at most one chunk in memory, and throws `AuthenticationException` if a
-chunk was changed, moved, added or taken away, or the stream ends early. To
-seal a file: `await file.openRead().transform(gcm.sealer()).pipe(out.openWrite())`.
-
-<!-- file: example/sealer_example.dart -->
-
-```dart
-import 'package:cipherlib/cipherlib.dart';
-import 'package:cipherlib/codecs.dart';
-import 'package:cipherlib/random.dart';
-
-Future<void> main() async {
-  final aes = AES(randomBytes(32));
-  final gcm = aes.gcm();
-  final aad = toUtf8('backup-2026-12.tar');
-
-  // 200 KiB in pieces of 64 KiB, as File.openRead gives them
-  final data = randomBytes(200 * 1024);
-  final pieces = [
-    for (int i = 0; i < data.length; i += 65536)
-      data.sublist(i, i + 65536 < data.length ? i + 65536 : data.length),
-  ];
-
-  // Each chunk of 64 KiB is sealed on its own, under a key derived for this
-  // stream from a new random salt.
-  final sealed = await Stream<List<int>>.fromIterable(pieces)
-      .transform(gcm.sealer(aad: aad))
-      .expand((chunk) => chunk)
-      .toList();
-
-  // The opener gives out a chunk only once its tag matches.
-  final opened = await Stream<List<int>>.value(sealed)
-      .transform(gcm.opener(aad: aad))
-      .expand((chunk) => chunk)
-      .toList();
-
-  print('AES-256-GCM sealer and opener');
-  print('message: ${data.length} bytes');
-  print('sealed : ${sealed.length} bytes (16 salt, 4 tags of 16)');
-  print('opened : ${toHex(opened) == toHex(data)}');
-
-  // A stream cut at a chunk boundary does not open.
-  try {
-    gcm.opener(aad: aad).convert(sealed.sublist(0, 16 + 65536 + 16));
-    print('cut    : opened (unexpected)');
-  } on AuthenticationException {
-    print('cut    : rejected');
-  }
-  aes.dispose();
-}
-```
-
-The format, version 1, is cipherlib's own, and the same for every AEAD
-except `ChaCha20Poly1305.original`, which has no `sealer` or `opener`:
-
-- a random 16-byte salt;
-- then the data in chunks of 64 KiB, the last one 64 KiB or shorter, and
-  empty only when the whole data is empty. Each chunk is what the AEAD's
-  `encrypt` gives, with a 16-byte tag whatever `tagSize` the object has,
-  under:
-  - the stream key: HKDF-SHA256 of the object's key, with the salt and the
-    info `cipherlib/stream/v1/` followed by the AEAD's name (`AES-GCM`,
-    `AES-CCM`, `AES-GCM-SIV`, `AES-SIV`, `ChaCha20-Poly1305`,
-    `XChaCha20-Poly1305` or `XSalsa20-Poly1305`), as long as the object's
-    key;
-  - a nonce of 12 bytes, or 24 for `XChaCha20Poly1305` and
-    `XSalsa20Poly1305`, whatever `nonceSize` the object has: zeros, then
-    the chunk's number from 0 in 4 bytes, big-endian, then a byte that is 1
-    for the last chunk and 0 for the others;
-  - the additional data, the same for every chunk.
-
-A stream holds at most 2^32 chunks, 256 TiB. The salt makes a new key for
-every stream, so the chunk nonces never repeat under one key.
-
-### Detecting tampering
-
-Authenticated ciphers reject modified input instead of returning garbage:
-flipping a single bit of the tag makes decryption throw an
-`AuthenticationException`.
-
-```dart
-import 'package:cipherlib/cipherlib.dart';
-import 'package:cipherlib/codecs.dart';
-import 'package:cipherlib/random.dart';
-
-void main() {
-  final aead = XChaCha20Poly1305(randomBytes(32));
-  final sealed = aead.seal(toUtf8('integrity protected'));
-
-  // Flip one bit of the tag, the last 16 bytes, to simulate tampering.
-  sealed[sealed.length - 1] ^= 0x01;
-
-  try {
-    aead.open(sealed);
-    print('accepted (unexpected)');
-  } on AuthenticationException catch (e) {
-    print('rejected: ${e.message}');
-  }
-  aead.dispose();
-}
-```
-
-### Nonces that may repeat, or none (AES-SIV)
-
-AES-SIV takes a nonce like the other AEADs, but a repeated one reveals
-only whether two messages, with their additional data, are the same. With
-`nonceSize: 0` it takes none: equal values encrypt the same, so a column
-can be looked up by its ciphertext, and only that equality shows. Its key
-holds two AES keys, 32, 48 or 64 bytes in all.
-
-<!-- file: example/aes_siv_example.dart -->
-
-```dart
-import 'package:cipherlib/cipherlib.dart';
-import 'package:cipherlib/codecs.dart';
-import 'package:cipherlib/random.dart';
-
-void main() {
-  // 64 bytes: an AES-256 key for the tag (S2V), then one for the counter
-  // mode; AES-SIV also takes 32 or 48 bytes
-  final key = randomBytes(64);
-  final aad = toUtf8('order-id=INV-1001');
-  final plain = toUtf8('Ship 3 units to dock-7');
-
-  final siv = AES.siv(key);
-  // a new random 16-byte nonce, then the 16-byte tag and the ciphertext
-  final sealed = siv.seal(plain, aad: aad);
-  // checks the tag before it returns any byte
-  final opened = siv.open(sealed, aad: aad);
-  print('${siv.name}, ${siv.nonceSize}-byte nonce');
-  print('sealed: ${toHex(sealed)}');
-  print('opened: ${fromUtf8(opened)}');
-
-  // With no nonce, the same message and additional data always give the
-  // same output: a value can be looked up by its ciphertext, and only
-  // equal values show as equal
-  final lookup = AES.siv(key, nonceSize: 0);
-  final column = toUtf8('users.email');
-  final a = lookup.encrypt(toUtf8('ada@example.com'), nonce: [], aad: column);
-  final b = lookup.encrypt(toUtf8('alan@example.com'), nonce: [], aad: column);
-  final c = lookup.encrypt(toUtf8('ada@example.com'), nonce: [], aad: column);
-  print('no nonce, different value: ${toHex(a) == toHex(b)}');
-  print('no nonce, same value     : ${toHex(a) == toHex(c)}');
-  print('opened: ${fromUtf8(lookup.decrypt(a, nonce: [], aad: column))}');
-
-  siv.dispose();
-  lookup.dispose();
-}
-```
-
-### Wrapping keys (AES-KW)
-
-A master key, the key-encryption key, protects the keys stored beside
-the data they encrypt. `kw()` wraps a key of a multiple of 8 bytes, at
-least 16, into 8 bytes more; `kwp()` wraps any length from 1 byte. Both
-take no nonce and refuse a changed byte or a wrong key on unwrap. The
-same key always wraps to the same bytes, which is safe for random keys
-but shows a repeat of anything else.
-
-<!-- file: example/aes_kw_example.dart -->
-
-```dart
-import 'package:cipherlib/cipherlib.dart';
-import 'package:cipherlib/random.dart';
-
-void main() {
-  // A long-lived master key, the key-encryption key, protects many data
-  // keys: each record is sealed under its own random data key
-  final master = AES(randomBytes(32));
-  final dataKey = randomBytes(32);
-  final record = AES(dataKey).gcm().sealString('a record');
-
-  // Store the data key wrapped beside the record: 8 bytes longer, and
-  // nothing to keep besides it, as there is no nonce
-  final kw = master.kw();
-  final stored = kw.wrap(dataKey);
-  print('${kw.name}: ${dataKey.length} -> ${stored.length} bytes');
-
-  // Unwrap it to open the record; never print or log a key
-  print('opened: ${AES(kw.unwrap(stored)).gcm().openString(record)}');
-
-  // A changed byte, or another master key, is refused
-  stored[0] ^= 1;
-  try {
-    kw.unwrap(stored);
-  } on AuthenticationException {
-    print('changed: refused');
-  }
-
-  // KWP takes any length, such as a 20-byte secret, and gives it back exact
-  final kwp = master.kwp();
-  final secret = randomBytes(20);
-  final padded = kwp.wrap(secret);
-  print('${kwp.name}: ${secret.length} -> ${padded.length} bytes');
-  print('same length back: ${kwp.unwrap(padded).length}');
-
-  master.dispose();
-}
-```
-
-### Signing messages (AES-CMAC)
-
-A tag shows that a message is unchanged and came from a holder of the key,
-where the message itself need not be secret, or a protocol such as LoRaWAN
-names AES-CMAC. It needs no nonce, and `verify` compares in constant time.
-A shorter tag is the start of the 16-byte one, and a guess passes a tag of
-`n` bytes once in 2^(8n) tries.
-
-<!-- file: example/aes_cmac_example.dart -->
-
-```dart
-import 'package:cipherlib/cipherlib.dart';
-import 'package:cipherlib/codecs.dart';
-import 'package:cipherlib/random.dart';
-
-void main() {
-  // A key shared by the sender and the receiver, and nothing else: CMAC
-  // needs no nonce, and it encrypts nothing
-  final aes = AES(randomBytes(16));
-  final cmac = aes.cmac();
-
-  // The sender sends the message with its 16-byte tag
-  const message = 'turn the heating to 21 degrees';
-  final tag = cmac.string(message);
-  print('${cmac.name}: ${tag.hex()}');
-
-  // The receiver checks the tag before it acts on the message
-  print('unchanged: ${cmac.verify(tag.bytes, toUtf8(message))}');
-  print('changed: ${cmac.verify(tag.bytes, toUtf8('$message!'))}');
-
-  // A sink takes the message in chunks, as it arrives
-  final sink = cmac.createSink()
-    ..add(toUtf8('turn the heating '))
-    ..add(toUtf8('to 21 degrees'));
-  print('in chunks: ${sink.digest().hex() == tag.hex()}');
-
-  // A protocol may fix a shorter tag, the start of the full one, such as
-  // LoRaWAN's 4 bytes; a guess passes it once in about 4 billion tries
-  final mic = aes.cmac(tagSize: 4).string(message);
-  print('4-byte tag: ${mic.hex()}');
-
-  aes.dispose();
-}
-```
-
-### Post-quantum key exchange (ML-KEM)
-
-Two parties agree on a shared secret that stays safe even against an attacker
-with a quantum computer. Alice publishes her encapsulation key; Bob derives a
-shared secret and a ciphertext from it; Alice recovers the same secret from the
-ciphertext.
-
-<!-- file: example/mlkem_example.dart -->
-
-```dart
-import 'package:cipherlib/cipherlib.dart';
-import 'package:cipherlib/codecs.dart';
-
-void main() {
-  final kem = MLKEM.kem768();
-
-  // Alice generates a key pair and publishes the encapsulation key
-  final alice = kem.keygen();
-
-  // Bob encapsulates a shared secret with Alice's public key and
-  // transmits the ciphertext back to Alice
-  final bob = kem.encaps(alice.encapsulationKey);
-
-  // Alice recovers the same shared secret from the ciphertext
-  final shared = kem.decaps(alice.decapsulationKey, bob.cipherText);
-
-  print(kem.name);
-  print('bob   : ${bob.sharedSecret.hex()}');
-  print('alice : ${shared.hex()}');
-  print('match : ${shared.isEqual(bob.sharedSecret)}');
-
-  // A key pair can be stored as its 64-byte seed and re-derived later
-  final seed = List.generate(64, (i) => i);
-  final first = kem.keygen(seed: seed);
-  final again = kem.keygen(seed: seed);
-  final isSeeded =
-      toHex(first.encapsulationKey) == toHex(again.encapsulationKey);
-  print('seeded: $isSeeded');
-}
-```
-
-The shared secret is a `HashDigest`; compare it with `isEqual` (constant-time)
-rather than `==`, and derive symmetric keys from it with a KDF. A tampered
-ciphertext does not throw: ML-KEM performs _implicit rejection_ and returns a
-deterministic but unrelated secret, so the two sides fail to agree.
-
-### Hybrid key exchange (X-Wing)
-
-X-Wing is used like ML-KEM, and its secret stays safe while either
-ML-KEM-768 or X25519 holds. Alice's decapsulation key is a 32-byte seed,
-all she needs to keep.
-
-<!-- file: example/xwing_example.dart -->
-
-```dart
-import 'package:cipherlib/cipherlib.dart';
-import 'package:cipherlib/random.dart';
-
-void main() {
-  const xwing = XWing();
-
-  // Alice keeps a 32-byte seed, her whole decapsulation key, and publishes
-  // the encapsulation key made from it
-  final seed = randomBytes(xwing.seedSize);
-  final alice = xwing.keygen(seed: seed);
-
-  // Bob encapsulates a shared secret with Alice's encapsulation key, and
-  // sends her the cipher text
-  final bob = xwing.encaps(alice.encapsulationKey);
-
-  // Alice recovers the same secret from the cipher text with her seed
-  final shared = xwing.decaps(seed, bob.cipherText);
-
-  // Compare with isEqual; never print or log a secret
-  print(xwing.name);
-  print('match : ${shared.isEqual(bob.sharedSecret)}');
-
-  // The secret is a 32-byte key: here, for AES-256-GCM
-  final box = AES(bob.sharedSecret.bytes).gcm().sealString('hello Alice');
-  print('opened: ${AES(shared.bytes).gcm().openString(box)}');
-}
-```
-
-Each `decaps` derives the ML-KEM-768 and X25519 keys from the seed again,
-and zeroes them when done. Like ML-KEM, X-Wing rejects a tampered cipher
-text implicitly: the two sides get different secrets, and nothing throws.
-
-### Key agreement (X25519)
-
-Alice and Bob each make a key pair and send each other their public keys.
-Each side combines its own private key with the other's public key, and
-both get the same secret. No secret crosses the channel.
-
-<!-- file: example/x25519_example.dart -->
-
-```dart
-import 'package:cipherlib/cipherlib.dart';
-import 'package:cipherlib/hashlib.dart' show hkdf;
-
-void main() {
-  const x25519 = X25519();
-
-  // Alice and Bob each make a key pair and send the public key to the other
-  final alice = x25519.keygen();
-  final bob = x25519.keygen();
-
-  // Each combines their private key with the other's public key
-  final atAlice = x25519.sharedSecret(alice.privateKey, bob.publicKey);
-  final atBob = x25519.sharedSecret(bob.privateKey, alice.publicKey);
-
-  // Compare with isEqual; never print or log a secret
-  print(x25519.name);
-  print('match : ${atAlice.isEqual(atBob)}');
-
-  // Derive the key of a cipher with HKDF, over both public keys
-  final info = [...alice.publicKey, ...bob.publicKey];
-  final aliceKey = hkdf(atAlice.bytes, info: info).bytes;
-  final bobKey = hkdf(atBob.bytes, info: info).bytes;
-
-  final box = XChaCha20Poly1305(aliceKey).sealString('hello Bob');
-  print('opened: ${XChaCha20Poly1305(bobKey).openString(box)}');
-}
-```
-
-The shared secret is not a uniformly random key: derive keys from it with a
-KDF that also takes both public keys, as RFC 7748 advises. Each side must
-get the other's public key intact and from the right party, such as signed
-or pinned: an attacker who swaps them in transit reads every message.
-Unlike ML-KEM, X25519 is not safe against an attacker with a quantum
-computer.
-
 <!-- file: BENCHMARK.md -->
+
 ## 🚀 Benchmarks
 
 ### Libraries
@@ -1812,6 +1520,7 @@ computer.
 </table>
 
 > Measured on 16 logical processors; windows "Windows 10 Pro for Workstations" 10.0 (Build 19045); Dart 3.14.3 (stable) (Tue Dec 8 00:01:08 2026 -0800) on "windows_x64", AOT; peak memory 71.1 MiB
+
 <!-- end BENCHMARK.md -->
 
 ## 📄 License
@@ -1821,6 +1530,8 @@ contributions are welcome at
 [github.com/bitanon/cipherlib](https://github.com/bitanon/cipherlib).
 
 [showcase-example]: https://github.com/bitanon/cipherlib/blob/main/example/showcase_example.dart
+[examples]: https://github.com/bitanon/cipherlib/tree/main/example
+[mlkem-example]: https://github.com/bitanon/cipherlib/blob/main/example/mlkem_example.dart
 [guide-index]: https://github.com/bitanon/cipherlib/blob/main/guides/README.md
 [getting-started]: https://github.com/bitanon/cipherlib/blob/main/guides/getting-started.md
 [choosing-a-cipher]: https://github.com/bitanon/cipherlib/blob/main/guides/choosing-a-cipher.md

@@ -4,23 +4,22 @@ import 'package:cipherlib/hashlib.dart' show hkdf;
 void main() {
   const x25519 = X25519();
 
-  // Alice and Bob each make a key pair and send the public key to the other
+  // 1. Alice and Bob each make a key pair, and send each other only the
+  //    public key
   final alice = x25519.keygen();
   final bob = x25519.keygen();
 
-  // Each combines their private key with the other's public key
+  // 2. Each side combines its own private key with the other's public
+  //    key, and both get the same secret
   final atAlice = x25519.sharedSecret(alice.privateKey, bob.publicKey);
   final atBob = x25519.sharedSecret(bob.privateKey, alice.publicKey);
 
-  // Compare with isEqual; never print or log a secret
-  print(x25519.name);
-  print('match : ${atAlice.isEqual(atBob)}');
-
-  // Derive the key of a cipher with HKDF, over both public keys
+  // 3. HKDF turns the secret into a cipher key, over both public keys
   final info = [...alice.publicKey, ...bob.publicKey];
   final aliceKey = hkdf(atAlice.bytes, info: info).bytes;
   final bobKey = hkdf(atBob.bytes, info: info).bytes;
 
+  // 4. Now only Bob can read what Alice sends him
   final box = XChaCha20Poly1305(aliceKey).sealString('hello Bob');
-  print('opened: ${XChaCha20Poly1305(bobKey).openString(box)}');
+  print(XChaCha20Poly1305(bobKey).openString(box)); // hello Bob
 }

@@ -1,23 +1,20 @@
 import 'package:cipherlib/cipherlib.dart';
-import 'package:cipherlib/codecs.dart';
 import 'package:cipherlib/random.dart';
 
 void main() {
+  // 1. Make a 32-byte key once, and keep it secret: whoever has it can
+  //    read every message
   final key = randomBytes(32);
-  final aad = toUtf8('order-id=INV-1001');
-  final plain = toUtf8('Ship 3 units to dock-7');
+  final cipher = XChaCha20Poly1305(key);
 
-  final aead = XChaCha20Poly1305(key);
-  // a new random 24-byte nonce, then the ciphertext and the 16-byte tag
-  final sealed = aead.seal(plain, aad: aad);
-  // checks the tag before it returns any byte
-  final opened = aead.open(sealed, aad: aad);
+  // 2. Encrypt: a new random nonce is picked and stored in the box, with
+  //    the encrypted text and a tag that detects any change
+  final box = cipher.sealString('Meet me at 6');
 
-  print('XChaCha20-Poly1305');
-  print('key   : ${toHex(key)}');
-  print('nonce : ${toHex(sealed.sublist(0, aead.nonceSize))}');
-  print('aad   : ${fromUtf8(aad)}');
-  print('sealed: ${toHex(sealed)}');
-  print('plain : ${fromUtf8(opened)}');
-  aead.dispose();
+  // 3. Decrypt: the tag is checked first, and a changed box throws an
+  //    AuthenticationException
+  print(cipher.openString(box)); // Meet me at 6
+
+  // 4. When done, zero the cipher's copy of the key
+  cipher.dispose();
 }
