@@ -16,11 +16,14 @@ where the two disagree.
 | KEM | `benchmark/mlkem.dart` | one class per operation (keygen, encaps, decaps) |
 | Key agreement | `benchmark/x25519.dart` | one class per operation (keygen, shared secret) |
 | Key wrap | `benchmark/aes_kw.dart` | one class per operation (wrap, unwrap) on a 32-byte key, KW and KWP per key size; each run makes the `AES` too |
+| MAC | `benchmark/aes_cmac.dart` | size + key size arguments; the tag of the whole message, one direction; each run makes the `AES` too |
 | Stream path | `benchmark/streams.dart` | a suite per cipher on the 0.10 converters: `one-shot` and `stream` rows, 1 MiB in 64 KiB chunks; a second table per AEAD: `one-shot`, `sealer` and `opener`, each returning the message, opened only under `--verify`; not in BENCHMARK.md |
 
 - **Peers:** `pointycastle`, `cryptography` (async: every class in that
   file is an `AsyncBenchmark`), `pqcrypto`. XOR, XSalsa20 and its AEAD,
-  PCBC, XTS, GCM-SIV, KW, KWP and X-Wing have only the cipherlib column.
+  PCBC, XTS, GCM-SIV, KW, KWP and X-Wing have only the cipherlib column,
+  and so does AES-256 CMAC: pointycastle 4.0.0's `CMac.init` makes its
+  zero IV as long as the key, so it refuses 24- and 32-byte keys.
 - **Classes:** `CipherlibBenchmark`, `CryptographyBenchmark`,
   `PointyCastleBenchmark`; KEMs `Cipherlib<Op>Benchmark`,
   `Pqcrypto<Op>Benchmark`. `super` names: `'cipherlib'`, `'cryptography'`,
@@ -37,7 +40,7 @@ where the two disagree.
   its whole output; cryptography:
   `box.cipherText.followedBy(box.mac.bytes)`, which only `--verify`
   reads); a KEM returns `[ciphertext, sharedSecret]`; a key agreement the
-  public key or the shared secret's bytes.
+  public key or the shared secret's bytes; a MAC its tag.
 - **Two-direction modes** (CBC, ECB, GCM, CCM, ...) encrypt **and** decrypt
   half the payload (`List.filled(size >> 1, ...)`) and return the decrypted
   bytes, so one run processes `size` bytes and stays comparable with the
@@ -64,7 +67,8 @@ Traps found in review:
 
 - `streamCiphers`: `"ChaCha20"`, `"ChaCha20 / Poly1305"`, ...
 - `aesModes`: one suite per key size, `"AES-128 / <MODE>"`,
-  `"AES-192 / <MODE>"`, `"AES-256 / <MODE>"`, in mode order.
+  `"AES-192 / <MODE>"`, `"AES-256 / <MODE>"`, in mode order, then
+  `"AES-128 / CMAC"` and `"AES-256 / CMAC"` last.
 - `blockCiphers`: `"<Cipher>-<bits> / <MODE>"` per key size.
 - KEMs: `mlkem.kemSuites`, one entry per parameter set, and
   `xwing.kemSuites`, joined into the same `'Key Encapsulation'` table.

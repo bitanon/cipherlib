@@ -32,7 +32,8 @@ src/cipher_api.dart      modeApi(label, input, name:, encrypt:, ...) for
 src/aes.dart             every key size and mode; GCM (with its single-tag
                          streams), CCM and GCM-SIV through the AEAD
                          interface, each with its chunked stream; KW and
-                         KWP wrap and unwrap
+                         KWP wrap and unwrap; CMAC sign, verify, sink,
+                         bind, string and tagSize
 src/block_ciphers.dart   Blowfish, Twofish
 src/stream_ciphers.dart  ChaCha20, XChaCha20, Salsa20, XSalsa20, XOR
 src/aead.dart            the Poly1305 AEADs: ChaCha20Poly1305 (and
@@ -44,8 +45,9 @@ src/scenarios.dart       end-to-end flows: sealed envelope, data key wrapped
                          with AES-KW, password-protected file, ML-KEM key
                          exchange, X-Wing to a stored seed, X25519 key
                          agreement with HKDF, authenticated upload, disk
-                         sectors, request bound to its ID, legacy
-                         Blowfish, encrypted backup
+                         sectors, request bound to its ID, sensor frames
+                         with a 4-byte AES-CMAC code, legacy Blowfish,
+                         encrypted backup
 src/extending.dart       a user Padding, a user mode on AES ECB as a
                          Converter, a user KEM on KEMBase
 ```

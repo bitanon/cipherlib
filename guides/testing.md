@@ -46,6 +46,7 @@ then Go's `x/crypto` vectors.
 | AES XTS                     | IEEE 1619, and the NIST CAVP vectors                |
 | AES IGE                     | OpenSSL's `igetest.c`                               |
 | AES KW, KWP                 | RFC 3394 and RFC 5649, and Project Wycheproof       |
+| AES CMAC                    | RFC 4493 and RFC 4494, and Project Wycheproof       |
 | Blowfish, Twofish           | the vector files on Bruce Schneier's site           |
 | ChaCha20, ChaCha20-Poly1305 | RFC 8439, an IETF draft of extra vectors, libsodium |
 | XChaCha20, its AEAD         | the IETF XChaCha draft, and Go's `x/crypto` vectors |
@@ -100,7 +101,9 @@ type and its exact message, with `throwsWith<T>(message)`.
 implementations over random inputs of many lengths:
 
 - `pointycastle_test.dart`: AES in ECB, CBC, IGE, CFB, OFB, GCM and CCM,
-  ChaCha20, Salsa20, and through `cryptography` the ChaCha20 AEADs.
+  AES-128 CMAC at every tag size, ChaCha20, Salsa20, and through
+  `cryptography` the ChaCha20 AEADs. pointycastle 4.0.0's CMAC refuses
+  24- and 32-byte keys, so those rest on the vectors.
 - `pointycastle_v4_test.dart`: Blowfish and Twofish, which only
   pointycastle 4 has.
 - `pqcrypto_test.dart`: ML-KEM.

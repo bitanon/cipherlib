@@ -1,8 +1,9 @@
 # Choosing a cipher
 
 cipherlib has authenticated ciphers, raw stream ciphers, block cipher
-modes, AES key wrap, XOR, a key encapsulation and a key agreement. Most
-programs need only an authenticated cipher. Start from what you want to do:
+modes, AES key wrap, AES-CMAC, XOR, a key encapsulation and a key
+agreement. Most programs need only an authenticated cipher. Start from
+what you want to do:
 
 | You want to                                          | Use                                   | Guide                                                   |
 | ---------------------------------------------------- | ------------------------------------- | ------------------------------------------------------- |
@@ -18,6 +19,7 @@ programs need only an authenticated cipher. Start from what you want to do:
 | Match AES-CBC, CTR or another block mode             | `AES(key).cbc()` and the others       | [Block cipher modes](block-cipher-modes.md)             |
 | Encrypt the sectors of a disk                        | `AES.xts(key)`                        | [Block cipher modes](block-cipher-modes.md)             |
 | Wrap a data key under a master key                   | `AES(key).kw()`                       | [Block cipher modes](block-cipher-modes.md)             |
+| Tag a message where a protocol names AES-CMAC        | `AES(key).cmac()`                     | [Block cipher modes](block-cipher-modes.md)             |
 | Agree on a key with another party                    | `MLKEM.kem768()`                      | [Key encapsulation](key-encapsulation.md)               |
 | Agree on a key that holds if ML-KEM or X25519 breaks | `XWing()`                             | [Key encapsulation](key-encapsulation.md)               |
 | Agree on a key where a protocol names X25519         | `X25519()`                            | [Key encapsulation](key-encapsulation.md)               |
@@ -107,6 +109,15 @@ bytes: wrap only keys and other random secrets. Use them where a format
 names AES key wrap, such as JWE's `A256KW` or OpenPGP's ECDH keys; for a
 format of your own, an AEAD protects a key as well.
 [Block cipher modes](block-cipher-modes.md) covers both classes.
+
+## A tag without encryption
+
+`AES(key).cmac()` makes a tag for a message that stays readable, such as a
+command or a sensor reading, and `verify` refuses a changed one. Use it
+where a protocol names AES-CMAC, such as LoRaWAN or the protected
+management frames of Wi-Fi; for a format of your own, HMAC from
+`hashlib` does the same. [Block cipher modes](block-cipher-modes.md)
+covers it.
 
 ## XOR
 

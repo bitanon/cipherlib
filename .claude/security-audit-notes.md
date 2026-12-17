@@ -39,6 +39,11 @@ unzeroed rates Medium. Scope: SECURITY.md.
   accumulator over the check value, KWP's length and its zero pad, with no
   early exit; the wipes of the block and of a failed unwrap; the 64-bit
   counter.
+- AES-CMAC (`aes_modes/cmac.dart`): the subkey doubling, masked rather
+  than branched on the top bit; K1 or K2 by the length of the last block;
+  the sink holding back the last 1 to 16 bytes; the wipes of the state and
+  of the bytes held back; the subkeys that `AES.dispose` zeroes. `verify`
+  is hashlib's constant-time compare.
 - `lib/src/core/` and `lib/src/utils/`, which every cipher shares.
 
 ## Accepted risks
@@ -77,6 +82,10 @@ The guides state each one (`guides/nonces-and-limits.md`,
 - **Deterministic key wrap.** `AESKW` and `AESKWP` take no nonce, as SP
   800-38F defines them, so the same key data under one KEK wraps to the
   same bytes. The guides say to wrap only keys and other random secrets.
+- **CMAC without a nonce.** The same message under one key gives the same
+  tag, and a message sent again with its tag passes again; the guides say
+  to put a counter or a time in it. A `tagSize` of 4 passes a guess once in
+  2^32 tries; the dartdoc says to keep 16 unless a protocol fixes less.
 
 ## Traps
 
@@ -106,4 +115,5 @@ The guides state each one (`guides/nonces-and-limits.md`,
 - A keystream, counter or tag finding needs a known answer from a
   reference (`.claude/testing-notes.md`).
 - A hash, MAC, KDF or random flaw belongs to hashlib, a codec flaw to
-  convertlib.
+  convertlib. AES-CMAC is cipherlib's own, apart from what `HashBase`,
+  `MACHashBase` and `MACSinkBase` give it.

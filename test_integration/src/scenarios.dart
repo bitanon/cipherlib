@@ -20,6 +20,7 @@ Future<void> scenarios() async {
   await _authenticatedUpload();
   _diskSectors();
   _requestBoundToId();
+  _sensorFrames();
   _legacyBlowfish();
 }
 
@@ -269,6 +270,33 @@ void _requestBoundToId() {
     'fails under another ID',
     () => gcm.open(body, aad: toUtf8(uuid.v4())),
   );
+}
+
+/// Short radio frames from a sensor, as LoRaWAN sends them: a header, a
+/// frame counter and the payload, then a 4-byte code, the start of the
+/// AES-CMAC of the rest under the key the sensor shares with the server.
+/// The server checks the code before it reads the payload.
+void _sensorFrames() {
+  section('Scenario: sensor frames with a 4-byte AES-CMAC code');
+  final key = randomBytes(16);
+  final sensor = AES(key).cmac(tagSize: 4);
+  Uint8List frame(int counter, List<int> payload) {
+    final body = [0x40, counter >>> 8, counter & 0xFF, ...payload];
+    return Uint8List.fromList([...body, ...sensor.sign(body).bytes]);
+  }
+
+  final server = AES(key).cmac(tagSize: 4);
+  List<int>? read(Uint8List frame) {
+    final body = frame.sublist(0, frame.length - 4);
+    if (!server.verify(frame.sublist(body.length), body)) return null;
+    return body.sublist(3);
+  }
+
+  final sent = frame(7, [21, 5, 0x9C]);
+  check('frame: 3 + 3 + 4 bytes', sent.length, 10);
+  check('payload read', read(sent), [21, 5, 0x9C]);
+  sent[4] ^= 1;
+  check('changed frame refused', read(sent), null);
 }
 
 /// Data from an older system: Blowfish-CBC with PKCS#5 padding.

@@ -1,11 +1,13 @@
+import 'dart:typed_data';
+
 import 'package:cipherlib/cipherlib.dart';
 
 import 'cipher_api.dart';
 import 'harness.dart';
 
 /// AES: every key size; ECB, CBC, PCBC, IGE, CTR, CFB, OFB and XTS; KW and
-/// KWP key wrapping; GCM with its single-tag streams, and CCM and GCM-SIV
-/// through the `AEAD` interface.
+/// KWP key wrapping; the CMAC message authentication code; GCM with its
+/// single-tag streams, and CCM and GCM-SIV through the `AEAD` interface.
 Future<void> aesApi() async {
   section('AES');
   final key = bytes(32);
@@ -86,6 +88,34 @@ Future<void> aesApi() async {
   checkThrows<ArgumentError>('AESKWP: no key data', () => aes.kwp().wrap([]));
   checkThrows<AuthenticationException>(
       'AESKW: 20-byte wrapped', () => aes.kw().unwrap(bytes(20)));
+
+  // CMAC under every key size: one call, a sink in chunks, a stream and a
+  // string agree, a shorter tag is the start of the full one, and a
+  // changed byte is refused
+  for (final size in [16, 24, 32]) {
+    final label = 'AES-${size * 8}/CMAC';
+    final aesKey = AES(bytes(size, 7));
+    final cmac = aesKey.cmac();
+    check('AESCMAC.name', cmac.name, 'AES/CMAC');
+    check('$label: tagSize', cmac.tagSize, 16);
+    final tag = cmac.sign(data).bytes;
+    check('$label: 16-byte tag', tag.length, 16);
+    check('$label: verify', cmac.verify(tag, data), true);
+    final sink = cmac.createSink();
+    for (int i = 0; i < data.length; i += 7) {
+      sink.add(data.sublist(i, i + 7 < data.length ? i + 7 : data.length));
+    }
+    check('$label: sink in 7-byte chunks', sink.digest().bytes, tag);
+    final stream = Stream.fromIterable([data.sublist(0, 20), data.sublist(20)]);
+    check('$label: bind', (await cmac.bind(stream).single).bytes, tag);
+    check('$label: string', cmac.string(text).bytes,
+        cmac.convert(text.codeUnits).bytes);
+    final short = aesKey.cmac(tagSize: 4);
+    check('$label/4-byte tag', short.sign(data).bytes, tag.sublist(0, 4));
+    final changed = Uint8List.fromList(data)..[3] ^= 1;
+    check('$label: changed refused', cmac.verify(tag, changed), false);
+  }
+  checkThrows<RangeError>('AES.cmac: 3-byte tag', () => aes.cmac(tagSize: 3));
 
   final gcms = <String, AESGCM>{
     'GCM': aes.gcm(),
@@ -228,6 +258,10 @@ Future<void> aesApi() async {
   final gcmSiv = aes.gcmSiv();
   final kw = aes.kw();
   final kwp = aes.kwp();
+  final cmac = aes.cmac();
+  final cmacSink = cmac.createSink()..add(data);
+  cmac.dispose();
+  check('AESCMAC.dispose leaves the AES key', cmac.sign(data).bytes.length, 16);
   aes.dispose();
   checkThrows<StateError>('AES.dispose', () => cbc.encrypt(data, iv: iv));
   checkThrows<StateError>('AES.dispose (ecb())', () => aes.ecb());
@@ -239,6 +273,9 @@ Future<void> aesApi() async {
   checkThrows<StateError>('AES.dispose (AESKW)', () => kw.wrap(keyData));
   checkThrows<StateError>('AES.dispose (AESKWP)', () => kwp.wrap(keyData));
   checkThrows<StateError>('AES.dispose (kw())', () => aes.kw());
+  checkThrows<StateError>('AES.dispose (AESCMAC)', () => cmac.sign(data));
+  checkThrows<StateError>('AES.dispose (CMAC sink)', cmacSink.digest);
+  checkThrows<StateError>('AES.dispose (cmac())', () => aes.cmac());
   xts.dispose();
   checkThrows<StateError>('AESXTS.dispose', () => xts.encrypt(data, tweak: iv));
 }

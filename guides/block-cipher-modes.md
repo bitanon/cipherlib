@@ -4,7 +4,8 @@ A block cipher encrypts one block of 16 bytes, or 8 for Blowfish, under a
 key. A mode chains blocks so that the cipher can encrypt a message of any
 length. This guide covers AES, Blowfish and Twofish, each of their modes,
 the IV that every call takes, padding, text and streams, what these modes
-do not protect, and AES key wrap.
+do not protect, AES key wrap, and AES-CMAC, which makes a tag for a
+message it does not encrypt.
 
 Apart from key wrap, none of these modes has a tag, so a changed
 ciphertext decrypts to changed data without an error. For new data, use an
@@ -206,6 +207,41 @@ kw.unwrap(wrapped); // the key data again
   block. SP 800-38F does not, so `AESKW` refuses it; use KWP.
 - **Many steps.** Each wrap runs AES 6 times per 8 bytes of key data, so
   it is made for keys, not bulk data.
+
+## CMAC
+
+CMAC makes a tag, a message authentication code (MAC), that shows a
+message is unchanged and came from a holder of the key. It encrypts
+nothing. `aes.cmac()` gives an `AESCMAC` (RFC 4493), as NIST SP 800-38B
+defines it; it is also called OMAC1. This is the second example of
+RFC 4493, section 4:
+
+```dart
+final cmac = AES(fromHex('2b7e151628aed2a6abf7158809cf4f3c')).cmac();
+final message = fromHex('6bc1bee22e409f96e93d7e117393172a');
+final tag = cmac.sign(message);
+// 070a16b46b4d4144f79bdd9dd04a287c
+cmac.verify(tag.bytes, message); // true
+```
+
+- **A MAC of hashlib.** `AESCMAC` works as hashlib's HMAC does: `sign`
+  and `verify` take a whole message, `createSink` takes one in chunks,
+  `bind` a stream, and `string` a text as UTF-8. `verify` compares in
+  constant time, and returns false for a tag of another length.
+- **Tag size.** `cmac(tagSize: n)` keeps the first n bytes, 4 to 16.
+  Another size throws
+  `RangeError (tagSize): Invalid value: Not in inclusive range 4..16: 3`.
+  A guess passes a tag of n bytes once in 2^(8n) tries, so keep 16 unless
+  a protocol fixes a shorter one, as AES-CMAC-96 (RFC 4494) does with 12.
+- **No nonce.** The same message under the same key always gives the same
+  tag, and a message sent again with its tag passes again. Where a replay
+  matters, put a counter or a time in the message.
+- **A key for CMAC alone.** A block mode under the same key gives AES of
+  blocks an attacker picks, from which any tag follows.
+- **Subkeys.** The first `cmac()` derives two subkeys from the key. The
+  `AES` object keeps them beside its round keys, and `aes.dispose()`
+  zeroes them; `cmac.dispose()` does nothing.
+- **One AES step per 16 bytes,** about the speed of CBC.
 
 ## Blowfish and Twofish
 

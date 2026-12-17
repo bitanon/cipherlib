@@ -64,7 +64,7 @@ change its generator, run it, and paste what it prints.
 
 ## From a call to an engine
 
-Every cipher has one of four shapes:
+Every cipher has one of five shapes:
 
 - **Stream cipher:** `XOR`, `ChaCha20`, `XChaCha20`, `Salsa20`, `XSalsa20`.
   A keyed object with `encrypt`, `decrypt`, `encryptor()` and `decryptor()`.
@@ -78,6 +78,11 @@ Every cipher has one of four shapes:
   call reads the key data six times, so it has no stream. `AESKWP` runs
   the steps of `AESKW` on its padded input, or one AES block when that
   input is 8 bytes.
+- **MAC:** `AESCMAC`, the part `aes_modes/cmac.dart`, a MAC of hashlib: it
+  extends `HashBase` with `MACHashBase`, so `sign`, `verify`, `string` and
+  `bind` come from hashlib, and its sink extends `MACSinkBase`. The sink
+  holds back the last 1 to 16 bytes until more come or the tag is asked
+  for, as the last block takes a subkey.
 
 `ChaCha20(key)` checks the key and reads it into a `Uint32List`, which is
 all the object holds. `encrypt(message, nonce: nonce)` then builds the input
@@ -215,9 +220,10 @@ decision for the maintainer, never a cleanup.
   for its call or stream and never kept.
 - The factory copies the key once. A call copies what it keeps, and never
   changes the caller's lists.
-- Round keys, GHASH tables and key states belong to the keyed object, and
-  only `dispose()` zeroes them. It then marks the object disposed: every
-  later call throws, and so does a running stream, at its next chunk.
+- Round keys, GHASH tables, CMAC subkeys and key states belong to the
+  keyed object, and only `dispose()` zeroes them. It then marks the object
+  disposed: every later call throws, and so does a running stream, at its
+  next chunk.
 - What a call makes for itself is zeroed when it ends or fails:
   `AEADMessage.erase()` after the tag, `AEADCore.eraseKey()` when a chunked
   stream ends or fails, and a sink's keystream or MAC in `$finish`.

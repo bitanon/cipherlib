@@ -1,9 +1,14 @@
 # _next_
 
-X25519 key agreement (RFC 7748), X-Wing, a hybrid post-quantum KEM, and
-AES key wrap.
+X25519 key agreement (RFC 7748), X-Wing, a hybrid post-quantum KEM, AES
+key wrap and AES-CMAC.
 
 - ✨ **New**
+  - `AES.cmac()`: AES-CMAC (RFC 4493), as NIST SP 800-38B defines it, a
+    message authentication code that encrypts nothing. `AESCMAC` is a MAC
+    of `hashlib`, with `sign`, `verify`, `createSink` and `bind`, and a tag
+    of 16 bytes or `tagSize` 4 to 16; `cmac(tagSize: 12)` is AES-CMAC-96
+    (RFC 4494). It passes the RFC examples and every Wycheproof case.
   - `AES.kw()` and `AES.kwp()`: AES Key Wrap (RFC 3394) and Key Wrap with
     Padding (RFC 5649), as NIST SP 800-38F defines them
     ([#14](https://github.com/bitanon/cipherlib/issues/14)). `AESKW` wraps

@@ -40,7 +40,9 @@ What a repeat gives away depends on the cipher:
 ECB and XTS take no nonce: the same data under the same key, and for XTS
 the same tweak, always gives the same ciphertext. AES key wrap takes none
 either, so the same key data under the same KEK always wraps to the same
-bytes; that is why it wraps only keys and other random secrets.
+bytes; that is why it wraps only keys and other random secrets. AES-CMAC,
+which only makes a tag, takes none: the same message under the same key
+always gives the same tag.
 
 A counter that never goes back makes a good nonce for the authenticated
 ciphers, for CTR and OFB, and for the stream ciphers. CBC, PCBC, IGE and CFB
@@ -136,6 +138,7 @@ AES(key).ccm().encrypt(Uint8List(1 << 24), nonce: nonce);
 | `AES.xts(key)`                                                   | 2^20 blocks (16 MiB) in one data unit       |                         |
 | `kw()` of AES                                                    | no limit                                    |                         |
 | `kwp()` of AES                                                   | 2^32 - 1 bytes (4294967295) of key data     |                         |
+| `cmac()` of AES                                                  | no limit                                    |                         |
 | `ChaCha20` with a 12-byte nonce, `XChaCha20` with 28             | the 64-byte blocks left in a 32-bit counter |                         |
 | `ChaCha20`, `XChaCha20`, `Salsa20`, `XSalsa20` with other nonces | the 64-byte blocks left in a 64-bit counter |                         |
 

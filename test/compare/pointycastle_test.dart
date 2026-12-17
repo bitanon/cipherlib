@@ -12,6 +12,7 @@ import 'package:cipherlib/random.dart';
 import 'package:cryptography/cryptography.dart' as crypto;
 import 'package:pointycastle/block/aes.dart';
 import 'package:pointycastle/block/modes/ccm.dart';
+import 'package:pointycastle/macs/cmac.dart';
 import 'package:pointycastle/export.dart' show GCMBlockCipher;
 import 'package:pointycastle/pointycastle.dart' as pc;
 import 'package:test/test.dart';
@@ -564,6 +565,24 @@ void main() {
           expect(toHex(out), equals(toHex(result)), reason: '[size: $j]');
         }
       });
+    });
+  });
+
+  group('AES/CMAC', () {
+    // AES-128 only: pointycastle 4.0.0's CMac.init makes its zero IV as long
+    // as the key, so it refuses a 24- or 32-byte key.
+    test('pointycastle: AES-128, every tag size and length to 300', () {
+      final key = randomBytes(16);
+      final aes = my.AES(key);
+      for (int tagSize = 4; tagSize <= 16; ++tagSize) {
+        final cmac = aes.cmac(tagSize: tagSize);
+        final mac = CMac(AESEngine(), tagSize * 8)..init(pc.KeyParameter(key));
+        for (int n = 0; n <= 300; n += n < 40 ? 1 : 13) {
+          final text = randomBytes(n);
+          expect(cmac.sign(text).hex(), toHex(mac.process(text)),
+              reason: '[tag: $tagSize, text: $n]');
+        }
+      }
     });
   });
 }

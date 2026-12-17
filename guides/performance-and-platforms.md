@@ -10,10 +10,11 @@ pqcrypto.
 ## Make a keyed object once
 
 A cipher does work when you make it, before it encrypts a byte. `AES`
-computes its round keys, and its first `gcm()` the GHASH table; `Blowfish`
-and `Twofish` compute their key-dependent S-boxes. The object keeps them,
-and every call and every mode made from it shares them. For many messages
-under one key, make the object once:
+computes its round keys, its first `gcm()` the GHASH table, and its first
+`cmac()` the CMAC subkeys; `Blowfish` and `Twofish` compute their
+key-dependent S-boxes. The object keeps them, and every call and every
+mode made from it shares them. For many messages under one key, make the
+object once:
 
 ```dart
 final gcm = AES(key).gcm(); // round keys and GHASH table, once

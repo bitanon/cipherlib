@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  AES(13 modes) &middot; Blowfish &middot; Twofish &middot; ChaCha20 &middot; XChaCha20 &middot; Salsa20 &middot; XSalsa20 &middot; Poly1305-AEAD &middot; AES-GCM &middot; AES-CCM &middot; AES-GCM-SIV &middot; AES-KW &middot; ML-KEM (Kyber) &middot; X-Wing &middot; X25519 &middot; XOR
+  AES(13 modes) &middot; Blowfish &middot; Twofish &middot; ChaCha20 &middot; XChaCha20 &middot; Salsa20 &middot; XSalsa20 &middot; Poly1305-AEAD &middot; AES-GCM &middot; AES-CCM &middot; AES-GCM-SIV &middot; AES-KW &middot; AES-CMAC &middot; ML-KEM (Kyber) &middot; X-Wing &middot; X25519 &middot; XOR
 </p>
 
 <p align="center">
@@ -53,7 +53,7 @@ primitives it is built on, and that is its only runtime dependency.
 | 🛡️  | **Authenticated encryption**       | AES-GCM, AES-CCM, AES-GCM-SIV, and the Poly1305 AEADs of ChaCha20, XChaCha20, and XSalsa20 reject tampered messages with constant-time checks.                                        |
 | 🌍  | **Runs on every Dart platform**    | Pure Dart runs on the VM, on Flutter mobile and desktop, and on the web via dart2js or dart2wasm.                                                                                     |
 | ⚛️  | **Post-quantum key establishment** | Establish a shared secret with ML-KEM-512, ML-KEM-768, or ML-KEM-1024 (Kyber), the three parameter sets standardized in FIPS 203, or with X-Wing, which pairs ML-KEM-768 with X25519. |
-| 🧱  | **Broad AES coverage**             | Choose from thirteen AES modes, including GCM, CCM, and GCM-SIV for authenticated encryption, KW and KWP for wrapping keys, XTS for storage, and CBC and ECB.                         |
+| 🧱  | **Broad AES coverage**             | Choose from thirteen AES modes, including GCM, CCM, and GCM-SIV for authenticated encryption, KW and KWP for wrapping keys, XTS for storage, and CBC and ECB, plus CMAC tags.         |
 | 🌊  | **One-shot or streaming**          | Encrypt a buffer in one call or pipe a `Stream<List<int>>` through any cipher; `sealer` and `opener` check large data chunk by chunk.                                                 |
 
 ## 📦 Install
@@ -195,6 +195,18 @@ comes before the ciphertext, and it takes no additional data.
 `ChaCha20Poly1305.original` is libsodium's original construction, with an
 8-byte nonce. That nonce is too short to pick at random, so it has no `seal`
 or `open`: pass a nonce to `encrypt` and `decrypt`.
+
+### 🔏 Message authentication (MAC)
+
+| Algorithm | Also known as      | Public class and methods |       Source        |
+| --------- | ------------------ | ------------------------ | :-----------------: |
+| AES-CMAC  | OMAC1, AES-CMAC-96 | `AESCMAC`                | [RFC-4493][rfc4493] |
+
+`AES(key).cmac()` makes a tag that shows a message is unchanged and came
+from a holder of the key, without encrypting it. It is a MAC of `hashlib`:
+`sign`, `verify`, `createSink` and `bind` work as they do for HMAC. A tag
+is 16 bytes, or `tagSize` 4 to 16 where a protocol fixes a shorter one:
+AES-CMAC-96 ([RFC-4494][rfc4494]) is `cmac(tagSize: 12)`.
 
 ### ⚛️ Post-Quantum Cryptography
 
@@ -585,6 +597,51 @@ void main() {
   print('same length back: ${kwp.unwrap(padded).length}');
 
   master.dispose();
+}
+```
+
+### Signing messages (AES-CMAC)
+
+A tag shows that a message is unchanged and came from a holder of the key,
+where the message itself need not be secret, or a protocol such as LoRaWAN
+names AES-CMAC. It needs no nonce, and `verify` compares in constant time.
+A shorter tag is the start of the 16-byte one, and a guess passes a tag of
+`n` bytes once in 2^(8n) tries.
+
+<!-- file: example/aes_cmac_example.dart -->
+
+```dart
+import 'package:cipherlib/cipherlib.dart';
+import 'package:cipherlib/codecs.dart';
+import 'package:cipherlib/random.dart';
+
+void main() {
+  // A key shared by the sender and the receiver, and nothing else: CMAC
+  // needs no nonce, and it encrypts nothing
+  final aes = AES(randomBytes(16));
+  final cmac = aes.cmac();
+
+  // The sender sends the message with its 16-byte tag
+  const message = 'turn the heating to 21 degrees';
+  final tag = cmac.string(message);
+  print('${cmac.name}: ${tag.hex()}');
+
+  // The receiver checks the tag before it acts on the message
+  print('unchanged: ${cmac.verify(tag.bytes, toUtf8(message))}');
+  print('changed: ${cmac.verify(tag.bytes, toUtf8('$message!'))}');
+
+  // A sink takes the message in chunks, as it arrives
+  final sink = cmac.createSink()
+    ..add(toUtf8('turn the heating '))
+    ..add(toUtf8('to 21 degrees'));
+  print('in chunks: ${sink.digest().hex() == tag.hex()}');
+
+  // A protocol may fix a shorter tag, the start of the full one, such as
+  // LoRaWAN's 4 bytes; a guess passes it once in about 4 billion tries
+  final mic = aes.cmac(tagSize: 4).string(message);
+  print('4-byte tag: ${mic.hex()}');
+
+  aes.dispose();
 }
 ```
 
@@ -1702,6 +1759,8 @@ contributions are welcome at
 [rfc8452]: https://www.rfc-editor.org/rfc/rfc8452.html
 [rfc3394]: https://www.rfc-editor.org/rfc/rfc3394
 [rfc5649]: https://www.rfc-editor.org/rfc/rfc5649
+[rfc4493]: https://www.rfc-editor.org/rfc/rfc4493
+[rfc4494]: https://www.rfc-editor.org/rfc/rfc4494
 [fips203]: https://doi.org/10.6028/NIST.FIPS.203
 [xwing-draft]: https://datatracker.ietf.org/doc/html/draft-connolly-cfrg-xwing-kem-11
 [rfc7748]: https://www.rfc-editor.org/rfc/rfc7748

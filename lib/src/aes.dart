@@ -7,6 +7,8 @@ import 'dart:typed_data';
 
 import 'package:hashlib/codecs.dart'
     show Charset, asUint8List, fromNumber, readUint32, toUint8List;
+import 'package:hashlib/hashlib.dart'
+    show HashBase, HashDigest, MACHashBase, MACSinkBase;
 
 import 'algorithms/padding.dart';
 import 'core/aead.dart' show AEAD, AuthenticationException, authenticationError;
@@ -21,6 +23,7 @@ import 'utils/wipe.dart';
 part 'algorithms/aes_modes/cbc.dart';
 part 'algorithms/aes_modes/ccm.dart';
 part 'algorithms/aes_modes/cfb.dart';
+part 'algorithms/aes_modes/cmac.dart';
 part 'algorithms/aes_modes/ctr.dart';
 part 'algorithms/aes_modes/ecb.dart';
 part 'algorithms/aes_modes/gcm.dart';
@@ -52,14 +55,15 @@ part 'algorithms/aes_modes/xts.dart';
 /// ```
 ///
 /// [gcm], [ccm] and [gcmSiv] are authenticated: a changed ciphertext fails
-/// to decrypt. [kw] and [kwp] wrap keys with a check that a change fails.
-/// The other modes have no tag, so a change to the ciphertext goes
-/// unnoticed: use them for a format that names one.
+/// to decrypt. [kw] and [kwp] wrap keys with a check that a change fails,
+/// and [cmac] makes a tag for a message it does not encrypt. The other
+/// modes have no tag, so a change to the ciphertext goes unnoticed: use
+/// them for a format that names one.
 ///
 /// The round keys are computed once, when the object is made, and every mode
 /// made from it shares them; the round keys for decryption are made on the
-/// first decryption, and the GHASH table of GCM by the first [gcm].
-/// [dispose] zeroes them.
+/// first decryption, the GHASH table of GCM by the first [gcm], and the
+/// subkeys of CMAC by the first [cmac]. [dispose] zeroes them.
 ///
 /// This implementation is based on **[NIST FIPS 197-upd1][nist]**.
 ///
@@ -67,11 +71,12 @@ part 'algorithms/aes_modes/xts.dart';
 ///
 /// {@category Block ciphers}
 final class AES {
-  const AES._(this._state, this._enc, this._dec, this._ghash);
+  const AES._(this._state, this._enc, this._dec, this._ghash, this._subkeys);
 
   /// Byte [_disposed], which [dispose] sets to 1; byte [_ready], set to 1
   /// once [_dec] holds the round keys for decryption; byte [_hashed], set
-  /// to 1 once [_ghash] holds the GHASH table.
+  /// to 1 once [_ghash] holds the GHASH table; byte [_keyed], set to 1 once
+  /// [_subkeys] holds the subkeys of CMAC.
   final Uint8List _state;
 
   /// The round keys for encryption.
@@ -83,9 +88,13 @@ final class AES {
   /// The GHASH table of GCM, all zero until the first [gcm].
   final Uint32List _ghash;
 
+  /// The subkeys of CMAC, all zero until the first [cmac].
+  final Uint32List _subkeys;
+
   static const int _disposed = 0;
   static const int _ready = 1;
   static const int _hashed = 2;
+  static const int _keyed = 3;
 
   /// Creates an AES cipher with the [key] of 16, 24 or 32 bytes (128, 192
   /// or 256 bits), each element taken as its low 8 bits. The round keys are
@@ -104,7 +113,13 @@ final class AES {
   /// straight into the round keys: no other copy of the key is made.
   factory AES._from(List<int> key, int start, int n) {
     final enc = AESCore.$expandEncryptionKeyOf(key, start, n);
-    return AES._(Uint8List(3), enc, Uint32List(enc.length), Uint32List(64));
+    return AES._(
+      Uint8List(4),
+      enc,
+      Uint32List(enc.length),
+      Uint32List(64),
+      Uint32List(8),
+    );
   }
 
   /// Throws a [StateError] after [dispose].
@@ -508,8 +523,8 @@ final class AES {
   /// length from 1 byte. There is no nonce: the same key data always
   /// wraps to the same bytes, which is safe for keys, as they are random.
   ///
-  /// This implementation follows the specification from [(NIST SP 800-38F)
-  /// - Recommendation for Block Cipher Modes of Operation: Methods for Key
+  /// This implementation follows the specification from [(NIST SP 800-38F) -
+  /// Recommendation for Block Cipher Modes of Operation: Methods for Key
   /// Wrapping][spec], which is [RFC 3394][rfc] with its default initial
   /// value.
   ///
@@ -528,8 +543,8 @@ final class AES {
   /// [AESKWP.unwrap] gives back the exact bytes, and refuses a changed byte
   /// or a wrong key. Its output differs from [kw]'s for the same data.
   ///
-  /// This implementation follows the specification from [(NIST SP 800-38F)
-  /// - Recommendation for Block Cipher Modes of Operation: Methods for Key
+  /// This implementation follows the specification from [(NIST SP 800-38F) -
+  /// Recommendation for Block Cipher Modes of Operation: Methods for Key
   /// Wrapping][spec], the same as [RFC 5649][rfc].
   ///
   /// Throws [StateError] after [dispose].
@@ -539,6 +554,40 @@ final class AES {
   AESKWP kwp() {
     _check();
     return AESKWP._(this);
+  }
+
+  /// The Cipher-based Message Authentication Code (CMAC) makes a tag of
+  /// [tagSize] bytes, 4 to 16, 16 by default, which shows that a message
+  /// came from a holder of this key and is unchanged. It encrypts nothing.
+  ///
+  /// The first call makes the two subkeys of the key, which this object
+  /// keeps for every [AESCMAC] made from it.
+  ///
+  /// A guess passes a tag of t bytes once in 2^(8t) tries: a 4-byte tag
+  /// once in about 4 billion, few enough for someone who can send many
+  /// forged messages. Keep the 16-byte default unless a protocol fixes a
+  /// shorter tag, such as the 12 bytes of AES-CMAC-96 ([RFC 4494][96]).
+  ///
+  /// This implementation follows the specification from [(NIST SP 800-38B) -
+  /// Recommendation for Block Cipher Modes of Operation: The CMAC Mode for
+  /// Authentication][spec], the same as [RFC 4493][rfc].
+  ///
+  /// Throws [RangeError] if [tagSize] is not 4 to 16, and [StateError]
+  /// after [dispose].
+  ///
+  /// [spec]: https://csrc.nist.gov/pubs/sp/800/38/b/upd1/final
+  /// [rfc]: https://www.rfc-editor.org/rfc/rfc4493
+  /// [96]: https://www.rfc-editor.org/rfc/rfc4494
+  AESCMAC cmac({int tagSize = 16}) {
+    final rk = _encryption();
+    if (tagSize < 4 || tagSize > 16) {
+      throw RangeError.range(tagSize, 4, 16, 'tagSize');
+    }
+    if (_state[_keyed] == 0) {
+      AESCMAC._makeSubkeys(_subkeys, rk);
+      _state[_keyed] = 1;
+    }
+    return AESCMAC._(this, _subkeys, tagSize);
   }
 
   /// The XTS or XEX (XOR-Encrypt-XOR) Tweakable Block Cipher with Ciphertext
@@ -578,13 +627,15 @@ final class AES {
     return AESXTS._(AES._from(key, 0, mid), AES._from(key, mid, mid));
   }
 
-  /// Zeroes the round keys and the GHASH table. Every later call on this
-  /// object, or on a mode or converter made from it, throws a [StateError],
-  /// and so does a stream that is still running, at its next chunk.
+  /// Zeroes the round keys, the GHASH table and the CMAC subkeys. Every
+  /// later call on this object, or on a mode, MAC or converter made from
+  /// it, throws a [StateError], and so does a stream that is still running,
+  /// at its next chunk.
   void dispose() {
     wipe(_enc);
     wipe(_dec);
     wipe(_ghash);
+    wipe(_subkeys);
     wipe(_state);
     _state[_disposed] = 1;
   }
