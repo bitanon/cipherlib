@@ -52,6 +52,7 @@ then Go's `x/crypto` vectors.
 | XSalsa20-Poly1305           | libsodium's `secretbox_easy.c`                      |
 | ML-KEM                      | the NIST ACVP server vectors, and C2SP's CCTV       |
 | X25519                      | RFC 7748, and Project Wycheproof                    |
+| X-Wing                      | its draft, and the CFRG's MLKEM768-X25519 vectors   |
 
 Some checks need more than a list of vectors:
 
@@ -103,6 +104,9 @@ implementations over random inputs of many lengths:
   pointycastle 4 has.
 - `pqcrypto_test.dart`: ML-KEM.
 - `cryptography_test.dart`: X25519.
+
+No Dart package has X-Wing, so the vectors of its two drafts are its
+references.
 
 A reference that disagrees with the spec loses. A mismatch is a finding,
 not a test to adjust: shipped output does not change without the

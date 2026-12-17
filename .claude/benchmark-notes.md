@@ -19,7 +19,7 @@ where the two disagree.
 
 - **Peers:** `pointycastle`, `cryptography` (async: every class in that
   file is an `AsyncBenchmark`), `pqcrypto`. XOR, XSalsa20 and its AEAD,
-  PCBC, XTS and GCM-SIV have only the cipherlib column.
+  PCBC, XTS, GCM-SIV and X-Wing have only the cipherlib column.
 - **Classes:** `CipherlibBenchmark`, `CryptographyBenchmark`,
   `PointyCastleBenchmark`; KEMs `Cipherlib<Op>Benchmark`,
   `Pqcrypto<Op>Benchmark`. `super` names: `'cipherlib'`, `'cryptography'`,
@@ -65,7 +65,8 @@ Traps found in review:
 - `aesModes`: one suite per key size, `"AES-128 / <MODE>"`,
   `"AES-192 / <MODE>"`, `"AES-256 / <MODE>"`, in mode order.
 - `blockCiphers`: `"<Cipher>-<bits> / <MODE>"` per key size.
-- KEMs: `mlkem.kemSuites`, one entry per parameter set.
+- KEMs: `mlkem.kemSuites`, one entry per parameter set, and
+  `xwing.kemSuites`, joined into the same `'Key Encapsulation'` table.
 - Key agreements: `x25519.agreementSuites`, in the `'Key Agreement'`
   table.
 - A package that does not support Dart 3.0 needs the CI step that removes

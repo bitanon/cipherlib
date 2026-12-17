@@ -1,8 +1,15 @@
 # _next_
 
-X25519 key agreement (RFC 7748).
+X25519 key agreement (RFC 7748), and X-Wing, a hybrid post-quantum KEM.
 
 - ✨ **New**
+  - `XWing`: the X-Wing hybrid KEM of draft-connolly-cfrg-xwing-kem-11,
+    which joins ML-KEM-768 and X25519 so that the shared secret stays safe
+    while either holds. It extends `KEMBase` like `MLKEM`, with a 32-byte
+    seed as its decapsulation key. It passes the draft's test vectors and
+    those of the CFRG's MLKEM768-X25519, the same KEM. As in the draft, it
+    does not refuse an X25519 point of small order, and `decaps` never
+    throws for a cipher text of the right length.
   - `X25519` and `X25519KeyPair`: Diffie-Hellman key agreement on
     Curve25519 (RFC 7748), the X25519 half of
     [#19](https://github.com/bitanon/cipherlib/issues/19). `keygen()` makes

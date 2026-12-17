@@ -31,6 +31,7 @@ import 'x25519.dart' as x25519;
 import 'xor.dart' as xor;
 import 'xsalsa20.dart' as xsalsa20;
 import 'xsalsa20_poly1305.dart' as xsalsa20poly1305;
+import 'xwing.dart' as xwing;
 
 // ---------------------------------------------------------------------
 // Symmetric Cipher benchmarks
@@ -309,7 +310,7 @@ Future<void> main(List<String> args) => microbench(args, () async {
         'Key Encapsulation',
         [0, 1, 2],
         (op) => mlkem.operations[op],
-        mlkem.kemSuites,
+        {...mlkem.kemSuites, ...xwing.kemSuites},
         metric: Metric.rate,
       );
       await measureTable<int>(

@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  AES(11 modes) &middot; Blowfish &middot; Twofish &middot; ChaCha20 &middot; XChaCha20 &middot; Salsa20 &middot; XSalsa20 &middot; Poly1305-AEAD &middot; AES-GCM &middot; AES-CCM &middot; AES-GCM-SIV &middot; ML-KEM &middot; X25519 &middot; XOR
+  AES(11 modes) &middot; Blowfish &middot; Twofish &middot; ChaCha20 &middot; XChaCha20 &middot; Salsa20 &middot; XSalsa20 &middot; Poly1305-AEAD &middot; AES-GCM &middot; AES-CCM &middot; AES-GCM-SIV &middot; ML-KEM &middot; X-Wing &middot; X25519 &middot; XOR
 </p>
 
 <p align="center">
@@ -28,8 +28,9 @@
 </p>
 
 A pure-Dart cryptography library: modern stream ciphers, authenticated
-encryption, a full AES mode set, and post-quantum cryptography with no
-native bindings and a single dependency.
+encryption, a full AES mode set, X25519 key agreement, and post-quantum
+key exchange with ML-KEM and the hybrid X-Wing, with no native bindings
+and a single dependency.
 
 `cipherlib` is the top layer of a three-package family:
 
@@ -51,7 +52,7 @@ primitives it is built on, and that is its only runtime dependency.
 | ⚡  | **Fast**                           | Outperforms `PointyCastle` and `cryptography` in nearly every benchmark. See the [benchmark results](#-benchmarks) for comparisons by algorithm. |
 | 🛡️  | **Authenticated encryption**       | AES-GCM, AES-CCM, AES-GCM-SIV, and the Poly1305 AEADs of ChaCha20, XChaCha20, and XSalsa20 reject tampered messages with constant-time checks.   |
 | 🌍  | **Runs on every Dart platform**    | Pure Dart runs on the VM, on Flutter mobile and desktop, and on the web via dart2js or dart2wasm.                                                |
-| ⚛️  | **Post-quantum key establishment** | Establish a shared secret with ML-KEM-512, ML-KEM-768, or ML-KEM-1024, the three parameter sets standardized in FIPS 203.                        |
+| ⚛️  | **Post-quantum key establishment** | Establish a shared secret with ML-KEM-512, ML-KEM-768, or ML-KEM-1024, the three parameter sets standardized in FIPS 203, or with X-Wing, which pairs ML-KEM-768 with X25519. |
 | 🧱  | **Broad AES coverage**             | Choose from eleven AES modes, including GCM, CCM, and GCM-SIV for authenticated encryption, XTS for storage, and CBC and ECB.                    |
 | 🌊  | **One-shot or streaming**          | Encrypt a buffer in one call or pipe a `Stream<List<int>>` through any cipher; `sealer` and `opener` check large data chunk by chunk.            |
 
@@ -217,10 +218,19 @@ or `open`: pass a nonce to `encrypt` and `decrypt`.
 | Algorithm | Public class and methods |    Source     |
 | --------- | ------------------------ | :-----------: |
 | ML-KEM    | `MLKEM`                  | NIST.FIPS.203 |
+| X-Wing    | `XWing`                  | [draft-connolly-cfrg-xwing-kem-11][xwing-draft] |
 
 `MLKEM.kem512()`, `MLKEM.kem768()`, and `MLKEM.kem1024()` provide key
 generation, encapsulation, and decapsulation, with optional deterministic key
 generation from a 64-byte seed.
+
+`XWing` is a hybrid KEM: ML-KEM-768 and X25519, whose secrets are hashed
+into one that stays safe while either holds. Its decapsulation key is a
+32-byte seed. It follows revision 11 of an Internet-Draft that may still
+change; the CFRG's MLKEM768-X25519 is the same KEM, and TLS's
+X25519MLKEM768 a different one.
+
+[xwing-draft]: https://datatracker.ietf.org/doc/html/draft-connolly-cfrg-xwing-kem-11
 
 ### 🤝 Key agreement
 
@@ -254,10 +264,11 @@ refuses a public key of small order, whose shared secret is all zero.
   GHASH, POLYVAL, Blowfish and Twofish, and they are not guaranteed to run
   in constant time. ChaCha20 and Salsa20 use none. Weigh the deployment
   environment before using them where cache-timing side channels matter.
-- **ML-KEM and X25519 timing.** Both follow the constant-time structure of
-  their reference implementations, but Dart runtimes (JIT, AOT, dart2js)
-  cannot guarantee constant-time execution. Consider the deployment
-  environment before using them in side-channel-sensitive settings.
+- **ML-KEM, X-Wing and X25519 timing.** They follow the constant-time
+  structure of their reference implementations, but Dart runtimes (JIT,
+  AOT, dart2js) cannot guarantee constant-time execution. Consider the
+  deployment environment before using them in side-channel-sensitive
+  settings.
 - **Keys in memory.** Every cipher keeps a copy of its key until
   `dispose()` zeroes it, and each call zeroes what it made for itself. The
   garbage collector may still leave copies, and a `String` cannot be
@@ -589,6 +600,46 @@ The shared secret is a `HashDigest`; compare it with `isEqual` (constant-time)
 rather than `==`, and derive symmetric keys from it with a KDF. A tampered
 ciphertext does not throw: ML-KEM performs _implicit rejection_ and returns a
 deterministic but unrelated secret, so the two sides fail to agree.
+
+### Hybrid key exchange (X-Wing)
+
+X-Wing is used like ML-KEM, and its secret stays safe while either
+ML-KEM-768 or X25519 holds. Alice's decapsulation key is a 32-byte seed,
+all she needs to keep.
+
+<!-- file: example/xwing_example.dart -->
+
+```dart
+import 'package:cipherlib/cipherlib.dart';
+import 'package:cipherlib/random.dart';
+
+void main() {
+  const xwing = XWing();
+
+  // Alice keeps a 32-byte seed, her whole decapsulation key, and publishes
+  // the encapsulation key made from it
+  final seed = randomBytes(xwing.seedSize);
+  final alice = xwing.keygen(seed: seed);
+
+  // Bob encapsulates a shared secret with Alice's encapsulation key, and
+  // sends her the cipher text
+  final bob = xwing.encaps(alice.encapsulationKey);
+
+  // Alice recovers the same secret from the cipher text with her seed
+  final shared = xwing.decaps(seed, bob.cipherText);
+
+  // Compare with isEqual; never print or log a secret
+  print(xwing.name);
+  print('match : ${shared.isEqual(bob.sharedSecret)}');
+
+  // The secret is a 32-byte key: here, for AES-256-GCM
+  final box = AES(bob.sharedSecret.bytes).gcm().sealString('hello Alice');
+  print('opened: ${AES(shared.bytes).gcm().openString(box)}');
+}
+```n
+Each `decaps` derives the ML-KEM-768 and X25519 keys from the seed again,
+and zeroes them when done. Like ML-KEM, X-Wing rejects a tampered cipher
+text implicitly: the two sides get different secrets, and nothing throws.
 
 ### Key agreement (X25519)
 

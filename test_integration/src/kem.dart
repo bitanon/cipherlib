@@ -4,12 +4,17 @@ import 'package:cipherlib/cipherlib.dart';
 
 import 'harness.dart';
 
-/// ML-KEM at every level, through the `KEMBase` interface: sizes, key
-/// generation (random and from a seed), encapsulation and decapsulation,
-/// and implicit rejection of a tampered cipher text.
+/// ML-KEM at every level and X-Wing, through the `KEMBase` interface:
+/// sizes, key generation (random and from a seed), encapsulation and
+/// decapsulation, and implicit rejection of a tampered cipher text.
 void kemApi() {
-  section('ML-KEM');
-  final kems = <KEMBase>[MLKEM.kem512(), MLKEM.kem768(), MLKEM.kem1024()];
+  section('ML-KEM and X-Wing');
+  final kems = <KEMBase>[
+    MLKEM.kem512(),
+    MLKEM.kem768(),
+    MLKEM.kem1024(),
+    const XWing(),
+  ];
   for (final kem in kems) {
     final name = kem.name;
     final keys = run('$name.keygen', () => kem.keygen());

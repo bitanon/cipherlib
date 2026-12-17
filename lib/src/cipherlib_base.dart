@@ -27,3 +27,4 @@ export 'twofish.dart' show Twofish, TwofishCBC, TwofishCTR, TwofishECB;
 export 'utils/nonce.dart' show Nonce, Nonce128, Nonce64;
 export 'x25519.dart' show X25519, X25519KeyPair;
 export 'xor.dart' show XOR;
+export 'xwing.dart' show XWing;

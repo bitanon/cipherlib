@@ -14,6 +14,7 @@ Future<void> scenarios() async {
   await _passwordProtectedFile();
   await _encryptedBackup();
   _postQuantumKeyExchange();
+  _hybridKeyExchange();
   _keyAgreement();
   await _authenticatedUpload();
   _diskSectors();
@@ -134,6 +135,26 @@ void _postQuantumKeyExchange() {
   final secret = kem.decaps(recipient.decapsulationKey, sent.cipherText);
   final opened = ChaCha20Poly1305(secret.bytes).openString(box, aad: aad);
   check('opened with the decapsulated secret', opened, text);
+}
+
+/// Hybrid encryption to a recipient who stores only a 32-byte X-Wing seed:
+/// the sender sends the KEM cipher text ahead of the box, and the recipient
+/// decapsulates with the seed itself.
+void _hybridKeyExchange() {
+  section('Scenario: X-Wing hybrid key exchange + AES-256-GCM');
+  const kem = XWing();
+  final seed = randomBytes(kem.seedSize);
+  final published = kem.keygen(seed: seed).encapsulationKey;
+
+  final sent = kem.encaps(published);
+  final box = AES(sent.sharedSecret.bytes).gcm().sealString(text, aad: aad);
+  final message = [...sent.cipherText, ...box];
+
+  final n = kem.cipherTextSize;
+  final secret = kem.decaps(seed, message.sublist(0, n));
+  final opened =
+      AES(secret.bytes).gcm().openString(message.sublist(n), aad: aad);
+  check('opened with the secret of the stored seed', opened, text);
 }
 
 /// Key agreement for one message: the sender makes a key pair for it,

@@ -7,7 +7,8 @@ the ciphertext, which only the holder of the decapsulation key can open.
 This guide covers ML-KEM, the KEM of NIST's FIPS 203, built to stay safe
 against an attacker with a quantum computer: its three parameter sets, the
 exchange, the checks it makes, and turning the secret into an AEAD key. It
-also covers X25519, the older way to agree on a secret, by key agreement.
+also covers X-Wing, which pairs ML-KEM-768 with X25519, and X25519 itself,
+the older way to agree on a secret, by key agreement.
 
 ## The parameter sets
 
@@ -100,6 +101,42 @@ kem.decaps(alice.decapsulationKey, changed).isEqual(bob.sharedSecret);
 The two sides then hold different keys, and the first message one of them
 seals fails to open on the other side with an `AuthenticationException`.
 
+## X-Wing: ML-KEM-768 with X25519
+
+`XWing` is the hybrid KEM of the X-Wing draft, revision 11. It runs
+ML-KEM-768 and X25519 side by side and hashes their two secrets into one
+with SHA3-256, together with the X25519 ciphertext and public key. The
+secret stays safe while either part holds: ML-KEM-768 against an attacker
+with a quantum computer, and X25519 should a flaw be found in ML-KEM. It is
+a `KEMBase`, so the exchange above works unchanged:
+
+```dart
+const xwing = XWing();
+final alice = xwing.keygen();
+final bob = xwing.encaps(alice.encapsulationKey);
+xwing.decaps(alice.decapsulationKey, bob.cipherText)
+    .isEqual(bob.sharedSecret); // true
+```
+
+| `name`   | Encapsulation key | Decapsulation key | Ciphertext | Seed     |
+| -------- | ----------------- | ----------------- | ---------- | -------- |
+| `X-Wing` | 1216 bytes        | 32 bytes          | 1120 bytes | 32 bytes |
+
+- The decapsulation key is the 32-byte seed itself: `keygen(seed: seed)`
+  keeps a copy of it as `decapsulationKey`. Each `decaps` derives the
+  ML-KEM-768 and X25519 keys from it again with SHAKE256, so it also does
+  the work of a key generation, and zeroes those keys when done.
+- `encaps` makes the modulus check above on the ML-KEM-768 half of the
+  encapsulation key. Neither `encaps` nor `decaps` checks the X25519 half,
+  as the draft says: a point of small order there gives an all-zero X25519
+  secret, which is hashed with the ML-KEM-768 one.
+- A changed ciphertext gives another secret, as with ML-KEM, and nothing
+  throws.
+- The draft may still change, so the output is tied to revision 11. The
+  CFRG's hybrid KEM draft defines the same KEM as MLKEM768-X25519, and
+  cipherlib passes both drafts' test vectors. TLS's X25519MLKEM768 is a
+  different KEM, which does not interoperate with it.
+
 ## Key agreement with X25519
 
 X25519, of RFC 7748, reaches a shared secret another way. Each side makes
@@ -183,14 +220,15 @@ Bob derives the same key from `bob.sharedSecret` with the same `info`, and
 
 ## Timing and memory
 
-ML-KEM and X25519 follow the constant-time structure of their reference
-code, but the Dart runtimes (JIT, AOT, dart2js) cannot guarantee
+ML-KEM, X-Wing and X25519 follow the constant-time structure of their
+reference code, but the Dart runtimes (JIT, AOT, dart2js) cannot guarantee
 constant-time execution. Consider where your code runs before you rely on
 them where side channels matter.
 
-`MLKEM` and `X25519` hold no key, so they have no `dispose()`. `decaps`
-works on a copy of the decapsulation key, and X25519 on a copy of the
-private key, and each zeroes its copy. The key pairs and the secrets they
+`MLKEM`, `XWing` and `X25519` hold no key, so they have no `dispose()`.
+`decaps` works on a copy of the decapsulation key, and X25519 on a copy of
+the private key, and each zeroes its copy, as `XWing` zeroes the keys it
+derives. The key pairs and the secrets they
 return are yours to keep or clear, as
 [Secrets in memory](secrets-and-memory.md) describes.
 
@@ -200,7 +238,8 @@ return are yours to keep or clear, as
   with the key you derived.
 - [Secrets in memory](secrets-and-memory.md): what cipherlib zeroes and
   what it cannot.
-- The runnable [ML-KEM example](../example/mlkem_example.dart) and
+- The runnable [ML-KEM example](../example/mlkem_example.dart),
+  [X-Wing example](../example/xwing_example.dart) and
   [X25519 example](../example/x25519_example.dart).
 
 [All guides](README.md) · Next: [Migrating to 0.10](migrating-to-0.10.md)

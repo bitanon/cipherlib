@@ -104,7 +104,8 @@ VM. What differs:
 
 - The arithmetic of ML-KEM and of X25519 has a second implementation for
   the web, each an `arith_32bit.dart`, which a conditional import picks.
-  They are the only code that is tuned for the web.
+  They are the only code that is tuned for the web, and X-Wing, built on
+  the two, runs on them there.
 - A few lines take another path under dart2js, chosen when the code is
   compiled.
 - The `counter` of ChaCha20, XChaCha20, Salsa20 and XSalsa20, and the

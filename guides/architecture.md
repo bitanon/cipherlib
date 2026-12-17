@@ -16,7 +16,7 @@ lib/
   src/
     cipherlib_base.dart   exports each family library through a show list
     aes.dart, blowfish.dart, chacha20.dart, mlkem.dart, salsa20.dart,
-    twofish.dart, xor.dart
+    twofish.dart, x25519.dart, xor.dart, xwing.dart
                           one library per family: its imports and parts
     xchacha20.dart, chacha20_poly1305.dart, xchacha20_poly1305.dart,
     xsalsa20.dart, xsalsa20_poly1305.dart
@@ -227,7 +227,7 @@ loops and every `erase()` are never inlined. They run once per message, and
 inlined they made the functions that call them several times larger.
 [Secrets in memory](secrets-and-memory.md) describes what users see.
 
-## ML-KEM, X25519 and their web twins
+## ML-KEM, X25519, X-Wing and the web twins
 
 `src/mlkem.dart` is one library: `MLKEM` on `KEMBase`, the K-PKE layer and
 the polynomial code, as parts in `algorithms/mlkem/`. Its leaf arithmetic,
@@ -258,6 +258,12 @@ built on first use, on the Edwards form of the curve, 2.65x faster than
 its ladder. The web twin keeps the ladder, and a VM test checks the two
 paths against each other. The twins of ML-KEM and X25519 are the only code
 tuned for the web.
+
+`src/xwing.dart` builds `XWing` on the two, with no arithmetic of its
+own: `MLKEM.kem768()` makes the keys and decapsulates, the `$encapsInternal`
+hook encapsulates from the given randomness, and `X25519` and the
+unchecked `$x25519` hook make the other half. So both twins of each run
+under it, as the platform picks.
 
 ## Speed
 

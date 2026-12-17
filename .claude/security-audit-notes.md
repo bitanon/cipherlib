@@ -33,6 +33,8 @@ unzeroed rates Medium. Scope: SECURITY.md.
   fixed-base comb's masked select and negation (VM only), the
   low-order refusal in `sharedSecret`, and both field twins
   (`x25519/arith_64bit.dart`, `x25519/arith_32bit.dart`).
+- X-Wing: the seed expansion and its wipes, the order of the combiner's
+  inputs, and the ML-KEM-768 modulus check in `encaps`.
 - `lib/src/core/` and `lib/src/utils/`, which every cipher shares.
 
 ## Accepted risks
@@ -64,6 +66,10 @@ The guides state each one (`guides/nonces-and-limits.md`,
   tag is checked and ends with an `AuthenticationException`; none of its
   output is usable before a clean end. `opener` releases each chunk only
   after its tag, but its output is whole only after a clean end.
+- **X-Wing's X25519 half.** Neither `encaps` nor `decaps` refuses a
+  point of small order there, as the draft says: its all-zero X25519 secret
+  is hashed with the ML-KEM-768 one, so `decaps` never throws for a cipher
+  text of the right length. `X25519.sharedSecret` itself still refuses it.
 
 ## Traps
 
@@ -85,7 +91,7 @@ The guides state each one (`guides/nonces-and-limits.md`,
   `checkWebLength` (`core/checks.dart`) before any read: a new entry point
   needs it too, and a test in `test/regression/web_length_test.dart`. An
   input of a fixed length, which `validateLength` checks before any read,
-  as ML-KEM's and X25519's are, needs neither.
+  as ML-KEM's, X25519's and X-Wing's are, needs neither.
 - A keystream, counter or tag finding needs a known answer from a
   reference (`.claude/testing-notes.md`).
 - A hash, MAC, KDF or random flaw belongs to hashlib, a codec flaw to
