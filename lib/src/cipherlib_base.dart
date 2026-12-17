@@ -9,6 +9,7 @@ export 'aes.dart'
         AESCFB,
         AESCMAC,
         AESCTR,
+        AESEAX,
         AESECB,
         AESGCM,
         AESGCMSIV,

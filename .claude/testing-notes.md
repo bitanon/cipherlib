@@ -58,3 +58,9 @@ test/
   path without a spec KAT is unproven (`AGENTS.md` §0, Stop-1).
 - **Error types and messages** are asserted exactly (`AGENTS.md` §3.5).
 - **Traps that still round-trip:** `AGENTS.md` §4 B1-B9.
+- **Carries only a vector reaches:** AES-EAX's counter carries into its
+  high words only in Wycheproof's CounterWrap cases (tcIds 11 to 18); a
+  dropped carry into the top word fails one test. Keep those cases.
+- **`expectAEADStreamContract` takes a 12- to 16-byte tag**, as it splits
+  its streams at fixed offsets: a shorter tag gets a stream test of its own
+  (`aes_eax_test.dart`'s 4-byte tag).

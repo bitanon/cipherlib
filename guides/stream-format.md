@@ -34,6 +34,7 @@ the algorithm, the key and the additional data.
 | `AES-CCM`            | `AES(key).ccm()`         | 16, 24 or 32 | 12          | AES-CCM (RFC 3610): ciphertext, then tag                                      |
 | `AES-GCM-SIV`        | `AES(key).gcmSiv()`      | 16 or 32     | 12          | AES-GCM-SIV (RFC 8452): ciphertext, then tag                                  |
 | `AES-SIV`            | `AES.siv(key)`           | 32, 48 or 64 | 12          | AES-SIV (RFC 5297), the nonce after the additional data: tag, then ciphertext |
+| `AES-EAX`            | `AES(key).eax()`         | 16, 24 or 32 | 12          | AES-EAX (Bellare, Rogaway and Wagner): ciphertext, then tag                   |
 | `ChaCha20-Poly1305`  | `ChaCha20Poly1305(key)`  | 32           | 12          | ChaCha20-Poly1305 (RFC 8439): ciphertext, then tag                            |
 | `XChaCha20-Poly1305` | `XChaCha20Poly1305(key)` | 32           | 24          | libsodium's `crypto_aead_xchacha20poly1305_ietf`: ciphertext, then tag        |
 | `XSalsa20-Poly1305`  | `XSalsa20Poly1305(key)`  | 32           | 24          | NaCl's `crypto_secretbox`: tag, then ciphertext                               |
@@ -152,7 +153,7 @@ byte, the chunk's 65,536 bytes.
 
 ## Test vectors
 
-Four streams of one chunk, each of the 5-byte message `hello`
+Five streams of one chunk, each of the 5-byte message `hello`
 (`68656c6c6f`) under the salt `a0a1a2a3a4a5a6a7a8a9aaabacadaeaf`. The stream
 is shown in its parts: the salt, then the chunk.
 
@@ -192,6 +193,15 @@ nonce       000000000000000000000001
 stream      a0a1a2a3a4a5a6a7a8a9aaabacadaeaf
             c3f66c38e581fd90fb338cfc7c90e9cf    tag
             dd362e1efb                          ciphertext
+
+AES-EAX
+key         000102030405060708090a0b0c0d0e0f
+aad         686561646572 ("header")
+stream key  328ab3be12c200fd2d25361b5cf06710
+nonce       000000000000000000000001
+stream      a0a1a2a3a4a5a6a7a8a9aaabacadaeaf
+            093d9ff9db                          ciphertext
+            1adf3f7640c12a50f6987e435ee0fb5c    tag
 ```
 
 ## How this guide was checked
@@ -218,6 +228,13 @@ The format on this page was checked against cipherlib, not copied from it:
   with a bit flipped, and each of more than one chunk with its last chunk
   dropped. Its writer
   made the `AES-SIV` vector above, which cipherlib's `opener` opens.
+- `AES-EAX`, added later, was checked the same way. A Python reader on
+  PyCryptodome, written from this page, opened 144 of 144 streams that
+  cipherlib sealed with every key size, from objects of nonce and tag
+  sizes 16 and 16, 12 and 12, and 8 and 4, at the lengths above, in one
+  call and in uneven pieces. It refused each with a bit flipped, and each
+  of more than one chunk with its last chunk dropped. Its writer made the
+  `AES-EAX` vector above, which cipherlib's `opener` opens.
 
 The repository's `test/aead_chunked_contract.dart` builds streams by hand
 from the one-shot `encrypt` in the same way, for every algorithm.

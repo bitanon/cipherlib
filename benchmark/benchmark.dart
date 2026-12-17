@@ -9,6 +9,7 @@ import 'aes_ccm.dart' as aes_ccm;
 import 'aes_cfb.dart' as aes_cfb;
 import 'aes_cmac.dart' as aes_cmac;
 import 'aes_ctr.dart' as aes_ctr;
+import 'aes_eax.dart' as aes_eax;
 import 'aes_ecb.dart' as aes_ecb;
 import 'aes_gcm.dart' as aes_gcm;
 import 'aes_gcm_siv.dart' as aes_gcm_siv;
@@ -218,6 +219,13 @@ final aesModes = <String, List<Benchmark> Function(int size)>{
       ],
   "AES-256 / SIV": (size) => [
         aes_siv.CipherlibBenchmark(size, 64),
+      ],
+  "AES-128 / EAX": (size) => [
+        aes_eax.CipherlibBenchmark(size, 16),
+        aes_eax.PointyCastleBenchmark(size, 16),
+      ],
+  "AES-256 / EAX": (size) => [
+        aes_eax.CipherlibBenchmark(size, 32),
       ],
 };
 

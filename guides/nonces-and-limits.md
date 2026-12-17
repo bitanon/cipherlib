@@ -10,8 +10,8 @@ length of a message, with the error each one throws.
 ## One nonce, one message
 
 A nonce need not be secret, but it must be new for each message under a
-key. AES-GCM, AES-CCM, CTR, OFB, and the ChaCha and Salsa ciphers turn the
-key and the nonce into a keystream, and XOR the message with it. Two
+key. AES-GCM, AES-CCM, AES-EAX, CTR, OFB, and the ChaCha and Salsa ciphers
+turn the key and the nonce into a keystream, and XOR the message with it. Two
 messages under one nonce get the same keystream, so the XOR of their
 ciphertexts is the XOR of the messages, and whoever knows one message can
 read the other:
@@ -28,14 +28,14 @@ fromUtf8(other); // 'pay bob 9000'
 
 What a repeat gives away depends on the cipher:
 
-| Cipher                                                   | What a nonce or IV used twice gives away                                         |
-| -------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| AES-GCM                                                  | both messages, and anyone can forge tags under the key                           |
-| ChaCha20-Poly1305, XChaCha20-Poly1305, XSalsa20-Poly1305 | both messages, and anyone can forge tags under that nonce                        |
-| AES-GCM-SIV, AES-SIV                                     | only whether the two messages, with their additional data, are the same          |
-| AES-CCM, CTR, OFB, and the raw ChaCha and Salsa ciphers  | both messages                                                                    |
-| CFB                                                      | where the messages start the same, and the XOR of the first segment that differs |
-| CBC, PCBC, IGE                                           | where the messages start the same, in whole blocks                               |
+| Cipher                                                           | What a nonce or IV used twice gives away                                         |
+| ---------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| AES-GCM                                                          | both messages, and anyone can forge tags under the key                           |
+| ChaCha20-Poly1305, XChaCha20-Poly1305, XSalsa20-Poly1305         | both messages, and anyone can forge tags under that nonce                        |
+| AES-GCM-SIV, AES-SIV                                             | only whether the two messages, with their additional data, are the same          |
+| AES-CCM, AES-EAX, CTR, OFB, and the raw ChaCha and Salsa ciphers | both messages                                                                    |
+| CFB                                                              | where the messages start the same, and the XOR of the first segment that differs |
+| CBC, PCBC, IGE                                                   | where the messages start the same, in whole blocks                               |
 
 ECB and XTS take no nonce: the same data under the same key, and for XTS
 the same tweak, always gives the same ciphertext. AES key wrap takes none
@@ -63,12 +63,13 @@ box.length; // 33: a 12-byte nonce, 5 bytes of ciphertext, a 16-byte tag
 
 Random nonces can collide, and short ones sooner:
 
-| Nonce    | Ciphers                               | Random nonces under one key are safe for              |
-| -------- | ------------------------------------- | ----------------------------------------------------- |
-| 24 bytes | XChaCha20-Poly1305, XSalsa20-Poly1305 | about 2^80 messages, more than any program sends      |
-| 12 bytes | AES-GCM, AES-CCM, ChaCha20-Poly1305   | about 2^32 messages, after which two may repeat       |
-| 12 bytes | AES-GCM-SIV                           | 2^32 messages of up to 8 GiB, or 2^48 of up to 32 MiB |
-| 16 bytes | AES-SIV                               | 2^48 messages, the most RFC 5297 advises under a key  |
+| Nonce    | Ciphers                                      | Random nonces under one key are safe for              |
+| -------- | -------------------------------------------- | ----------------------------------------------------- |
+| 24 bytes | XChaCha20-Poly1305, XSalsa20-Poly1305        | about 2^80 messages, more than any program sends      |
+| 12 bytes | AES-GCM, AES-CCM, AES-EAX, ChaCha20-Poly1305 | about 2^32 messages, after which two may repeat       |
+| 12 bytes | AES-GCM-SIV                                  | 2^32 messages of up to 8 GiB, or 2^48 of up to 32 MiB |
+| 16 bytes | AES-SIV                                      | 2^48 messages, the most RFC 5297 advises under a key  |
+| 16 bytes | AES-EAX                                      | about 2^48 blocks (4 PiB) in all its messages         |
 
 Before a key with 12-byte nonces seals that many messages, change the key,
 or seal with `XChaCha20Poly1305` from the start.
@@ -158,6 +159,7 @@ AES(key).ccm().encrypt(Uint8List(1 << 24), nonce: nonce);
 | `gcm()`                                                          | 2^36 - 32 bytes (68719476704)               | no limit                |
 | `gcmSiv()`                                                       | 2^36 bytes (68719476736)                    | 2^36 bytes              |
 | `AES.siv(key)`                                                   | 2^35 bytes (34359738368)                    | no limit                |
+| `eax()` of AES                                                   | no limit                                    | no limit                |
 | `ccm()`                                                          | 2^(8 * (15 - nonceSize)) - 1 bytes          | 2^32 - 1 bytes          |
 | `ChaCha20Poly1305`, `XChaCha20Poly1305`                          | 2^38 - 64 bytes (274877906880)              | no limit                |
 | `ChaCha20Poly1305.original`                                      | no limit                                    | no limit                |
@@ -190,8 +192,9 @@ AES(key).ccm().encrypt(Uint8List(1 << 24), nonce: nonce);
   since no encryption could have made it.
 - On the web, under dart2js, one call or one stream chunk takes at most
   4292870144 bytes (2^32 - 2^21, just under 4 GiB), for every cipher and
-  mode, decryption included, and so do AES-SIV's additional data and its
-  `nonceSize`. A longer list throws before any output:
+  mode, decryption included, and so do the additional data and the
+  `nonceSize` of AES-SIV and AES-EAX. A longer list throws before any
+  output:
   `Invalid argument (message): longer than 4292870144 bytes, the most a call or chunk takes on the web: 4292870145`.
   A stream checks each chunk, so send larger data in smaller chunks.
 
@@ -213,14 +216,14 @@ encryptor.convert(toUtf8('second')); // throws
 // StateError: Bad state: The IV of this encryptor was already used
 ```
 
-| Converter                                                        | A second use                                           |
-| ---------------------------------------------------------------- | ------------------------------------------------------ |
-| `encryptor` of `ChaCha20`, `XChaCha20`, `Salsa20` and `XSalsa20` | throws: `The nonce of this encryptor was already used` |
-| `encryptor` of `AESGCM`, `ChaCha20Poly1305`, `XChaCha20Poly1305` | throws: `The nonce of this encryptor was already used` |
-| `encryptor` of CBC, PCBC, IGE, CTR, CFB and OFB                  | throws: `The IV of this encryptor was already used`    |
-| `decryptor`, `unverifiedDecryptor`, `opener`                     | works                                                  |
-| `encryptor` of ECB, XTS and `XOR`                                | works                                                  |
-| `sealer`                                                         | works, with a new salt for each stream                 |
+| Converter                                                                  | A second use                                           |
+| -------------------------------------------------------------------------- | ------------------------------------------------------ |
+| `encryptor` of `ChaCha20`, `XChaCha20`, `Salsa20` and `XSalsa20`           | throws: `The nonce of this encryptor was already used` |
+| `encryptor` of `AESGCM`, `AESEAX`, `ChaCha20Poly1305`, `XChaCha20Poly1305` | throws: `The nonce of this encryptor was already used` |
+| `encryptor` of CBC, PCBC, IGE, CTR, CFB and OFB                            | throws: `The IV of this encryptor was already used`    |
+| `decryptor`, `unverifiedDecryptor`, `opener`                               | works                                                  |
+| `encryptor` of ECB, XTS and `XOR`                                          | works                                                  |
+| `sealer`                                                                   | works, with a new salt for each stream                 |
 
 Make a new encryptor, with a new nonce, for each message.
 

@@ -10,12 +10,13 @@ pqcrypto.
 ## Make a keyed object once
 
 A cipher does work when you make it, before it encrypts a byte. `AES`
-computes its round keys, its first `gcm()` the GHASH table, and its first
-`cmac()` the CMAC subkeys; `AES.siv` computes the round keys of both its
+computes its round keys, its first `gcm()` the GHASH table, its first
+`cmac()` or `eax()` the CMAC subkeys, and its first `eax()` the three
+blocks that start its OMACs; `AES.siv` computes the round keys of both its
 halves, the CMAC subkeys and the CMAC of a zero block; `Blowfish` and
-`Twofish` compute their key-dependent S-boxes. The object keeps them, and every call and every
-mode made from it shares them. For many messages under one key, make the
-object once:
+`Twofish` compute their key-dependent S-boxes. The object keeps them, and
+every call and every mode made from it shares them. For many messages
+under one key, make the object once:
 
 ```dart
 final gcm = AES(key).gcm(); // round keys and GHASH table, once
@@ -36,6 +37,8 @@ Some work comes with each message by design:
   nonce.
 - AES-SIV runs CMAC over the additional data, and over the nonce, for each
   message, before it runs CMAC over the message.
+- AES-EAX runs CMAC over the nonce, and over the additional data, for each
+  message, beside the CMAC of its ciphertext.
 - A `sealer` or `opener` derives a stream key with HKDF, and sets up a
   cipher with it, for each stream.
 
@@ -49,8 +52,8 @@ On large data, from BENCHMARK.md:
   alone.
 - ChaCha20-Poly1305 runs at more than twice the speed of AES-GCM.
 - AES-GCM runs at about half the speed of AES-CTR, as GHASH adds a
-  multiplication for each block. AES-CCM and AES-SIV run AES twice for
-  each block, once for their MAC and once to encrypt.
+  multiplication for each block. AES-CCM, AES-SIV and AES-EAX run AES
+  twice for each block, once for their MAC and once to encrypt.
 - CFB and OFB with 8-byte segments, as BENCHMARK.md measures them, run AES
   twice for each 16 bytes, at about half the speed of CTR.
 - AES-256, with 14 rounds to AES-128's 10, runs at about three quarters of

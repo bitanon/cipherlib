@@ -25,6 +25,7 @@ part 'algorithms/aes_modes/ccm.dart';
 part 'algorithms/aes_modes/cfb.dart';
 part 'algorithms/aes_modes/cmac.dart';
 part 'algorithms/aes_modes/ctr.dart';
+part 'algorithms/aes_modes/eax.dart';
 part 'algorithms/aes_modes/ecb.dart';
 part 'algorithms/aes_modes/gcm.dart';
 part 'algorithms/aes_modes/gcm_siv.dart';
@@ -55,17 +56,18 @@ part 'algorithms/aes_modes/xts.dart';
 /// aes.dispose();
 /// ```
 ///
-/// [gcm], [ccm] and [gcmSiv] are authenticated: a changed ciphertext fails
-/// to decrypt. So is [siv], made from a key twice as long instead of from
-/// this object. [kw] and [kwp] wrap keys with a check that a change fails,
-/// and [cmac] makes a tag for a message it does not encrypt. The other
-/// modes have no tag, so a change to the ciphertext goes unnoticed: use
-/// them for a format that names one.
+/// [gcm], [ccm], [gcmSiv] and [eax] are authenticated: a changed
+/// ciphertext fails to decrypt. So is [siv], made from a key twice as long
+/// instead of from this object. [kw] and [kwp] wrap keys with a check that
+/// a change fails, and [cmac] makes a tag for a message it does not
+/// encrypt. The other modes have no tag, so a change to the ciphertext goes
+/// unnoticed: use them for a format that names one.
 ///
 /// The round keys are computed once, when the object is made, and every mode
 /// made from it shares them; the round keys for decryption are made on the
-/// first decryption, the GHASH table of GCM by the first [gcm], and the
-/// subkeys of CMAC by the first [cmac]. [dispose] zeroes them.
+/// first decryption, the GHASH table of GCM by the first [gcm], the subkeys
+/// of CMAC by the first [cmac] or [eax], and the blocks of EAX by the first
+/// [eax]. [dispose] zeroes them.
 ///
 /// This implementation is based on **[NIST FIPS 197-upd1][nist]**.
 ///
@@ -91,11 +93,11 @@ final class AES {
   factory AES._from(List<int> key, int start, int n) {
     final enc = AESCore.$expandEncryptionKeyOf(key, start, n);
     return AES._(
-      Uint8List(4),
+      Uint8List(5),
       enc,
       Uint32List(enc.length),
       Uint32List(64),
-      Uint32List(8),
+      Uint32List(32),
     );
   }
 
@@ -112,11 +114,13 @@ final class AES {
   static const int _ready = 1;
   static const int _hashed = 2;
   static const int _keyed = 3;
+  static const int _eaxed = 4;
 
   /// Byte [_disposed], which [dispose] sets to 1; byte [_ready], set to 1
   /// once [_dec] holds the round keys for decryption; byte [_hashed], set
   /// to 1 once [_ghash] holds the GHASH table; byte [_keyed], set to 1 once
-  /// [_subkeys] holds the subkeys of CMAC.
+  /// [_subkeys] holds the subkeys of CMAC; byte [_eaxed], set to 1 once it
+  /// holds the blocks of EAX.
   final Uint8List _state;
 
   /// The round keys for encryption.
@@ -128,7 +132,8 @@ final class AES {
   /// The GHASH table of GCM, all zero until the first [gcm].
   final Uint32List _ghash;
 
-  /// The subkeys of CMAC, all zero until the first [cmac].
+  /// The subkeys of CMAC in words 0 to 7, all zero until the first [cmac]
+  /// or [eax], then the blocks of EAX, all zero until the first [eax].
   final Uint32List _subkeys;
 
   /// Throws a [StateError] after [dispose].
@@ -604,6 +609,60 @@ final class AES {
     return AESCMAC._(this, _subkeys, tagSize);
   }
 
+  /// The EAX mode encrypts in counter mode and makes its tag with CMAC
+  /// (OMAC) under the same key, over the nonce, the additional data and the
+  /// ciphertext. It provides confidentiality and integrity, and takes a
+  /// nonce of any length and additional data of any length.
+  ///
+  /// Every call takes a nonce of [nonceSize] bytes, 16 by default, and
+  /// gives a tag of [tagSize] bytes, 4 to 16, 16 by default. A nonce
+  /// shorter than 12 bytes is too short to pick at random, so
+  /// [AESEAX.seal] refuses one: use it only as a counter that never repeats
+  /// under the key.
+  ///
+  /// A guess passes a tag of t bytes once in 2^(8t) tries: a 4-byte tag
+  /// once in about 4 billion, few enough for someone who can send many
+  /// forged messages. Keep the 16-byte default unless a protocol fixes a
+  /// shorter tag.
+  ///
+  /// The first call makes the subkeys of CMAC and the blocks that start each
+  /// OMAC, which this object keeps for every [AESEAX] made from it.
+  ///
+  /// Keep this key for EAX alone. The tag is the CMAC of the nonce, the
+  /// additional data and the ciphertext, each after a block that numbers
+  /// it, so [cmac] under the same key makes a tag for any message, and ECB
+  /// under it gives the keystream of any nonce.
+  ///
+  /// This implementation follows the specification from [Bellare, Rogaway
+  /// and Wagner - The EAX Mode of Operation][spec].
+  ///
+  /// Throws [RangeError] if [nonceSize] is under 1 or [tagSize] is not 4 to
+  /// 16; [ArgumentError] on the web if [nonceSize] is over 4292870144, the
+  /// most a call takes there; and [StateError] after [dispose].
+  ///
+  /// [spec]: https://web.cs.ucdavis.edu/~rogaway/papers/eax.pdf
+  AESEAX eax({int nonceSize = 16, int tagSize = 16}) {
+    final rk = _encryption();
+    if (nonceSize < 1) {
+      throw RangeError.range(nonceSize, 1, null, 'nonceSize');
+    }
+    if (tagSize < 4 || tagSize > 16) {
+      throw RangeError.range(tagSize, 4, 16, 'tagSize');
+    }
+    // OMAC reads the nonce as it reads the additional data
+    checkWebLength(nonceSize, 'nonceSize');
+    final state = _state;
+    if (state[_keyed] == 0) {
+      AESCMAC._makeSubkeys(_subkeys, rk);
+      state[_keyed] = 1;
+    }
+    if (state[_eaxed] == 0) {
+      _EAXBox._makeBlocks(_subkeys, rk);
+      state[_eaxed] = 1;
+    }
+    return AESEAX._(_EAXBox(this, nonceSize, tagSize));
+  }
+
   /// AES-SIV is an authenticated mode that resists the reuse of a nonce,
   /// and can do without one: a repeated nonce shows only whether the two
   /// messages under it, with their additional data, are the same. With a
@@ -679,10 +738,10 @@ final class AES {
     return AESXTS._(AES._from(key, 0, mid), AES._from(key, mid, mid));
   }
 
-  /// Zeroes the round keys, the GHASH table and the CMAC subkeys. Every
-  /// later call on this object, or on a mode, MAC or converter made from
-  /// it, throws a [StateError], and so does a stream that is still running,
-  /// at its next chunk.
+  /// Zeroes the round keys, the GHASH table, the CMAC subkeys and the EAX
+  /// blocks. Every later call on this object, or on a mode, MAC or
+  /// converter made from it, throws a [StateError], and so does a stream
+  /// that is still running, at its next chunk.
   void dispose() {
     wipe(_enc);
     wipe(_dec);

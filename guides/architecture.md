@@ -71,10 +71,13 @@ Every cipher has one of five shapes:
 - **Block mode:** `AESCBC` and every other mode of `AES`, `Blowfish` and
   `Twofish`, made from the keyed object and sharing its round keys.
 - **AEAD:** `ChaCha20Poly1305`, `XChaCha20Poly1305`, `XSalsa20Poly1305`,
-  `AESGCM`, `AESCCM`, `AESGCMSIV` and `AESSIV`. Each implements `AEAD` and
-  hands every call to a private subclass of `AEADCore`. `AESSIV`, the part
-  `aes_modes/siv.dart`, holds an `AES` object for each half of its key, and
-  runs S2V on the CMAC steps of `aes_modes/cmac.dart`.
+  `AESGCM`, `AESCCM`, `AESGCMSIV`, `AESSIV` and `AESEAX`. Each implements
+  `AEAD` and hands every call to a private subclass of `AEADCore`.
+  `AESSIV`, the part `aes_modes/siv.dart`, holds an `AES` object for each
+  half of its key, and runs S2V on the CMAC steps of `aes_modes/cmac.dart`.
+  `AESEAX`, the part `aes_modes/eax.dart`, runs OMAC on the same steps,
+  from three blocks the `AES` object makes on the first `eax()`, and
+  holds back the last 1 to 16 bytes of the ciphertext as CMAC's sink does.
 - **Key wrap:** `AESKW` and `AESKWP`, the parts `aes_modes/kw.dart` and
   `aes_modes/kwp.dart`, with `wrap` and `unwrap` and no converter: each
   call reads the key data six times, so it has no stream. `AESKWP` runs

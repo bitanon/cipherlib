@@ -15,6 +15,7 @@ import 'package:pointycastle/block/modes/ccm.dart';
 import 'package:pointycastle/macs/cmac.dart';
 import 'package:pointycastle/export.dart' show GCMBlockCipher;
 import 'package:pointycastle/pointycastle.dart' as pc;
+import 'package:pointycastle/stream/eax.dart';
 import 'package:test/test.dart';
 
 void main() {
@@ -581,6 +582,38 @@ void main() {
           final text = randomBytes(n);
           expect(cmac.sign(text).hex(), toHex(mac.process(text)),
               reason: '[tag: $tagSize, text: $n]');
+        }
+      }
+    });
+  });
+
+  group('AES/EAX', () {
+    // AES-128 only: pointycastle's EAX runs on its CMac, which refuses a
+    // 24- or 32-byte key
+    test('pointycastle: AES-128, every tag size, nonces and lengths to 300',
+        () {
+      final key = randomBytes(16);
+      final aes = my.AES(key);
+      for (int tagSize = 4; tagSize <= 16; ++tagSize) {
+        for (final nonceSize in [1, 12, 13, 16, 17, 40]) {
+          final eax = aes.eax(nonceSize: nonceSize, tagSize: tagSize);
+          for (int n = 0; n <= 300; n += n < 40 ? 1 : 13) {
+            final nonce = randomBytes(nonceSize);
+            final aad = randomBytes(n * 3 % 41);
+            final text = randomBytes(n);
+            final result = eax.encrypt(text, nonce: nonce, aad: aad);
+            final encrypter = EAX(AESEngine())
+              ..init(
+                true,
+                pc.AEADParameters(
+                    pc.KeyParameter(key), tagSize * 8, nonce, aad),
+              );
+            // Its process leaves out the tag, which doFinal writes
+            final out = Uint8List(n + tagSize);
+            encrypter.doFinal(out, encrypter.processBytes(text, 0, n, out, 0));
+            expect(toHex(result), equals(toHex(out)),
+                reason: '[tag: $tagSize, nonce: $nonceSize, text: $n]');
+          }
         }
       }
     });

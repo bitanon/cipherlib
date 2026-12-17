@@ -241,9 +241,11 @@ cmac.verify(tag.bytes, message); // true
   block, and any other mode under the same key can give that away: ECB or
   CTR of zero bytes, or GCM, whose hash key it is, after a repeated nonce.
   With the subkeys and one tag, anyone can make a message that passes.
-- **Subkeys.** The first `cmac()` derives two subkeys from the key. The
-  `AES` object keeps them beside its round keys, and `aes.dispose()`
-  zeroes them; `cmac.dispose()` does nothing.
+  EAX runs CMAC under its own key, so CMAC under an EAX key makes EAX
+  tags.
+- **Subkeys.** The first `cmac()` or `eax()` derives two subkeys from the
+  key. The `AES` object keeps them beside its round keys, and
+  `aes.dispose()` zeroes them; `cmac.dispose()` does nothing.
 - **One AES step per 16 bytes,** about the speed of CBC.
 
 ## Blowfish and Twofish
@@ -263,7 +265,7 @@ Twofish, an AES finalist, has 16-byte blocks like AES.
 ## Next
 
 - [Authenticated encryption](authenticated-encryption.md): AES-GCM,
-  AES-CCM, AES-GCM-SIV and AES-SIV add the tag these modes lack.
+  AES-CCM, AES-GCM-SIV, AES-SIV and AES-EAX add the tag these modes lack.
 - [Large data and files](large-data.md): files checked chunk by chunk.
 - [Nonces and limits](nonces-and-limits.md): every length limit and its
   error.

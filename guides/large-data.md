@@ -2,9 +2,9 @@
 
 `seal` and `open` need the whole message in memory. For a file or a stream,
 the authenticated ciphers have `sealer` and `opener`, which work in chunks
-and check each one. AES-GCM and the ChaCha AEADs also have `encryptor` and
-`unverifiedDecryptor`, for data with a single tag that another program
-reads or wrote. This guide shows both, and when to use each.
+and check each one. AES-GCM, AES-EAX and the ChaCha AEADs also have
+`encryptor` and `unverifiedDecryptor`, for data with a single tag that
+another program reads or wrote. This guide shows both, and when to use each.
 
 ## Seal and open a file
 
@@ -166,6 +166,7 @@ before they encrypt any of it, and `XSalsa20Poly1305` puts its tag first:
 | `ChaCha20Poly1305.original` | no                 | yes                                |
 | `XSalsa20Poly1305`          | yes, without `aad` | no                                 |
 | `AESGCM`                    | yes                | yes                                |
+| `AESEAX`                    | yes                | yes                                |
 | `AESCCM`                    | yes                | no                                 |
 | `AESGCMSIV`                 | yes                | no                                 |
 | `AESSIV`                    | yes                | no                                 |

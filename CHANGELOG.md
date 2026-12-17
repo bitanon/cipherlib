@@ -1,7 +1,7 @@
 # _next_
 
 X25519 key agreement (RFC 7748), X-Wing, a hybrid post-quantum KEM, AES
-key wrap, AES-CMAC and AES-SIV.
+key wrap, AES-CMAC, AES-SIV and AES-EAX.
 
 - ✨ **New**
   - `AES.cmac()`: AES-CMAC (RFC 4493), as NIST SP 800-38B defines it, a
@@ -9,6 +9,14 @@ key wrap, AES-CMAC and AES-SIV.
     of `hashlib`, with `sign`, `verify`, `createSink` and `bind`, and a tag
     of 16 bytes or `tagSize` 4 to 16; `cmac(tagSize: 12)` is AES-CMAC-96
     (RFC 4494). It passes the RFC examples and every Wycheproof case.
+  - `AES.eax()`: AES-EAX, the authenticated mode of Bellare, Rogaway and
+    Wagner ([#3](https://github.com/bitanon/cipherlib/issues/3)), which
+    encrypts in counter mode and makes its tag with CMAC. `AESEAX` is an
+    `AEAD` with a nonce of 16 bytes, or `nonceSize` 1 or more, and a tag of
+    16 bytes, or `tagSize` 4 to 16. Its tag covers the cipher text, so it
+    also has `encryptor` and `unverifiedDecryptor`, and the stream format
+    names it `AES-EAX`. It passes the paper's examples and every Wycheproof
+    case.
   - `AES.kw()` and `AES.kwp()`: AES Key Wrap (RFC 3394) and Key Wrap with
     Padding (RFC 5649), as NIST SP 800-38F defines them
     ([#14](https://github.com/bitanon/cipherlib/issues/14)). `AESKW` wraps

@@ -17,8 +17,8 @@ unzeroed rates Medium. Scope: SECURITY.md.
 
 ## Surfaces
 
-- Every AEAD: the Poly1305 AEADs, AES-GCM, AES-CCM, AES-GCM-SIV and
-  AES-SIV, with `seal`/`open`, detached tags, `encryptor` and
+- Every AEAD: the Poly1305 AEADs, AES-GCM, AES-CCM, AES-GCM-SIV, AES-SIV
+  and AES-EAX, with `seal`/`open`, detached tags, `encryptor` and
   `unverifiedDecryptor`.
 - The chunked stream format v1 (`sealer`, `opener`,
   `core/aead_stream.dart`): chunk boundaries, the last-chunk flag, an early
@@ -53,6 +53,14 @@ unzeroed rates Medium. Scope: SECURITY.md.
   check, with the output zeroed on a mismatch; the wipes of `begin`'s
   block, of each message's state, of the stream key halves, and of the
   first S2V step that `dispose` zeroes with both halves' `AES` objects.
+- AES-EAX (`aes_modes/eax.dart`): the blocks E([t]) and E([t] ^ K1) that
+  the first `eax()` makes, the second for an empty input; the 128-bit
+  counter's masked carries; the tag checked before any decryption; the
+  stream holding back the last 1 to 16 bytes of ciphertext; the wipes of
+  the counter, the OMAC states, the held bytes, the keystream block and
+  the scratch block of `_makeBlocks`; the empty nonce refused, and tested
+  through `$eaxAnyNonce`. CMAC under an EAX key makes EAX tags: the docs
+  say to keep the key for EAX alone.
 - `lib/src/core/` and `lib/src/utils/`, which every cipher shares.
 
 ## Accepted risks
@@ -121,7 +129,8 @@ The guides state each one (`guides/nonces-and-limits.md`,
   `checkWebLength` (`core/checks.dart`) before any read: a new entry point
   needs it too, and a test in `test/regression/web_length_test.dart`. So
   does every other input read through a view whose length a shift gives,
-  not only the message: AES-SIV's additional data and nonce size are. An
+  not only the message: the additional data and nonce size of AES-SIV and
+  AES-EAX are. An
   input of a fixed length, which `validateLength` checks before any read,
   as ML-KEM's, X25519's and X-Wing's are, needs neither.
 - KW's step counter goes into its check value as 64 bits. The high word is

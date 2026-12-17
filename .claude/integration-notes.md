@@ -31,8 +31,10 @@ src/cipher_api.dart      modeApi(label, input, name:, encrypt:, ...) for
                          for sealer and opener, past one 64 KiB chunk
 src/aes.dart             every key size and mode; GCM (with its single-tag
                          streams), CCM, GCM-SIV and SIV (every key size,
-                         and with no nonce) through the AEAD interface,
-                         each with its chunked stream; KW and KWP wrap
+                         and with no nonce) and EAX (with its single-tag
+                         streams, AES-192, and short nonces and tags)
+                         through the AEAD interface, each with its
+                         chunked stream; KW and KWP wrap
                          and unwrap; CMAC sign, verify, sink, bind,
                          string and tagSize
 src/block_ciphers.dart   Blowfish, Twofish
@@ -68,8 +70,9 @@ the failed checks.
   that each counter refuses to wrap, and that `dispose()` stops it.
 - **A new AEAD:** `aeadInterfaceApi` (`seals: false` when its nonce is too
   short to pick at random), a check against its construction from the raw
-  cipher, a rejected key, and `dispose()`. One that works in one pass
-  (`ChaCha20Poly1305`, `XChaCha20Poly1305`, `AESGCM`) adds `singleTagApi`.
+  cipher, a rejected key, and `dispose()`. One whose MAC reads the
+  ciphertext (`ChaCha20Poly1305`, `XChaCha20Poly1305`, `AESGCM`, `AESEAX`)
+  adds `singleTagApi`.
 - **A new KEM:** add it to the `KEMBase` list in `kem.dart`.
 - **A new key agreement:** a section in `kem.dart` like `x25519Api`: both
   sides agree, and a point of small order is refused.
@@ -85,8 +88,8 @@ the failed checks.
   XSalsa20 nonce, carry their own counter: passing a counter too throws.
 - A 12-byte ChaCha20 or 28-byte XChaCha20 nonce has a 32-bit counter, so
   its wrap check sits near 2^32 blocks, not 2^64.
-- `ChaCha20Poly1305.original`, GCM or CCM with a nonce under 12 bytes,
-  and AES-SIV with one under 12 or none, cannot seal: give them
+- `ChaCha20Poly1305.original`, GCM, CCM or EAX with a nonce under 12
+  bytes, and AES-SIV with one under 12 or none, cannot seal: give them
   `seals: false`. AES-SIV's chunked stream works at every `nonceSize`.
 - A block mode without padding takes only whole blocks: pass no
   `encryptString` to `modeApi`.

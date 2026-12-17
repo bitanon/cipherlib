@@ -585,10 +585,30 @@
     <td><code>████████████████</code> <br> <small><b>65.9 MB/s</b> ±0.5% &#127775;</small></td>
     <td><code>████████████████</code> <br> <small><b>16.6 MB/s</b> ±0.3% &#127775;</small></td>
   </tr>
+  <tr>
+    <td rowspan="2">AES-128 / EAX</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>102 MB/s</b> ±0.6% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>92.9 MB/s</b> ±0.3% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>20 MB/s</b> ±0.8% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>PointyCastle</td>
+    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>10.9 MB/s ±0.7% &#128315;9.42x</small></td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>7.7 MB/s ±0.2% &#128315;12.07x</small></td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>717 kB/s ±0.8% &#128315;27.83x</small></td>
+  </tr>
+  <tr>
+    <td>AES-256 / EAX</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>73.3 MB/s</b> ±0.5% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>66.6 MB/s</b> ±0.1% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>15.7 MB/s</b> ±0.4% &#127775;</small></td>
+  </tr>
 </tbody>
 </table>
 
-> **Geomean vs baseline:** cryptography 2.97x slower (27 cells) · PointyCastle 13.21x slower (75 cells)
+> **Geomean vs baseline:** cryptography 2.97x slower (27 cells) · PointyCastle 13.26x slower (78 cells)
 
 ### Key Wrap
 
@@ -971,4 +991,4 @@
 </tbody>
 </table>
 
-> Measured on 16 logical processors; windows "Windows 10 Pro for Workstations" 10.0 (Build 19045); Dart 3.14.3 (stable) (Tue Dec 8 00:01:08 2026 -0800) on "windows_x64", AOT; peak memory 71.1 MiB
+> Measured on 16 logical processors; windows "Windows 10 Pro for Workstations" 10.0 (Build 19045); Dart 3.14.3 (stable) (Tue Dec 8 00:01:08 2026 -0800) on "windows_x64", AOT; peak memory 62.1 MiB

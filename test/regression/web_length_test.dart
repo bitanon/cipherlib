@@ -64,6 +64,7 @@ void main() {
     'AES-GCM-SIV': (aes.gcmSiv(), n12),
     'AES-SIV': (AES.siv(key), iv16),
     'AES-SIV, deterministic': (AES.siv(key, nonceSize: 0), Uint8List(0)),
+    'AES-EAX': (aes.eax(), iv16),
     'ChaCha20Poly1305': (ChaCha20Poly1305(key), n12),
     'XChaCha20Poly1305': (XChaCha20Poly1305(key), n24),
     'XSalsa20Poly1305': (XSalsa20Poly1305(key), n24),
@@ -141,6 +142,9 @@ void main() {
         aes.gcm().unverifiedDecryptor(nonce: n12),
     'XChaCha20Poly1305 sealer': () => XChaCha20Poly1305(key).sealer(),
     'AES-GCM-SIV opener': () => aes.gcmSiv().opener(),
+    'AES-EAX encryptor': () => aes.eax().encryptor(nonce: iv16),
+    'AES-EAX unverifiedDecryptor': () =>
+        aes.eax().unverifiedDecryptor(nonce: iv16),
   };
 
   group('on JavaScript, a call past the most it takes', () {
@@ -175,6 +179,24 @@ void main() {
       final det = AES.siv(key, nonceSize: 0);
       expect(() => det.encrypt([], nonce: [], aad: huge), aad);
       expect(() => AES.siv(key, nonceSize: webMaxLength + 1),
+          throwsWebTooLong(webMaxLength + 1, 'nonceSize'));
+    }, skip: skip);
+
+    // OMAC reads the additional data and the nonce of AES-EAX the same way
+    test('AES-EAX refuses a longer aad, and such a nonce size', () {
+      final aad = throwsWebTooLong(webMaxLength + 1, 'aad');
+      final eax = aes.eax();
+      final box = Uint8List(32);
+      expect(() => eax.encrypt([], nonce: iv16, aad: huge), aad);
+      expect(() => eax.encryptDetached([], nonce: iv16, aad: huge), aad);
+      expect(() => eax.decrypt(box, nonce: iv16, aad: huge), aad);
+      expect(() => eax.seal([], aad: huge), aad);
+      expect(() => eax.open(box, aad: huge), aad);
+      expect(() => eax.encryptor(nonce: iv16, aad: huge), aad);
+      expect(() => eax.unverifiedDecryptor(nonce: iv16, aad: huge), aad);
+      expect(() => eax.sealer(aad: huge), aad);
+      expect(() => eax.opener(aad: huge), aad);
+      expect(() => aes.eax(nonceSize: webMaxLength + 1),
           throwsWebTooLong(webMaxLength + 1, 'nonceSize'));
     }, skip: skip);
 

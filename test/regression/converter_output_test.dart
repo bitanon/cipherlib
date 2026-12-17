@@ -103,6 +103,15 @@ void main() {
       (s, out) => s.transform(aes.gcmSiv().sealer()).pipe(out),
       (s, out) => s.transform(aes.gcmSiv().opener()).pipe(out),
     ),
+    'AESEAX single tag': (
+      (s, out) => s.transform(aes.eax().encryptor(nonce: iv16)).pipe(out),
+      (s, out) =>
+          s.transform(aes.eax().unverifiedDecryptor(nonce: iv16)).pipe(out),
+    ),
+    'AESEAX chunked': (
+      (s, out) => s.transform(aes.eax().sealer()).pipe(out),
+      (s, out) => s.transform(aes.eax().opener()).pipe(out),
+    ),
     'BlowfishECB': (
       (s, out) => s.transform(blowfish.ecb().encryptor()).pipe(out),
       (s, out) => s.transform(blowfish.ecb().decryptor()).pipe(out),

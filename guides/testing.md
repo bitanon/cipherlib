@@ -86,7 +86,7 @@ calls with its sizes:
   `seal` and `open`, a change at every byte, a cut input, a wrong or short
   tag, nonce rejection and `dispose()`.
 - `expectAEADStreamContract`, in the same file, for the AEADs with a
-  single-tag `encryptor` and `unverifiedDecryptor`: AES-GCM,
+  single-tag `encryptor` and `unverifiedDecryptor`: AES-GCM, AES-EAX,
   ChaCha20-Poly1305 and XChaCha20-Poly1305.
 - `expectAEADChunkedContract` (`aead_chunked_contract.dart`) for every
   AEAD: `sealer` and `opener` against a stream built by hand from
@@ -104,9 +104,10 @@ type and its exact message, with `throwsWith<T>(message)`.
 implementations over random inputs of many lengths:
 
 - `pointycastle_test.dart`: AES in ECB, CBC, IGE, CFB, OFB, GCM and CCM,
-  AES-128 CMAC at every tag size, ChaCha20, Salsa20, and through
-  `cryptography` the ChaCha20 AEADs. pointycastle 4.0.0's CMAC refuses
-  24- and 32-byte keys, so those rest on the vectors.
+  AES-128 CMAC and EAX at every tag size, ChaCha20, Salsa20, and through
+  `cryptography` the ChaCha20 AEADs. pointycastle 4.0.0's CMAC, on which
+  its EAX runs, refuses 24- and 32-byte keys, so those rest on the
+  vectors.
 - `pointycastle_v4_test.dart`: Blowfish and Twofish, which only
   pointycastle 4 has.
 - `pqcrypto_test.dart`: ML-KEM.
@@ -116,6 +117,9 @@ No Dart package has X-Wing, AES key wrap or AES-SIV, so their vectors are
 their references: those of X-Wing's two drafts, and for key wrap and
 AES-SIV the RFC examples and every Wycheproof case, the invalid ones
 included. AES-SIV also has its reference S2V and SIV, built from RFC 5297.
+AES-EAX has the vectors of the EAX paper and every Wycheproof case, and a
+reference built from `cmac()` and ECB as the paper defines it, which must
+first give the paper's vectors.
 
 A reference that disagrees with the spec loses. A mismatch is a finding,
 not a test to adjust: shipped output does not change without the
