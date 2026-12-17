@@ -75,7 +75,7 @@ final class MLKEM extends KEMBase {
   KEMKeyPair keygen({List<int>? seed}) {
     final dz = seed == null
         ? randomBytes(seedSize)
-        : validateLength('seed', seed, {seedSize});
+        : validateLength('seed', seed, seedSize);
     // ML-KEM.KeyGen_internal(d, z), FIPS 203 Algorithm 16:
     // dk = dk_PKE || ek || H(ek) || z
     final ek = Uint8List(encapsulationKeySize);
@@ -108,8 +108,8 @@ final class MLKEM extends KEMBase {
   /// holds of `m`, `K` and `r`.
   KEMSecret _encaps(List<int> encapsulationKey, List<int> m) {
     final ek = validateLength(
-        'encapsulationKey', encapsulationKey, {encapsulationKeySize});
-    final m8 = validateLength('m', m, {32});
+        'encapsulationKey', encapsulationKey, encapsulationKeySize);
+    final m8 = validateLength('m', m, 32);
     final mh = Uint8List(64)..setRange(0, 32, m8);
     wipe(m8);
     try {
@@ -142,7 +142,7 @@ final class MLKEM extends KEMBase {
   @override
   HashDigest decaps(List<int> decapsulationKey, List<int> cipherText) {
     final dk = validateLength(
-        'decapsulationKey', decapsulationKey, {decapsulationKeySize});
+        'decapsulationKey', decapsulationKey, decapsulationKeySize);
     try {
       return _decaps(dk, cipherText);
     } finally {
@@ -154,7 +154,7 @@ final class MLKEM extends KEMBase {
   /// the decapsulation key [dk] = dk_PKE || ek || h || z. Zeroes what it
   /// holds of `m'`, `K'`, `r'` and the re-encryption.
   HashDigest _decaps(Uint8List dk, List<int> cipherText) {
-    final ct = validateLength('cipherText', cipherText, {cipherTextSize});
+    final ct = validateLength('cipherText', cipherText, cipherTextSize);
     final ek = 384 * k, h = 768 * k + 32, z = h + 32;
     if (!(sha3_256.createSink()..add(dk, ek, h))
         .digest()

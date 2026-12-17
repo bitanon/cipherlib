@@ -113,7 +113,7 @@ final class TwofishCBC {
 
   /// Returns a copy of the 16-byte [iv] as four little-endian words.
   static Uint32List _chain(List<int> iv) =>
-      Uint32List.view(validateLength('iv', iv, const {16}).buffer);
+      Uint32List.view(validateLength('iv', iv, 16).buffer);
 
   Uint8List _encryptFrom(List<int> message, Uint32List chain) {
     _TwofishCore.check(_w);

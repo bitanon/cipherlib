@@ -63,9 +63,9 @@ int $scalarMult(Uint8List out, Uint8List k, Uint8List? u) {
   final t1 = Int64List(10);
 
   // In range: k and u are 32 bytes, as the callers of `_scalarMult` in
-  // x25519.dart make them or `_bytes32` checks them, read at k[i >> 3] with
-  // i <= 254 and at u[0] to u[31]; x1 to t1 are the `Int64List(10)`s made
-  // here, at indices below 10.
+  // x25519.dart make them or `validateLength` checks them, read at
+  // k[i >> 3] with i <= 254 and at u[0] to u[31]; x1 to t1 are the
+  // `Int64List(10)`s made here, at indices below 10.
   int i, b, v, swap = 0;
 
   // x1 = x3 = the 255 low bits of u: each limb in [0, 2^26) or [0, 2^25),
@@ -912,8 +912,8 @@ int _scalarMultBase(Uint8List out, Uint8List k) {
   final d = Int64List(10);
 
   // In range: k is 32 bytes, as the callers of `_scalarMult` in x25519.dart
-  // make it or `_bytes32` checks it, and e is the 64 digits made here, read
-  // below 64.
+  // make it or `validateLength` checks it, and e is the 64 digits made here,
+  // read below 64.
   int i, v, carry = 0;
 
   // e[i] = bits 4i to 4i + 3 of k, then carried up so that e[0] to e[62]

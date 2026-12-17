@@ -5,7 +5,8 @@ import 'dart:typed_data';
 
 import 'package:cipherlib/cipherlib.dart';
 import 'package:cipherlib/codecs.dart' show toUint8List;
-import 'package:cipherlib/src/core/checks.dart' show validateLength;
+import 'package:cipherlib/src/core/checks.dart'
+    show lengthError, validateLength;
 import 'package:test/test.dart';
 
 import '../utils.dart';
@@ -113,31 +114,33 @@ void main() {
 
   group('validateLength', () {
     test('returns Uint8List when length is allowed', () {
-      final out = validateLength('key', [1, 2, 3, 4], {4});
+      final out = validateLength('key', [1, 2, 3, 4], 4);
       expect(out, equals(Uint8List.fromList([1, 2, 3, 4])));
     });
 
     test('throws with single-size error message', () {
       expect(
-        () => validateLength('nonce', [1, 2, 3], {12}),
+        () => validateLength('nonce', [1, 2, 3], 12),
         throwsWith<ArgumentError>(
             'Invalid argument (nonce): length must be 12 bytes: 3'),
       );
     });
 
-    test('throws with sorted multi-size error message', () {
-      expect(
-        () => validateLength('key', [1, 2, 3], {32, 16, 24}),
-        throwsWith<ArgumentError>(
-            'Invalid argument (key): length must be one of [16, 24, 32] bytes: 3'),
-      );
-    });
-
     test('keeps the key out of the error: only its length', () {
       expect(
-        () => validateLength('key', [1, 2, 3], {16}),
+        () => validateLength('key', [1, 2, 3], 16),
         throwsA(isA<ArgumentError>()
             .having((e) => e.invalidValue, 'invalidValue', 3)),
+      );
+    });
+  });
+
+  group('lengthError', () {
+    test('throws with sorted multi-size error message', () {
+      expect(
+        () => lengthError('key', 3, {32, 16, 24}),
+        throwsWith<ArgumentError>(
+            'Invalid argument (key): length must be one of [16, 24, 32] bytes: 3'),
       );
     });
   });

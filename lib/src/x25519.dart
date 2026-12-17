@@ -7,13 +7,12 @@
 
 import 'dart:typed_data';
 
-import 'package:hashlib/codecs.dart' show toUint8List;
 import 'package:hashlib/hashlib.dart' show HashDigest;
 import 'package:hashlib/random.dart' show randomBytes;
 
 import 'algorithms/x25519/arith_64bit.dart'
     if (dart.library.js_interop) 'algorithms/x25519/arith_32bit.dart';
-import 'core/checks.dart' show lengthError;
+import 'core/checks.dart' show validateLength;
 import 'utils/wipe.dart';
 
 part 'algorithms/x25519/x25519.dart';

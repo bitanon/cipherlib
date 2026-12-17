@@ -113,7 +113,7 @@ final class BlowfishCBC {
 
   /// Returns a copy of the 8-byte [iv] as two little-endian words.
   static Uint32List _chain(List<int> iv) =>
-      Uint32List.view(validateLength('iv', iv, const {8}).buffer);
+      Uint32List.view(validateLength('iv', iv, 8).buffer);
 
   Uint8List _encryptFrom(List<int> message, Uint32List chain) {
     _BlowfishCore.check(_s);

@@ -10,7 +10,8 @@ import 'package:hashlib/codecs.dart' show Charset, toUint8List;
 import 'algorithms/padding.dart';
 import 'core/block_modes.dart'
     show BlockDecryptSink, BlockEncryptSink, inputSizeError, padMessage;
-import 'core/checks.dart' show checkWebLength, disposedError, validateLength;
+import 'core/checks.dart'
+    show checkWebLength, disposedError, lengthError, validateLength;
 import 'core/converter.dart' show CipherConverter, CipherSink;
 import 'utils/wipe.dart';
 
@@ -57,7 +58,11 @@ final class Twofish {
   ///
   /// Throws [ArgumentError] if [key] is not 16, 24 or 32 bytes long.
   factory Twofish(List<int> key) {
-    final key8 = validateLength('key', key, const {16, 24, 32});
+    final n = key.length;
+    if (n != 16 && n != 24 && n != 32) {
+      lengthError('key', n, const {16, 24, 32});
+    }
+    final key8 = toUint8List(key);
     final w = _TwofishCore.expandKey(key8);
     wipe(key8);
     return Twofish._(w);

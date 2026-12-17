@@ -58,9 +58,8 @@ final class XWing extends KEMBase {
   /// Throws [ArgumentError] if a provided [seed] is not [seedSize] bytes.
   @override
   KEMKeyPair keygen({List<int>? seed}) {
-    final sk = seed == null
-        ? randomBytes(32)
-        : validateLength('seed', seed, const {32});
+    final sk =
+        seed == null ? randomBytes(32) : validateLength('seed', seed, 32);
     // GenerateKeyPairDerand(sk), section 5.2: pk = pk_M || pk_X
     final x = _expand(sk);
     try {
@@ -103,9 +102,8 @@ final class XWing extends KEMBase {
   /// Zeroes its copy of [eseed] and both halves' secrets.
   @pragma('vm:prefer-inline')
   KEMSecret _encaps(List<int> encapsulationKey, List<int> eseed) {
-    final pk =
-        validateLength('encapsulationKey', encapsulationKey, const {1216});
-    final e = validateLength('eseed', eseed, const {64});
+    final pk = validateLength('encapsulationKey', encapsulationKey, 1216);
+    final e = validateLength('eseed', eseed, 64);
     try {
       // ML-KEM-768 first, so that its modulus check throws before the rest
       final m = $encapsInternal(MLKEM.kem768(),
@@ -140,7 +138,7 @@ final class XWing extends KEMBase {
     if (decapsulationKey.length != 32) {
       lengthError('decapsulationKey', decapsulationKey.length, const {32});
     }
-    final ct = validateLength('cipherText', cipherText, const {1120});
+    final ct = validateLength('cipherText', cipherText, 1120);
     final sk = toUint8List(decapsulationKey);
     // Decapsulate(ct, sk), section 5.5
     final x = _expand(sk);

@@ -102,7 +102,7 @@ final class BlowfishCTR {
   /// access.
   static Uint32List _counter(List<int> iv) {
     final words = Uint32List.view(
-      validateLength('iv', iv, const {8}).buffer,
+      validateLength('iv', iv, 8).buffer,
     );
     return Uint32List(2)
       ..[0] = _BlowfishCore.swap32(words[0])

@@ -101,7 +101,7 @@ final class TwofishCTR {
   /// each block reads and writes them, and a view costs about 10% at 1 MiB.
   static Uint32List _counter(List<int> iv) {
     final words = Uint32List.view(
-      validateLength('iv', iv, const {16}).buffer,
+      validateLength('iv', iv, 16).buffer,
     );
     return Uint32List(4)
       ..[0] = _TwofishCore.swap32(words[0])

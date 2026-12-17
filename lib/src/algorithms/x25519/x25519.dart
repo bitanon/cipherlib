@@ -66,7 +66,8 @@ final class X25519 {
   ///
   /// Throws [ArgumentError] if a provided [seed] is not 32 bytes.
   X25519KeyPair keygen({List<int>? seed}) {
-    final sk = seed == null ? randomBytes(32) : _bytes32('seed', seed);
+    final sk =
+        seed == null ? randomBytes(32) : validateLength('seed', seed, 32);
     final pk = Uint8List(32);
     _scalarMult(pk, Uint8List(32)..setRange(0, 32, sk), null);
     return X25519KeyPair(sk, pk);
@@ -78,7 +79,7 @@ final class X25519 {
   /// Throws [ArgumentError] if [privateKey] is not 32 bytes.
   Uint8List publicKey(List<int> privateKey) {
     final pk = Uint8List(32);
-    _scalarMult(pk, _bytes32('privateKey', privateKey), null);
+    _scalarMult(pk, validateLength('privateKey', privateKey, 32), null);
     return pk;
   }
 
@@ -95,9 +96,10 @@ final class X25519 {
   /// which an attacker can send to make the secret known; RFC 7748, section
   /// 6.1, allows this check.
   HashDigest sharedSecret(List<int> privateKey, List<int> publicKey) {
-    final u = _bytes32('publicKey', publicKey);
+    final u = validateLength('publicKey', publicKey, 32);
+    final k = validateLength('privateKey', privateKey, 32);
     final out = Uint8List(32);
-    if (_scalarMult(out, _bytes32('privateKey', privateKey), u) == 0) {
+    if (_scalarMult(out, k, u) == 0) {
       throw ArgumentError(
           'low-order point: the shared secret is all zero', 'publicKey');
     }
@@ -109,19 +111,10 @@ final class X25519 {
 /// returned as it is. A hook for X-Wing, whose draft skips the check, and
 /// for known-answer tests; applications call [X25519.sharedSecret].
 Uint8List $x25519(List<int> k, List<int> u) {
-  final u8 = _bytes32('u', u);
+  final u8 = validateLength('u', u, 32);
   final out = Uint8List(32);
-  _scalarMult(out, _bytes32('k', k), u8);
+  _scalarMult(out, validateLength('k', k, 32), u8);
   return out;
-}
-
-/// A copy of [data], each element as its low 8 bits, after checking that it
-/// is 32 long. `validateLength` with one size, without its set lookup: 14 ns
-/// against 48 for a `{32}` built per call and 24 for `const {32}`.
-@pragma('vm:prefer-inline')
-Uint8List _bytes32(String name, List<int> data) {
-  if (data.length != 32) lengthError(name, data.length, const {32});
-  return toUint8List(data);
 }
 
 /// Writes X25519([k], [u]) to [out], or of the base point if [u] is null,

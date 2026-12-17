@@ -126,7 +126,7 @@ final class Nonce64 extends Nonce {
   ///
   /// Throws an [ArgumentError] if [data] is not 8 bytes long.
   factory Nonce64.bytes(List<int> data) =>
-      Nonce64._(validateLength('data', data, const {8}));
+      Nonce64._(validateLength('data', data, 8));
 
   /// Create a 64-bit nonce from a copy of the 8 bytes in [data].
   ///
@@ -190,7 +190,7 @@ final class Nonce128 extends Nonce {
   ///
   /// Throws an [ArgumentError] if [data] is not 16 bytes long.
   factory Nonce128.bytes(List<int> data) =>
-      Nonce128._(validateLength('data', data, const {16}));
+      Nonce128._(validateLength('data', data, 16));
 
   /// Create a 128-bit nonce from a copy of the 16 bytes in [data].
   ///

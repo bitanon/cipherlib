@@ -135,6 +135,19 @@ void main() {
       expect(kw.unwrap([for (final b in wrapped) b | -256]), key);
     });
 
+    // RFC 3394, section 4, with the KEK, the key data and the wrapped key
+    // each in an Int8List, which reads every byte from 0x80 up as negative
+    test('reads an Int8List as its bytes', () {
+      for (final v in aesKwRfcVectors) {
+        final reason = 'section ${v['section']}';
+        final kw = AES(Int8List.fromList(fromHex(v['kek']!))).kw();
+        final key = Int8List.fromList(fromHex(v['key']!));
+        final wrapped = Int8List.fromList(fromHex(v['wrapped']!));
+        expect(toHex(kw.wrap(key)), v['wrapped'], reason: reason);
+        expect(toHex(kw.unwrap(wrapped)), v['key'], reason: reason);
+      }
+    });
+
     test('leaves its input as it was', () {
       final kw = AES(kek).kw();
       final key = randomBytes(32);
@@ -227,6 +240,19 @@ void main() {
         });
         expect(kwp.wrap([for (final b in key) b - 256]), wrapped);
         expect(kwp.unwrap([for (final b in wrapped) b + 512]), key);
+      }
+    });
+
+    // RFC 5649, section 6, with the KEK, the key data and the wrapped key
+    // each in an Int8List, which reads every byte from 0x80 up as negative
+    test('reads an Int8List as its bytes', () {
+      for (final v in aesKwpRfcVectors) {
+        final reason = '${v['key']!.length ~/ 2} bytes';
+        final kwp = AES(Int8List.fromList(fromHex(v['kek']!))).kwp();
+        final key = Int8List.fromList(fromHex(v['key']!));
+        final wrapped = Int8List.fromList(fromHex(v['wrapped']!));
+        expect(toHex(kwp.wrap(key)), v['wrapped'], reason: reason);
+        expect(toHex(kwp.unwrap(wrapped)), v['key'], reason: reason);
       }
     });
 

@@ -64,14 +64,16 @@ Never _webTooLong(int n, String name) => throw ArgumentError.value(
 Never disposedError() => throw StateError('The cipher is disposed');
 
 /// Returns a copy of [data], each element as its low 8 bits, after checking
-/// that its length is one of the [allowedSizes].
+/// that it is [size] elements long. The size is an `int`, not a set: a set
+/// literal is built on every call, and even a `const` one costs more to
+/// search than a comparison.
 ///
 /// Throws the [ArgumentError] of [lengthError], naming [name], if it is not.
 @pragma('vm:prefer-inline')
 @pragma('dart2js:prefer-inline')
-Uint8List validateLength(String name, List<int> data, Set<int> allowedSizes) {
-  if (!allowedSizes.contains(data.length)) {
-    lengthError(name, data.length, allowedSizes);
+Uint8List validateLength(String name, List<int> data, int size) {
+  if (data.length != size) {
+    lengthError(name, data.length, {size});
   }
   return toUint8List(data);
 }
