@@ -227,7 +227,7 @@ loops and every `erase()` are never inlined. They run once per message, and
 inlined they made the functions that call them several times larger.
 [Secrets in memory](secrets-and-memory.md) describes what users see.
 
-## ML-KEM and its web twin
+## ML-KEM, X25519 and their web twins
 
 `src/mlkem.dart` is one library: `MLKEM` on `KEMBase`, the K-PKE layer and
 the polynomial code, as parts in `algorithms/mlkem/`. Its leaf arithmetic,
@@ -244,7 +244,15 @@ the 32-bit file. It keeps every product exact in a double, below 2^53, and
 never shifts a value that may be negative, which dart2js can turn into its
 unsigned 32-bit form. The two files stay separate libraries, not parts, so
 that the import can choose. A change to one is a change to both, tested with
-`dart test -p node`. They are the only code tuned for the web.
+`dart test -p node`.
+
+`src/x25519.dart` does the same for X25519. Its `algorithms/x25519/`
+twins each hold the field arithmetic modulo 2^255 - 19 and the whole
+ladder: `arith_64bit.dart` keeps an element in ten limbs of 26 and 25
+bits, whose products fit in 64 bits, and `arith_32bit.dart` in sixteen
+limbs of 16 bits, whose products stay below 2^53. Since each twin holds the
+ladder, a VM test runs both against every vector. The twins of ML-KEM and
+X25519 are the only code tuned for the web.
 
 ## Speed
 

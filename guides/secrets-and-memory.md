@@ -48,7 +48,8 @@ worked in:
 - the keys that XChaCha20, XSalsa20 and AES-GCM-SIV derive for each nonce;
 - the key of each `sealer` and `opener` stream;
 - ML-KEM's seeds, messages, keys and secret polynomials, and its copy of the
-  decapsulation key.
+  decapsulation key;
+- X25519's copy of the private key and the field elements of its ladder.
 
 When a tag does not match, no byte of the message comes out. AES-GCM and
 the Poly1305 AEADs check the tag before they decrypt. AES-CCM and
@@ -116,9 +117,10 @@ gcm.seal(message); // throws
 The key, the nonces, the messages and the outputs in your lists are yours
 to zero, with `fillRange(0, list.length, 0)`, when you are done with them.
 
-`MLKEM` holds no key, so it has no `dispose()`. `keygen` gives you the
-decapsulation key as a `Uint8List`, yours to zero. `encaps` and `decaps`
-give the shared secret as a `HashDigest`, whose `dispose()` zeroes its
+`MLKEM` and `X25519` hold no key, so they have no `dispose()`. Their
+`keygen` gives you the decapsulation key or the private key as a
+`Uint8List`, yours to zero. `encaps`, `decaps` and `sharedSecret` give
+the shared secret as a `HashDigest`, whose `dispose()` zeroes its
 bytes, and every list that shares them. A key derived from it with `hkdf`,
 from `package:cipherlib/hashlib.dart`, is a `HashDigest` too:
 
@@ -168,6 +170,8 @@ How long an operation takes can leak a secret too:
 - Compare shared secrets with `isEqual`, which takes the same time wherever
   the inputs differ. ML-KEM's decapsulation compares without branches, and
   on a mismatch returns an unrelated secret instead of failing.
+- X25519 runs the same 255 ladder steps for every private key, and swaps
+  with a mask instead of a branch.
 - AES looks up tables at positions that depend on the key and the data, and
   so do GHASH and POLYVAL, with a table built from the hash key. Blowfish
   and Twofish look up their key-dependent S-boxes at positions given by the
@@ -178,7 +182,8 @@ How long an operation takes can leak a secret too:
 - `AES.xts` compares the two halves of its key in full, so the time it
   takes says nothing about where they differ.
 - Pure Dart makes no promise of constant time: the compilers and the CPU
-  decide. Weigh that where side channels matter, for ML-KEM too.
+  decide. Weigh that where side channels matter, for ML-KEM and X25519
+  too.
 
 [SECURITY.md](../SECURITY.md) describes the security model and how to
 report a vulnerability.
@@ -188,6 +193,7 @@ report a vulnerability.
 - [The stream format](stream-format.md): the stream key that a `sealer`
   derives and zeroes.
 - [Nonces and limits](nonces-and-limits.md): why a nonce never repeats.
-- [Key encapsulation](key-encapsulation.md): the keys of ML-KEM.
+- [Key encapsulation](key-encapsulation.md): the keys of ML-KEM and
+  X25519.
 
 [All guides](README.md) · Next: [The stream format](stream-format.md)

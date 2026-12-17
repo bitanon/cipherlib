@@ -1,3 +1,17 @@
+# _next_
+
+X25519 key agreement (RFC 7748).
+
+- ✨ **New**
+  - `X25519` and `X25519KeyPair`: Diffie-Hellman key agreement on
+    Curve25519 (RFC 7748), the X25519 half of
+    [#19](https://github.com/bitanon/cipherlib/issues/19). `keygen()` makes
+    a key pair, `publicKey` gives the public key of a private one, and
+    `sharedSecret` gives the 32 bytes both sides agree on. It throws an
+    `ArgumentError` for a public key of small order, which would make the
+    secret all zero. About 7x the speed of the `cryptography` package's
+    pure-Dart X25519 on the VM.
+
 # 0.10.0
 
 A new API: keyed objects that take the nonce or IV in each call, AEADs that

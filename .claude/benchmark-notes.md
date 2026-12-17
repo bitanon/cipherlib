@@ -14,6 +14,7 @@ where the two disagree.
 | AES mode | `benchmark/aes_cbc.dart` | size + key size arguments |
 | Blowfish / Twofish mode | `benchmark/blowfish_cbc.dart`, `twofish_cbc.dart` | size + key size arguments |
 | KEM | `benchmark/mlkem.dart` | one class per operation (keygen, encaps, decaps) |
+| Key agreement | `benchmark/x25519.dart` | one class per operation (keygen, shared secret) |
 | Stream path | `benchmark/streams.dart` | a suite per cipher on the 0.10 converters: `one-shot` and `stream` rows, 1 MiB in 64 KiB chunks; a second table per AEAD: `one-shot`, `sealer` and `opener`, each returning the message, opened only under `--verify`; not in BENCHMARK.md |
 
 - **Peers:** `pointycastle`, `cryptography` (async: every class in that
@@ -34,7 +35,8 @@ where the two disagree.
   AEAD returns ciphertext‖tag, as cipherlib's `encrypt` does (PointyCastle:
   its whole output; cryptography:
   `box.cipherText.followedBy(box.mac.bytes)`, which only `--verify`
-  reads); a KEM returns `[ciphertext, sharedSecret]`.
+  reads); a KEM returns `[ciphertext, sharedSecret]`; a key agreement the
+  public key or the shared secret's bytes.
 - **Two-direction modes** (CBC, ECB, GCM, CCM, ...) encrypt **and** decrypt
   half the payload (`List.filled(size >> 1, ...)`) and return the decrypted
   bytes, so one run processes `size` bytes and stays comparable with the
@@ -64,6 +66,8 @@ Traps found in review:
   `"AES-192 / <MODE>"`, `"AES-256 / <MODE>"`, in mode order.
 - `blockCiphers`: `"<Cipher>-<bits> / <MODE>"` per key size.
 - KEMs: `mlkem.kemSuites`, one entry per parameter set.
+- Key agreements: `x25519.agreementSuites`, in the `'Key Agreement'`
+  table.
 - A package that does not support Dart 3.0 needs the CI step that removes
   it on 3.0 (see `pqcrypto` in `.github/workflows/test.yml`).
 
@@ -83,8 +87,9 @@ maintainer asks.
   affects every mode on it; benchmark AES-CBC, AES-GCM and ChaCha20 at least.
 - **Streams:** a change to a converter or `CipherSink` also runs
   `benchmark/streams.dart`; the stream row stays within 15% of one-shot.
-- **Web-only code:** the ML-KEM 32-bit arithmetic (`mlkem/arith_32bit.dart`)
-  runs only on the web; for a change there, measure on node.
+- **Web-only code:** the 32-bit arithmetic of ML-KEM and X25519
+  (`mlkem/arith_32bit.dart`, `x25519/arith_32bit.dart`) runs only on the
+  web; for a change there, measure on node.
 - **Proof:** `dart test -p vm` (every KAT) and `dart test -p node`.
 - **Bar:** AGENTS.md §5 "Performance".
 - **Commit messages** for a regeneration: `Update benchmarks` or

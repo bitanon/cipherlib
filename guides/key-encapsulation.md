@@ -6,7 +6,8 @@ other makes a random secret, encapsulates it under that key and sends back
 the ciphertext, which only the holder of the decapsulation key can open.
 This guide covers ML-KEM, the KEM of NIST's FIPS 203, built to stay safe
 against an attacker with a quantum computer: its three parameter sets, the
-exchange, the checks it makes, and turning the secret into an AEAD key.
+exchange, the checks it makes, and turning the secret into an AEAD key. It
+also covers X25519, the older way to agree on a secret, by key agreement.
 
 ## The parameter sets
 
@@ -99,6 +100,67 @@ kem.decaps(alice.decapsulationKey, changed).isEqual(bob.sharedSecret);
 The two sides then hold different keys, and the first message one of them
 seals fails to open on the other side with an `AuthenticationException`.
 
+## Key agreement with X25519
+
+X25519, of RFC 7748, reaches a shared secret another way. Each side makes
+a key pair and sends its public key to the other, then combines its own
+private key with the other's public key. There is no ciphertext: both sides
+compute the same secret. X25519 is not safe against an attacker with a
+quantum computer.
+
+```dart
+const x25519 = X25519();
+
+// Alice and Bob each make a key pair and swap public keys
+final alice = x25519.keygen();
+final bob = x25519.keygen();
+
+final atAlice = x25519.sharedSecret(alice.privateKey, bob.publicKey);
+final atBob = x25519.sharedSecret(bob.privateKey, alice.publicKey);
+atAlice.isEqual(atBob); // true
+```
+
+- Both keys of an `X25519KeyPair` and the secret are 32 bytes each, as
+  `privateKeySize`, `publicKeySize` and `sharedSecretSize` say.
+- The private key is what to store. `keygen(seed: privateKey)` takes it
+  as it is and gives the same pair again, and `publicKey(privateKey)`
+  gives its public key.
+- Any 32 bytes are a public key. As RFC 7748 says, bit 255 is ignored, and
+  a value of p = 2^255 - 19 or more is reduced modulo p. So two different
+  byte strings can be the same public key: don't tell parties apart by
+  these bytes alone.
+- `sharedSecret` returns a `HashDigest`, whose `toString()` is the hex of
+  the secret. Compare secrets with `isEqual`, and keep them out of logs.
+
+Each side must get the other's public key intact and from the right party,
+such as signed by a key it already trusts, or pinned. An attacker who
+swaps the public keys in transit agrees on one secret with each side, and
+reads and changes every message.
+
+A public key of small order makes the shared secret all zero, a value any
+attacker knows. `sharedSecret` refuses it, and a public key that is not 32
+bytes, with an `ArgumentError`. Catch it where the public key comes from
+the other side:
+
+```dart
+x25519.sharedSecret(alice.privateKey, Uint8List(32));
+// ArgumentError: Invalid argument(s) (publicKey): low-order point: the shared secret is all zero
+```
+
+The secret is not a uniformly random key. Derive keys from it with both
+public keys in `info`, as RFC 7748 advises:
+
+```dart
+final key = hkdf(
+  atAlice.bytes,
+  info: [...alice.publicKey, ...bob.publicKey],
+  keyLength: 32,
+);
+```
+
+Bob derives the same key from `atBob`, with the public keys in the same
+order.
+
 ## A key for an AEAD
 
 Derive the keys you need from the shared secret with a key derivation
@@ -121,14 +183,15 @@ Bob derives the same key from `bob.sharedSecret` with the same `info`, and
 
 ## Timing and memory
 
-ML-KEM follows the constant-time structure of its reference code, but the
-Dart runtimes (JIT, AOT, dart2js) cannot guarantee constant-time execution.
-Consider where your code runs before you rely on it where side channels
-matter.
+ML-KEM and X25519 follow the constant-time structure of their reference
+code, but the Dart runtimes (JIT, AOT, dart2js) cannot guarantee
+constant-time execution. Consider where your code runs before you rely on
+them where side channels matter.
 
-`MLKEM` holds no key, so it has no `dispose()`. `decaps` works on a copy
-of the decapsulation key and zeroes the copy. The key pair and the secret
-it returns are yours to keep or clear, as
+`MLKEM` and `X25519` hold no key, so they have no `dispose()`. `decaps`
+works on a copy of the decapsulation key, and X25519 on a copy of the
+private key, and each zeroes its copy. The key pairs and the secrets they
+return are yours to keep or clear, as
 [Secrets in memory](secrets-and-memory.md) describes.
 
 ## Next
@@ -137,6 +200,7 @@ it returns are yours to keep or clear, as
   with the key you derived.
 - [Secrets in memory](secrets-and-memory.md): what cipherlib zeroes and
   what it cannot.
-- The runnable [ML-KEM example](../example/mlkem_example.dart).
+- The runnable [ML-KEM example](../example/mlkem_example.dart) and
+  [X25519 example](../example/x25519_example.dart).
 
 [All guides](README.md) · Next: [Migrating to 0.10](migrating-to-0.10.md)

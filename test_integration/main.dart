@@ -27,6 +27,7 @@ Future<void> main() async {
   await streamCiphersApi();
   await aeadsApi();
   kemApi();
+  x25519Api();
   await utilitiesApi();
 
   // how applications combine and extend them

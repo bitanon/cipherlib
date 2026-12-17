@@ -8,62 +8,60 @@ where the two disagree.
 - **Measure** with the `benchmark` skill (`dart run microbench
   benchmark/<algo>.dart --quick`), and run benchmarks only when the
   maintainer asks. Every row returns comparable bytes, so add `--verify`.
-- **Words:** every cipher (the stream ciphers, XOR, the AEADs and every
-  AES, Blowfish and Twofish mode) copies the message once into the output
-  and works on its words in place (section 6); CFB and OFB take words only
-  when a segment is whole words (4, 8, 12 or 16 bytes), and go byte by
-  byte otherwise. GCM, CCM and GCM-SIV take words only from a chunk
-  position that is a whole word, and a GCM stream carries a partial block across
-  chunks. `toUint8List` copies into a new buffer at offset 0, so key, IV
-  and state word views are always aligned.
-- **GHASH uses the 4-bit table** (`_rem4bit`, section 11): the maintainer
-  chose it over the constant-time bit loop. The table of the key lives in
-  the `AES` object, built by the first `gcm()`; one-shot GCM runs CTR and
-  GHASH in one fused loop. GCM-SIV's POLYVAL uses the same table and
-  multiply, but its hash key comes from the nonce, so it builds a table
-  and expands a key for every message.
-- **No core is exported since 0.10.** The Blowfish and Twofish cores are
-  private to their libraries, so their block functions work in place at a
-  word index, and Blowfish's S-boxes could be passed as separate views
-  (section 5). `AESCore` stays a separate library, out of the barrel,
-  which tests and `benchmark/aes_keygen.dart` import; its
-  `$encryptAt`/`$decryptAt` work in place at a word index too.
-- **AES block functions take only plain lists.** The 0.10 AES modes copy
-  each block into a plain `Uint32List(4)` before `$encryptAt` (CFB and OFB
-  into words 4 to 7 of a plain `Uint32List(8)`). ECB once
-  passed a view of the message instead: the shared core became polymorphic
-  and every AES mode benchmarked after ECB slowed down. Over the 42 cells
-  of the AES block-mode benchmarks, the geomean against 0.9 went from
-  +1.1% with the view to -2.3% once ECB copied too.
-- **Bounds checks** (section 11): `AESCore.$encrypt`, `$encryptAt`,
-  `$decrypt` and `$decryptAt` call `_checkBlock` once (round keys of 44,
-  52 or 60 words, a block of 4 words at `k`) and then run under
-  `vm:unsafe:no-bounds-checks`: every AES mode 5-12% faster on the VM,
-  each function ~15% smaller. GHASH's `_multiply128` runs under the same
-  pragma, since its state and table are always lists this library made
-  (4 and 64 words): GCM and GCM-SIV another 8-13%, each GHASH site ~25%
-  smaller. In a quick A/B, CFB and AES-256 XTS read 7-23% slower once;
-  standard runs put both at 4-11% faster, as the streams benchmark did.
-  The Twofish block functions check the same way (a state of 1065 words):
-  4-7% faster at 1 MiB and up to 7% at 1 KiB, as each half-round makes 8
-  independent S-box lookups. The ChaCha and Salsa keystreams check their
-  range once with `RangeError.checkValidRange`, and their rounds take only
-  blocks this library made: 1-9% faster. The pragma gained nothing in
-  Blowfish, whose F-function chains each lookup into the next, or in
-  ML-KEM's `_basemulAcc` (0-5% slower), so neither carries it.
-- **Decide small inputs in `benchmark/benchmark.dart`.** In the one-file
-  XSalsa20-Poly1305 benchmark, the two Salsa pragmas together read 15-24%
-  slower at 32 bytes and 1 KiB, though each alone was 2-5% faster and only
-  those two functions changed size; the full program put the pair at 1-4%
-  faster.
-- **Cold code stays out of line:** `wipe`'s loops and every
-  `AEADMessage.erase()` are `vm:never-inline`. Inlined, they made
-  `_decrypt` 4x and `_openChunk` 7x larger and a program with every AEAD
-  57 KB larger, with no change in speed.
-- **Web-only code** is `mlkem/arith_32bit.dart`; everything else is shared
-  and decided on the VM.
-- **CFB and OFB at half of CTR is the mode, not overhead:** `cfb64` and
-  `ofb64` use 8-byte segments, two AES calls per 16 bytes.
+  Decide small inputs in `benchmark/benchmark.dart` (section 15).
 - **Proof:** a spec-sourced KAT for every changed keystream, counter, tag or
   padding path (AGENTS.md §0), then the differential dump of section 16 over
   every algorithm, both directions, one-shot and stream.
+- **Web-only code** is `mlkem/arith_32bit.dart` and
+  `x25519/arith_32bit.dart`; everything else is shared and decided on the
+  VM.
+- **Words** (section 6): every cipher copies the message once into the
+  output and works on its words in place. CFB and OFB take words only for
+  a segment of 4, 8, 12 or 16 bytes; GCM, CCM and GCM-SIV only from a
+  chunk position that is a whole word, and a GCM stream carries a partial
+  block across chunks. `toUint8List` copies to offset 0, so key, IV and
+  state views are aligned. CFB and OFB run at half of CTR by design:
+  `cfb64` and `ofb64` use 8-byte segments, two AES calls per 16 bytes.
+- **GHASH uses the 4-bit table** (`_rem4bit`, section 11), the maintainer's
+  choice over the constant-time bit loop. The key's table lives in the
+  `AES` object, built by the first `gcm()`; one-shot GCM runs CTR and
+  GHASH in one loop. GCM-SIV builds a table and expands a key per message,
+  as its hash key comes from the nonce.
+- **Block functions take plain lists at a word index** (section 5). No core
+  is exported: the Blowfish and Twofish cores are private, and `AESCore`
+  is a library outside the barrel that tests and
+  `benchmark/aes_keygen.dart` import. AES modes copy each block into a
+  plain `Uint32List(4)` (CFB and OFB into words 4 to 7 of a
+  `Uint32List(8)`) before `$encryptAt` or `$decryptAt`.
+- **`vm:unsafe:no-bounds-checks`** (section 11) is on `AESCore`'s four
+  block functions, after one `_checkBlock` of the round keys (44, 52 or 60
+  words) and the block at `k`; GHASH's `_multiply128`, whose state and
+  table (4 and 64 words) this library makes; the Twofish block functions
+  (a state of 1065 words); the ChaCha and Salsa rounds, after one
+  `RangeError.checkValidRange`; and every function of
+  `x25519/arith_64bit.dart` that indexes (its `Int64List(10)`s and the
+  32-byte k, u and out). Blowfish and ML-KEM's `_basemulAcc` go without:
+  it gained nothing there.
+- **Cold code stays out of line** (section 8): `wipe`'s loops and every
+  `AEADMessage.erase()` are `vm:never-inline`.
+- **X25519** (`x25519/arith_64bit.dart`, sections 9 and 11):
+  - A ladder step spends 80% of its time in its 5 multiplies and 4
+    squares, each about 1.4x the bound of its hardware multiplies; `_mul`
+    and `_sq` stay out of line. Its other passes are fused into 3: the
+    swap with the first additions, DA ± CB, and E with BB + 121666 * E.
+  - Passes over the limbs are written out by hand, with the locals
+    declared once and reused, and no one-limb helpers. `_invert` keeps
+    its loops of squares: written out they were 0.5-2.2% slower and 4x
+    the code; a helper that squares in place timed within ±0.7%.
+  - Carries mask: an interval analysis of the ladder's data flow, run
+    until the ranges stop growing, puts every sum of products below 2^61
+    and the carry left in a limb below 2^17, as `_mul`, `_sq` and `_sumE`
+    state. A change to the order of operations needs it redone.
+  - A clamped scalar's bit 0 is 0, so the ladder ends unswapped. A null u
+    is the base point, and `$scalarMult` returns the OR of its output
+    words, which `sharedSecret`'s all-zero check reads.
+  - Tried, each under 1%: a multiply that reads `g` from the list,
+    DA ± CB folded into the squares, the inversion's squares in locals,
+    `vm:prefer-inline` on `_sumE`, `vm:unsafe:no-interrupts` on
+    `$scalarMult` and `_invert`, and `vm:never-inline` on the add/sub
+    passes.

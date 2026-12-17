@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  AES(11 modes) &middot; Blowfish &middot; Twofish &middot; ChaCha20 &middot; XChaCha20 &middot; Salsa20 &middot; XSalsa20 &middot; Poly1305-AEAD &middot; AES-GCM &middot; AES-CCM &middot; AES-GCM-SIV &middot; ML-KEM &middot; XOR
+  AES(11 modes) &middot; Blowfish &middot; Twofish &middot; ChaCha20 &middot; XChaCha20 &middot; Salsa20 &middot; XSalsa20 &middot; Poly1305-AEAD &middot; AES-GCM &middot; AES-CCM &middot; AES-GCM-SIV &middot; ML-KEM &middot; X25519 &middot; XOR
 </p>
 
 <p align="center">
@@ -222,6 +222,16 @@ or `open`: pass a nonce to `encrypt` and `decrypt`.
 generation, encapsulation, and decapsulation, with optional deterministic key
 generation from a 64-byte seed.
 
+### 🤝 Key agreement
+
+| Algorithm | Public class and methods | Source   |
+| --------- | ------------------------ | :------: |
+| X25519    | `X25519`                 | RFC-7748 |
+
+`X25519` makes key pairs of 32-byte keys, the public key of a private key,
+and the shared secret of a private key and the other side's public key. It
+refuses a public key of small order, whose shared secret is all zero.
+
 ## 🔐 Security notes
 
 - **Never reuse a `(key, nonce)` pair.** Two messages under one key and
@@ -244,10 +254,10 @@ generation from a 64-byte seed.
   GHASH, POLYVAL, Blowfish and Twofish, and they are not guaranteed to run
   in constant time. ChaCha20 and Salsa20 use none. Weigh the deployment
   environment before using them where cache-timing side channels matter.
-- **ML-KEM timing.** The implementation follows the constant-time structure of
-  the reference implementation, but Dart runtimes (JIT, AOT, dart2js) cannot
-  guarantee constant-time execution. Consider the deployment environment before
-  using ML-KEM in side-channel-sensitive settings.
+- **ML-KEM and X25519 timing.** Both follow the constant-time structure of
+  their reference implementations, but Dart runtimes (JIT, AOT, dart2js)
+  cannot guarantee constant-time execution. Consider the deployment
+  environment before using them in side-channel-sensitive settings.
 - **Keys in memory.** Every cipher keeps a copy of its key until
   `dispose()` zeroes it, and each call zeroes what it made for itself. The
   garbage collector may still leave copies, and a `String` cannot be
@@ -579,6 +589,50 @@ The shared secret is a `HashDigest`; compare it with `isEqual` (constant-time)
 rather than `==`, and derive symmetric keys from it with a KDF. A tampered
 ciphertext does not throw: ML-KEM performs _implicit rejection_ and returns a
 deterministic but unrelated secret, so the two sides fail to agree.
+
+### Key agreement (X25519)
+
+Alice and Bob each make a key pair and send each other their public keys.
+Each side combines its own private key with the other's public key, and
+both get the same secret. No secret crosses the channel.
+
+<!-- file: example/x25519_example.dart -->
+
+```dart
+import 'package:cipherlib/cipherlib.dart';
+import 'package:cipherlib/hashlib.dart' show hkdf;
+
+void main() {
+  const x25519 = X25519();
+
+  // Alice and Bob each make a key pair and send the public key to the other
+  final alice = x25519.keygen();
+  final bob = x25519.keygen();
+
+  // Each combines their private key with the other's public key
+  final atAlice = x25519.sharedSecret(alice.privateKey, bob.publicKey);
+  final atBob = x25519.sharedSecret(bob.privateKey, alice.publicKey);
+
+  // Compare with isEqual; never print or log a secret
+  print(x25519.name);
+  print('match : ${atAlice.isEqual(atBob)}');
+
+  // Derive the key of a cipher with HKDF, over both public keys
+  final info = [...alice.publicKey, ...bob.publicKey];
+  final aliceKey = hkdf(atAlice.bytes, info: info).bytes;
+  final bobKey = hkdf(atBob.bytes, info: info).bytes;
+
+  final box = XChaCha20Poly1305(aliceKey).sealString('hello Bob');
+  print('opened: ${XChaCha20Poly1305(bobKey).openString(box)}');
+}
+```
+
+The shared secret is not a uniformly random key: derive keys from it with a
+KDF that also takes both public keys, as RFC 7748 advises. Each side must
+get the other's public key intact and from the right party, such as signed
+or pinned: an attacker who swaps them in transit reads every message.
+Unlike ML-KEM, X25519 is not safe against an attacker with a quantum
+computer.
 
 <!-- file: BENCHMARK.md -->
 ## 🚀 Benchmarks

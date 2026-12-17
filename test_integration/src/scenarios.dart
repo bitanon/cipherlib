@@ -3,7 +3,7 @@ import 'dart:typed_data';
 
 import 'package:cipherlib/cipherlib.dart';
 import 'package:cipherlib/codecs.dart';
-import 'package:cipherlib/hashlib.dart' show pbkdf2;
+import 'package:cipherlib/hashlib.dart' show HashDigest, hkdf, pbkdf2;
 import 'package:cipherlib/random.dart';
 
 import 'harness.dart';
@@ -14,6 +14,7 @@ Future<void> scenarios() async {
   await _passwordProtectedFile();
   await _encryptedBackup();
   _postQuantumKeyExchange();
+  _keyAgreement();
   await _authenticatedUpload();
   _diskSectors();
   _requestBoundToId();
@@ -133,6 +134,36 @@ void _postQuantumKeyExchange() {
   final secret = kem.decaps(recipient.decapsulationKey, sent.cipherText);
   final opened = ChaCha20Poly1305(secret.bytes).openString(box, aad: aad);
   check('opened with the decapsulated secret', opened, text);
+}
+
+/// Key agreement for one message: the sender makes a key pair for it,
+/// agrees a secret with the recipient's public key, derives the key with
+/// HKDF over both public keys, and sends its public key with the box.
+void _keyAgreement() {
+  section('Scenario: X25519 key agreement + HKDF + XChaCha20-Poly1305');
+  const x = X25519();
+  final recipient = x.keygen();
+
+  Uint8List keyFor(HashDigest secret, List<int> sender, List<int> to) =>
+      hkdf(secret.bytes, info: [...sender, ...to]).bytes;
+
+  final ephemeral = x.keygen();
+  final sendKey = keyFor(
+    x.sharedSecret(ephemeral.privateKey, recipient.publicKey),
+    ephemeral.publicKey,
+    recipient.publicKey,
+  );
+  final box = XChaCha20Poly1305(sendKey).sealString(text);
+  final message = [...ephemeral.publicKey, ...box];
+
+  final senderPublic = message.sublist(0, 32);
+  final readKey = keyFor(
+    x.sharedSecret(recipient.privateKey, senderPublic),
+    senderPublic,
+    recipient.publicKey,
+  );
+  final opened = XChaCha20Poly1305(readKey).openString(message.sublist(32));
+  check('opened with the agreed key', opened, text);
 }
 
 /// A large upload encrypted while it streams, in the one-tag format other

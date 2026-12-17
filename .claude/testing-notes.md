@@ -19,8 +19,9 @@ test/
                        stream
   compare/             against pointycastle (pointycastle_test.dart, with
                        cryptography for the ChaCha20 AEADs;
-                       pointycastle_v4_test.dart is stable-only), and
-                       pqcrypto for ML-KEM
+                       pointycastle_v4_test.dart is stable-only),
+                       cryptography for X25519 (cryptography_test.dart),
+                       and pqcrypto for ML-KEM
   regression/          cross-cutting: every cipher's agreement
                        (correctness), counters (counter_boundary),
                        out-of-range values (list_values), converters that

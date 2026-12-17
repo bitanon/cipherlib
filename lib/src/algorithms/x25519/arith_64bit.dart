@@ -1,0 +1,871 @@
+// Copyright (c) 2026, Sudipto Chandra
+// All rights reserved. Check LICENSE file for details.
+
+// X25519 for the VM, where an `int` has 64 bits. An element of
+// GF(2^255 - 19) is ten limbs of 26 and 25 bits, alternating, the layout of
+// the ref10 code in SUPERCOP: limb i starts at bit ceil(25.5 * i), and a
+// multiply sums ten products of two limbs, below 2^61. `arith_32bit.dart` is
+// the web twin, the same ladder over sixteen 16-bit limbs: any change to the
+// math here needs the same change there.
+//
+// A carry keeps a limb's low bits and moves the rest up
+// (h1 += h0 >> 26; h0 &= mask): 2 operations fewer than ref10's rounded
+// carry. Limbs are then not negative, save a small last carry, but up to
+// twice ref10's size, which 64 bits hold with room to spare. With limbs in
+// `Int64List`s, which load without a sign extension, it made X25519 9%
+// faster on AOT.
+//
+// Besides its 5 multiplies and 4 squares, a ladder step makes 3 passes over
+// the limbs: [_swapAddSub], [_addSub] and [_sumE]. As 11 passes (2 swaps, 8
+// additions and subtractions, and the multiply by 121666) it was 13-15%
+// slower on AOT. Each pass over the limbs is written out, by hand or by a
+// helper for one limb inlined with constant indices: as loops, the passes
+// of a step were 1.3-2.9% slower, and those run once a call (reading u, the
+// wipe and the byte stores) took 26.8, 28.7 and 26.4 ns, against 15.8, 18.8
+// and 12.8. Inlining [_mul] and [_sq] made it 7% slower, and neither
+// keeping the squares of [_invert] in locals between them nor writing out
+// its loops of squares gained 1%.
+//
+// Each function that indexes runs under `vm:unsafe:no-bounds-checks`, which
+// made X25519 7.5-9% faster on AOT. They index the field elements, each an
+// `Int64List(10)` that [$scalarMult] makes, at indices below 10, and the
+// 32-byte lists [$scalarMult] takes and writes.
+
+import 'dart:typed_data';
+
+/// Writes X25519(k, u) of RFC 7748, section 5, to the 32 bytes of [out]: the
+/// u-coordinate of [k] times the point whose u-coordinate is [u]. [k] is a
+/// clamped scalar and [u] is read without its bit 255, 32 bytes each; a null
+/// [u] is the base point, whose u-coordinate is 9. Returns 0 exactly when
+/// [out] is all zero.
+///
+/// The ladder runs 255 steps for every scalar and swaps with a mask, so no
+/// branch or index depends on [k]. It zeroes every buffer it makes.
+@pragma('vm:unsafe:no-bounds-checks')
+int $scalarMult(Uint8List out, Uint8List k, Uint8List? u) {
+  final x1 = Int64List(10);
+  final x2 = Int64List(10);
+  final z2 = Int64List(10);
+  final x3 = Int64List(10);
+  final z3 = Int64List(10);
+  final t0 = Int64List(10);
+  final t1 = Int64List(10);
+
+  // In range: k and u are 32 bytes, as `_scalarMult` makes or checks
+  // them, read at k[i >> 3] with i <= 254 and at u[0] to u[31]; x1 to t1
+  // are the `Int64List(10)`s made here, at indices below 10.
+  int i, b, v, swap = 0;
+
+  // x1 = x3 = the 255 low bits of u: each limb in [0, 2^26) or [0, 2^25),
+  // within the bounds [_mul] takes. Limb i starts at bit p = ceil(25.5 * i):
+  // it is the 4 bytes from byte p >> 3, shifted right by p & 7 and masked to
+  // its width, as (p & 7) plus the width is at most 32. The last limb ends at
+  // bit 254, in byte 31.
+  if (u == null) {
+    x1[0] = 9;
+    x3[0] = 9;
+  } else {
+    v = (u[0] | u[1] << 8 | u[2] << 16 | u[3] << 24) & 0x3ffffff;
+    x1[0] = v;
+    x3[0] = v;
+    v = ((u[3] | u[4] << 8 | u[5] << 16 | u[6] << 24) >> 2) & 0x1ffffff;
+    x1[1] = v;
+    x3[1] = v;
+    v = ((u[6] | u[7] << 8 | u[8] << 16 | u[9] << 24) >> 3) & 0x3ffffff;
+    x1[2] = v;
+    x3[2] = v;
+    v = ((u[9] | u[10] << 8 | u[11] << 16 | u[12] << 24) >> 5) & 0x1ffffff;
+    x1[3] = v;
+    x3[3] = v;
+    v = ((u[12] | u[13] << 8 | u[14] << 16 | u[15] << 24) >> 6) & 0x3ffffff;
+    x1[4] = v;
+    x3[4] = v;
+    v = (u[16] | u[17] << 8 | u[18] << 16 | u[19] << 24) & 0x1ffffff;
+    x1[5] = v;
+    x3[5] = v;
+    v = ((u[19] | u[20] << 8 | u[21] << 16 | u[22] << 24) >> 1) & 0x3ffffff;
+    x1[6] = v;
+    x3[6] = v;
+    v = ((u[22] | u[23] << 8 | u[24] << 16 | u[25] << 24) >> 3) & 0x1ffffff;
+    x1[7] = v;
+    x3[7] = v;
+    v = ((u[25] | u[26] << 8 | u[27] << 16 | u[28] << 24) >> 4) & 0x3ffffff;
+    x1[8] = v;
+    x3[8] = v;
+    v = ((u[28] | u[29] << 8 | u[30] << 16 | u[31] << 24) >> 6) & 0x1ffffff;
+    x1[9] = v;
+    x3[9] = v;
+  }
+  x2[0] = 1;
+  z3[0] = 1;
+
+  for (i = 254; i >= 0; i--) {
+    b = (k[i >> 3] >> (i & 7)) & 1;
+    swap ^= b;
+    // A = x2 + z2 into x2, B = x2 - z2 into t1, C = x3 + z3 into z2 and
+    // D = x3 - z3 into t0, after the swap
+    _swapAddSub(x2, z2, x3, z3, t0, t1, swap);
+    swap = b;
+    _mul(z3, t0, x2); // DA
+    _mul(z2, z2, t1); // CB
+    _sq(t0, t1); // BB
+    _sq(t1, x2); // AA
+    _addSub(x3, z2, z3, z2); // DA + CB, DA - CB
+    _mul(x2, t1, t0); // x2 = AA * BB
+    _sq(z2, z2); // (DA - CB)^2
+    // E = AA - BB into t1, and BB + 121666 * E, which equals
+    // AA + 121665 * E, into t0
+    _sumE(t1, t0);
+    _sq(x3, x3); // x3 = (DA + CB)^2
+    _mul(z3, x1, z2); // z3 = x1 * (DA - CB)^2
+    _mul(z2, t1, t0); // z2 = E * (AA + 121665 * E)
+  }
+  // k is clamped, so the last step's bit, bit 0, is 0: the ladder ends
+  // unswapped. x2 / z2 = x2 * z2^(p - 2), with x3 and z3 as scratch
+  _invert(z2, z2, t0, t1, x3, z3);
+  _mul(x2, x2, z2);
+  v = _toBytes(out, x2);
+
+  _zero(x1);
+  _zero(x2);
+  _zero(z2);
+  _zero(x3);
+  _zero(z3);
+  _zero(t0);
+  _zero(t1);
+  return v;
+}
+
+/// Zeroes the 10 limbs of [f].
+@pragma('vm:prefer-inline')
+@pragma('vm:unsafe:no-bounds-checks')
+void _zero(Int64List f) {
+  // In range: f is a field element, 10 limbs.
+  f[0] = 0;
+  f[1] = 0;
+  f[2] = 0;
+  f[3] = 0;
+  f[4] = 0;
+  f[5] = 0;
+  f[6] = 0;
+  f[7] = 0;
+  f[8] = 0;
+  f[9] = 0;
+}
+
+/// Writes [h], reduced to `[0, p)`, to the 32 bytes of [s]. [h] comes from
+/// [_mul] or [_sq]. Returns 0 exactly when [s] is all zero.
+@pragma('vm:unsafe:no-bounds-checks')
+int _toBytes(Uint8List s, Int64List h) {
+  // In range: s is the 32 bytes `_scalarMult` makes, and h a field element.
+  int h0 = h[0],
+      h1 = h[1],
+      h2 = h[2],
+      h3 = h[3],
+      h4 = h[4],
+      h5 = h[5],
+      h6 = h[6],
+      h7 = h[7],
+      h8 = h[8],
+      h9 = h[9];
+
+  // q = floor(h / p), which is -1, 0 or 1, as in ref10's fe_tobytes: -1
+  // when h is negative, as a negative carry left in h1 or h5 can make it
+  int q, w0, w1, w2, w3;
+  q = (19 * h9 + 16777216) >> 25;
+  q = (h0 + q) >> 26;
+  q = (h1 + q) >> 25;
+  q = (h2 + q) >> 26;
+  q = (h3 + q) >> 25;
+  q = (h4 + q) >> 26;
+  q = (h5 + q) >> 25;
+  q = (h6 + q) >> 26;
+  q = (h7 + q) >> 25;
+  q = (h8 + q) >> 26;
+  q = (h9 + q) >> 25;
+
+  // h - q * p is h + 19 * q - q * 2^255: drop the carry out of bit 255
+  h0 += 19 * q;
+  h1 += h0 >> 26;
+  h0 &= 0x3ffffff;
+  h2 += h1 >> 25;
+  h1 &= 0x1ffffff;
+  h3 += h2 >> 26;
+  h2 &= 0x3ffffff;
+  h4 += h3 >> 25;
+  h3 &= 0x1ffffff;
+  h5 += h4 >> 26;
+  h4 &= 0x3ffffff;
+  h6 += h5 >> 25;
+  h5 &= 0x1ffffff;
+  h7 += h6 >> 26;
+  h6 &= 0x3ffffff;
+  h8 += h7 >> 25;
+  h7 &= 0x1ffffff;
+  h9 += h8 >> 26;
+  h8 &= 0x3ffffff;
+  h9 &= 0x1ffffff;
+
+  // Each limb is now in [0, 2^26) or [0, 2^25). The 255 bits as four 64-bit
+  // words, little-endian: limb i is at bit ceil(25.5 * i), so h2 and h7
+  // straddle two words, and a shift past bit 63 drops what the next word
+  // takes.
+  w0 = h0 | h1 << 26 | h2 << 51;
+  w1 = h2 >> 13 | h3 << 13 | h4 << 38;
+  w2 = h5 | h6 << 25 | h7 << 51;
+  w3 = h7 >> 13 | h8 << 12 | h9 << 38;
+  s[0] = w0;
+  s[1] = w0 >>> 8;
+  s[2] = w0 >>> 16;
+  s[3] = w0 >>> 24;
+  s[4] = w0 >>> 32;
+  s[5] = w0 >>> 40;
+  s[6] = w0 >>> 48;
+  s[7] = w0 >>> 56;
+  s[8] = w1;
+  s[9] = w1 >>> 8;
+  s[10] = w1 >>> 16;
+  s[11] = w1 >>> 24;
+  s[12] = w1 >>> 32;
+  s[13] = w1 >>> 40;
+  s[14] = w1 >>> 48;
+  s[15] = w1 >>> 56;
+  s[16] = w2;
+  s[17] = w2 >>> 8;
+  s[18] = w2 >>> 16;
+  s[19] = w2 >>> 24;
+  s[20] = w2 >>> 32;
+  s[21] = w2 >>> 40;
+  s[22] = w2 >>> 48;
+  s[23] = w2 >>> 56;
+  s[24] = w3;
+  s[25] = w3 >>> 8;
+  s[26] = w3 >>> 16;
+  s[27] = w3 >>> 24;
+  s[28] = w3 >>> 32;
+  s[29] = w3 >>> 40;
+  s[30] = w3 >>> 48;
+  s[31] = w3 >>> 56;
+  return w0 | w1 | w2 | w3;
+}
+
+/// Swaps (x2, z2) with (x3, z3) if [b] is 1 and keeps them if it is 0,
+/// without a branch on [b], then writes x2 + z2 to [x2], x2 - z2 to [t1],
+/// x3 + z3 to [z2] and x3 - z3 to [t0], limb by limb, with no carry. All in
+/// one pass: [x3] and [z3] keep their values, which the step then replaces.
+@pragma('vm:prefer-inline')
+@pragma('vm:unsafe:no-bounds-checks')
+void _swapAddSub(Int64List x2, Int64List z2, Int64List x3, Int64List z3,
+    Int64List t0, Int64List t1, int b) {
+  // In range: all six are field elements, 10 limbs each.
+  final int m = -b;
+  int a2, c2, a3, c3, x, y;
+  a2 = x2[0];
+  c2 = z2[0];
+  a3 = x3[0];
+  c3 = z3[0];
+  x = m & (a2 ^ a3);
+  y = m & (c2 ^ c3);
+  a2 ^= x;
+  a3 ^= x;
+  c2 ^= y;
+  c3 ^= y;
+  x2[0] = a2 + c2;
+  t1[0] = a2 - c2;
+  z2[0] = a3 + c3;
+  t0[0] = a3 - c3;
+  a2 = x2[1];
+  c2 = z2[1];
+  a3 = x3[1];
+  c3 = z3[1];
+  x = m & (a2 ^ a3);
+  y = m & (c2 ^ c3);
+  a2 ^= x;
+  a3 ^= x;
+  c2 ^= y;
+  c3 ^= y;
+  x2[1] = a2 + c2;
+  t1[1] = a2 - c2;
+  z2[1] = a3 + c3;
+  t0[1] = a3 - c3;
+  a2 = x2[2];
+  c2 = z2[2];
+  a3 = x3[2];
+  c3 = z3[2];
+  x = m & (a2 ^ a3);
+  y = m & (c2 ^ c3);
+  a2 ^= x;
+  a3 ^= x;
+  c2 ^= y;
+  c3 ^= y;
+  x2[2] = a2 + c2;
+  t1[2] = a2 - c2;
+  z2[2] = a3 + c3;
+  t0[2] = a3 - c3;
+  a2 = x2[3];
+  c2 = z2[3];
+  a3 = x3[3];
+  c3 = z3[3];
+  x = m & (a2 ^ a3);
+  y = m & (c2 ^ c3);
+  a2 ^= x;
+  a3 ^= x;
+  c2 ^= y;
+  c3 ^= y;
+  x2[3] = a2 + c2;
+  t1[3] = a2 - c2;
+  z2[3] = a3 + c3;
+  t0[3] = a3 - c3;
+  a2 = x2[4];
+  c2 = z2[4];
+  a3 = x3[4];
+  c3 = z3[4];
+  x = m & (a2 ^ a3);
+  y = m & (c2 ^ c3);
+  a2 ^= x;
+  a3 ^= x;
+  c2 ^= y;
+  c3 ^= y;
+  x2[4] = a2 + c2;
+  t1[4] = a2 - c2;
+  z2[4] = a3 + c3;
+  t0[4] = a3 - c3;
+  a2 = x2[5];
+  c2 = z2[5];
+  a3 = x3[5];
+  c3 = z3[5];
+  x = m & (a2 ^ a3);
+  y = m & (c2 ^ c3);
+  a2 ^= x;
+  a3 ^= x;
+  c2 ^= y;
+  c3 ^= y;
+  x2[5] = a2 + c2;
+  t1[5] = a2 - c2;
+  z2[5] = a3 + c3;
+  t0[5] = a3 - c3;
+  a2 = x2[6];
+  c2 = z2[6];
+  a3 = x3[6];
+  c3 = z3[6];
+  x = m & (a2 ^ a3);
+  y = m & (c2 ^ c3);
+  a2 ^= x;
+  a3 ^= x;
+  c2 ^= y;
+  c3 ^= y;
+  x2[6] = a2 + c2;
+  t1[6] = a2 - c2;
+  z2[6] = a3 + c3;
+  t0[6] = a3 - c3;
+  a2 = x2[7];
+  c2 = z2[7];
+  a3 = x3[7];
+  c3 = z3[7];
+  x = m & (a2 ^ a3);
+  y = m & (c2 ^ c3);
+  a2 ^= x;
+  a3 ^= x;
+  c2 ^= y;
+  c3 ^= y;
+  x2[7] = a2 + c2;
+  t1[7] = a2 - c2;
+  z2[7] = a3 + c3;
+  t0[7] = a3 - c3;
+  a2 = x2[8];
+  c2 = z2[8];
+  a3 = x3[8];
+  c3 = z3[8];
+  x = m & (a2 ^ a3);
+  y = m & (c2 ^ c3);
+  a2 ^= x;
+  a3 ^= x;
+  c2 ^= y;
+  c3 ^= y;
+  x2[8] = a2 + c2;
+  t1[8] = a2 - c2;
+  z2[8] = a3 + c3;
+  t0[8] = a3 - c3;
+  a2 = x2[9];
+  c2 = z2[9];
+  a3 = x3[9];
+  c3 = z3[9];
+  x = m & (a2 ^ a3);
+  y = m & (c2 ^ c3);
+  a2 ^= x;
+  a3 ^= x;
+  c2 ^= y;
+  c3 ^= y;
+  x2[9] = a2 + c2;
+  t1[9] = a2 - c2;
+  z2[9] = a3 + c3;
+  t0[9] = a3 - c3;
+}
+
+/// s = f + g and d = f - g, limb by limb, with no carry, in one pass. [s]
+/// or [d] may be [f] or [g].
+@pragma('vm:prefer-inline')
+@pragma('vm:unsafe:no-bounds-checks')
+void _addSub(Int64List s, Int64List d, Int64List f, Int64List g) {
+  // In range: s, d, f and g are field elements, 10 limbs each.
+  int x, y;
+  x = f[0];
+  y = g[0];
+  s[0] = x + y;
+  d[0] = x - y;
+  x = f[1];
+  y = g[1];
+  s[1] = x + y;
+  d[1] = x - y;
+  x = f[2];
+  y = g[2];
+  s[2] = x + y;
+  d[2] = x - y;
+  x = f[3];
+  y = g[3];
+  s[3] = x + y;
+  d[3] = x - y;
+  x = f[4];
+  y = g[4];
+  s[4] = x + y;
+  d[4] = x - y;
+  x = f[5];
+  y = g[5];
+  s[5] = x + y;
+  d[5] = x - y;
+  x = f[6];
+  y = g[6];
+  s[6] = x + y;
+  d[6] = x - y;
+  x = f[7];
+  y = g[7];
+  s[7] = x + y;
+  d[7] = x - y;
+  x = f[8];
+  y = g[8];
+  s[8] = x + y;
+  d[8] = x - y;
+  x = f[9];
+  y = g[9];
+  s[9] = x + y;
+  d[9] = x - y;
+}
+
+/// out = z^(p - 2) = 1 / z, by the addition chain of ref10: 254 squares
+/// and 11 multiplies. [out] may be [z]; the scratch [t0] to [t3] may not.
+void _invert(Int64List out, Int64List z, Int64List t0, Int64List t1,
+    Int64List t2, Int64List t3) {
+  int i;
+  _sq(t0, z); // z^2
+  _sq(t1, t0);
+  _sq(t1, t1); // z^8
+  _mul(t1, z, t1); // z^9
+  _mul(t0, t0, t1); // z^11
+  _sq(t2, t0); // z^22
+  _mul(t1, t1, t2); // z^(2^5 - 1)
+  _sq(t2, t1);
+  for (i = 1; i < 5; i++) {
+    _sq(t2, t2);
+  }
+  _mul(t1, t2, t1); // z^(2^10 - 1)
+  _sq(t2, t1);
+  for (i = 1; i < 10; i++) {
+    _sq(t2, t2);
+  }
+  _mul(t2, t2, t1); // z^(2^20 - 1)
+  _sq(t3, t2);
+  for (i = 1; i < 20; i++) {
+    _sq(t3, t3);
+  }
+  _mul(t2, t3, t2); // z^(2^40 - 1)
+  for (i = 0; i < 10; i++) {
+    _sq(t2, t2);
+  }
+  _mul(t1, t2, t1); // z^(2^50 - 1)
+  _sq(t2, t1);
+  for (i = 1; i < 50; i++) {
+    _sq(t2, t2);
+  }
+  _mul(t2, t2, t1); // z^(2^100 - 1)
+  _sq(t3, t2);
+  for (i = 1; i < 100; i++) {
+    _sq(t3, t3);
+  }
+  _mul(t2, t3, t2); // z^(2^200 - 1)
+  for (i = 0; i < 50; i++) {
+    _sq(t2, t2);
+  }
+  _mul(t1, t2, t1); // z^(2^250 - 1)
+  for (i = 0; i < 5; i++) {
+    _sq(t1, t1);
+  }
+  _mul(out, t1, t0); // z^(2^255 - 21)
+}
+
+/// e = f - g into [f], limb by limb, then g + 121666 * e, carried, into
+/// [g]. [f] and [g] come from [_sq], so each e is a difference of two
+/// carried elements and each sum stays below 2^45. The even limbs of [g] end
+/// in [0, 2^26), and the odd ones in [0, 2^25) plus the last carry into
+/// them, below 2^17 in magnitude.
+@pragma('vm:unsafe:no-bounds-checks')
+void _sumE(Int64List f, Int64List g) {
+  // In range: f and g are field elements, 10 limbs each.
+  int e, x;
+  x = g[0];
+  e = f[0] - x;
+  f[0] = e;
+  int h0 = x + e * 121666;
+  x = g[1];
+  e = f[1] - x;
+  f[1] = e;
+  int h1 = x + e * 121666;
+  x = g[2];
+  e = f[2] - x;
+  f[2] = e;
+  int h2 = x + e * 121666;
+  x = g[3];
+  e = f[3] - x;
+  f[3] = e;
+  int h3 = x + e * 121666;
+  x = g[4];
+  e = f[4] - x;
+  f[4] = e;
+  int h4 = x + e * 121666;
+  x = g[5];
+  e = f[5] - x;
+  f[5] = e;
+  int h5 = x + e * 121666;
+  x = g[6];
+  e = f[6] - x;
+  f[6] = e;
+  int h6 = x + e * 121666;
+  x = g[7];
+  e = f[7] - x;
+  f[7] = e;
+  int h7 = x + e * 121666;
+  x = g[8];
+  e = f[8] - x;
+  f[8] = e;
+  int h8 = x + e * 121666;
+  x = g[9];
+  e = f[9] - x;
+  f[9] = e;
+  int h9 = x + e * 121666;
+  int c;
+  c = h9 >> 25;
+  h0 += c * 19;
+  h9 &= 0x1ffffff;
+  c = h1 >> 25;
+  h2 += c;
+  h1 &= 0x1ffffff;
+  c = h3 >> 25;
+  h4 += c;
+  h3 &= 0x1ffffff;
+  c = h5 >> 25;
+  h6 += c;
+  h5 &= 0x1ffffff;
+  c = h7 >> 25;
+  h8 += c;
+  h7 &= 0x1ffffff;
+  c = h0 >> 26;
+  h1 += c;
+  h0 &= 0x3ffffff;
+  c = h2 >> 26;
+  h3 += c;
+  h2 &= 0x3ffffff;
+  c = h4 >> 26;
+  h5 += c;
+  h4 &= 0x3ffffff;
+  c = h6 >> 26;
+  h7 += c;
+  h6 &= 0x3ffffff;
+  c = h8 >> 26;
+  h9 += c;
+  h8 &= 0x3ffffff;
+  g[0] = h0;
+  g[1] = h1;
+  g[2] = h2;
+  g[3] = h3;
+  g[4] = h4;
+  g[5] = h5;
+  g[6] = h6;
+  g[7] = h7;
+  g[8] = h8;
+  g[9] = h9;
+}
+
+/// h = f * g, carried: each limb in [0, 2^26) (even) or [0, 2^25) (odd), but
+/// h1 and h5 also hold the last carry into them, below 2^10 in magnitude.
+/// Every limb of [f] and [g] is below 1.01 times 2^27 (even) or 2^26 (odd)
+/// in magnitude, as a sum or difference of two carried elements is, so each
+/// sum of products stays below 2^61. [h] may be [f] or [g].
+@pragma('vm:unsafe:no-bounds-checks')
+void _mul(Int64List h, Int64List f, Int64List g) {
+  // In range: h, f and g are field elements, 10 limbs each.
+  final int f0 = f[0],
+      f1 = f[1],
+      f2 = f[2],
+      f3 = f[3],
+      f4 = f[4],
+      f5 = f[5],
+      f6 = f[6],
+      f7 = f[7],
+      f8 = f[8],
+      f9 = f[9];
+  final int g0 = g[0],
+      g1 = g[1],
+      g2 = g[2],
+      g3 = g[3],
+      g4 = g[4],
+      g5 = g[5],
+      g6 = g[6],
+      g7 = g[7],
+      g8 = g[8],
+      g9 = g[9];
+  final int f1x2 = 2 * f1,
+      f3x2 = 2 * f3,
+      f5x2 = 2 * f5,
+      f7x2 = 2 * f7,
+      f9x2 = 2 * f9,
+      g1x19 = 19 * g1,
+      g2x19 = 19 * g2,
+      g3x19 = 19 * g3,
+      g4x19 = 19 * g4,
+      g5x19 = 19 * g5,
+      g6x19 = 19 * g6,
+      g7x19 = 19 * g7,
+      g8x19 = 19 * g8,
+      g9x19 = 19 * g9;
+  int h0 = f0 * g0 +
+      f1x2 * g9x19 +
+      f2 * g8x19 +
+      f3x2 * g7x19 +
+      f4 * g6x19 +
+      f5x2 * g5x19 +
+      f6 * g4x19 +
+      f7x2 * g3x19 +
+      f8 * g2x19 +
+      f9x2 * g1x19;
+  int h1 = f0 * g1 +
+      f1 * g0 +
+      f2 * g9x19 +
+      f3 * g8x19 +
+      f4 * g7x19 +
+      f5 * g6x19 +
+      f6 * g5x19 +
+      f7 * g4x19 +
+      f8 * g3x19 +
+      f9 * g2x19;
+  int h2 = f0 * g2 +
+      f1x2 * g1 +
+      f2 * g0 +
+      f3x2 * g9x19 +
+      f4 * g8x19 +
+      f5x2 * g7x19 +
+      f6 * g6x19 +
+      f7x2 * g5x19 +
+      f8 * g4x19 +
+      f9x2 * g3x19;
+  int h3 = f0 * g3 +
+      f1 * g2 +
+      f2 * g1 +
+      f3 * g0 +
+      f4 * g9x19 +
+      f5 * g8x19 +
+      f6 * g7x19 +
+      f7 * g6x19 +
+      f8 * g5x19 +
+      f9 * g4x19;
+  int h4 = f0 * g4 +
+      f1x2 * g3 +
+      f2 * g2 +
+      f3x2 * g1 +
+      f4 * g0 +
+      f5x2 * g9x19 +
+      f6 * g8x19 +
+      f7x2 * g7x19 +
+      f8 * g6x19 +
+      f9x2 * g5x19;
+  int h5 = f0 * g5 +
+      f1 * g4 +
+      f2 * g3 +
+      f3 * g2 +
+      f4 * g1 +
+      f5 * g0 +
+      f6 * g9x19 +
+      f7 * g8x19 +
+      f8 * g7x19 +
+      f9 * g6x19;
+  int h6 = f0 * g6 +
+      f1x2 * g5 +
+      f2 * g4 +
+      f3x2 * g3 +
+      f4 * g2 +
+      f5x2 * g1 +
+      f6 * g0 +
+      f7x2 * g9x19 +
+      f8 * g8x19 +
+      f9x2 * g7x19;
+  int h7 = f0 * g7 +
+      f1 * g6 +
+      f2 * g5 +
+      f3 * g4 +
+      f4 * g3 +
+      f5 * g2 +
+      f6 * g1 +
+      f7 * g0 +
+      f8 * g9x19 +
+      f9 * g8x19;
+  int h8 = f0 * g8 +
+      f1x2 * g7 +
+      f2 * g6 +
+      f3x2 * g5 +
+      f4 * g4 +
+      f5x2 * g3 +
+      f6 * g2 +
+      f7x2 * g1 +
+      f8 * g0 +
+      f9x2 * g9x19;
+  int h9 = f0 * g9 +
+      f1 * g8 +
+      f2 * g7 +
+      f3 * g6 +
+      f4 * g5 +
+      f5 * g4 +
+      f6 * g3 +
+      f7 * g2 +
+      f8 * g1 +
+      f9 * g0;
+  h1 += h0 >> 26;
+  h0 &= 0x3ffffff;
+  h5 += h4 >> 26;
+  h4 &= 0x3ffffff;
+  h2 += h1 >> 25;
+  h1 &= 0x1ffffff;
+  h6 += h5 >> 25;
+  h5 &= 0x1ffffff;
+  h3 += h2 >> 26;
+  h2 &= 0x3ffffff;
+  h7 += h6 >> 26;
+  h6 &= 0x3ffffff;
+  h4 += h3 >> 25;
+  h3 &= 0x1ffffff;
+  h8 += h7 >> 25;
+  h7 &= 0x1ffffff;
+  h5 += h4 >> 26;
+  h4 &= 0x3ffffff;
+  h9 += h8 >> 26;
+  h8 &= 0x3ffffff;
+  h0 += (h9 >> 25) * 19;
+  h9 &= 0x1ffffff;
+  h1 += h0 >> 26;
+  h0 &= 0x3ffffff;
+  h[0] = h0;
+  h[1] = h1;
+  h[2] = h2;
+  h[3] = h3;
+  h[4] = h4;
+  h[5] = h5;
+  h[6] = h6;
+  h[7] = h7;
+  h[8] = h8;
+  h[9] = h9;
+}
+
+/// h = f * f, as [_mul] does it, with each cross product computed once.
+@pragma('vm:unsafe:no-bounds-checks')
+void _sq(Int64List h, Int64List f) {
+  // In range: h and f are field elements, 10 limbs each.
+  final int f0 = f[0],
+      f1 = f[1],
+      f2 = f[2],
+      f3 = f[3],
+      f4 = f[4],
+      f5 = f[5],
+      f6 = f[6],
+      f7 = f[7],
+      f8 = f[8],
+      f9 = f[9];
+  final int f0x2 = 2 * f0,
+      f1x2 = 2 * f1,
+      f2x2 = 2 * f2,
+      f3x2 = 2 * f3,
+      f4x2 = 2 * f4,
+      f5x2 = 2 * f5,
+      f5x38 = 38 * f5,
+      f6x19 = 19 * f6,
+      f6x2 = 2 * f6,
+      f7x19 = 19 * f7,
+      f7x2 = 2 * f7,
+      f7x38 = 38 * f7,
+      f8x19 = 19 * f8,
+      f8x2 = 2 * f8,
+      f9x19 = 19 * f9,
+      f9x38 = 38 * f9;
+  int h0 = f0 * f0 +
+      f1x2 * f9x38 +
+      f2x2 * f8x19 +
+      f3x2 * f7x38 +
+      f4x2 * f6x19 +
+      f5 * f5x38;
+  int h1 =
+      f0x2 * f1 + f2x2 * f9x19 + f3x2 * f8x19 + f4x2 * f7x19 + f5x2 * f6x19;
+  int h2 = f0x2 * f2 +
+      f1 * f1x2 +
+      f3x2 * f9x38 +
+      f4x2 * f8x19 +
+      f5x2 * f7x38 +
+      f6 * f6x19;
+  int h3 = f0x2 * f3 + f1x2 * f2 + f4x2 * f9x19 + f5x2 * f8x19 + f6x2 * f7x19;
+  int h4 = f0x2 * f4 +
+      f1x2 * f3x2 +
+      f2 * f2 +
+      f5x2 * f9x38 +
+      f6x2 * f8x19 +
+      f7 * f7x38;
+  int h5 = f0x2 * f5 + f1x2 * f4 + f2x2 * f3 + f6x2 * f9x19 + f7x2 * f8x19;
+  int h6 = f0x2 * f6 +
+      f1x2 * f5x2 +
+      f2x2 * f4 +
+      f3 * f3x2 +
+      f7x2 * f9x38 +
+      f8 * f8x19;
+  int h7 = f0x2 * f7 + f1x2 * f6 + f2x2 * f5 + f3x2 * f4 + f8x2 * f9x19;
+  int h8 =
+      f0x2 * f8 + f1x2 * f7x2 + f2x2 * f6 + f3x2 * f5x2 + f4 * f4 + f9 * f9x38;
+  int h9 = f0x2 * f9 + f1x2 * f8 + f2x2 * f7 + f3x2 * f6 + f4x2 * f5;
+  h1 += h0 >> 26;
+  h0 &= 0x3ffffff;
+  h5 += h4 >> 26;
+  h4 &= 0x3ffffff;
+  h2 += h1 >> 25;
+  h1 &= 0x1ffffff;
+  h6 += h5 >> 25;
+  h5 &= 0x1ffffff;
+  h3 += h2 >> 26;
+  h2 &= 0x3ffffff;
+  h7 += h6 >> 26;
+  h6 &= 0x3ffffff;
+  h4 += h3 >> 25;
+  h3 &= 0x1ffffff;
+  h8 += h7 >> 25;
+  h7 &= 0x1ffffff;
+  h5 += h4 >> 26;
+  h4 &= 0x3ffffff;
+  h9 += h8 >> 26;
+  h8 &= 0x3ffffff;
+  h0 += (h9 >> 25) * 19;
+  h9 &= 0x1ffffff;
+  h1 += h0 >> 26;
+  h0 &= 0x3ffffff;
+  h[0] = h0;
+  h[1] = h1;
+  h[2] = h2;
+  h[3] = h3;
+  h[4] = h4;
+  h[5] = h5;
+  h[6] = h6;
+  h[7] = h7;
+  h[8] = h8;
+  h[9] = h9;
+}

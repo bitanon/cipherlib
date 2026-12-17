@@ -29,6 +29,9 @@ unzeroed rates Medium. Scope: SECURITY.md.
 - The nonce helpers (`Nonce64`, `Nonce128`).
 - ML-KEM: keygen, encapsulation, decapsulation with its H(ek) check, and
   seeds, and its web-only 32-bit arithmetic (`mlkem/arith_32bit.dart`).
+- X25519: the clamped private key copy, the ladder's masked swap, the
+  low-order refusal in `sharedSecret`, and both field twins
+  (`x25519/arith_64bit.dart`, `x25519/arith_32bit.dart`).
 - `lib/src/core/` and `lib/src/utils/`, which every cipher shares.
 
 ## Accepted risks
@@ -68,17 +71,20 @@ The guides state each one (`guides/nonces-and-limits.md`,
   bytes needs a new version, not an edit.
 - Functions under `vm:unsafe:no-bounds-checks` (the AES and Twofish cores,
   GHASH, the ChaCha and Salsa rounds and keystreams, XOR, the ML-KEM core,
-  `wipe`) corrupt memory on a bad index instead of throwing, and only in
-  AOT code. Check each against the proof in its
-  comment, and run its tests with `dart test -p vm -c exe`. The pragma also
-  drops the checks on a caller's `List<int>` once the compiler resolves its
-  class, and stays in effect where the function is inlined into a caller:
-  a proof must hold for every list a caller can pass, and for every caller.
+  X25519's 64-bit field functions, `wipe`) corrupt memory on a bad index
+  instead of throwing, and only in AOT code. Check each against the proof
+  in its comment, and run its tests with `dart test -p vm -c exe`. The
+  pragma also drops the checks on a caller's `List<int>` once the compiler
+  resolves its class, and stays in effect where the function is inlined
+  into a caller: a proof must hold for every list a caller can pass, and
+  for every caller.
 - On JavaScript, lengths and offsets of 2^32 or more lose their high bits
   in `>>>`, `&` and `<<`, and at -O4 a read past a typed list gives
   `undefined` and a write is lost. Every call and stream chunk checks
   `checkWebLength` (`core/checks.dart`) before any read: a new entry point
-  needs it too, and a test in `test/regression/web_length_test.dart`.
+  needs it too, and a test in `test/regression/web_length_test.dart`. An
+  input of a fixed length, which `validateLength` checks before any read,
+  as ML-KEM's and X25519's are, needs neither.
 - A keystream, counter or tag finding needs a known answer from a
   reference (`.claude/testing-notes.md`).
 - A hash, MAC, KDF or random flaw belongs to hashlib, a codec flaw to

@@ -10,7 +10,7 @@ it, how to add a benchmark, and how `BENCHMARK.md` is made.
 ```text
 benchmark/
   benchmark.dart   the full suite: stream ciphers and their AEADs, AES
-                   modes, Blowfish and Twofish, ML-KEM
+                   modes, Blowfish and Twofish, ML-KEM, X25519
   <cipher>.dart    one cipher or mode's benchmarks, runnable on its own
   streams.dart     streams and chunked streams against one-shot calls
   aes_keygen.dart  AES key expansion, outside the suite
@@ -23,9 +23,9 @@ library gets one benchmark class per file, such as `CipherlibBenchmark`,
 `benchmark/aes_cbc.dart`, and each row is named by its library:
 `'cipherlib'`, `'cryptography'`, `'PointyCastle'`, `'pqcrypto'`. cipherlib
 comes first in every suite, so the other rows show their speed as a ratio
-of it. Ciphers run on messages of 1 MiB, 1 KiB and 32 bytes, and ML-KEM
+of it. Ciphers run on messages of 1 MiB, 1 KiB and 32 bytes. ML-KEM
 reports how many key pairs, encapsulations and decapsulations it makes per
-second.
+second, and X25519 how many key pairs and shared secrets.
 
 ## Measure a change
 
@@ -56,7 +56,8 @@ dart test -p node
 What to measure:
 
 - **The VM first.** Speed on the VM comes first. `arith_32bit.dart` of
-  ML-KEM runs only on the web, so a change there is measured on node.
+  ML-KEM and of X25519 runs only on the web, so a change there is measured
+  on node.
 - **Everything that shares the code.** A change to `lib/src/utils/`, to a
   block mode's base or to the AES core touches many ciphers: measure
   AES-CBC, AES-GCM and ChaCha20 at least.
@@ -110,9 +111,9 @@ aligned builds.
 ## On the web
 
 The VM numbers say nothing about code that only the web runs, such as
-`arith_32bit.dart` of ML-KEM. V8 can also put a whole process into a slow
-mode, so measure such a change on node in six processes a side. In the
-baseline worktree, then in your own:
+`arith_32bit.dart` of ML-KEM and of X25519. V8 can also put a whole process
+into a slow mode, so measure such a change on node in six processes a side.
+In the baseline worktree, then in your own:
 
 ```sh
 dart run microbench benchmark/mlkem.dart --target=js --processes=6 \

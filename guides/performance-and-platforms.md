@@ -102,9 +102,9 @@ ciphers work on 32-bit words, so they run the same code on the VM and the
 web, with the same output, and the tests run under node as well as on the
 VM. What differs:
 
-- ML-KEM's arithmetic has a second implementation for the web,
-  `arith_32bit.dart`, which a conditional import picks. It is the only code
-  that is tuned for the web.
+- The arithmetic of ML-KEM and of X25519 has a second implementation for
+  the web, each an `arith_32bit.dart`, which a conditional import picks.
+  They are the only code that is tuned for the web.
 - A few lines take another path under dart2js, chosen when the code is
   compiled.
 - The `counter` of ChaCha20, XChaCha20, Salsa20 and XSalsa20, and the
@@ -122,10 +122,10 @@ matters on the web.
 ## WebAssembly
 
 dart2wasm compiles to WebAssembly, where an `int` has 64 bits as on the VM,
-so the lines that differ under dart2js take the VM's path. ML-KEM uses the
-32-bit arithmetic there too, as the conditional import picks it on every
-platform with `dart:js_interop`, which dart2wasm has. The tests run under
-dart2wasm as well.
+so the lines that differ under dart2js take the VM's path. ML-KEM and
+X25519 use the 32-bit arithmetic there too, as the conditional import picks
+it on every platform with `dart:js_interop`, which dart2wasm has. The tests
+run under dart2wasm as well.
 
 ## Measure your own case
 

@@ -36,12 +36,13 @@ src/block_ciphers.dart   Blowfish, Twofish
 src/stream_ciphers.dart  ChaCha20, XChaCha20, Salsa20, XSalsa20, XOR
 src/aead.dart            the Poly1305 AEADs: ChaCha20Poly1305 (and
                          .original), XChaCha20Poly1305, XSalsa20Poly1305
-src/kem.dart             ML-KEM through KEMBase, and MLKEM's internals
+src/kem.dart             ML-KEM through KEMBase, and MLKEM's internals;
+                         X25519 and X25519KeyPair
 src/utilities.dart       Padding, Nonce / Nonce64 / Nonce128
 src/scenarios.dart       end-to-end flows: sealed envelope, password-protected
-                         file, ML-KEM key exchange, authenticated upload, disk
-                         sectors, request bound to its ID, legacy Blowfish,
-                         encrypted backup
+                         file, ML-KEM key exchange, X25519 key agreement with
+                         HKDF, authenticated upload, disk sectors, request
+                         bound to its ID, legacy Blowfish, encrypted backup
 src/extending.dart       a user Padding, a user mode on AES ECB as a
                          Converter, a user KEM on KEMBase
 ```
@@ -63,6 +64,8 @@ the failed checks.
   cipher, a rejected key, and `dispose()`. One that works in one pass
   (`ChaCha20Poly1305`, `XChaCha20Poly1305`, `AESGCM`) adds `singleTagApi`.
 - **A new KEM:** add it to the `KEMBase` list in `kem.dart`.
+- **A new key agreement:** a section in `kem.dart` like `x25519Api`: both
+  sides agree, and a point of small order is refused.
 - **A new core class or primitive:** use it in `extending.dart`.
 
 ## Traps

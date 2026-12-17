@@ -25,4 +25,5 @@ export 'mlkem.dart' show MLKEM;
 export 'salsa20.dart' show Salsa20, XSalsa20, XSalsa20Poly1305;
 export 'twofish.dart' show Twofish, TwofishCBC, TwofishCTR, TwofishECB;
 export 'utils/nonce.dart' show Nonce, Nonce128, Nonce64;
+export 'x25519.dart' show X25519, X25519KeyPair;
 export 'xor.dart' show XOR;

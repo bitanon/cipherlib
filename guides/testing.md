@@ -51,6 +51,7 @@ then Go's `x/crypto` vectors.
 | Salsa20, XSalsa20           | the Salsa20 spec, and Go's `x/crypto` vectors       |
 | XSalsa20-Poly1305           | libsodium's `secretbox_easy.c`                      |
 | ML-KEM                      | the NIST ACVP server vectors, and C2SP's CCTV       |
+| X25519                      | RFC 7748, and Project Wycheproof                    |
 
 Some checks need more than a list of vectors:
 
@@ -101,6 +102,7 @@ implementations over random inputs of many lengths:
 - `pointycastle_v4_test.dart`: Blowfish and Twofish, which only
   pointycastle 4 has.
 - `pqcrypto_test.dart`: ML-KEM.
+- `cryptography_test.dart`: X25519.
 
 A reference that disagrees with the spec loses. A mismatch is a finding,
 not a test to adjust: shipped output does not change without the
@@ -145,7 +147,9 @@ data, so it carries `@TestOn('vm')`. Every test has a 1-minute timeout.
 The VM runs `arith_64bit.dart` of ML-KEM and the web runs
 `arith_32bit.dart`, so a change to either needs `dart test -p node`. The
 `ML-KEM serialization` sweeps in `mlkem_test.dart` reach the twin of each
-platform.
+platform. X25519 has twins of the same names, and the `X25519 twins` group
+of `x25519_test.dart` runs both on the VM, against every Wycheproof case
+and against each other.
 
 ## Coverage
 
