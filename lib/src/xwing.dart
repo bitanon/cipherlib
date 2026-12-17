@@ -7,10 +7,11 @@
 
 import 'dart:typed_data';
 
+import 'package:hashlib/codecs.dart' show toUint8List;
 import 'package:hashlib/hashlib.dart' show HashDigest, Shake256, sha3_256;
 import 'package:hashlib/random.dart' show randomBytes;
 
-import 'core/checks.dart' show validateLength;
+import 'core/checks.dart' show lengthError, validateLength;
 import 'core/kem.dart';
 import 'mlkem.dart' show $encapsInternal, MLKEM;
 import 'utils/wipe.dart';

@@ -572,6 +572,11 @@ final class AES {
   /// The first call makes the two subkeys of the key, which this object
   /// keeps for every [AESCMAC] made from it.
   ///
+  /// Keep this key for CMAC alone. The subkeys follow from AES of a zero
+  /// block, which another mode under the same key can give away: ECB or CTR
+  /// of zero bytes, or GCM after a repeated nonce. With them and one tag,
+  /// anyone can make a message that passes.
+  ///
   /// A guess passes a tag of t bytes once in 2^(8t) tries: a 4-byte tag
   /// once in about 4 billion, few enough for someone who can send many
   /// forged messages. Keep the 16-byte default unless a protocol fixes a
@@ -616,8 +621,9 @@ final class AES {
   /// Synthetic Initialization Vector (SIV) Authenticated Encryption Using
   /// the Advanced Encryption Standard (AES)][spec].
   ///
-  /// Throws [ArgumentError] if the [key] is not 32, 48 or 64 bytes long,
-  /// and [RangeError] if [nonceSize] is negative.
+  /// Throws [ArgumentError] if the [key] is not 32, 48 or 64 bytes long, or
+  /// on the web if [nonceSize] is over 4292870144, the most a call takes
+  /// there; and [RangeError] if [nonceSize] is negative.
   ///
   /// [spec]: https://www.rfc-editor.org/rfc/rfc5297
   static AESSIV siv(List<int> key, {int nonceSize = 16}) {
@@ -628,6 +634,8 @@ final class AES {
     if (nonceSize < 0) {
       throw RangeError.range(nonceSize, 0, null, 'nonceSize');
     }
+    // S2V reads the nonce as it reads the additional data
+    checkWebLength(nonceSize, 'nonceSize');
     final mid = n >>> 1;
     return AESSIV._(
       _SIVBox(AES._from(key, 0, mid), AES._from(key, mid, mid), nonceSize),

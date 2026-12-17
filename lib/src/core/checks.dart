@@ -32,17 +32,18 @@ bool isWebTooLong(int n) {
   return false;
 }
 
-/// Throws an [ArgumentError] on JavaScript if a message or chunk of [n]
-/// bytes is longer than one call takes there. Compiled away elsewhere.
+/// Throws an [ArgumentError], naming [name], on JavaScript if a message or
+/// chunk of [n] bytes is longer than one call takes there. Compiled away
+/// elsewhere.
 ///
 /// It comes before any element of the list is read, and before a cipher's
 /// own length limit: on the web, a longer list fails here first.
 @pragma('vm:prefer-inline')
 @pragma('dart2js:prefer-inline')
-void checkWebLength(int n) {
+void checkWebLength(int n, [String name = 'message']) {
   if (isWebTooLong(n)) {
     // coverage:ignore-start
-    _webTooLong(n);
+    _webTooLong(n, name);
     // coverage:ignore-end
   }
 }
@@ -50,11 +51,11 @@ void checkWebLength(int n) {
 // Reached only on JavaScript, which the coverage run does not use
 // coverage:ignore-start
 @pragma('vm:never-inline')
-Never _webTooLong(int n) => throw ArgumentError.value(
+Never _webTooLong(int n, String name) => throw ArgumentError.value(
       n,
-      'message',
+      name,
       'longer than $_webMaxLength bytes, the most a call or chunk takes on '
-          'the web',
+      'the web',
     );
 // coverage:ignore-end
 

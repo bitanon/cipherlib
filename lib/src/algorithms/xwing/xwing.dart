@@ -135,8 +135,13 @@ final class XWing extends KEMBase {
   /// lengths are wrong.
   @override
   HashDigest decaps(List<int> decapsulationKey, List<int> cipherText) {
-    final sk = validateLength('decapsulationKey', decapsulationKey, const {32});
+    // Both lengths are checked before the key is copied, so that a refused
+    // call leaves no copy of it
+    if (decapsulationKey.length != 32) {
+      lengthError('decapsulationKey', decapsulationKey.length, const {32});
+    }
     final ct = validateLength('cipherText', cipherText, const {1120});
+    final sk = toUint8List(decapsulationKey);
     // Decapsulate(ct, sk), section 5.5
     final x = _expand(sk);
     wipe(sk);

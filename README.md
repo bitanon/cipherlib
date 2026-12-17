@@ -233,7 +233,9 @@ or `open`: pass a nonce to `encrypt` and `decrypt`.
 from a holder of the key, without encrypting it. It is a MAC of `hashlib`:
 `sign`, `verify`, `createSink` and `bind` work as they do for HMAC. A tag
 is 16 bytes, or `tagSize` 4 to 16 where a protocol fixes a shorter one:
-AES-CMAC-96 ([RFC-4494][rfc4494]) is `cmac(tagSize: 12)`.
+AES-CMAC-96 ([RFC-4494][rfc4494]) is `cmac(tagSize: 12)`. Keep its key for
+CMAC alone: another mode under the same key, GCM included, can give away
+the subkeys from which any tag follows.
 
 ### ⚛️ Post-Quantum Cryptography
 

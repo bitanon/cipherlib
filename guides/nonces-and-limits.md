@@ -190,7 +190,8 @@ AES(key).ccm().encrypt(Uint8List(1 << 24), nonce: nonce);
   since no encryption could have made it.
 - On the web, under dart2js, one call or one stream chunk takes at most
   4292870144 bytes (2^32 - 2^21, just under 4 GiB), for every cipher and
-  mode, decryption included. A longer list throws before any output:
+  mode, decryption included, and so do AES-SIV's additional data and its
+  `nonceSize`. A longer list throws before any output:
   `Invalid argument (message): longer than 4292870144 bytes, the most a call or chunk takes on the web: 4292870145`.
   A stream checks each chunk, so send larger data in smaller chunks.
 

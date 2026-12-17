@@ -41,7 +41,9 @@ final class AESKW {
     return out;
   }
 
-  /// Returns the key data of [wrapped], 8 bytes shorter.
+  /// Returns the key data of [wrapped], 8 bytes shorter, as a view of the
+  /// list it was decrypted in, past the 8 bytes it checked. Those are
+  /// public; read the key data through the view, not its buffer.
   ///
   /// Throws [AuthenticationException] if [wrapped] fails its check, or is
   /// not a length [wrap] gives: a multiple of 8 bytes, at least 24. Throws

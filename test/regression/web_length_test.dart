@@ -158,6 +158,26 @@ void main() {
       });
     }, skip: skip);
 
+    // AES-SIV read its additional data, and a nonce of a nonceSize that
+    // long, through a view of `n >>> 2` words: a change past the first
+    // block of an aad of 2^32 + 17 bytes still opened under dart2js -O4.
+    test('AES-SIV refuses a longer aad, and such a nonce size', () {
+      final aad = throwsWebTooLong(webMaxLength + 1, 'aad');
+      final siv = AES.siv(key);
+      final box = Uint8List(32);
+      expect(() => siv.encrypt([], nonce: iv16, aad: huge), aad);
+      expect(() => siv.encryptDetached([], nonce: iv16, aad: huge), aad);
+      expect(() => siv.decrypt(box, nonce: iv16, aad: huge), aad);
+      expect(() => siv.seal([], aad: huge), aad);
+      expect(() => siv.open(box, aad: huge), aad);
+      expect(() => siv.sealer(aad: huge), aad);
+      expect(() => siv.opener(aad: huge), aad);
+      final det = AES.siv(key, nonceSize: 0);
+      expect(() => det.encrypt([], nonce: [], aad: huge), aad);
+      expect(() => AES.siv(key, nonceSize: webMaxLength + 1),
+          throwsWebTooLong(webMaxLength + 1, 'nonceSize'));
+    }, skip: skip);
+
     test('one byte less is not refused for its length', () {
       final most = _Unreadable(webMaxLength);
       final read = throwsA(isA<StateError>());

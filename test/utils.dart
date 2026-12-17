@@ -112,9 +112,10 @@ const bool isJS = identical(1, 1.0);
 /// The most bytes one call or stream chunk takes on JavaScript: 2^32 - 2^21.
 const int webMaxLength = 4292870144;
 
-/// Matches a call refused on JavaScript for a list of [n] bytes, more than
-/// one call or chunk takes there. It is refused before any other length
-/// check, so a list past a cipher's own limit gets this error there.
-Matcher throwsWebTooLong(int n) => throwsWith<ArgumentError>(
-    'Invalid argument (message): longer than $webMaxLength bytes, '
-    'the most a call or chunk takes on the web: $n');
+/// Matches a call refused on JavaScript for a list [name] of [n] bytes, more
+/// than one call or chunk takes there. It is refused before any other
+/// length check, so a list past a cipher's own limit gets this error there.
+Matcher throwsWebTooLong(int n, [String name = 'message']) =>
+    throwsWith<ArgumentError>(
+        'Invalid argument ($name): longer than $webMaxLength bytes, '
+        'the most a call or chunk takes on the web: $n');

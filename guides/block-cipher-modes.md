@@ -194,7 +194,8 @@ kw.unwrap(wrapped); // the key data again
   and for KWP the length and the zero pad. A changed byte, a wrong key, or
   a length `wrap` never gives throws
   `AuthenticationException: Message authentication check failed`, the same
-  for every failure, after the same work. A length `wrap` cannot take
+  for every failure, after the same work for any input of that length. A
+  length `wrap` cannot take
   throws an `ArgumentError`, such as
   `Invalid argument (keyData): length must be a multiple of 8 bytes, at least 16: 20`.
 - **No nonce.** The same key data under the same KEK always wraps to the
@@ -236,8 +237,10 @@ cmac.verify(tag.bytes, message); // true
 - **No nonce.** The same message under the same key always gives the same
   tag, and a message sent again with its tag passes again. Where a replay
   matters, put a counter or a time in the message.
-- **A key for CMAC alone.** A block mode under the same key gives AES of
-  blocks an attacker picks, from which any tag follows.
+- **A key for CMAC alone.** CMAC's subkeys follow from AES of a zero
+  block, and any other mode under the same key can give that away: ECB or
+  CTR of zero bytes, or GCM, whose hash key it is, after a repeated nonce.
+  With the subkeys and one tag, anyone can make a message that passes.
 - **Subkeys.** The first `cmac()` derives two subkeys from the key. The
   `AES` object keeps them beside its round keys, and `aes.dispose()`
   zeroes them; `cmac.dispose()` does nothing.

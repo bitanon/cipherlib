@@ -119,7 +119,9 @@ The guides state each one (`guides/nonces-and-limits.md`,
   in `>>>`, `&` and `<<`, and at -O4 a read past a typed list gives
   `undefined` and a write is lost. Every call and stream chunk checks
   `checkWebLength` (`core/checks.dart`) before any read: a new entry point
-  needs it too, and a test in `test/regression/web_length_test.dart`. An
+  needs it too, and a test in `test/regression/web_length_test.dart`. So
+  does every other input read through a view whose length a shift gives,
+  not only the message: AES-SIV's additional data and nonce size are. An
   input of a fixed length, which `validateLength` checks before any read,
   as ML-KEM's, X25519's and X-Wing's are, needs neither.
 - KW's step counter goes into its check value as 64 bits. The high word is

@@ -8,18 +8,21 @@ void main() {
   final aes = AES(randomBytes(16));
   final cmac = aes.cmac();
 
-  // The sender sends the message with its 16-byte tag
-  const message = 'turn the heating to 21 degrees';
+  // The sender sends the message with its 16-byte tag. A message sent
+  // again keeps a valid tag, so it carries a counter that goes up with
+  // each message, and the receiver refuses one it has seen
+  const message = 'n=1042; turn the heating to 21 degrees';
   final tag = cmac.string(message);
   print('${cmac.name}: ${tag.hex()}');
 
-  // The receiver checks the tag before it acts on the message
+  // The receiver checks the tag, then the counter, before it acts on the
+  // message
   print('unchanged: ${cmac.verify(tag.bytes, toUtf8(message))}');
   print('changed: ${cmac.verify(tag.bytes, toUtf8('$message!'))}');
 
   // A sink takes the message in chunks, as it arrives
   final sink = cmac.createSink()
-    ..add(toUtf8('turn the heating '))
+    ..add(toUtf8('n=1042; turn the heating '))
     ..add(toUtf8('to 21 degrees'));
   print('in chunks: ${sink.digest().hex() == tag.hex()}');
 

@@ -132,6 +132,8 @@ xwing.decaps(alice.decapsulationKey, bob.cipherText)
   secret, which is hashed with the ML-KEM-768 one.
 - A changed ciphertext gives another secret, as with ML-KEM, and nothing
   throws.
+- The shared secret is a `HashDigest`, whose `toString()` is the hex of
+  the secret. Compare secrets with `isEqual`, and keep them out of logs.
 - The draft may still change, so the output is tied to revision 11. The
   CFRG's hybrid KEM draft defines the same KEM as MLKEM768-X25519, and
   cipherlib passes both drafts' test vectors. TLS's X25519MLKEM768 is a

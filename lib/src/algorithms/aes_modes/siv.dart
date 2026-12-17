@@ -19,7 +19,8 @@ part of '../../aes.dart';
 ///
 /// [encrypt] returns the 16-byte tag, then the ciphertext, as RFC 5297 lays
 /// them out, and [seal] puts the nonce in front of that. A message may be
-/// up to 2^35 bytes long; the additional data and the nonce have no limit.
+/// up to 2^35 bytes long; the additional data and the nonce have no limit,
+/// but on the web each takes at most 4292870144 bytes, as a message does.
 ///
 /// With a [nonceSize] of 0, AES-SIV is deterministic: the same message and
 /// additional data always give the same output, which shows when a message
@@ -155,7 +156,8 @@ final class AESSIV implements AEAD {
   @override
   Converter<List<int>, List<int>> opener({List<int>? aad}) => _box.opener(aad);
 
-  /// Zeroes the round keys of both halves of the key and the CMAC subkeys.
+  /// Zeroes the round keys of both halves of the key, the CMAC subkeys and
+  /// dbl(CMAC(0)), the first step of S2V.
   /// Every later call on this object, or on a converter made from it,
   /// throws a [StateError], and so does a stream that is still running, at
   /// its next chunk.
@@ -221,6 +223,16 @@ final class _SIVBox extends AEADCore {
 
   @override
   void check() => _mac._check();
+
+  /// S2V reads the additional data a word at a time, through a view whose
+  /// length a shift gives, so on the web it is refused past the length of
+  /// a message.
+  @override
+  void checkAAD(List<int>? aad) {
+    if (aad != null) {
+      checkWebLength(aad.length, 'aad');
+    }
+  }
 
   @override
   String get streamName => 'AES-SIV';

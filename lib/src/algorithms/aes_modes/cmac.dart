@@ -212,9 +212,22 @@ final class _CMACSink extends MACSinkBase {
   /// The number of bytes in [_block].
   int _pos = 0;
 
+  /// Returns the round keys, or after [AES.dispose] zeroes this sink and
+  /// throws: a sink left open would keep the last bytes of its message.
+  @pragma('vm:prefer-inline')
+  Uint32List _rk() {
+    if (_aes._state[AES._disposed] != 0) {
+      wipe(_x);
+      wipe(_block);
+      _pos = 0;
+      disposedError();
+    }
+    return _aes._enc;
+  }
+
   @override
   void $process(List<int> chunk, int start, int end) {
-    final rk = _aes._encryption();
+    final rk = _rk();
     checkWebLength(end - start);
     if (start == end) {
       return;
@@ -247,7 +260,7 @@ final class _CMACSink extends MACSinkBase {
   /// Returns the tag, and zeroes the state and the bytes held back.
   @override
   Uint8List $finalize() {
-    final rk = _aes._encryption();
+    final rk = _rk();
     final tag = AESCMAC._finish(_x, rk, _k, _block, 0, _pos, hashLength);
     wipe(_block);
     _pos = 0;

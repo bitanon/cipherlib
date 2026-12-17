@@ -1,6 +1,7 @@
 // Copyright (c) 2026, Sudipto Chandra
 // All rights reserved. Check LICENSE file for details.
 
+import 'dart:collection' show ListBase;
 import 'dart:typed_data';
 
 import 'package:cipherlib/cipherlib.dart';
@@ -20,6 +21,21 @@ const _disposed = 'Bad state: The cipher is disposed';
 /// [bytes] with the bit [bit] of the byte at [i] flipped
 Uint8List _flip(List<int> bytes, int i, int bit) =>
     Uint8List.fromList(bytes)..[i] ^= 1 << bit;
+
+/// A list that claims [length] bytes, and throws if one is read: a call
+/// must refuse it from its length alone.
+final class _Unreadable extends ListBase<int> {
+  _Unreadable(this.length);
+
+  @override
+  int length;
+
+  @override
+  int operator [](int index) => throw StateError('read at $index');
+
+  @override
+  void operator []=(int index, int value) => throw StateError('written');
+}
 
 void main() {
   final kek = Uint8List.fromList(List.generate(32, (i) => i * 7 + 3));
@@ -272,6 +288,14 @@ void main() {
       for (final n in [0, 1, 8, 15, 17, 23, 25]) {
         expect(() => kwp.unwrap(Uint8List(n)), _refused, reason: '$n bytes');
       }
+    });
+
+    // The longest wrap gives 2^32 + 8 bytes; a longer input was copied and
+    // decrypted whole before its length was refused
+    test('refuses more than 2^32 + 8 bytes before reading them', () {
+      const n = 0x100000010;
+      expect(() => AES(kek).kwp().unwrap(_Unreadable(n)),
+          isJS ? throwsWebTooLong(n) : _refused);
     });
   });
 

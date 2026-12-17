@@ -49,16 +49,19 @@ final class AESKWP {
     return out;
   }
 
-  /// Returns the key data of [wrapped], without its pad.
+  /// Returns the key data of [wrapped], without its pad, as a view of the
+  /// list it was decrypted in: past the 8 bytes it checked, and before the
+  /// pad. Both are public; read the key data through the view, not its
+  /// buffer.
   ///
   /// Throws [AuthenticationException] if [wrapped] fails its check, holds
   /// a wrong length or pad, or is not a length [wrap] gives: a multiple of
-  /// 8 bytes, at least 16. Throws [StateError] after [AES.dispose].
+  /// 8 bytes, 16 to 2^32 + 8. Throws [StateError] after [AES.dispose].
   Uint8List unwrap(List<int> wrapped) {
     final rk = _aes._decryption();
     final c = wrapped.length;
     checkWebLength(c);
-    if (c < 16 || (c & 7) != 0) {
+    if (c < 16 || c > 0x100000008 || (c & 7) != 0) {
       authenticationError();
     }
     final buf = Uint8List(c)..setRange(0, c, wrapped);
