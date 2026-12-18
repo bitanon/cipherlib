@@ -12,7 +12,7 @@ where the two disagree.
 - **Proof:** a spec-sourced KAT for every changed keystream, counter, tag or
   padding path (AGENTS.md §0), then the differential dump of section 16 over
   every algorithm, both directions, one-shot and stream.
-- **Web-only code** is `mlkem/arith_32bit.dart`,
+- **Web-only code** is `mlkem/arith_32bit.dart`, `mldsa/arith_32bit.dart`,
   `x25519/arith_32bit.dart` and `ec/arith_32bit.dart`; everything else is
   shared and decided on the VM. The curve code in `ec/curve.dart`,
   `ecdh.dart` and `ecdsa.dart` is shared and limb-agnostic, so a VM-only
@@ -43,7 +43,10 @@ where the two disagree.
   `RangeError.checkValidRange`; and every function of
   `x25519/arith_64bit.dart` that indexes (its `Int64List(10)`s and the
   32-byte k, u and out); and every kernel of `mlkem/arith_64bit.dart` and
-  every encoding of `mlkem/mlkem_core.dart`, on lists of the KEM's sizes.
+  every encoding of `mlkem/mlkem_core.dart`, on lists of the KEM's sizes;
+  and every kernel of `mldsa/arith_64bit.dart` that indexes, on lists the
+  core makes, and the encodings, SampleInBall, Power2Round, `_sign` and
+  `_verify` of `mldsa/mldsa_core.dart`, on lists of the set's sizes.
   Blowfish goes without: it gained nothing there.
 - **Cold code stays out of line** (section 8): `wipe`'s loops and every
   `AEADMessage.erase()` are `vm:never-inline`.
@@ -163,3 +166,56 @@ where the two disagree.
   - Lost or in the noise: a reciprocal for the digits of the int halves,
     16 divisions once a call (1-4% slower on x64), and the radix-only
     setup moved into fields (11 ns a call).
+- **ML-DSA** (`mldsa/arith_64bit.dart`, sections 9 and 11). Aligned A/B
+  of the pass: 17-24% less time at every set and operation (ML-DSA-65 sign
+  697 to 551 µs), about 16x `pqcrypto`. Steps at ML-DSA-65, native, as
+  keygen, sign and verify: start 163, 705 and 172 µs; the NTT kernels,
+  sign 635; the samplers, 144, 576 and 138; the packers, 132, 572 and 137;
+  the radix-8 NTTs, 132, 549 and 136.
+  - Products by a zeta take Shoup's form rounded down,
+    `x*z - ((x*zs) >> 32)*q` with `zs` from a table: rounding to the
+    nearest was 5% slower, and q as shifts 7%. The file's header gives the
+    bounds.
+  - Dot products sum in 64 bits and reduce once by Montgomery's 2^32,
+    whose factor the inverse NTT's scale takes back out. Written out by
+    hand: 5.9 µs against 6.8-6.9 with 4 or 8 accumulators in a loop, and
+    10.0 column-outer.
+  - The NTTs run radix-8 passes on eight locals, the inverse with its scale
+    folded into the last layer: the inverse of 5 polynomials 7.3 to 6.4 µs.
+    That layer only takes q off: its products of values below 172q are at
+    least -0.34q, so the masked add of q a mutant showed dead went (within
+    noise, geomean -0.4%). Bound each correction before writing it.
+  - The samplers write hashlib's 64-bit Keccak state as ML-KEM's do, and
+    rejection stores every candidate and moves on only when it is
+    accepted, with no branch, while 8 (ExpandA) or 16 (ExpandS) slots are
+    free; the rest goes one at a time. z unpacks with
+    `ByteData.getUint64`.
+  - The floor is Keccak again: a permutation takes about 0.47 µs, and one
+    SHAKE256 of 66 bytes 0.65. The lead is the same as ML-KEM's, in
+    hashlib.
+  - A second pass, aligned A/B of the whole: sign 8.8%, 17.0% and 17.9%
+    less time (ML-DSA-44, 65, 87; ML-DSA-65 550 to 456 µs), keygen
+    3.1-4.4%, verify 0.6-2.4%; 15.5-20x `pqcrypto`, geomean 17.1x.
+  - Signing checks each polynomial as it comes, r0 first: `$polyMul` takes
+    one polynomial, and the loop runs `r0 = w0 - c s2`, then `z = y + c
+    s1`, then `c t0`, each in one pass with its norm check, which stops at
+    the first coefficient past the bound. r0 fails most often (FIPS 204's
+    rates at ML-DSA-65: it passes 0.32 of tries, z 0.62), so a try runs
+    about 5.3 inverse NTTs instead of 8.7. Sign 5.2%, 14.9% and 16.6%
+    faster, the same signatures: a try is kept only when all three pass.
+  - `vm:unsafe:no-bounds-checks` on the core's encodings, SampleInBall,
+    Power2Round, `_sign` and `_verify`: all nine cells 0.1-2.2% faster,
+    geomean 1%.
+  - RejBoundedPoly's 16 half-bytes a word written out: ExpandS alone 7.5%
+    faster at eta 2, 11-12% at eta 4 (keygen about 1%). The samplers' state
+    set-up and ExpandMask's 17-word copy written out: within 1% alone,
+    never slower.
+  - Decompose and UseHint written out for each gamma2, the branch outside
+    the loop: the phase 3-10% faster. `_high` had been inlined; the rest is
+    the work itself.
+  - The twiddles as one `Int32List` built on first use instead of two
+    `const` lists: neutral on x64 (geomean +0.1%), 85 lines to 30, and no
+    boxed Shoup constant where pointers are compressed (Smis of 31 bits).
+  - Trap, caught on node: |x| as `(x ^ s) - s` with `s = x >> 31` holds on
+    the VM, but on dart2js s is 2^32 - 1 for a negative x, so no norm check
+    failed. `(x + s) ^ s` puts the XOR last and holds on both.

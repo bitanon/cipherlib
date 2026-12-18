@@ -1,8 +1,9 @@
 # _next_
 
-X25519 key agreement (RFC 7748), ECDH and ECDSA on P-384, the hybrid
-post-quantum KEMs X-Wing and MLKEM1024-P384, AES key wrap, AES-CMAC,
-AES-SIV, AES-EAX, AES-OCB and AES-FF1 format-preserving encryption.
+X25519 key agreement (RFC 7748), ECDH and ECDSA on P-384, ML-DSA
+post-quantum signatures (FIPS 204), the hybrid post-quantum KEMs X-Wing and
+MLKEM1024-P384, AES key wrap, AES-CMAC, AES-SIV, AES-EAX, AES-OCB and
+AES-FF1 format-preserving encryption.
 
 - ✨ **New**
   - `AES.cmac()`: AES-CMAC (RFC 4493), as NIST SP 800-38B defines it, a
@@ -77,9 +78,22 @@ AES-SIV, AES-EAX, AES-OCB and AES-FF1 format-preserving encryption.
     DER and in r-then-s form, and gives the signatures of pyca/cryptography
     and PointyCastle.
   - `KeyPair` and `SignatureBase`: `KeyPair` holds the private and public
-    key that `X25519`, `ECDH` and `ECDSA` make. `SignatureBase`, which
-    `ECDSA` extends, declares `keygen`, `publicKey`, `sign`, `verify` and
-    the sizes, so code that takes one works with any signature scheme.
+    key that `X25519`, `ECDH`, `ECDSA` and `MLDSA` make. `SignatureBase`,
+    which `ECDSA` and `MLDSA` extend, declares `keygen`, `publicKey`,
+    `sign`, `verify` and the sizes, so code that takes one works with any
+    signature scheme.
+  - `MLDSA`: ML-DSA (FIPS 204), the post-quantum signature that NIST made
+    of CRYSTALS-Dilithium, in its three sets `MLDSA.dsa44()`, `dsa65()` and
+    `dsa87()` ([#26](https://github.com/bitanon/cipherlib/issues/26)).
+    `keygen` makes a `KeyPair`, at random or from a 32-byte seed, whose
+    private key is the expanded form of FIPS 204, and `sign` and `verify`
+    take a `context` of up to 255 bytes. Each signature mixes in 32 random
+    bytes, the hedged form of FIPS 204; `deterministic: true` leaves them
+    out. `verify` returns `false` for any signature that does not verify,
+    and throws an `ArgumentError` for a public key of the wrong length. It
+    passes NIST's ACVP vectors and every Wycheproof case that signs a
+    message, and gives the keys and signatures of OpenSSL 3.5 and
+    `pqcrypto`. On the VM it runs at about 15-20x the speed of `pqcrypto`.
   - `MLKEM1024P384`: the MLKEM1024-P384 hybrid KEM of
     draft-irtf-cfrg-concrete-hybrid-kems-04
     ([#38](https://github.com/bitanon/cipherlib/issues/38)), which joins

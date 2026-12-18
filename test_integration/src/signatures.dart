@@ -7,7 +7,7 @@ import 'harness.dart';
 /// ECDSA on P-384 in every form, through the `SignatureBase` interface:
 /// sizes, key pairs (random and from a seed), signing and verifying, and
 /// the refusal of a changed message, another key, a key off the curve and a
-/// private key out of range.
+/// private key out of range. Then ML-DSA the same way.
 void signaturesApi() {
   section('Signatures');
   const forms = {
@@ -66,6 +66,95 @@ void signaturesApi() {
       'ECDSA.publicKey(zero key)', () => e.publicKey(Uint8List(48)));
   checkThrows<ArgumentError>(
       'ECDSA.keygen(short seed)', () => e.keygen(seed: bytes(32)));
+
+  _mldsa();
+}
+
+/// ML-DSA in every set and form, through the `SignatureBase` interface,
+/// with a context; then the refusal of a long context, a public key of
+/// another length and a private key whose secret is out of range.
+void _mldsa() {
+  const sets = {
+    'MLDSA.dsa44()': (MLDSA.dsa44(), MLDSA.dsa44(deterministic: true)),
+    'MLDSA.dsa65()': (MLDSA.dsa65(), MLDSA.dsa65(deterministic: true)),
+    'MLDSA.dsa87()': (MLDSA.dsa87(), MLDSA.dsa87(deterministic: true)),
+  };
+  // public key, private key and signature
+  const sizes = {
+    'MLDSA.dsa44()': '1312 2560 2420',
+    'MLDSA.dsa65()': '1952 4032 3309',
+    'MLDSA.dsa87()': '2592 4896 4627',
+  };
+  final context = bytes(12, 3);
+  sets.forEach((label, pair) {
+    final (MLDSA hedged, MLDSA det) = pair;
+    final SignatureBase s = hedged;
+    check('$label.name', s.name, 'ML-DSA-${label.substring(9, 11)}');
+    check(
+        '$label sizes',
+        '${s.publicKeySize} ${s.privateKeySize} ${s.signatureSize}',
+        sizes[label]);
+    check('$label.seedSize', s.seedSize, 32);
+    check('$label.deterministic', hedged.deterministic, false);
+    check('$label(deterministic: true)', det.deterministic, true);
+    final keys = run('$label.keygen', () => s.keygen());
+    final seeded =
+        run('$label.keygen(seed:)', () => s.keygen(seed: bytes(32, 7)));
+    if (keys == null || seeded == null) return;
+    check(
+        '$label.keygen(seed:) twice',
+        _same(s.keygen(seed: bytes(32, 7)).privateKey, seeded.privateKey),
+        true);
+    check('$label.publicKey',
+        _same(s.publicKey(keys.privateKey), keys.publicKey), true);
+    final sig = run('$label.sign',
+        () => hedged.sign(keys.privateKey, data, context: context));
+    if (sig == null) return;
+    check('$label.signatureSize', sig.length, s.signatureSize);
+    check('$label.verify',
+        hedged.verify(keys.publicKey, data, sig, context: context), true);
+    check('$label.verify(no context)', s.verify(keys.publicKey, data, sig),
+        false);
+    check(
+        '$label.verify(changed message)',
+        hedged.verify(keys.publicKey, [...data, 0], sig, context: context),
+        false);
+    check('$label.verify(another key)',
+        hedged.verify(seeded.publicKey, data, sig, context: context), false);
+    check(
+        '$label.sign twice, hedged',
+        _same(s.sign(keys.privateKey, data), s.sign(keys.privateKey, data)),
+        false);
+    final once = det.sign(keys.privateKey, data);
+    check('$label.sign twice, deterministic',
+        _same(once, det.sign(keys.privateKey, data)), true);
+    check('$label.verify(deterministic)', s.verify(keys.publicKey, data, once),
+        true);
+  });
+
+  const m = MLDSA.dsa65();
+  final keys = m.keygen();
+  final sig = m.sign(keys.privateKey, data);
+  check('MLDSA.verify(cut signature)',
+      m.verify(keys.publicKey, data, sig.sublist(0, 3308)), false);
+  check('MLDSA.sign(255-byte context)',
+      m.sign(keys.privateKey, data, context: bytes(255)).length, 3309);
+  checkThrows<ArgumentError>('MLDSA.sign(256-byte context)',
+      () => m.sign(keys.privateKey, data, context: bytes(256)));
+  checkThrows<ArgumentError>('MLDSA.verify(256-byte context)',
+      () => m.verify(keys.publicKey, data, sig, context: bytes(256)));
+  checkThrows<ArgumentError>('MLDSA.verify(short public key)',
+      () => m.verify(keys.publicKey.sublist(1), data, sig));
+  checkThrows<ArgumentError>('MLDSA.sign(key of ML-DSA-44)',
+      () => m.sign(const MLDSA.dsa44().keygen().privateKey, data));
+  // the first coefficient of s1 as -11, below -eta
+  final outOfRange = Uint8List.fromList(keys.privateKey)..[128] |= 0x0F;
+  checkThrows<ArgumentError>(
+      'MLDSA.sign(s1 out of range)', () => m.sign(outOfRange, data));
+  checkThrows<ArgumentError>(
+      'MLDSA.publicKey(s1 out of range)', () => m.publicKey(outOfRange));
+  checkThrows<ArgumentError>(
+      'MLDSA.keygen(short seed)', () => m.keygen(seed: bytes(31)));
 }
 
 bool _same(List<int> a, List<int> b) {

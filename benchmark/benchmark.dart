@@ -28,6 +28,7 @@ import 'chacha20.dart' as chacha20;
 import 'chacha20_poly1305.dart' as chacha20poly1305;
 import 'ecdh.dart' as ecdh;
 import 'ecdsa.dart' as ecdsa;
+import 'mldsa.dart' as mldsa;
 import 'mlkem.dart' as mlkem;
 import 'mlkem1024p384.dart' as mlkem1024p384;
 import 'salsa20.dart' as salsa20;
@@ -373,7 +374,7 @@ Future<void> main(List<String> args) => microbench(args, () async {
         'Signatures',
         [0, 1, 2],
         (op) => ecdsa.operations[op],
-        ecdsa.signatureSuites,
+        {...ecdsa.signatureSuites, ...mldsa.signatureSuites},
         metric: Metric.rate,
       );
     });

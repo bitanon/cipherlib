@@ -32,6 +32,7 @@ export 'core/key_pair.dart' show KeyPair;
 export 'core/signature.dart' show SignatureBase;
 export 'ec.dart' show ECDH, ECDSA;
 export 'hybrid.dart' show MLKEM1024P384, XWing;
+export 'mldsa.dart' show MLDSA;
 export 'mlkem.dart' show MLKEM;
 export 'salsa20.dart' show Salsa20, XSalsa20, XSalsa20Poly1305;
 export 'twofish.dart' show Twofish, TwofishCBC, TwofishCTR, TwofishECB;

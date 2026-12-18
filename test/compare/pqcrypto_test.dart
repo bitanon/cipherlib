@@ -13,6 +13,7 @@ import 'dart:typed_data' show Uint8List;
 import 'package:cipherlib/cipherlib.dart';
 import 'package:cipherlib/codecs.dart';
 import 'package:cipherlib/random.dart';
+import 'package:cipherlib/src/mldsa.dart' show $mldsaSign;
 import 'package:cipherlib/src/mlkem.dart' show $encapsInternal;
 import 'package:pqcrypto/pqcrypto.dart' as pqc;
 import 'package:test/test.dart';
@@ -21,6 +22,12 @@ final levels = {
   MLKEM.kem512(): pqc.PqcKem.kyber512,
   MLKEM.kem768(): pqc.PqcKem.kyber768,
   MLKEM.kem1024(): pqc.PqcKem.kyber1024,
+};
+
+final dsaLevels = {
+  const MLDSA.dsa44(deterministic: true): pqc.DilithiumParams.mlDsa44,
+  const MLDSA.dsa65(deterministic: true): pqc.DilithiumParams.mlDsa65,
+  const MLDSA.dsa87(deterministic: true): pqc.DilithiumParams.mlDsa87,
 };
 
 void main() {
@@ -79,5 +86,73 @@ void main() {
         }
       });
     }, tags: ['vm-only']);
+  });
+
+  group('ML-DSA', () {
+    test('pqcrypto: key generation from the same seed', () {
+      dsaLevels.forEach((dsa, params) {
+        for (int i = 0; i < 10; ++i) {
+          final seed = randomBytes(32);
+          final keys = dsa.keygen(seed: seed);
+          final (pk, sk) = pqc.MlDsa.generateKeyPairSeeded(params, seed);
+          expect(toHex(keys.publicKey), toHex(pk),
+              reason: '${dsa.name} pk [round: $i]');
+          expect(toHex(keys.privateKey), toHex(sk),
+              reason: '${dsa.name} sk [round: $i]');
+        }
+      });
+    });
+    test('pqcrypto: the same signature from the same rnd', () {
+      dsaLevels.forEach((dsa, params) {
+        final keys = dsa.keygen();
+        for (int i = 0; i < 10; ++i) {
+          final message = randomBytes(i * 37);
+          final context = randomBytes(i * 28);
+          final rnd = randomBytes(32);
+          expect(
+              toHex(dsa.sign(keys.privateKey, message, context: context)),
+              toHex(pqc.MlDsa.signDeterministic(
+                  keys.privateKey, message, params,
+                  ctx: context)),
+              reason: '${dsa.name} deterministic [round: $i]');
+          expect(
+              toHex($mldsaSign(dsa, keys.privateKey, message, rnd,
+                  context: context)),
+              toHex(pqc.MlDsa.sign(keys.privateKey, message, params,
+                  ctx: context, rnd: rnd)),
+              reason: '${dsa.name} hedged [round: $i]');
+        }
+      });
+    });
+    test('pqcrypto: cross verification', () {
+      dsaLevels.forEach((dsa, params) {
+        final keys = dsa.keygen();
+        for (int i = 0; i < 10; ++i) {
+          final message = randomBytes(i * 41);
+          final context = randomBytes(i * 3);
+          // both hedged
+          final ours = $mldsaSign(
+              dsa, keys.privateKey, message, randomBytes(32),
+              context: context);
+          final theirs =
+              pqc.MlDsa.sign(keys.privateKey, message, params, ctx: context);
+          expect(
+              pqc.MlDsa.verify(keys.publicKey, message, ours, params,
+                  ctx: context),
+              isTrue,
+              reason: '${dsa.name} ours [round: $i]');
+          expect(dsa.verify(keys.publicKey, message, theirs, context: context),
+              isTrue,
+              reason: '${dsa.name} theirs [round: $i]');
+          final bad = Uint8List.fromList(theirs);
+          bad[(i * 211) % bad.length] ^= 0x10;
+          expect(
+              dsa.verify(keys.publicKey, message, bad, context: context),
+              pqc.MlDsa.verify(keys.publicKey, message, bad, params,
+                  ctx: context),
+              reason: '${dsa.name} tampered [round: $i]');
+        }
+      });
+    });
   });
 }

@@ -1100,7 +1100,48 @@
     <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>102 ops/s ±2% &#128315;37.48x</small></td>
     <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>71.1 ops/s ±2.2% &#128315;15.06x</small></td>
   </tr>
+  <tr>
+    <td rowspan="2">ML-DSA-44</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>14 kops/s</b> ±1% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>4.54 kops/s</b> ±3.4% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>12.7 kops/s</b> ±0.7% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>pqcrypto</td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>872 ops/s ±1.8% &#128315;16.03x</small></td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>282 ops/s ±1.2% &#128315;16.13x</small></td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>820 ops/s ±0.5% &#128315;15.48x</small></td>
+  </tr>
+  <tr>
+    <td rowspan="2">ML-DSA-65</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>8.07 kops/s</b> ±0.2% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>2.28 kops/s</b> ±0.1% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>7.74 kops/s</b> ±0.4% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>pqcrypto</td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>494 ops/s ±0.3% &#128315;16.34x</small></td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>123 ops/s ±0.6% &#128315;18.56x</small></td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>486 ops/s ±0.3% &#128315;15.92x</small></td>
+  </tr>
+  <tr>
+    <td rowspan="2">ML-DSA-87</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>4.84 kops/s</b> ±0.9% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>1.95 kops/s</b> ±0.2% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>4.68 kops/s</b> ±0.2% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>pqcrypto</td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>292 ops/s ±0.4% &#128315;16.61x</small></td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>99.7 ops/s ±0.3% &#128315;19.58x</small></td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>287 ops/s ±0.2% &#128315;16.31x</small></td>
+  </tr>
 </tbody>
 </table>
 
-> Measured on 16 logical processors; windows "Windows 10 Pro for Workstations" 10.0 (Build 19045); Dart 3.14.3 (stable) (Tue Dec 8 00:01:08 2026 -0800) on "windows_x64", AOT; peak memory 74.4 MiB
+> **Geomean vs baseline:** pqcrypto 16.73x slower (9 cells)
+
+> Measured on 16 logical processors; windows "Windows 10 Pro for Workstations" 10.0 (Build 19045); Dart 3.14.3 (stable) (Tue Dec 8 00:01:08 2026 -0800) on "windows_x64", AOT; peak memory 63.4 MiB

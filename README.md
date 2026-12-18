@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  AES(17 modes) &middot; Blowfish &middot; Twofish &middot; ChaCha20 &middot; XChaCha20 &middot; Salsa20 &middot; XSalsa20 &middot; Poly1305-AEAD &middot; AES-GCM &middot; AES-CCM &middot; AES-GCM-SIV &middot; AES-SIV &middot; AES-EAX &middot; AES-OCB &middot; AES-KW &middot; AES-FF1 &middot; AES-CMAC &middot; ML-KEM (Kyber) &middot; X-Wing &middot; MLKEM1024-P384 &middot; X25519 &middot; ECDH (P-384) &middot; ECDSA (P-384) &middot; XOR
+  AES(17 modes) &middot; Blowfish &middot; Twofish &middot; ChaCha20 &middot; XChaCha20 &middot; Salsa20 &middot; XSalsa20 &middot; Poly1305-AEAD &middot; AES-GCM &middot; AES-CCM &middot; AES-GCM-SIV &middot; AES-SIV &middot; AES-EAX &middot; AES-OCB &middot; AES-KW &middot; AES-FF1 &middot; AES-CMAC &middot; ML-KEM (Kyber) &middot; X-Wing &middot; MLKEM1024-P384 &middot; X25519 &middot; ECDH (P-384) &middot; ECDSA (P-384) &middot; ML-DSA (Dilithium) &middot; XOR
 </p>
 
 <p align="center">
@@ -29,8 +29,9 @@
 
 A pure-Dart cryptography library: modern stream ciphers, authenticated
 encryption, a full AES mode set, X25519 and P-384 key agreement, ECDSA
-signatures, and post-quantum key exchange with ML-KEM and the hybrids
-X-Wing and MLKEM1024-P384, with no native bindings and a single dependency.
+signatures, post-quantum key exchange with ML-KEM and the hybrids X-Wing
+and MLKEM1024-P384, and post-quantum signatures with ML-DSA, with no native
+bindings and a single dependency.
 
 `cipherlib` is the top layer of a three-package family:
 
@@ -47,14 +48,14 @@ primitives it is built on, and that is its only runtime dependency.
 
 ## ✨ Highlights
 
-|     | Feature                            | What you get                                                                                                                                                                                                                   |
-| :-: | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| ⚡  | **Fast**                           | Outperforms `PointyCastle` and `cryptography` in nearly every benchmark. See the [benchmark results](#-benchmarks) for comparisons by algorithm.                                                                               |
-| 🛡️  | **Authenticated encryption**       | AES-GCM, AES-CCM, AES-GCM-SIV, AES-SIV, AES-EAX, AES-OCB, and the Poly1305 AEADs of ChaCha20, XChaCha20, and XSalsa20 reject tampered messages with constant-time checks.                                                      |
-| 🌍  | **Runs on every Dart platform**    | Pure Dart runs on the VM, on Flutter mobile and desktop, and on the web via dart2js or dart2wasm.                                                                                                                              |
-| ⚛️  | **Post-quantum key establishment** | Establish a shared secret with ML-KEM-512, ML-KEM-768, or ML-KEM-1024 (Kyber) of FIPS 203, or with the hybrids X-Wing, ML-KEM-768 with X25519, and MLKEM1024-P384, ML-KEM-1024 with P-384.                                     |
-| 🧱  | **Broad AES coverage**             | Choose from seventeen AES modes, including GCM, CCM, GCM-SIV, SIV, EAX, and OCB for authenticated encryption, KW and KWP to wrap keys, XTS for storage, FF1 for format-preserving encryption, and CBC and ECB, plus CMAC tags. |
-| 🌊  | **One-shot or streaming**          | Encrypt a buffer in one call or pipe a `Stream<List<int>>` through any cipher; `sealer` and `opener` check large data chunk by chunk.                                                                                          |
+|     | Feature                         | What you get                                                                                                                                                                                                                   |
+| :-: | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| ⚡  | **Fast**                        | Outperforms `PointyCastle` and `cryptography` in nearly every benchmark. See the [benchmark results](#-benchmarks) for comparisons by algorithm.                                                                               |
+| 🛡️  | **Authenticated encryption**    | AES-GCM, AES-CCM, AES-GCM-SIV, AES-SIV, AES-EAX, AES-OCB, and the Poly1305 AEADs of ChaCha20, XChaCha20, and XSalsa20 reject tampered messages with constant-time checks.                                                      |
+| 🌍  | **Runs on every Dart platform** | Pure Dart runs on the VM, on Flutter mobile and desktop, and on the web via dart2js or dart2wasm.                                                                                                                              |
+| ⚛️  | **Post-quantum security**       | Establish a shared secret with ML-KEM-512, ML-KEM-768, or ML-KEM-1024 (Kyber) of FIPS 203, or with the hybrids X-Wing and MLKEM1024-P384, and sign with ML-DSA-44, ML-DSA-65, or ML-DSA-87 (Dilithium) of FIPS 204.            |
+| 🧱  | **Broad AES coverage**          | Choose from seventeen AES modes, including GCM, CCM, GCM-SIV, SIV, EAX, and OCB for authenticated encryption, KW and KWP to wrap keys, XTS for storage, FF1 for format-preserving encryption, and CBC and ECB, plus CMAC tags. |
+| 🌊  | **One-shot or streaming**       | Encrypt a buffer in one call or pipe a `Stream<List<int>>` through any cipher; `sealer` and `opener` check large data chunk by chunk.                                                                                          |
 
 ## 📦 Install
 
@@ -126,6 +127,7 @@ secret; the nonce needs no care. `seal` and `open` do the same for bytes.
 | Agree on a key with someone                   | `X25519()`                      |
 | Agree on a key that resists quantum computers | `XWing()`                       |
 | Sign a message that anyone can check          | `ECDSA.p384()`                  |
+| Quantum computers safe message signing        | `MLDSA.dsa65()`                 |
 | Protect a bank account or card number         | `AES(key).ff1()`                |
 | Protect the sectors of a disk                 | `AES.xts(key)`                  |
 | Protect very large files                      | `sealer()` or `opener()` stream |
@@ -305,6 +307,7 @@ key pair, as FIPS 186-5, appendix A.2.1, describes.
 | Algorithm | Also known as                   | Public class and methods |            Source            |
 | --------- | ------------------------------- | ------------------------ | :--------------------------: |
 | ECDSA     | ECDSA P-384 with SHA-384, ES384 | `ECDSA.p384()`           | [NIST.FIPS.186-5][fips186-5] |
+| ML-DSA    | Dilithium, CRYSTALS-Dilithium   | `MLDSA`                  |   [NIST.FIPS.204][fips204]   |
 
 `ECDSA.p384()` signs a message with a private key, and checks the
 signature with the public key, on the same keys as `ECDH.p384()`. A
@@ -315,6 +318,17 @@ random generator nor a fault while signing gives the key away;
 `deterministic: true` leaves the random bytes out. `verify` returns `false`
 for any signature that does not verify, and throws for a public key that
 is not a point on the curve.
+
+`MLDSA.dsa44()`, `MLDSA.dsa65()` and `MLDSA.dsa87()` sign and verify in the
+same calls, safe against a quantum computer, at security categories 2, 3
+and 5. Their keys and signatures are larger: ML-DSA-65 has 1952-byte public
+keys and 3309-byte signatures. A private key is the expanded form of FIPS
+204, and `keygen` takes the 32-byte seed it follows from, the compact form
+to store. `sign` and `verify` take a context of up to 255 bytes, which
+binds a signature to one use. Each signature mixes 32 random bytes into its
+mask, the hedged form FIPS 204 makes the default; `deterministic: true`
+leaves them out. ML-DSA is CRYSTALS-Dilithium as NIST standardized it: its
+signatures differ from those of Dilithium's round-3 submission.
 
 ## 🍳 Recipes
 
@@ -594,8 +608,10 @@ void main() {
 ```
 
 The public key must reach whoever checks intact and from the signer, such
-as pinned in an app. The [Signatures][signatures] guide covers the forms,
-keys and nonces.
+as pinned in an app. For a signature that a quantum computer cannot forge,
+`MLDSA.dsa65()` takes the same calls, with a context to bind it to one use
+([example][mldsa-example]). The [Signatures][signatures] guide covers the
+forms, keys and nonces.
 
 ### More examples
 
@@ -630,12 +646,12 @@ at the top.
   which on many CPUs takes longer for some values. ChaCha20 and Salsa20 use
   no tables. Weigh the deployment environment before using them where
   timing side channels matter.
-- **ML-KEM, X-Wing, MLKEM1024-P384, X25519, ECDH and ECDSA timing.**
-  ML-KEM, X-Wing and X25519 follow the constant-time structure of their
-  reference implementations, and the P-384 code of ECDH, ECDSA and
-  MLKEM1024-P384 makes no branch or memory access that depends on a
-  secret, but Dart runtimes (JIT, AOT, dart2js) cannot guarantee
-  constant-time execution.
+- **ML-KEM, ML-DSA, X-Wing, MLKEM1024-P384, X25519, ECDH and ECDSA
+  timing.** ML-KEM, ML-DSA, X-Wing and X25519 follow the constant-time
+  structure of their reference implementations, and the P-384 code of
+  ECDH, ECDSA and MLKEM1024-P384 makes no branch or memory access that
+  depends on a secret, but Dart runtimes (JIT, AOT, dart2js) cannot
+  guarantee constant-time execution.
   Consider the deployment environment before using them in
   side-channel-sensitive settings.
 - **Keys in memory.** Every cipher keeps a copy of its key until
@@ -1750,10 +1766,51 @@ at the top.
     <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>102 ops/s ±2% &#128315;37.48x</small></td>
     <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>71.1 ops/s ±2.2% &#128315;15.06x</small></td>
   </tr>
+  <tr>
+    <td rowspan="2">ML-DSA-44</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>14 kops/s</b> ±1% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>4.54 kops/s</b> ±3.4% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>12.7 kops/s</b> ±0.7% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>pqcrypto</td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>872 ops/s ±1.8% &#128315;16.03x</small></td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>282 ops/s ±1.2% &#128315;16.13x</small></td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>820 ops/s ±0.5% &#128315;15.48x</small></td>
+  </tr>
+  <tr>
+    <td rowspan="2">ML-DSA-65</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>8.07 kops/s</b> ±0.2% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>2.28 kops/s</b> ±0.1% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>7.74 kops/s</b> ±0.4% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>pqcrypto</td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>494 ops/s ±0.3% &#128315;16.34x</small></td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>123 ops/s ±0.6% &#128315;18.56x</small></td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>486 ops/s ±0.3% &#128315;15.92x</small></td>
+  </tr>
+  <tr>
+    <td rowspan="2">ML-DSA-87</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>4.84 kops/s</b> ±0.9% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>1.95 kops/s</b> ±0.2% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>4.68 kops/s</b> ±0.2% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>pqcrypto</td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>292 ops/s ±0.4% &#128315;16.61x</small></td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>99.7 ops/s ±0.3% &#128315;19.58x</small></td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>287 ops/s ±0.2% &#128315;16.31x</small></td>
+  </tr>
 </tbody>
 </table>
 
-> Measured on 16 logical processors; windows "Windows 10 Pro for Workstations" 10.0 (Build 19045); Dart 3.14.3 (stable) (Tue Dec 8 00:01:08 2026 -0800) on "windows_x64", AOT; peak memory 74.4 MiB
+> **Geomean vs baseline:** pqcrypto 16.73x slower (9 cells)
+
+> Measured on 16 logical processors; windows "Windows 10 Pro for Workstations" 10.0 (Build 19045); Dart 3.14.3 (stable) (Tue Dec 8 00:01:08 2026 -0800) on "windows_x64", AOT; peak memory 63.4 MiB
 <!-- end BENCHMARK.md -->
 
 ## 📄 License
@@ -1767,6 +1824,7 @@ contributions are welcome at
 [mlkem-example]: https://github.com/bitanon/cipherlib/blob/main/example/mlkem_example.dart
 [mlkem1024p384-example]: https://github.com/bitanon/cipherlib/blob/main/example/mlkem1024p384_example.dart
 [ecdh-example]: https://github.com/bitanon/cipherlib/blob/main/example/ecdh_example.dart
+[mldsa-example]: https://github.com/bitanon/cipherlib/blob/main/example/mldsa_example.dart
 [guide-index]: https://github.com/bitanon/cipherlib/blob/main/guides/README.md
 [getting-started]: https://github.com/bitanon/cipherlib/blob/main/guides/getting-started.md
 [choosing-a-cipher]: https://github.com/bitanon/cipherlib/blob/main/guides/choosing-a-cipher.md
@@ -1810,6 +1868,7 @@ contributions are welcome at
 [rfc7748]: https://www.rfc-editor.org/rfc/rfc7748
 [sp800-56a]: https://doi.org/10.6028/NIST.SP.800-56Ar3
 [fips186-5]: https://doi.org/10.6028/NIST.FIPS.186-5
+[fips204]: https://doi.org/10.6028/NIST.FIPS.204
 [sec1]: https://www.secg.org/sec1-v2.pdf
 [rfc6979]: https://www.rfc-editor.org/rfc/rfc6979
 [ieee1619]: https://standards.ieee.org/ieee/1619/11552/

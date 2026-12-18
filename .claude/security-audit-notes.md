@@ -32,6 +32,18 @@ unzeroed rates Medium. Scope: SECURITY.md.
   seeds, and both kernel twins (`mlkem/arith_64bit.dart`,
   `mlkem/arith_32bit.dart`). The VM twin writes sigma into the SHAKE256
   state and reads the noise from it, so its sampler zeroes that state.
+- ML-DSA (`mldsa.dart`, `algorithms/mldsa/`): skDecode's range check of
+  s1 and s2, which throws for a value below -eta, whose encoding holds down
+  to -5 or -11; the context's length and the prefix 0 || |ctx| || ctx;
+  hedged signing, rnd from `randomBytes` or zero; `verify`'s hint
+  unpacking, which refuses a count above omega or below the last, indices
+  out of order and any nonzero byte after the last, its z bound and its
+  compare of c~; the wipes of the key, seed and rnd copies, s1, s2, t0,
+  rho', rho'', y, z, w0, w1, c s2 and c t0, w1's encoding, every sponge
+  and ExpandMask's output, after success and failure; and both
+  kernel twins (`mldsa/arith_64bit.dart`, `mldsa/arith_32bit.dart`). The
+  VM twin writes rho' and rho'' into the SHAKE256 state, so its samplers
+  zero that state.
 - X25519: the clamped private key copy, the ladder's masked swap, the
   fixed-base comb's masked select and negation (VM only), the
   low-order refusal in `sharedSecret`, and both field twins
@@ -136,6 +148,16 @@ The guides state each one (`guides/nonces-and-limits.md`,
   branches; only a rejected candidate takes the other path, about 2^-190
   per signature on P-384, as in RFC 6979 itself. `verify` and the
   decoding of a public key branch freely: their inputs are public.
+- **ML-DSA's signing loop.** As in the reference implementation, the
+  number of tries shows in the time a signature takes, and a rejected try
+  exits its norm check at the first coefficient out of bound, without
+  showing its sign, and makes its hint with branches. The reference treats
+  these as public: its `poly_chknorm` says which coefficient fails is
+  independent of secret data, but not its sign. The checks run a
+  polynomial at a time as the products come, r0 before z, so the time
+  shows which check failed first and at which coefficient: the same facts
+  the reference's order shows. `verify` and the decoding of a public key
+  branch freely.
 - **AES-SIV shows equal messages.** Under a repeated nonce, and always
   with `nonceSize: 0`, equal messages with equal additional data give equal
   output, as RFC 5297 defines it; the guides say the deterministic form
@@ -149,7 +171,8 @@ The guides state each one (`guides/nonces-and-limits.md`,
   bytes needs a new version, not an edit.
 - Functions under `vm:unsafe:no-bounds-checks` (the AES and Twofish cores,
   GHASH, the ChaCha and Salsa rounds and keystreams, XOR, the ML-KEM VM
-  kernels and encodings, X25519's 64-bit field functions, `wipe`) corrupt
+  kernels and encodings, the ML-DSA VM kernels and the core's encodings,
+  `_sign` and `_verify`, X25519's 64-bit field functions, `wipe`) corrupt
   memory on a bad index instead of throwing, and only in AOT code. Check
   each against the proof in its comment, and run its tests with
   `dart test -p vm -c exe`. The pragma also drops the checks on a caller's
@@ -165,7 +188,14 @@ The guides state each one (`guides/nonces-and-limits.md`,
   not only the message: the additional data and nonce size of AES-SIV and
   AES-EAX, and the additional data of AES-OCB, are. An input of a fixed
   length, which `validateLength` checks before any read,
-  as ML-KEM's, X25519's, X-Wing's and MLKEM1024-P384's are, needs neither.
+  as ML-KEM's, X25519's, X-Wing's and MLKEM1024-P384's are, needs neither,
+  nor does ML-DSA's message, which only hashlib's SHAKE256 reads.
+- ML-DSA's VM ExpandA takes a candidate one at a time only past 248 kept
+  coefficients after a rejection, about once in 38 million polynomials
+  for a q there: a fixed rho in `test/mldsa_arith_test.dart` covers it,
+  and a change to that path needs that test, not random seeds. Verify's
+  compare of c~ cannot be tested past its first bytes: matching all but
+  its last byte takes a preimage, so check its bound by reading.
 - KW's step counter goes into its check value as 64 bits. The high word is
   non-zero only past about 5.3 GiB of key data, which no test reaches, and
   `checkWebLength` keeps it zero on the web; dropping it survives every

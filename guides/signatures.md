@@ -7,6 +7,8 @@ can check a signature, but cannot make one. A MAC, such as CMAC, also
 detects a change, but whoever checks its tag holds the key and could have
 made it. This guide covers ECDSA on the NIST curve P-384 with SHA-384, of
 FIPS 186-5: its forms, the exchange, keys, nonces and the checks it makes.
+Then [ML-DSA](#ml-dsa), of FIPS 204, which a quantum computer cannot
+forge, in the same calls.
 
 ## The forms
 
@@ -139,12 +141,104 @@ state of its HMAC-DRBG and the random bytes. The key pairs it returns are
 yours to keep or clear, as [Secrets in memory](secrets-and-memory.md)
 describes.
 
+## ML-DSA
+
+ML-DSA is CRYSTALS-Dilithium as NIST standardized it in FIPS 204: a
+signature over lattices, which a quantum computer cannot forge, unlike
+ECDSA. It takes the calls above, with larger keys and signatures.
+
+| Made by         | Security category | Public key | Private key | Signature  |
+| --------------- | :---------------: | ---------- | ----------- | ---------- |
+| `MLDSA.dsa44()` |         2         | 1312 bytes | 2560 bytes  | 2420 bytes |
+| `MLDSA.dsa65()` |         3         | 1952 bytes | 4032 bytes  | 3309 bytes |
+| `MLDSA.dsa87()` |         5         | 2592 bytes | 4896 bytes  | 4627 bytes |
+
+Category 3 is about the strength of AES-192, so `MLDSA.dsa65()` matches
+P-384. The `name` is `ML-DSA-44`, `ML-DSA-65` or `ML-DSA-87`, and every set
+takes a 32-byte seed.
+
+```dart
+const mldsa = MLDSA.dsa65();
+final keys = mldsa.keygen();
+final context = toUtf8('payments');
+final signature = mldsa.sign(keys.privateKey, message, context: context);
+mldsa.verify(keys.publicKey, message, signature, context: context); // true
+```
+
+### The context
+
+`sign` and `verify` take a `context` of up to 255 bytes, empty by default.
+A signature verifies only with the context it was made with, so one key
+can sign for several uses, such as payments and log entries, and a
+signature made for one use is refused in another. FIPS 204 signs the
+message with a 0, the length of the context and the context in front, so
+no context and message run together into another pair. A longer context
+throws, in `sign` and in `verify`.
+
+### The random bytes
+
+Each signature mixes 32 fresh random bytes into its secret mask, the hedged
+form that FIPS 204 makes the default, and two signatures of the same
+message differ. Unlike an ECDSA nonce, these bytes give the key away
+neither when they repeat nor when they are weak: at worst a signature is
+the one the same bytes made before. `deterministic: true` takes 32 zero
+bytes, so the same key, message and context always give the same
+signature. The random bytes add a defense against faults and side
+channels while signing.
+
+Signing repeats its main step until the result shows nothing of the key:
+4.25 tries on average for ML-DSA-44, 5.1 for ML-DSA-65 and 3.85 for
+ML-DSA-87 (FIPS 204, Table 1). So the time a signature takes varies with
+the key, the message and the random bytes, as in every implementation.
+
+### Keys
+
+- A private key is the expanded form of FIPS 204: the seeds and the secret
+  vectors that signing reads as they are. `publicKey(privateKey)` gives the
+  public key again from them.
+- `keygen(seed: seed)` takes 32 bytes and gives the same pair every time:
+  the seed is the compact form to store, and as secret as the private key.
+  Without a seed, `keygen` draws one from a secure random generator.
+  OpenSSL 3.5 makes the same pair from the same seed.
+- A private key whose secret vectors hold a value FIPS 204 never makes
+  throws an `ArgumentError`, in `sign` and in `publicKey`.
+- cipherlib reads and writes these raw bytes only, not key files such as
+  PEM, SPKI or PKCS#8.
+
+### Checks
+
+A seed, private key or public key of the wrong length throws an
+`ArgumentError` that names it, as with ECDSA, and so does a context over
+255 bytes:
+
+```dart
+mldsa.sign(keys.privateKey, message, context: Uint8List(256));
+// ArgumentError: Invalid argument (context): length must be at most 255 bytes: 256
+```
+
+`verify` returns `false` for any signature that does not verify: one of
+another length, with a malformed hint or a value out of range among them.
+
+### Timing and memory
+
+ML-DSA keeps the timing structure of its reference implementation: what
+may show, the number of tries and where a rejected try failed its check,
+shows in the reference too. No other branch or memory access depends on a
+secret, but the Dart runtimes (JIT, AOT, dart2js) cannot guarantee
+constant-time execution.
+
+`MLDSA` holds no key, so it has no `dispose()`. `sign` works on a copy of
+the private key, and zeroes it when done, with the secret vectors, the
+mask, the seed it derived and the random bytes. `keygen` zeroes the seed's
+copy and every secret it derived.
+
 ## Next
 
 - [Key encapsulation](key-encapsulation.md): agree on a key with ECDH on
   the same curve, or with ML-KEM.
 - [Secrets in memory](secrets-and-memory.md): what cipherlib zeroes and
   what it cannot.
-- The runnable [ECDSA example](../example/ecdsa_example.dart).
+- The runnable [ECDSA example](../example/ecdsa_example.dart) and
+  [ML-DSA example](../example/mldsa_example.dart).
 
 [All guides](README.md) · Next: [Migrating to 0.10](migrating-to-0.10.md)

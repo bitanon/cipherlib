@@ -81,8 +81,10 @@ Traps found in review:
   `'Key Encapsulation'` table.
 - Key agreements: `x25519.agreementSuites` and `ecdh.agreementSuites`,
   joined into the `'Key Agreement'` table.
-- Signatures: `ecdsa.signatureSuites`, `"ECDSA P-384"`, in the
-  `'Signatures'` table after `'Key Agreement'`.
+- Signatures: `ecdsa.signatureSuites`, `"ECDSA P-384"`, then
+  `mldsa.signatureSuites`, `"ML-DSA-44"`, `"ML-DSA-65"` and `"ML-DSA-87"`
+  with `pqcrypto` beside cipherlib, in the `'Signatures'` table after
+  `'Key Agreement'`.
 - Key wrap: `aes_kw.wrapSuites`, `"AES-<bits> / KW"` and `"AES-<bits> /
   KWP"` for 128 and 256 bits, in the `'Key Wrap'` table after `'AES'`.
 - FF1: `aes_ff1.ff1Suites`, `"AES-<bits> / FF1 / <input>"` for 128 and

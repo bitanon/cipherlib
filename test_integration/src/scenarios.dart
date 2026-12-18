@@ -184,9 +184,6 @@ void _hybridKeyExchange() {
   check('opened with the secret of the stored seed', opened, text);
 }
 
-/// Key agreement for one message: the sender makes a key pair for it,
-/// agrees a secret with the recipient's public key, derives the key with
-/// HKDF over both public keys, and sends its public key with the box.
 /// A release signed with ECDSA on P-384 in DER, as X.509 tools write it:
 /// the client keeps the publisher's public key pinned, and installs only a
 /// file whose signature verifies under it.
@@ -211,6 +208,9 @@ void _signedRelease() {
       install({'file': release, 'sig': forged}), false);
 }
 
+/// Key agreement for one message: the sender makes a key pair for it,
+/// agrees a secret with the recipient's public key, derives the key with
+/// HKDF over both public keys, and sends its public key with the box.
 void _keyAgreement() {
   section('Scenario: X25519 key agreement + HKDF + XChaCha20-Poly1305');
   const x = X25519();
