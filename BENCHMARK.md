@@ -663,6 +663,57 @@
 </tbody>
 </table>
 
+### Format-Preserving Encryption
+
+<table>
+<thead>
+  <tr>
+    <th>Algorithm</th>
+    <th>Library</th>
+    <th>Encrypt</th>
+    <th>Decrypt</th>
+  </tr>
+</thead>
+<tbody>
+  <tr>
+    <td>AES-128 / FF1 / 6 digits</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>939 kops/s</b> ±0.3% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>940 kops/s</b> ±0.3% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>AES-128 / FF1 / 16 digits</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>909 kops/s</b> ±0.5% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>916 kops/s</b> ±0.2% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>AES-128 / FF1 / 256 bytes</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>5.72 kops/s</b> ±0.1% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>5.7 kops/s</b> ±0.3% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>AES-256 / FF1 / 6 digits</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>715 kops/s</b> ±0.9% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>719 kops/s</b> ±0.8% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>AES-256 / FF1 / 16 digits</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>696 kops/s</b> ±0.7% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>700 kops/s</b> ±0.3% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>AES-256 / FF1 / 256 bytes</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>5.54 kops/s</b> ±0.4% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>5.52 kops/s</b> ±0.7% &#127775;</small></td>
+  </tr>
+</tbody>
+</table>
+
 ### Blowfish & Twofish
 
 <table>
@@ -1005,4 +1056,4 @@
 </tbody>
 </table>
 
-> Measured on 16 logical processors; windows "Windows 10 Pro for Workstations" 10.0 (Build 19045); Dart 3.14.3 (stable) (Tue Dec 8 00:01:08 2026 -0800) on "windows_x64", AOT; peak memory 61.7 MiB
+> Measured on 16 logical processors; windows "Windows 10 Pro for Workstations" 10.0 (Build 19045); Dart 3.14.3 (stable) (Tue Dec 8 00:01:08 2026 -0800) on "windows_x64", AOT; peak memory 62 MiB

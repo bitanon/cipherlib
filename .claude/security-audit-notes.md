@@ -88,8 +88,11 @@ The guides state each one (`guides/nonces-and-limits.md`,
   tag, and CBC is a padding oracle wherever an application shows its
   padding errors. The docs point to the AEADs.
 - **Timing.** AES, GHASH, POLYVAL, Blowfish and Twofish read tables at
-  secret positions; the ChaCha and Salsa families read none. Pure Dart
-  promises no constant time.
+  secret positions; the ChaCha and Salsa families read none. AES-FF1 also
+  divides message-derived values in hardware (`%` and `~/`), whose time
+  varies with the values on many CPUs; the owner chose to document it
+  over trading speed for it (2026-12-18). Pure Dart promises no constant
+  time.
 - **Memory.** The garbage collector may leave copies, and an object never
   disposed keeps its key. `sealString`, `encryptString`, `openString` and
   `decryptString` do not zero the bytes they encode or decode. The padded

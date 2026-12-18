@@ -197,6 +197,8 @@ How long an operation takes can leak a secret too:
   so do GHASH and POLYVAL, with a table built from the hash key. Blowfish
   and Twofish look up their key-dependent S-boxes at positions given by the
   data. A cache-timing attack can read such positions.
+- AES-FF1 also divides numbers made from the message with the CPU's
+  division, which on many processors takes longer for some values.
 - ChaCha20 and Salsa20 use only additions, rotations and XORs, with no
   table to look up. Where an attacker can time many operations closely,
   prefer `XChaCha20Poly1305`.

@@ -27,6 +27,7 @@ part 'algorithms/aes_modes/cmac.dart';
 part 'algorithms/aes_modes/ctr.dart';
 part 'algorithms/aes_modes/eax.dart';
 part 'algorithms/aes_modes/ecb.dart';
+part 'algorithms/aes_modes/ff1.dart';
 part 'algorithms/aes_modes/gcm.dart';
 part 'algorithms/aes_modes/gcm_siv.dart';
 part 'algorithms/aes_modes/ige.dart';
@@ -61,8 +62,9 @@ part 'algorithms/aes_modes/xts.dart';
 /// ciphertext fails to decrypt. So is [siv], made from a key twice as long
 /// instead of from this object. [kw] and [kwp] wrap keys with a check that
 /// a change fails, and [cmac] makes a tag for a message it does not
-/// encrypt. The other modes have no tag, so a change to the ciphertext goes
-/// unnoticed: use them for a format that names one.
+/// encrypt. [ff1] encrypts numerals into numerals of the same length, such
+/// as a card number into another. The other modes have no tag, so a change
+/// to the ciphertext goes unnoticed: use them for a format that names one.
 ///
 /// The round keys are computed once, when the object is made, and every mode
 /// made from it shares them; the round keys for decryption are made on the
@@ -710,6 +712,87 @@ final class AES {
       _state[_keyed] = 1;
     }
     return AESOCB._(_OCBBox(this, nonceSize, tagSize));
+  }
+
+  /// FF1 is a format-preserving mode: it encrypts a string of numerals into
+  /// another of the same length and radix, such as a 16-digit card number
+  /// into another 16-digit number, so the result fits where the original
+  /// did. Each call takes a tweak of any length, empty by default, that
+  /// changes the output as a nonce would.
+  ///
+  /// Give either the [radix], 2 to 256, or the [alphabet] whose characters
+  /// are the numerals 0, 1, 2 and on, in order: 2 to 256 distinct UTF-16
+  /// code units, none half of a surrogate pair. With neither, the alphabet
+  /// is '0123456789'. [AESFF1.encrypt] takes the numerals as bytes, and
+  /// [AESFF1.encryptString] text in the alphabet, which for a [radix]
+  /// alone is its first digits, up to 10.
+  ///
+  /// A message is [AESFF1.minLength] to 4096 numerals: SP 800-38G Rev. 1
+  /// requires a million possible values or more, as fewer can be recovered
+  /// from a modest number of encryptions. For radix 10 that is 6 digits.
+  ///
+  /// It is deterministic and has no tag: the same message under the same
+  /// key and tweak always gives the same output, and a changed output goes
+  /// unnoticed.
+  ///
+  /// **Note:** Like the AES it runs on, FF1 is not constant-time. Beside
+  /// AES's table lookups, it divides numbers made from the message with
+  /// the CPU's division, which on many processors takes longer for some
+  /// values than others.
+  ///
+  /// This implementation follows the specification from [(NIST SP 800-38G)
+  /// - Recommendation for Block Cipher Modes of Operation: Methods for
+  /// Format-Preserving Encryption][spec], with the limits of the draft of
+  /// its [Revision 1][rev1].
+  ///
+  /// Throws [ArgumentError] if both [radix] and [alphabet] are given, or if
+  /// the [alphabet] is not 2 to 256 distinct code units or holds half of a
+  /// surrogate pair; [RangeError] if [radix] is not 2 to 256; and
+  /// [StateError] after [dispose].
+  ///
+  /// [spec]: https://doi.org/10.6028/NIST.SP.800-38G
+  /// [rev1]: https://csrc.nist.gov/pubs/sp/800/38/g/r1/2pd
+  AESFF1 ff1({int? radix, String? alphabet}) {
+    _check();
+    if (radix != null && alphabet != null) {
+      throw ArgumentError('Pass either a radix or an alphabet');
+    }
+    final r = alphabet == null ? radix ?? 10 : alphabet.length;
+    if (alphabet != null && (r < 2 || r > 256)) {
+      throw ArgumentError.value(
+          r, 'alphabet', 'length must be from 2 to 256 characters');
+    }
+    if (r < 2 || r > 256) {
+      throw RangeError.range(r, 2, 256, 'radix');
+    }
+    final chars = alphabet ?? (r <= 10 ? '0123456789'.substring(0, r) : null);
+    Uint16List? index;
+    if (chars != null) {
+      int last = 0;
+      for (int i = 0; i < r; ++i) {
+        final c = chars.codeUnitAt(i);
+        if ((c & 0xF800) == 0xD800) {
+          throw ArgumentError('holds half of a surrogate pair', 'alphabet');
+        }
+        if (c > last) {
+          last = c;
+        }
+      }
+      index = Uint16List(last + 1);
+      for (int i = 0; i < r; ++i) {
+        final c = chars.codeUnitAt(i);
+        if (index[c] != 0) {
+          throw ArgumentError('holds a character twice', 'alphabet');
+        }
+        index[c] = i + 1;
+      }
+    }
+    // The floor of SP 800-38G Rev. 1: r^min >= 1000000
+    int min = 2;
+    for (int p = r * r; p < 1000000; p *= r) {
+      ++min;
+    }
+    return AESFF1._(this, r, min, chars, index);
   }
 
   /// AES-SIV is an authenticated mode that resists the reuse of a nonce,

@@ -16,12 +16,13 @@ where the two disagree.
 | KEM | `benchmark/mlkem.dart` | one class per operation (keygen, encaps, decaps) |
 | Key agreement | `benchmark/x25519.dart` | one class per operation (keygen, shared secret) |
 | Key wrap | `benchmark/aes_kw.dart` | one class per operation (wrap, unwrap) on a 32-byte key, KW and KWP per key size; each run makes the `AES` too |
+| Format-preserving | `benchmark/aes_ff1.dart` | one class, encrypt or decrypt, per key size and input (6 and 16 digits, 256 numerals of radix 256); the `AESFF1` is made once, as a tokenizing service keeps its key |
 | MAC | `benchmark/aes_cmac.dart` | size + key size arguments; the tag of the whole message, one direction; each run makes the `AES` too |
 | Stream path | `benchmark/streams.dart` | a suite per cipher on the 0.10 converters: `one-shot` and `stream` rows, 1 MiB in 64 KiB chunks; a second table per AEAD: `one-shot`, `sealer` and `opener`, each returning the message, opened only under `--verify`; not in BENCHMARK.md |
 
 - **Peers:** `pointycastle`, `cryptography` (async: every class in that
   file is an `AsyncBenchmark`), `pqcrypto`. XOR, XSalsa20 and its AEAD,
-  PCBC, XTS, GCM-SIV, SIV, OCB, KW, KWP and X-Wing have only the cipherlib column,
+  PCBC, XTS, GCM-SIV, SIV, OCB, KW, KWP, FF1 and X-Wing have only the cipherlib column,
   and so do AES-256 CMAC and EAX: pointycastle 4.0.0's `CMac.init`, on
   which its `EAX` runs, makes its zero IV as long as the key, so it refuses
   24- and 32-byte keys.
@@ -80,6 +81,9 @@ Traps found in review:
   table.
 - Key wrap: `aes_kw.wrapSuites`, `"AES-<bits> / KW"` and `"AES-<bits> /
   KWP"` for 128 and 256 bits, in the `'Key Wrap'` table after `'AES'`.
+- FF1: `aes_ff1.ff1Suites`, `"AES-<bits> / FF1 / <input>"` for 128 and
+  256 bits, in the `'Format-Preserving Encryption'` table after
+  `'Key Wrap'`.
 - A package that does not support Dart 3.0 needs the CI step that removes
   it on 3.0 (see `pqcrypto` in `.github/workflows/test.yml`).
 

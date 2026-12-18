@@ -6,9 +6,9 @@ import 'cipher_api.dart';
 import 'harness.dart';
 
 /// AES: every key size; ECB, CBC, PCBC, IGE, CTR, CFB, OFB and XTS; KW and
-/// KWP key wrapping; the CMAC message authentication code; GCM and EAX with
-/// their single-tag streams, and CCM, GCM-SIV, SIV and OCB through the
-/// `AEAD` interface.
+/// KWP key wrapping; FF1 format-preserving encryption; the CMAC message
+/// authentication code; GCM and EAX with their single-tag streams, and CCM,
+/// GCM-SIV, SIV and OCB through the `AEAD` interface.
 Future<void> aesApi() async {
   section('AES');
   final key = bytes(32);
@@ -89,6 +89,42 @@ Future<void> aesApi() async {
   checkThrows<ArgumentError>('AESKWP: no key data', () => aes.kwp().wrap([]));
   checkThrows<AuthenticationException>(
       'AESKW: 20-byte wrapped', () => aes.kw().unwrap(bytes(20)));
+
+  // FF1: the middle digits of a card number into other digits, the digits
+  // left in the clear as the tweak; bytes as numerals of radix 256 under
+  // every key size; text of a 36-character alphabet
+  final ff1 = aes.ff1();
+  check('AESFF1.name', ff1.name, 'AES/FF1');
+  check('AESFF1.radix', ff1.radix, 10);
+  check('AESFF1.minLength', ff1.minLength, 6);
+  check('AESFF1.maxLength', ff1.maxLength, 4096);
+  const card = '4111111111111111';
+  final clear = '${card.substring(0, 6)}${card.substring(12)}'.codeUnits;
+  final middle = ff1.encryptString(card.substring(6, 12), tweak: clear);
+  check('AES/FF1: 6 digits', RegExp(r'^[0-9]{6}$').hasMatch(middle), true);
+  check('AES/FF1: decryptString', ff1.decryptString(middle, tweak: clear),
+      card.substring(6, 12));
+  for (final size in [16, 24, 32]) {
+    final bytesFf1 = AES(bytes(size, 7)).ff1(radix: 256);
+    final message = bytes(40, 5);
+    final ct = bytesFf1.encrypt(message, tweak: iv);
+    check('AES-${size * 8}/FF1: 40 bytes', ct.length, 40);
+    check('AES-${size * 8}/FF1: decrypt', bytesFf1.decrypt(ct, tweak: iv),
+        message);
+  }
+  final base36 = aes.ff1(alphabet: '0123456789abcdefghijklmnopqrstuvwxyz');
+  final id = base36.encryptString('user0042', tweak: iv);
+  check('AES/FF1/base 36: decryptString', base36.decryptString(id, tweak: iv),
+      'user0042');
+  checkThrows<ArgumentError>(
+      'AESFF1: 5 digits', () => ff1.encryptString('12345'));
+  checkThrows<ArgumentError>(
+      'AESFF1: not a digit', () => ff1.encryptString('12345x'));
+  checkThrows<ArgumentError>(
+      'AES.ff1: radix and alphabet', () => aes.ff1(radix: 10, alphabet: '01'));
+  checkThrows<RangeError>('AES.ff1: radix 257', () => aes.ff1(radix: 257));
+  checkThrows<StateError>('AESFF1: text without an alphabet',
+      () => aes.ff1(radix: 36).encryptString('user0042'));
 
   // CMAC under every key size: one call, a sink in chunks, a stream and a
   // string agree, a shorter tag is the start of the full one, and a
@@ -340,6 +376,7 @@ Future<void> aesApi() async {
   final ocb = aes.ocb();
   final kw = aes.kw();
   final kwp = aes.kwp();
+  final ff1Mode = aes.ff1();
   final cmac = aes.cmac();
   final cmacSink = cmac.createSink()..add(data);
   cmac.dispose();
@@ -359,6 +396,9 @@ Future<void> aesApi() async {
   checkThrows<StateError>('AES.dispose (AESKW)', () => kw.wrap(keyData));
   checkThrows<StateError>('AES.dispose (AESKWP)', () => kwp.wrap(keyData));
   checkThrows<StateError>('AES.dispose (kw())', () => aes.kw());
+  checkThrows<StateError>(
+      'AES.dispose (AESFF1)', () => ff1Mode.decryptString('123456'));
+  checkThrows<StateError>('AES.dispose (ff1())', () => aes.ff1());
   checkThrows<StateError>('AES.dispose (AESCMAC)', () => cmac.sign(data));
   checkThrows<StateError>('AES.dispose (CMAC sink)', cmacSink.digest);
   checkThrows<StateError>('AES.dispose (cmac())', () => aes.cmac());

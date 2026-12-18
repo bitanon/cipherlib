@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  AES(16 modes) &middot; Blowfish &middot; Twofish &middot; ChaCha20 &middot; XChaCha20 &middot; Salsa20 &middot; XSalsa20 &middot; Poly1305-AEAD &middot; AES-GCM &middot; AES-CCM &middot; AES-GCM-SIV &middot; AES-SIV &middot; AES-EAX &middot; AES-OCB &middot; AES-KW &middot; AES-CMAC &middot; ML-KEM (Kyber) &middot; X-Wing &middot; X25519 &middot; XOR
+  AES(17 modes) &middot; Blowfish &middot; Twofish &middot; ChaCha20 &middot; XChaCha20 &middot; Salsa20 &middot; XSalsa20 &middot; Poly1305-AEAD &middot; AES-GCM &middot; AES-CCM &middot; AES-GCM-SIV &middot; AES-SIV &middot; AES-EAX &middot; AES-OCB &middot; AES-KW &middot; AES-FF1 &middot; AES-CMAC &middot; ML-KEM (Kyber) &middot; X-Wing &middot; X25519 &middot; XOR
 </p>
 
 <p align="center">
@@ -53,7 +53,7 @@ primitives it is built on, and that is its only runtime dependency.
 | 🛡️  | **Authenticated encryption**       | AES-GCM, AES-CCM, AES-GCM-SIV, AES-SIV, AES-EAX, AES-OCB, and the Poly1305 AEADs of ChaCha20, XChaCha20, and XSalsa20 reject tampered messages with constant-time checks.             |
 | 🌍  | **Runs on every Dart platform**    | Pure Dart runs on the VM, on Flutter mobile and desktop, and on the web via dart2js or dart2wasm.                                                                                     |
 | ⚛️  | **Post-quantum key establishment** | Establish a shared secret with ML-KEM-512, ML-KEM-768, or ML-KEM-1024 (Kyber), the three parameter sets standardized in FIPS 203, or with X-Wing, which pairs ML-KEM-768 with X25519. |
-| 🧱  | **Broad AES coverage**             | Choose from sixteen AES modes, including GCM, CCM, GCM-SIV, SIV, EAX, and OCB for authenticated encryption, KW and KWP to wrap keys, XTS for storage, and CBC and ECB, plus CMAC tags.|
+| 🧱  | **Broad AES coverage**             | Choose from seventeen AES modes, including GCM, CCM, GCM-SIV, SIV, EAX, and OCB for authenticated encryption, KW and KWP to wrap keys, XTS for storage, FF1 for format-preserving encryption, and CBC and ECB, plus CMAC tags.|
 | 🌊  | **One-shot or streaming**          | Encrypt a buffer in one call or pipe a `Stream<List<int>>` through any cipher; `sealer` and `opener` check large data chunk by chunk.                                                 |
 
 ## 📦 Install
@@ -131,6 +131,7 @@ secret; the nonce needs no care. `seal` and `open` do the same for bytes.
 | Agree on a key that resists quantum computers      | `XWing()`                                 |
 | Find a record by its encrypted value               | `AES.siv(key, nonceSize: 0)`              |
 | Store data keys under a master key                 | `AES(key).kw()`                           |
+| Encrypt a card number into a card number           | `AES(key).ff1()`                          |
 | Tag a message without encrypting it                | `AES(key).cmac()`                         |
 | Talk to a system that uses AES-CBC or another mode | `AES(key).cbc()` and the others           |
 
@@ -161,7 +162,7 @@ every symbol under the same topics.
 | Blowfish  |               | `Blowfish`               | [Blowfish-1993][blowfish] |
 | Twofish   |               | `Twofish`                |  [Twofish-1998][twofish]  |
 
-AES supports 16 modes:
+AES supports 17 modes:
 
 - `ECB` - Electronic Codebook
 - `CBC` - Cipher Block Chaining
@@ -183,6 +184,17 @@ AES supports 16 modes:
 - `PCBC` - Propagating Cipher Block Chaining
 - `XTS` - XEX Tweakable Block Cipher with Ciphertext Stealing (XTS-AES,
   [IEEE 1619][ieee1619])
+- `FF1` - Format-preserving encryption (FPE),
+  [NIST SP 800-38G][sp800-38g]
+
+`AES(key).ff1(radix: 10)` encrypts a string of numerals into another of
+the same length and radix, such as the middle digits of a card number.
+Numerals are bytes below the radix, from 2 to 256; `ff1(alphabet: ...)`
+encrypts text over the characters given instead. It is deterministic,
+with a tweak in each call, and has no tag: nothing detects a changed
+ciphertext. It refuses inputs with fewer than one million possible
+values, the floor of the 2025 draft revision, since a small domain can be
+read from a table of its few ciphertexts.
 
 AES also makes `CMAC` tags, also called OMAC1, [RFC-4493][rfc4493]: a
 message authentication code that encrypts nothing, under
@@ -544,8 +556,10 @@ at the top.
   data.
 - **AES is not constant-time.** The pure-Dart AES uses table lookups, as do
   GHASH, POLYVAL, Blowfish and Twofish, and they are not guaranteed to run
-  in constant time. ChaCha20 and Salsa20 use none. Weigh the deployment
-  environment before using them where cache-timing side channels matter.
+  in constant time. AES-FF1 also divides numbers made from the message,
+  which on many CPUs takes longer for some values. ChaCha20 and Salsa20 use
+  no tables. Weigh the deployment environment before using them where
+  timing side channels matter.
 - **ML-KEM, X-Wing and X25519 timing.** They follow the constant-time
   structure of their reference implementations, but Dart runtimes (JIT,
   AOT, dart2js) cannot guarantee constant-time execution. Consider the
@@ -1226,6 +1240,57 @@ at the top.
 </tbody>
 </table>
 
+### Format-Preserving Encryption
+
+<table>
+<thead>
+  <tr>
+    <th>Algorithm</th>
+    <th>Library</th>
+    <th>Encrypt</th>
+    <th>Decrypt</th>
+  </tr>
+</thead>
+<tbody>
+  <tr>
+    <td>AES-128 / FF1 / 6 digits</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>939 kops/s</b> ±0.3% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>940 kops/s</b> ±0.3% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>AES-128 / FF1 / 16 digits</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>909 kops/s</b> ±0.5% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>916 kops/s</b> ±0.2% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>AES-128 / FF1 / 256 bytes</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>5.72 kops/s</b> ±0.1% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>5.7 kops/s</b> ±0.3% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>AES-256 / FF1 / 6 digits</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>715 kops/s</b> ±0.9% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>719 kops/s</b> ±0.8% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>AES-256 / FF1 / 16 digits</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>696 kops/s</b> ±0.7% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>700 kops/s</b> ±0.3% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>AES-256 / FF1 / 256 bytes</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>5.54 kops/s</b> ±0.4% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>5.52 kops/s</b> ±0.7% &#127775;</small></td>
+  </tr>
+</tbody>
+</table>
+
 ### Blowfish & Twofish
 
 <table>
@@ -1568,7 +1633,7 @@ at the top.
 </tbody>
 </table>
 
-> Measured on 16 logical processors; windows "Windows 10 Pro for Workstations" 10.0 (Build 19045); Dart 3.14.3 (stable) (Tue Dec 8 00:01:08 2026 -0800) on "windows_x64", AOT; peak memory 61.7 MiB
+> Measured on 16 logical processors; windows "Windows 10 Pro for Workstations" 10.0 (Build 19045); Dart 3.14.3 (stable) (Tue Dec 8 00:01:08 2026 -0800) on "windows_x64", AOT; peak memory 62 MiB
 <!-- end BENCHMARK.md -->
 
 ## 📄 License
@@ -1620,3 +1685,4 @@ contributions are welcome at
 [xwing-draft]: https://datatracker.ietf.org/doc/html/draft-connolly-cfrg-xwing-kem-11
 [rfc7748]: https://www.rfc-editor.org/rfc/rfc7748
 [ieee1619]: https://standards.ieee.org/ieee/1619/11552/
+[sp800-38g]: https://doi.org/10.6028/NIST.SP.800-38G

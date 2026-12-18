@@ -11,6 +11,7 @@ import 'aes_cmac.dart' as aes_cmac;
 import 'aes_ctr.dart' as aes_ctr;
 import 'aes_eax.dart' as aes_eax;
 import 'aes_ecb.dart' as aes_ecb;
+import 'aes_ff1.dart' as aes_ff1;
 import 'aes_gcm.dart' as aes_gcm;
 import 'aes_gcm_siv.dart' as aes_gcm_siv;
 import 'aes_ige.dart' as aes_ige;
@@ -341,6 +342,13 @@ Future<void> main(List<String> args) => microbench(args, () async {
         [0, 1],
         (op) => aes_kw.operations[op],
         aes_kw.wrapSuites,
+        metric: Metric.rate,
+      );
+      await measureTable<int>(
+        'Format-Preserving Encryption',
+        [0, 1],
+        (op) => aes_ff1.operations[op],
+        aes_ff1.ff1Suites,
         metric: Metric.rate,
       );
       await measureSizes('Blowfish & Twofish', blockCiphers);

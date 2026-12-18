@@ -1,7 +1,8 @@
 # _next_
 
 X25519 key agreement (RFC 7748), X-Wing, a hybrid post-quantum KEM, AES
-key wrap, AES-CMAC, AES-SIV, AES-EAX and AES-OCB.
+key wrap, AES-CMAC, AES-SIV, AES-EAX, AES-OCB and AES-FF1
+format-preserving encryption.
 
 - ✨ **New**
   - `AES.cmac()`: AES-CMAC (RFC 4493), as NIST SP 800-38B defines it, a
@@ -17,6 +18,15 @@ key wrap, AES-CMAC, AES-SIV, AES-EAX and AES-OCB.
     also has `encryptor` and `unverifiedDecryptor`, and the stream format
     names it `AES-EAX`. It passes the paper's examples and every Wycheproof
     case.
+  - `AES.ff1()`: AES-FF1 format-preserving encryption (NIST SP 800-38G)
+    ([#13](https://github.com/bitanon/cipherlib/issues/13)), which encrypts
+    numerals into numerals of the same length, such as a card number into
+    another. `AESFF1` takes a `radix` of 2 to 256, with numerals as bytes,
+    or an `alphabet` of 2 to 256 characters for `encryptString`, and a
+    tweak in each call. A message is at most 4096 numerals, and at least
+    enough for one million possible values (6 decimal digits), the floor of
+    the draft of SP 800-38G Rev. 1. It passes NIST's samples, NIST's ACVP
+    vectors and every Wycheproof case up to radix 256.
   - `AES.kw()` and `AES.kwp()`: AES Key Wrap (RFC 3394) and Key Wrap with
     Padding (RFC 5649), as NIST SP 800-38F defines them
     ([#14](https://github.com/bitanon/cipherlib/issues/14)). `AESKW` wraps

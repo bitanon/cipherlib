@@ -87,3 +87,19 @@ where the two disagree.
     `vm:prefer-inline` on `_sumE`, `vm:unsafe:no-interrupts` on
     `$scalarMult` and `_invert`, and `vm:never-inline` on the add/sub
     passes.
+- **FF1** (`aes_modes/ff1.dart`, sections 9 and 11): its 11 AES blocks are
+  the floor of a short call, about 780 of 1150 ns for 16 digits.
+  - While r^v <= 2^31 (up to 18 decimal digits), each half is one `int`:
+    a round writes its bytes into Q, takes y with two `%` (three steps of
+    16 bits on the web) and adds it masked, with no NUM, limb or digit
+    loop. 16 digits 1.60 to 1.15 µs, 6 digits 1.32 to 1.14.
+  - Longer input divides by a reciprocal, the round-up method, checked at
+    both ends of every quotient for every radix: the y step below 2^31
+    with 64-bit products (the web divides), the digits of a limb below
+    2^14 everywhere. 256 numerals of radix 256: 297 to 175 µs.
+  - `vm:unsafe:no-bounds-checks` on `_crypt`: 1-4%, geomean 3.3%. The
+    tweak goes in by `setRange`, so the pragma covers only lists that
+    `_crypt` makes.
+  - Lost or in the noise: a reciprocal for the digits of the int halves,
+    16 divisions once a call (1-4% slower on x64), and the radix-only
+    setup moved into fields (11 ns a call).

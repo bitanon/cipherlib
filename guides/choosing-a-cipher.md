@@ -22,6 +22,7 @@ what you want to do:
 | Match AES-CBC, CTR or another block mode             | `AES(key).cbc()` and the others       | [Block cipher modes](block-cipher-modes.md)             |
 | Encrypt the sectors of a disk                        | `AES.xts(key)`                        | [Block cipher modes](block-cipher-modes.md)             |
 | Wrap a data key under a master key                   | `AES(key).kw()`                       | [Block cipher modes](block-cipher-modes.md)             |
+| Encrypt a number into a number of the same length    | `AES(key).ff1()`                      | [Block cipher modes](block-cipher-modes.md)             |
 | Tag a message where a protocol names AES-CMAC        | `AES(key).cmac()`                     | [Block cipher modes](block-cipher-modes.md)             |
 | Agree on a key with another party                    | `MLKEM.kem768()`                      | [Key encapsulation](key-encapsulation.md)               |
 | Agree on a key that holds if ML-KEM or X25519 breaks | `XWing()`                             | [Key encapsulation](key-encapsulation.md)               |
@@ -125,6 +126,15 @@ bytes: wrap only keys and other random secrets. Use them where a format
 names AES key wrap, such as JWE's `A256KW` or OpenPGP's ECDH keys; for a
 format of your own, an AEAD protects a key as well.
 [Block cipher modes](block-cipher-modes.md) covers both classes.
+
+## Numbers that keep their form
+
+`AES(key).ff1()` encrypts a number, such as the middle digits of a card
+number, into a number of the same length, for a database column or a
+message field that cannot grow. Its output has no tag and no nonce, so a
+change goes unnoticed and equal values under one tweak encrypt the same.
+Use it only where the form of the data is fixed; anywhere else, an AEAD
+protects more.
 
 ## A tag without encryption
 

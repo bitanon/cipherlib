@@ -172,6 +172,7 @@ AES(key).ccm().encrypt(Uint8List(1 << 24), nonce: nonce);
 | `AES.xts(key)`                                                   | 2^20 blocks (16 MiB) in one data unit       |                         |
 | `kw()` of AES                                                    | no limit                                    |                         |
 | `kwp()` of AES                                                   | 2^32 - 1 bytes (4294967295) of key data     |                         |
+| `ff1()` of AES                                                   | 4096 numerals, and at least `minLength`     |                         |
 | `cmac()` of AES                                                  | no limit                                    |                         |
 | `ChaCha20` with a 12-byte nonce, `XChaCha20` with 28             | the 64-byte blocks left in a 32-bit counter |                         |
 | `ChaCha20`, `XChaCha20`, `Salsa20`, `XSalsa20` with other nonces | the 64-byte blocks left in a 64-bit counter |                         |

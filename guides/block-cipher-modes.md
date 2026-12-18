@@ -4,8 +4,8 @@ A block cipher encrypts one block of 16 bytes, or 8 for Blowfish, under a
 key. A mode chains blocks so that the cipher can encrypt a message of any
 length. This guide covers AES, Blowfish and Twofish, each of their modes,
 the IV that every call takes, padding, text and streams, what these modes
-do not protect, AES key wrap, and AES-CMAC, which makes a tag for a
-message it does not encrypt.
+do not protect, AES-FF1, which encrypts numbers into numbers, AES key
+wrap, and AES-CMAC, which makes a tag for a message it does not encrypt.
 
 Apart from key wrap, none of these modes has a tag, so a changed
 ciphertext decrypts to changed data without an error. For new data, use an
@@ -169,6 +169,48 @@ xts.encrypt(fromHex('44' * 32), sector: 0x3333333333);
 Pass exactly one of `tweak:` (16 bytes) or `sector:`, the tweak as a
 little-endian number; on the web a sector is exact up to 2^53. A unit is
 16 bytes to 2^20 blocks (16 MiB). XTS has no tag either.
+
+## FF1 for numbers and codes
+
+FF1 encrypts a string of numerals into another of the same length, so a
+card number, an account number or a code encrypts into a value that fits
+the same field. `aes.ff1()` gives an `AESFF1` (NIST SP 800-38G). This is
+sample 2 of NIST's FF1 examples:
+
+```dart
+final ff1 = AES(fromHex('2b7e151628aed2a6abf7158809cf4f3c')).ff1();
+final tweak = fromHex('39383736353433323130');
+ff1.encryptString('0123456789', tweak: tweak); // 6124200773
+ff1.decryptString('6124200773', tweak: tweak); // 0123456789
+```
+
+- **Numerals.** `ff1(radix: r)`, 2 to 256, takes numerals as bytes below
+  r: `encrypt` and `decrypt` return as many in a `Uint8List`.
+  `encryptString` and `decryptString` read text through an alphabet: the
+  first r digits for a radix up to 10, 10 by default, or the characters of
+  `ff1(alphabet: '0123456789abcdefghijklmnopqrstuvwxyz')`, which are the
+  numerals 0, 1, 2 and on. Pass a radix or an alphabet, not both. A
+  numeral not below the radix, or a character not in the alphabet, throws
+  an `ArgumentError`.
+- **Length.** A message is `minLength` to 4096 numerals. `minLength` is the
+  shortest length with a million possible values: 6 decimal digits, 20
+  bits, or 4 characters of base 36. A shorter one throws
+  `Invalid argument (text): length must be from 6 to 4096 numerals: 5`.
+  FF1 over fewer values can be read from enough of their ciphertexts, so
+  the draft of SP 800-38G Rev. 1 sets this floor.
+- **The tweak.** Each call takes a tweak of any length, empty by default,
+  that changes the output. It need not be secret or unique: use what both
+  sides know, such as the name of the field or the digits left in the
+  clear, so that equal values in different places encrypt differently.
+- **Deterministic, with no tag.** The same numerals under the same key and
+  tweak always encrypt the same, so whoever sees the ciphertexts sees which
+  are equal. A changed ciphertext decrypts to other numerals, without an
+  error. Where the field can hold more bytes, use an authenticated mode.
+- **Ten rounds.** Each call runs AES at least 11 times, and more for long
+  messages and tweaks, so FF1 is made for short values, not bulk data.
+- **Timing.** Beside AES's table lookups, FF1 divides numbers made from
+  the message with the CPU's division, which on many processors takes
+  longer for some values. It is not constant-time.
 
 ## Key wrap
 

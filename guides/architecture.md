@@ -87,6 +87,12 @@ Every cipher has one of five shapes:
   call reads the key data six times, so it has no stream. `AESKWP` runs
   the steps of `AESKW` on its padded input, or one AES block when that
   input is 8 bytes.
+  `AESFF1`, the part `aes_modes/ff1.dart`, has the same shape: `encrypt`
+  and `decrypt` on numerals, and no converter. Its ten rounds change the
+  two halves of one copy of the input in turn. While r^v is at most 2^31,
+  as for a card number, each half is one `int`; longer input takes limbs
+  that stay below 2^31, exact on the web, and divides by multiplying with
+  a reciprocal wherever the product fits in 64 bits.
 - **MAC:** `AESCMAC`, the part `aes_modes/cmac.dart`, a MAC of hashlib: it
   extends `HashBase` with `MACHashBase`, so `sign`, `verify`, `string` and
   `bind` come from hashlib, and its sink extends `MACSinkBase`. The sink
