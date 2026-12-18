@@ -19,7 +19,7 @@ import 'fixtures/ecdh_p384_vectors.dart';
 import 'p384_helpers.dart';
 
 typedef Op = void Function(Uint32List s, int o, int a, int b);
-typedef Pow = void Function(Uint32List s, int o, int a, List<int> e);
+typedef Pow = void Function(Uint32List s, int o, int a, List<int> e, int t);
 
 /// One twin's P-384 arithmetic
 class Twin {
@@ -33,6 +33,9 @@ class Twin {
     required this.psub,
     required this.ppow,
     required this.nmul,
+    required this.nadd,
+    required this.nsub,
+    required this.mulFor,
     required this.fromBytes,
     required this.toBytes,
     required this.less,
@@ -43,8 +46,11 @@ class Twin {
 
   final String name;
   final int w, m0, n0;
-  final Op pmul, padd, psub, nmul;
+  final Op pmul, padd, psub, nmul, nadd, nsub;
   final Pow ppow;
+
+  /// The product of the twin's Montgomery arithmetic for any modulus
+  final Op Function(List<int> m, int m0, List<int> r2) mulFor;
   final void Function(Uint32List s, int o, int n, List<int> b, int i, int z)
       fromBytes;
   final void Function(Uint8List out, int i, int z, Uint32List s, int a, int n)
@@ -61,7 +67,7 @@ class Twin {
   /// The index of slot [k] in a work list
   int at(int k) => l + 2 + k * l;
 
-  Uint32List work() => Uint32List(l + 2 + 8 * l);
+  Uint32List work() => Uint32List(l + 2 + 12 * l);
 
   void put(Uint32List s, int o, BigInt v) =>
       fromBytes(s, o, l, bytes(v, 48), 0, 48);
@@ -115,6 +121,9 @@ final twins = [
     psub: const vm.$Mont(vm.$p384p, vm.$p384p0, vm.$p384pR2).sub,
     ppow: const vm.$Mont(vm.$p384p, vm.$p384p0, vm.$p384pR2).pow,
     nmul: const vm.$Mont(vm.$p384n, vm.$p384n0, vm.$p384nR2).mul,
+    nadd: const vm.$Mont(vm.$p384n, vm.$p384n0, vm.$p384nR2).add,
+    nsub: const vm.$Mont(vm.$p384n, vm.$p384n0, vm.$p384nR2).sub,
+    mulFor: (m, m0, r2) => vm.$Mont(m, m0, r2).mul,
     fromBytes: vm.$fromBytes,
     toBytes: vm.$toBytes,
     less: vm.$Mont.less,
@@ -141,6 +150,9 @@ final twins = [
     psub: const web.$Mont(web.$p384p, web.$p384p0, web.$p384pR2).sub,
     ppow: const web.$Mont(web.$p384p, web.$p384p0, web.$p384pR2).pow,
     nmul: const web.$Mont(web.$p384n, web.$p384n0, web.$p384nR2).mul,
+    nadd: const web.$Mont(web.$p384n, web.$p384n0, web.$p384nR2).add,
+    nsub: const web.$Mont(web.$p384n, web.$p384n0, web.$p384nR2).sub,
+    mulFor: (m, m0, r2) => web.$Mont(m, m0, r2).mul,
     fromBytes: web.$fromBytes,
     toBytes: web.$toBytes,
     less: web.$Mont.less,
@@ -231,6 +243,10 @@ void main() {
             mul(s, c, a, b);
             mul(s, c, c, one);
             expect(t.get(s, c), x * y % m, reason: '$x * $y mod $m');
+            // a square: the same value as both factors
+            mul(s, c, a, a);
+            mul(s, c, c, one);
+            expect(t.get(s, c), x * x % m, reason: '$x ^ 2 mod $m');
           }
           // a plain value up to R - 1 times R^2 is in range too
           t.put(s, a, r - BigInt.one);
@@ -240,30 +256,116 @@ void main() {
         }
       });
 
-      test('sums and differences mod p', () {
+      test('the loops, for a modulus with no written-out code', () {
+        // P-256's p, whose curve will run on them
+        final m = (BigInt.one << 256) -
+            (BigInt.one << 224) +
+            (BigInt.one << 192) +
+            (BigInt.one << 96) -
+            BigInt.one;
+        final l = 256 ~/ t.w, r = BigInt.one << 256, w = BigInt.one << t.w;
+        List<int> limbs(BigInt v) => [
+              for (int i = 0; i < l; ++i) ((v >> (t.w * i)) % w).toInt(),
+            ];
+        final mul = t.mulFor(
+            limbs(m), ((-m.modInverse(w)) % w).toInt(), limbs(r * r % m));
+        final s = Uint32List(l + 2 + 5 * l);
+        final a = l + 2, b = a + l, c = b + l, r2 = c + l, one = r2 + l;
+        s.setAll(r2, limbs(r * r % m));
+        s[one] = 1;
+        BigInt get(int o) {
+          final out = Uint8List(32);
+          t.toBytes(out, 0, 32, s, o, l);
+          return big(out);
+        }
+
+        final xs = values(m, 100);
+        for (int i = 0; i < xs.length; i++) {
+          final x = xs[i], y = xs[(i * 7 + 3) % xs.length];
+          t.fromBytes(s, a, l, bytes(x, 32), 0, 32);
+          t.fromBytes(s, b, l, bytes(y, 32), 0, 32);
+          mul(s, a, a, r2);
+          mul(s, b, b, r2);
+          mul(s, c, a, b);
+          mul(s, c, c, one);
+          expect(get(c), x * y % m, reason: '$x * $y mod $m');
+          mul(s, c, a, a);
+          mul(s, c, c, one);
+          expect(get(c), x * x % m, reason: '$x ^ 2 mod $m');
+        }
+      });
+
+      test('sums and differences mod p and n', () {
         final s = t.work();
         final a = t.at(0), b = t.at(1);
-        final xs = values(p, 100);
-        for (int i = 0; i < xs.length; i++) {
-          final x = xs[i], y = xs[(i * 5 + 1) % xs.length];
-          t.put(s, a, x);
-          t.put(s, b, y);
-          t.padd(s, a, a, b);
-          expect(t.get(s, a), (x + y) % p, reason: '$x + $y');
-          t.put(s, a, x);
-          t.psub(s, b, a, b);
-          expect(t.get(s, b), (x - y) % p, reason: '$x - $y');
+        for (final (m, add, sub) in [
+          (p, t.padd, t.psub),
+          (n, t.nadd, t.nsub)
+        ]) {
+          final xs = values(m, 100);
+          for (int i = 0; i < xs.length; i++) {
+            final x = xs[i], y = xs[(i * 5 + 1) % xs.length];
+            t.put(s, a, x);
+            t.put(s, b, y);
+            add(s, a, a, b);
+            expect(t.get(s, a), (x + y) % m, reason: '$x + $y mod $m');
+            t.put(s, a, x);
+            sub(s, b, a, b);
+            expect(t.get(s, b), (x - y) % m, reason: '$x - $y mod $m');
+          }
+        }
+      });
+
+      test('an index outside the work list throws', () {
+        final s = t.work();
+        final ok = t.at(0), past = s.length - t.l + 1;
+        for (final (name, op) in [
+          ('mul', t.pmul),
+          ('add', t.padd),
+          ('sub', t.psub),
+          ('mul mod n', t.nmul),
+        ]) {
+          for (final (o, a, b) in [
+            (past, ok, ok + t.l),
+            (ok, past, ok + t.l),
+            (ok, ok + t.l, past),
+            (-1, ok, ok + t.l),
+            (ok, -1, ok + t.l),
+            (ok, ok + t.l, -1),
+          ]) {
+            expect(() => op(s, o, a, b), throwsRangeError,
+                reason: '$name($o, $a, $b)');
+          }
+        }
+        // a square: a and b the same
+        for (final (o, a) in [(past, ok), (ok, past), (-1, ok), (ok, -1)]) {
+          expect(() => t.pmul(s, o, a, a), throwsRangeError,
+              reason: 'square($o, $a)');
+          expect(() => t.nmul(s, o, a, a), throwsRangeError,
+              reason: 'square mod n($o, $a)');
         }
       });
 
       test('powers mod p', () {
         final s = t.work();
         final a = t.at(0), o = t.at(1), r2 = t.at(2), one = t.at(3);
+        final odd = t.at(4);
         s[one] = 1;
         for (int j = 0; j < t.l; ++j) {
           s[r2 + j] = t.consts['pR2']![j];
         }
-        final e = [p - BigInt.two, (p + BigInt.one) >> 2, BigInt.from(65537)];
+        final e = [
+          p - BigInt.two,
+          (p + BigInt.one) >> 2,
+          n - BigInt.two,
+          // short ones, windows across a word, long runs of 0 and of 1
+          for (final k in [0, 1, 2, 3, 15, 16, 17, 255, 65537]) BigInt.from(k),
+          (BigInt.one << 32) + BigInt.one,
+          BigInt.from(0xF) << 30,
+          BigInt.from(0x9) << 62,
+          (BigInt.one << 383) + BigInt.one,
+          (BigInt.one << 384) - BigInt.one,
+        ];
         for (final x in values(p, 20)) {
           for (final k in e) {
             t.put(s, a, x);
@@ -271,7 +373,7 @@ void main() {
             for (int j = 0; j < t.l; ++j) {
               s[o + j] = t.consts['pOne']![j];
             }
-            t.ppow(s, o, a, words(k));
+            t.ppow(s, o, a, words(k), odd);
             t.pmul(s, o, o, one);
             expect(t.get(s, o), power(x, k, p), reason: '$x ^ $k');
           }

@@ -18,7 +18,8 @@ const int _sR2 = 18; // R^2 mod p or n, to enter Montgomery form
 const int _sE0 = 19; // E0 to E7: values of the callers
 const int _sTA = 27; // a table of 16 points, 0 P to 15 P, 48 slots
 const int _sTB = 75; // a second table
-const int _slots = 123;
+const int _sPow = 123; // 8 values: the odd powers of [$Mont.pow]
+const int _slots = 131;
 
 /// A curve y^2 = x^3 - 3x + b over GF(p) with a prime number n of points,
 /// and its generator G.
@@ -40,6 +41,7 @@ final class _Curve {
     required this.pInv,
     required this.nInv,
     required this.pSqrt,
+    required this.base,
   });
 
   /// The name of the curve, such as P-384
@@ -62,6 +64,9 @@ final class _Curve {
 
   /// p - 2, n - 2 and (p + 1) / 4, as exponents for [$Mont.pow]
   final List<int> pInv, nInv, pSqrt;
+
+  /// The table of [mulBase] for G, made by [baseTable] on first use
+  final Uint32List Function() base;
 
   /// Returns a new work list, with b and the plain 1 in their slots.
   Uint32List work() {
@@ -209,10 +214,7 @@ final class _Curve {
   /// The SEC 1 public key, d G, for d at [_sK1].
   Uint8List _public(Uint32List s) {
     final l = fp.m.length;
-    final t = at(_sTA);
-    loadG(s, t + 3 * l);
-    table(s, t);
-    mulSecret(s);
+    mulBase(s, base());
     final x = at(_sE0);
     affine(s, x, x + l, x + 2 * l);
     return encode(s, x, x + l);
@@ -269,7 +271,7 @@ final class _Curve {
       // 4; the check below fails if it has none. Then the root with the
       // parity asked for: y or p - y.
       load(s, y, one);
-      f.pow(s, y, e0, pSqrt);
+      f.pow(s, y, e0, pSqrt, at(_sPow));
       f.mul(s, e1, y, at(_sOne));
       if (((s[e1] ^ tag) & 1) != 0) {
         for (int j = 0; j < l; ++j) {
@@ -302,7 +304,7 @@ final class _Curve {
     final l = f.m.length;
     final a = at(_sAcc), one = at(_sOne);
     load(s, z, this.one);
-    f.pow(s, z, a + 2 * l, pInv);
+    f.pow(s, z, a + 2 * l, pInv, at(_sPow));
     f.mul(s, x, a, z);
     f.mul(s, x, x, one);
     f.mul(s, y, a + l, z);
@@ -311,13 +313,15 @@ final class _Curve {
   }
 
   /// Writes the table of the point P at [t] + 3 L, its entry 1: 16 points,
-  /// 0 P to 15 P. The list is new, so X and Z of entry 0 are already 0.
+  /// 0 P to 15 P, each even one by doubling. The list is new, so X and Z of
+  /// entry 0 are already 0.
   void table(Uint32List s, int t) {
     final l = fp.m.length;
     final l3 = 3 * l;
     load(s, t + l, one);
-    for (int i = 2; i < 16; ++i) {
-      add(s, t + i * l3, t + (i - 1) * l3, t + l3);
+    for (int i = 2; i < 16; i += 2) {
+      dbl(s, t + i * l3, t + (i >>> 1) * l3);
+      add(s, t + (i + 1) * l3, t + i * l3, t + l3);
     }
   }
 
@@ -330,12 +334,118 @@ final class _Curve {
     int bit = l * $w - 4;
     select(s, a, t, (s[k + (bit >>> $wb)] >>> (bit & ($w - 1))) & 15);
     for (bit -= 4; bit >= 0; bit -= 4) {
-      add(s, a, a, a);
-      add(s, a, a, a);
-      add(s, a, a, a);
-      add(s, a, a, a);
+      dbl(s, a, a);
+      dbl(s, a, a);
+      dbl(s, a, a);
+      dbl(s, a, a);
       select(s, sel, t, (s[k + (bit >>> $wb)] >>> (bit & ($w - 1))) & 15);
       add(s, a, a, sel);
+    }
+  }
+
+  /// Returns the table of [mulBase]: for each row i from 0 to B / 4, for B
+  /// the bits of a scalar, j 16^i G for j from 1 to 8, as affine x then y
+  /// in Montgomery form. No entry is the point at infinity: n is prime.
+  ///
+  /// It makes the points projective, then takes them all to affine with one
+  /// inversion: the products of their Z, then back from the last.
+  Uint32List baseTable() {
+    final f = fp;
+    final l = f.m.length, l3 = 3 * l;
+    final count = 8 * (l * $w ~/ 4 + 1);
+    // a work list, then the points, then the products of their Z
+    final s = Uint32List(l + 2 + (_slots + 4 * count) * l);
+    load(s, at(_sB), b);
+    final pts = at(_slots), z = pts + count * l3;
+    loadG(s, pts);
+    for (int e = pts; e < z; e += 8 * l3) {
+      // 16^i G is twice entry 8 of the row before
+      if (e > pts) dbl(s, e, e - l3);
+      dbl(s, e + l3, e);
+      add(s, e + 2 * l3, e + l3, e);
+      dbl(s, e + 3 * l3, e + l3);
+      add(s, e + 4 * l3, e + 3 * l3, e);
+      dbl(s, e + 5 * l3, e + 2 * l3);
+      add(s, e + 6 * l3, e + 5 * l3, e);
+      dbl(s, e + 7 * l3, e + 3 * l3);
+    }
+    s.setRange(z, z + l, s, pts + 2 * l);
+    for (int i = 1; i < count; ++i) {
+      f.mul(s, z + i * l, z + (i - 1) * l, pts + i * l3 + 2 * l);
+    }
+    // inv = 1 / (Z0 ... Zi), and u = 1 / Zi, from the last point down
+    final inv = at(_sE0), u = inv + l;
+    load(s, inv, one);
+    f.pow(s, inv, z + (count - 1) * l, pInv, at(_sPow));
+    final out = Uint32List(count * 2 * l);
+    for (int i = count - 1; i >= 0; --i) {
+      final p = pts + i * l3;
+      if (i > 0) {
+        f.mul(s, u, inv, z + (i - 1) * l);
+        f.mul(s, inv, inv, p + 2 * l);
+      } else {
+        s.setRange(u, u + l, s, inv);
+      }
+      f.mul(s, p, p, u);
+      f.mul(s, p + l, p + l, u);
+      out.setRange(2 * i * l, 2 * (i + 1) * l, s, p);
+    }
+    return out;
+  }
+
+  /// Sets [_sAcc] to k G, for the scalar k at [_sK1] and the table [t] of
+  /// [baseTable]: one addition of a table entry for each digit of k in base
+  /// 16, written from -8 to 7, plus one for the last carry.
+  ///
+  /// Every digit reads its whole row, negates y under a mask, and adds,
+  /// keeping the sum by a mask for a digit other than 0: no branch or
+  /// index depends on k. It uses the slots of [_sTA].
+  void mulBase(Uint32List s, Uint32List t) {
+    final f = fp;
+    final l = f.m.length, l2 = 2 * l;
+    final rows = l * $w ~/ 4 + 1;
+    final a = at(_sAcc), k = at(_sK1);
+    final q = at(_sTA), ny = q + l2, zero = ny + l;
+    // the point at infinity, (0, 1, 0)
+    for (int j = 0; j < 3 * l; ++j) {
+      s[a + j] = 0;
+    }
+    load(s, a + l, one);
+    for (int j = 0; j < l; ++j) {
+      s[zero + j] = 0;
+    }
+    int carry = 0;
+    for (int i = 0; i < rows; ++i) {
+      // the window of 4 bits, none past the top, plus the carry: 0 to 16
+      int v = carry;
+      if (i < rows - 1) {
+        final bit = 4 * i;
+        v += (s[k + (bit >>> $wb)] >>> (bit & ($w - 1))) & 15;
+      }
+      carry = (v + 8) >>> 4;
+      final d = v - (carry << 4);
+      // its sign, and |d| from 0 to 8
+      final neg = (d >> 8) & 1;
+      final m = (d ^ -neg) + neg;
+      for (int j = 0; j < l2; ++j) {
+        s[q + j] = 0;
+      }
+      final row = 8 * i * l2;
+      for (int e = 1; e <= 8; ++e) {
+        // all ones when e == m, else 0
+        final mask = -((((e ^ m) - 1) >> 8) & 1) & $lm;
+        final from = row + (e - 1) * l2;
+        for (int j = 0; j < l2; ++j) {
+          s[q + j] |= t[from + j] & mask;
+        }
+      }
+      f.sub(s, ny, zero, q + l);
+      final nm = -neg & $lm;
+      for (int j = 0; j < l; ++j) {
+        final y = s[q + l + j];
+        s[q + l + j] = y ^ ((s[ny + j] ^ y) & nm);
+      }
+      addAffine(s, a, a, q, -((((m - 1) >> 8) & 1) ^ 1) & $lm);
     }
   }
 
@@ -354,10 +464,10 @@ final class _Curve {
     s.setRange(a, a + l3, s, ta + w1 * l3);
     if (w2 != 0) add(s, a, a, tb + w2 * l3);
     for (bit -= 4; bit >= 0; bit -= 4) {
-      add(s, a, a, a);
-      add(s, a, a, a);
-      add(s, a, a, a);
-      add(s, a, a, a);
+      dbl(s, a, a);
+      dbl(s, a, a);
+      dbl(s, a, a);
+      dbl(s, a, a);
       i = bit >>> $wb;
       sh = bit & ($w - 1);
       w1 = (s[k1 + i] >>> sh) & 15;
@@ -381,6 +491,108 @@ final class _Curve {
       for (int j = 0; j < l3; ++j) {
         s[d + j] |= s[e + j] & mask;
       }
+    }
+  }
+
+  /// Writes twice the point at [p] to [r]: Algorithm 6 of Renes, Costello
+  /// and Batina, for a = -3, with no exception: it takes the point at
+  /// infinity too. [r] may be [p].
+  void dbl(Uint32List s, int r, int p) {
+    final f = fp;
+    final l = f.m.length;
+    final t0 = l + 2 + _sT0 * l, t1 = t0 + l, t2 = t1 + l, t3 = t2 + l;
+    final x3 = l + 2 + _sX3 * l, y3 = x3 + l, z3 = y3 + l;
+    final b = l + 2 + _sB * l;
+    final x = p, y = p + l, z = y + l;
+    f.mul(s, t0, x, x);
+    f.mul(s, t1, y, y);
+    f.mul(s, t2, z, z);
+    f.mul(s, t3, x, y);
+    f.add(s, t3, t3, t3);
+    f.mul(s, z3, x, z);
+    f.add(s, z3, z3, z3);
+    f.mul(s, y3, b, t2);
+    f.sub(s, y3, y3, z3);
+    f.add(s, x3, y3, y3);
+    f.add(s, y3, x3, y3);
+    f.sub(s, x3, t1, y3);
+    f.add(s, y3, t1, y3);
+    f.mul(s, y3, x3, y3);
+    f.mul(s, x3, x3, t3);
+    f.add(s, t3, t2, t2);
+    f.add(s, t2, t2, t3);
+    f.mul(s, z3, b, z3);
+    f.sub(s, z3, z3, t2);
+    f.sub(s, z3, z3, t0);
+    f.add(s, t3, z3, z3);
+    f.add(s, z3, z3, t3);
+    f.add(s, t3, t0, t0);
+    f.add(s, t0, t3, t0);
+    f.sub(s, t0, t0, t2);
+    f.mul(s, t0, t0, z3);
+    f.add(s, y3, y3, t0);
+    f.mul(s, t0, y, z);
+    f.add(s, t0, t0, t0);
+    f.mul(s, z3, t0, z3);
+    f.sub(s, x3, x3, z3);
+    f.mul(s, z3, t0, t1);
+    f.add(s, z3, z3, z3);
+    f.add(s, z3, z3, z3);
+    s.setRange(r, r + 3 * l, s, x3);
+  }
+
+  /// Adds the affine point (x, y) at [q] to the point at [p], and writes the
+  /// sum to [r] where [keep] is all ones, or leaves [r] as it is where it is
+  /// 0: Algorithm 5 of Renes, Costello and Batina, for a = -3. It takes the
+  /// point at infinity as [p], and both steps run whatever [keep] is. [r]
+  /// may be [p].
+  void addAffine(Uint32List s, int r, int p, int q, int keep) {
+    final f = fp;
+    final l = f.m.length;
+    final t0 = l + 2 + _sT0 * l, t1 = t0 + l, t2 = t1 + l, t3 = t2 + l;
+    final t4 = t3 + l, x3 = l + 2 + _sX3 * l, y3 = x3 + l, z3 = y3 + l;
+    final b = l + 2 + _sB * l;
+    final x1 = p, y1 = p + l, z1 = y1 + l;
+    final x2 = q, y2 = q + l;
+    f.mul(s, t0, x1, x2);
+    f.mul(s, t1, y1, y2);
+    f.add(s, t3, x2, y2);
+    f.add(s, t4, x1, y1);
+    f.mul(s, t3, t3, t4);
+    f.add(s, t4, t0, t1);
+    f.sub(s, t3, t3, t4);
+    f.mul(s, t4, y2, z1);
+    f.add(s, t4, t4, y1);
+    f.mul(s, y3, x2, z1);
+    f.add(s, y3, y3, x1);
+    f.mul(s, z3, b, z1);
+    f.sub(s, x3, y3, z3);
+    f.add(s, z3, x3, x3);
+    f.add(s, x3, x3, z3);
+    f.sub(s, z3, t1, x3);
+    f.add(s, x3, t1, x3);
+    f.mul(s, y3, b, y3);
+    f.add(s, t1, z1, z1);
+    f.add(s, t2, t1, z1);
+    f.sub(s, y3, y3, t2);
+    f.sub(s, y3, y3, t0);
+    f.add(s, t1, y3, y3);
+    f.add(s, y3, t1, y3);
+    f.add(s, t1, t0, t0);
+    f.add(s, t0, t1, t0);
+    f.sub(s, t0, t0, t2);
+    f.mul(s, t1, t4, y3);
+    f.mul(s, t2, t0, y3);
+    f.mul(s, y3, x3, z3);
+    f.add(s, y3, y3, t2);
+    f.mul(s, x3, t3, x3);
+    f.sub(s, x3, x3, t1);
+    f.mul(s, z3, t4, z3);
+    f.mul(s, t1, t3, t0);
+    f.add(s, z3, z3, t1);
+    for (int j = 0; j < 3 * l; ++j) {
+      final v = s[r + j];
+      s[r + j] = v ^ ((s[x3 + j] ^ v) & keep);
     }
   }
 

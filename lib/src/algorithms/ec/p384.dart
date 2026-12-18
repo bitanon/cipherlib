@@ -17,7 +17,15 @@ const _p384 = _Curve(
   pInv: _p384pInv,
   nInv: _p384nInv,
   pSqrt: _p384pSqrt,
+  base: _p384Base,
 );
+
+/// The table of [_Curve.mulBase] for G
+Uint32List _p384Base() => _p384BaseTable;
+
+/// Made on first use, as no constant holds it: 97 rows of 8 points, 74.5 KiB
+/// with the limbs of 32 bits of the VM, and twice that on the web.
+final Uint32List _p384BaseTable = _p384.baseTable();
 
 // The exponents of the inverses and the square root, the same on every
 // platform; generated with the limbs.

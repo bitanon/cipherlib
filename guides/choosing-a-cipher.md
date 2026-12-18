@@ -159,8 +159,7 @@ XOR([1, 2, 3]).encrypt([1, 2, 3, 4]); // [0, 0, 0, 5]
 
 ## Agreeing on a key: ML-KEM
 
-The ciphers above need a key that both sides already share. ML-KEM (FIPS
-203) lets two parties agree on a 32-byte shared secret, safe against an
+The ciphers above need a key that both sides already share. ML-KEM (FIPS 203) lets two parties agree on a 32-byte shared secret, safe against an
 attacker with a quantum computer. `MLKEM.kem512()`, `MLKEM.kem768()` and
 `MLKEM.kem1024()` are its security categories 1, 3 and 5. Derive the
 cipher's key from the secret with a key derivation, such as `hkdf` from

@@ -1056,13 +1056,13 @@
   <tr>
     <td rowspan="2">ECDH P-384</td>
     <td>cipherlib</td>
-    <td><code>████████████████</code> <br> <small><b>256 ops/s</b> ±0.2% &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>257 ops/s</b> ±0.4% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>4.47 kops/s</b> ±0.5% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>1.24 kops/s</b> ±0.5% &#127775;</small></td>
   </tr>
   <tr>
     <td>PointyCastle</td>
-    <td><code>███████░░░░░░░░░</code> <br> <small>114 ops/s ±0.5% &#128315;2.24x</small></td>
-    <td><code>███████░░░░░░░░░</code> <br> <small>112 ops/s ±0.9% &#128315;2.3x</small></td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>116 ops/s ±0.5% &#128315;38.45x</small></td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>114 ops/s ±0.5% &#128315;10.87x</small></td>
   </tr>
 </tbody>
 </table>
@@ -1083,17 +1083,17 @@
   <tr>
     <td rowspan="2">ECDSA P-384</td>
     <td>cipherlib</td>
-    <td><code>████████████████</code> <br> <small><b>256 ops/s</b> ±0.3% &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>238 ops/s</b> ±0.4% &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>205 ops/s</b> ±0.3% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>4.51 kops/s</b> ±0.3% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>3.76 kops/s</b> ±0.6% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>1.03 kops/s</b> ±2.3% &#127775;</small></td>
   </tr>
   <tr>
     <td>PointyCastle</td>
-    <td><code>███████░░░░░░░░░</code> <br> <small>115 ops/s ±0.3% &#128315;2.22x</small></td>
-    <td><code>███████░░░░░░░░░</code> <br> <small>107 ops/s ±0.5% &#128315;2.23x</small></td>
-    <td><code>██████░░░░░░░░░░</code> <br> <small>74.1 ops/s ±0.9% &#128315;2.77x</small></td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>117 ops/s ±0.3% &#128315;38.47x</small></td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>109 ops/s ±0.4% &#128315;34.61x</small></td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>74.7 ops/s ±1.3% &#128315;13.73x</small></td>
   </tr>
 </tbody>
 </table>
 
-> Measured on 16 logical processors; windows "Windows 10 Pro for Workstations" 10.0 (Build 19045); Dart 3.14.3 (stable) (Tue Dec 8 00:01:08 2026 -0800) on "windows_x64", AOT; peak memory 62.4 MiB
+> Measured on 16 logical processors; windows "Windows 10 Pro for Workstations" 10.0 (Build 19045); Dart 3.14.3 (stable) (Tue Dec 8 00:01:08 2026 -0800) on "windows_x64", AOT; peak memory 63 MiB

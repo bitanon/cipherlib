@@ -89,6 +89,37 @@ where the two disagree.
     `vm:prefer-inline` on `_sumE`, `vm:unsafe:no-interrupts` on
     `$scalarMult` and `_invert`, and `vm:never-inline` on the add/sub
     passes.
+- **P-384** (`ec/arith_64bit.dart` and `ec/curve.dart`, sections 9, 11
+  and 12). Aligned A/B of the pass: ECDH keygen 3.93 ms to 207 µs, shared
+  secret 3.91 ms to 732 µs; ECDSA keygen 3.89 ms to 212 µs, sign 4.22 ms
+  to 262 µs, verify 4.81 ms to 907 µs.
+  - P-384's p and n run written-out code, which `$Mont.mul`, `add` and
+    `sub` reach by `identical(m, $p384p)`; a script writes it and checks
+    it against the loops. A product scans columns: each 32x32 product adds
+    its low half to its column and its high half to the next, and the
+    columns stay below 2^37. As -p^-1 mod 2^32 = 1, q of a column is its
+    low word, and q p adds +-q at five columns with no multiply; n's top
+    six limbs are all ones. Product mod p 451 to 73-92 ns, square 49-52,
+    product mod n 431 to 118, add 44.8 to 17.6, sub 32.7 to 13.8. Other
+    moduli keep the loops, which a test runs with P-256's p.
+  - `vm:unsafe:no-bounds-checks` on the written-out functions, after one
+    check of o, a and b against `s.length - L` that throws a `RangeError`
+    from a `vm:never-inline` function: add 20.9 to 16.5 ns, sub 17.4 to
+    12.6; the check costs nothing measurable.
+  - Doubling by RCB Algorithm 6 instead of the complete addition of P and
+    P: 1.53 to 1.30 µs.
+  - G takes a fixed-base comb: 97 rows of 8 affine points for signed
+    digits from -8 to 7 (74.5 KiB on the VM), built on first use with one
+    inversion. A digit is a masked select of 8, a masked negation of y and
+    a mixed addition (RCB Algorithm 5) kept by a mask. Keygen 0.85 to
+    0.25 ms, sign 0.93 to 0.32.
+  - `pow` slides a window of up to 4 bits over 8 odd powers in the work
+    list: sign 0.32 to 0.26 ms, verify 1.01 to 0.94.
+  - The floor of shared secret and verify is now 384 doublings, about
+    0.5 ms. Leads: Jacobian coordinates (cheaper doubling, but incomplete
+    formulas: the maintainer's call); signed windows with 8-entry tables
+    in `mulSecret` (about 4%, estimated); verify adding u1 G from the comb
+    table (about 4%, estimated).
 - **FF1** (`aes_modes/ff1.dart`, sections 9 and 11): its 11 AES blocks are
   the floor of a short call, about 780 of 1150 ns for 16 digits.
   - While r^v <= 2^31 (up to 18 decimal digits), each half is one `int`:

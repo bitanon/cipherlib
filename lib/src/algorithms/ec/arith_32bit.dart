@@ -127,16 +127,41 @@ final class $Mont {
 
   /// s[o] = s[a]^e, in Montgomery form, for the public exponent [e] in
   /// 32-bit words, least significant first, with 1 in Montgomery form
-  /// (R mod m) at [o] already. [o] and [a] differ.
-  void pow(Uint32List s, int o, int a, List<int> e) {
-    for (int i = e.length - 1; i >= 0; --i) {
-      final word = e[i];
-      for (int k = 31; k >= 0; --k) {
+  /// (R mod m) at [o] already, and 8 values of scratch at [t]. [o], [a]
+  /// and [t] do not overlap.
+  ///
+  /// A sliding window of up to 4 bits that ends in a 1: one product by one
+  /// of s[a]^1, s[a]^3, ..., s[a]^15, made first at [t], for each window.
+  void pow(Uint32List s, int o, int a, List<int> e, int t) {
+    final l = m.length;
+    // a^2 in the last value, then a^(2j + 1) in value j: the last one is
+    // a^13 a^2 = a^15 at the end
+    final t7 = t + 7 * l;
+    mul(s, t7, a, a);
+    for (int j = 0; j < l; ++j) {
+      s[t + j] = s[a + j];
+    }
+    for (int j = 1; j < 8; ++j) {
+      mul(s, t + j * l, t + (j - 1) * l, t7);
+    }
+    int i = 32 * e.length - 1;
+    while (i >= 0) {
+      if ((e[i >>> 5] >>> (i & 31)) & 1 == 0) {
         mul(s, o, o, o);
-        if ((word >>> k) & 1 == 1) {
-          mul(s, o, o, a);
-        }
+        --i;
+        continue;
       }
+      // the window from bit i down to the lowest 1 of the 3 bits below it
+      int j = i < 3 ? 0 : i - 3;
+      while ((e[j >>> 5] >>> (j & 31)) & 1 == 0) {
+        ++j;
+      }
+      int v = 0;
+      for (; i >= j; --i) {
+        mul(s, o, o, o);
+        v = (v << 1) | ((e[i >>> 5] >>> (i & 31)) & 1);
+      }
+      mul(s, o, o, t + (v >>> 1) * l);
     }
   }
 

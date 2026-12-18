@@ -130,10 +130,7 @@ final class ECDSA extends SignatureBase {
       c.load(s, r2, f.r2);
       f.mul(s, d, d, r2);
       f.mul(s, z, z, r2);
-      // the table of G, for every k tried
-      final ta = c.at(_sTA);
-      c.loadG(s, ta + 3 * l);
-      c.table(s, ta);
+      final g = c.base();
       // RFC 6979, section 3.2, steps b to g, with k' of section 3.6
       for (int i = 0; i < size; ++i) {
         v[i] = 1;
@@ -170,7 +167,7 @@ final class ECDSA extends SignatureBase {
         v = u;
         $fromBytes(s, k1, l, v, 0, size);
         if (c.inRange(s, k1)) {
-          c.mulSecret(s);
+          c.mulBase(s, g);
           c.affine(s, ax, ay, az);
           // r = x mod n, with x below p, below 2n
           s.setRange(0, l, s, ax);
@@ -181,7 +178,7 @@ final class ECDSA extends SignatureBase {
           f.add(s, t, t, z);
           f.mul(s, ax, k1, r2);
           f.mul(s, ay, r2, one);
-          f.pow(s, ay, ax, c.nInv);
+          f.pow(s, ay, ax, c.nInv, c.at(_sPow));
           f.mul(s, t, ay, t);
           f.mul(s, t, t, one);
           if ($Mont.any(s, r, l) != 0 && $Mont.any(s, t, l) != 0) {
@@ -248,7 +245,7 @@ final class ECDSA extends SignatureBase {
     // w = 1 / s, in Montgomery form; then u1 = z w and u2 = r w, plain
     f.mul(s, x, sv, r2);
     f.mul(s, w, r2, one);
-    f.pow(s, w, x, c.nInv);
+    f.pow(s, w, x, c.nInv, c.at(_sPow));
     f.mul(s, c.at(_sK1), z, w);
     f.mul(s, c.at(_sK2), r, w);
     c.loadG(s, ta + 3 * l);

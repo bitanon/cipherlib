@@ -47,14 +47,14 @@ primitives it is built on, and that is its only runtime dependency.
 
 ## ✨ Highlights
 
-|     | Feature                            | What you get                                                                                                                                                                          |
-| :-: | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| ⚡  | **Fast**                           | Outperforms `PointyCastle` and `cryptography` in nearly every benchmark. See the [benchmark results](#-benchmarks) for comparisons by algorithm.                                      |
-| 🛡️  | **Authenticated encryption**       | AES-GCM, AES-CCM, AES-GCM-SIV, AES-SIV, AES-EAX, AES-OCB, and the Poly1305 AEADs of ChaCha20, XChaCha20, and XSalsa20 reject tampered messages with constant-time checks.             |
-| 🌍  | **Runs on every Dart platform**    | Pure Dart runs on the VM, on Flutter mobile and desktop, and on the web via dart2js or dart2wasm.                                                                                     |
-| ⚛️  | **Post-quantum key establishment** | Establish a shared secret with ML-KEM-512, ML-KEM-768, or ML-KEM-1024 (Kyber), the three parameter sets standardized in FIPS 203, or with X-Wing, which pairs ML-KEM-768 with X25519. |
-| 🧱  | **Broad AES coverage**             | Choose from seventeen AES modes, including GCM, CCM, GCM-SIV, SIV, EAX, and OCB for authenticated encryption, KW and KWP to wrap keys, XTS for storage, FF1 for format-preserving encryption, and CBC and ECB, plus CMAC tags.|
-| 🌊  | **One-shot or streaming**          | Encrypt a buffer in one call or pipe a `Stream<List<int>>` through any cipher; `sealer` and `opener` check large data chunk by chunk.                                                 |
+|     | Feature                            | What you get                                                                                                                                                                                                                   |
+| :-: | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| ⚡  | **Fast**                           | Outperforms `PointyCastle` and `cryptography` in nearly every benchmark. See the [benchmark results](#-benchmarks) for comparisons by algorithm.                                                                               |
+| 🛡️  | **Authenticated encryption**       | AES-GCM, AES-CCM, AES-GCM-SIV, AES-SIV, AES-EAX, AES-OCB, and the Poly1305 AEADs of ChaCha20, XChaCha20, and XSalsa20 reject tampered messages with constant-time checks.                                                      |
+| 🌍  | **Runs on every Dart platform**    | Pure Dart runs on the VM, on Flutter mobile and desktop, and on the web via dart2js or dart2wasm.                                                                                                                              |
+| ⚛️  | **Post-quantum key establishment** | Establish a shared secret with ML-KEM-512, ML-KEM-768, or ML-KEM-1024 (Kyber), the three parameter sets standardized in FIPS 203, or with X-Wing, which pairs ML-KEM-768 with X25519.                                          |
+| 🧱  | **Broad AES coverage**             | Choose from seventeen AES modes, including GCM, CCM, GCM-SIV, SIV, EAX, and OCB for authenticated encryption, KW and KWP to wrap keys, XTS for storage, FF1 for format-preserving encryption, and CBC and ECB, plus CMAC tags. |
+| 🌊  | **One-shot or streaming**          | Encrypt a buffer in one call or pipe a `Stream<List<int>>` through any cipher; `sealer` and `opener` check large data chunk by chunk.                                                                                          |
 
 ## 📦 Install
 
@@ -68,10 +68,9 @@ A single import allows access to every algorithm:
 import 'package:cipherlib/cipherlib.dart';
 ```
 
-Three optional companions come with it, all re-exported from `hashlib`:
-`codecs` for hex, base64 and UTF-8 conversion, `random` for secure keys
-and nonces, and `hashlib` itself for hashes, MACs and key derivation, such
-as Argon2 for passwords and HKDF.
+Three optional companions come with it: `codecs` for hex, base64 and UTF-8
+conversion, `random` for secure keys and nonces, and `hashlib` itself for
+hashes, MACs and key derivation, such as Argon2 for passwords and HKDF.
 
 ```dart
 import 'package:cipherlib/codecs.dart'; // toHex, toBase64, toUtf8 and back
@@ -120,23 +119,18 @@ secret; the nonce needs no care. `seal` and `open` do the same for bytes.
 
 ## 🧭 Which one to use
 
-| You want to                                        | Use                                       |
-| -------------------------------------------------- | ----------------------------------------- |
-| Encrypt data of your own                           | `XChaCha20Poly1305(key)`                  |
-| Encrypt with AES                                   | `AES(key).gcmSiv()`                       |
-| Encrypt where the other side requires AES-GCM      | `AES(key).gcm()`                          |
-| Encrypt a file larger than memory                  | `sealer()` and `opener()` of any of these |
-| Encrypt with a password                            | `argon2id` from `hashlib`, then a cipher  |
-| Agree on a key with someone                        | `X25519()`                                |
-| Agree on a key that resists quantum computers      | `XWing()`                                 |
-| Sign a message that anyone can check               | `ECDSA.p384()`                            |
-| Find a record by its encrypted value               | `AES.siv(key, nonceSize: 0)`              |
-| Store data keys under a master key                 | `AES(key).kw()`                           |
-| Encrypt a card number into a card number           | `AES(key).ff1()`                          |
-| Tag a message without encrypting it                | `AES(key).cmac()`                         |
-| Talk to a system that uses AES-CBC or another mode | `AES(key).cbc()` and the others           |
+| You want to                                   | Use                             |
+| --------------------------------------------- | ------------------------------- |
+| Generate key from a password                  | `argon2id` from `hashlib`       |
+| Protect data with a master key                | `XChaCha20Poly1305(key)`        |
+| Agree on a key with someone                   | `X25519()`                      |
+| Agree on a key that resists quantum computers | `XWing()`                       |
+| Sign a message that anyone can check          | `ECDSA.p384()`                  |
+| Protect a bank account or card number         | `AES(key).ff1()`                |
+| Protect the sectors of a disk                 | `AES.xts(key)`                  |
+| Protect very large files                      | `sealer()` or `opener()` stream |
 
-The [Choosing a cipher][choosing-a-cipher] guide covers the rest, and why.
+The [Choosing a cipher][choosing-a-cipher] guide covers more.
 
 ## 📚 Guides
 
@@ -1702,13 +1696,13 @@ at the top.
   <tr>
     <td rowspan="2">ECDH P-384</td>
     <td>cipherlib</td>
-    <td><code>████████████████</code> <br> <small><b>256 ops/s</b> ±0.2% &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>257 ops/s</b> ±0.4% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>4.47 kops/s</b> ±0.5% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>1.24 kops/s</b> ±0.5% &#127775;</small></td>
   </tr>
   <tr>
     <td>PointyCastle</td>
-    <td><code>███████░░░░░░░░░</code> <br> <small>114 ops/s ±0.5% &#128315;2.24x</small></td>
-    <td><code>███████░░░░░░░░░</code> <br> <small>112 ops/s ±0.9% &#128315;2.3x</small></td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>116 ops/s ±0.5% &#128315;38.45x</small></td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>114 ops/s ±0.5% &#128315;10.87x</small></td>
   </tr>
 </tbody>
 </table>
@@ -1729,20 +1723,20 @@ at the top.
   <tr>
     <td rowspan="2">ECDSA P-384</td>
     <td>cipherlib</td>
-    <td><code>████████████████</code> <br> <small><b>256 ops/s</b> ±0.3% &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>238 ops/s</b> ±0.4% &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>205 ops/s</b> ±0.3% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>4.51 kops/s</b> ±0.3% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>3.76 kops/s</b> ±0.6% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>1.03 kops/s</b> ±2.3% &#127775;</small></td>
   </tr>
   <tr>
     <td>PointyCastle</td>
-    <td><code>███████░░░░░░░░░</code> <br> <small>115 ops/s ±0.3% &#128315;2.22x</small></td>
-    <td><code>███████░░░░░░░░░</code> <br> <small>107 ops/s ±0.5% &#128315;2.23x</small></td>
-    <td><code>██████░░░░░░░░░░</code> <br> <small>74.1 ops/s ±0.9% &#128315;2.77x</small></td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>117 ops/s ±0.3% &#128315;38.47x</small></td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>109 ops/s ±0.4% &#128315;34.61x</small></td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>74.7 ops/s ±1.3% &#128315;13.73x</small></td>
   </tr>
 </tbody>
 </table>
 
-> Measured on 16 logical processors; windows "Windows 10 Pro for Workstations" 10.0 (Build 19045); Dart 3.14.3 (stable) (Tue Dec 8 00:01:08 2026 -0800) on "windows_x64", AOT; peak memory 62.4 MiB
+> Measured on 16 logical processors; windows "Windows 10 Pro for Workstations" 10.0 (Build 19045); Dart 3.14.3 (stable) (Tue Dec 8 00:01:08 2026 -0800) on "windows_x64", AOT; peak memory 63 MiB
 <!-- end BENCHMARK.md -->
 
 ## 📄 License
