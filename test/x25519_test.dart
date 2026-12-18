@@ -359,6 +359,33 @@ void main() {
               'Invalid argument (publicKey): length must be 32 bytes: 33'));
     });
 
+    // The ladder reads the copies without bounds checks on the VM, so a
+    // copy shorter than the length checked must be refused, not read past
+    test('a key that shrinks after its length check is refused', () {
+      final a = x25519.keygen(seed: Uint8List(32));
+      final b = x25519.keygen(seed: Uint8List(32)..[0] = 1);
+      final shortSk = throwsWith<ArgumentError>(
+          'Invalid argument (privateKey): length must be 32 bytes: 16');
+      expect(() => x25519.publicKey(ShrinkingList(a.privateKey, 16)), shortSk,
+          reason: 'publicKey');
+      expect(
+          () =>
+              x25519.sharedSecret(ShrinkingList(a.privateKey, 16), b.publicKey),
+          shortSk,
+          reason: 'sharedSecret, privateKey');
+      expect(
+          () =>
+              x25519.sharedSecret(a.privateKey, ShrinkingList(b.publicKey, 31)),
+          throwsWith<ArgumentError>(
+              'Invalid argument (publicKey): length must be 32 bytes: 31'),
+          reason: 'sharedSecret, publicKey');
+      expect(
+          () => $x25519(a.privateKey, ShrinkingList(b.publicKey, 31)),
+          throwsWith<ArgumentError>(
+              'Invalid argument (u): length must be 32 bytes: 31'),
+          reason: r'$x25519');
+    });
+
     test('the raw function checks its lengths', () {
       expect(
           () => $x25519(Uint8List(31), basePoint),

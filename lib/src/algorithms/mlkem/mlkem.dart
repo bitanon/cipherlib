@@ -197,7 +197,8 @@ final class MLKEM extends KEMBase {
   /// stays set only if every one is below 3329, and tests it once: on the
   /// web a bitwise result is unsigned, so a sign test would not do.
   ///
-  /// No bounds checks: [ek] holds `384 * k + 32` bytes, by `validateLength`.
+  /// No bounds checks: [ek] holds `384 * k + 32` bytes, the copy
+  /// `validateLength` made and checked.
   @pragma('vm:unsafe:no-bounds-checks')
   void _checkModulus(Uint8List ek) {
     int i, b, ok = -1;

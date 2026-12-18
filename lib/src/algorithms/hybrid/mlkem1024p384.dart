@@ -159,7 +159,7 @@ final class MLKEM1024P384 extends KEMBase {
       lengthError('decapsulationKey', decapsulationKey.length, const {32});
     }
     final ct = validateLength('cipherText', cipherText, 1665);
-    final sk = toUint8List(decapsulationKey);
+    final sk = validateLength('decapsulationKey', decapsulationKey, 32);
     // Decaps(dk, ct), section 5.5 of the framework
     final x = _expand(sk, 112);
     wipe(sk);

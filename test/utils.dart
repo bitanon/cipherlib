@@ -4,6 +4,7 @@
 // Helpers shared by the tests.
 
 import 'dart:async' show Completer, StreamController;
+import 'dart:collection' show ListBase;
 import 'dart:convert' show Converter;
 import 'dart:typed_data';
 
@@ -104,6 +105,33 @@ void expectInputTypesAgree(
 /// Matches a call that throws a [T] whose `toString()` matches [message].
 Matcher throwsWith<T>(Object message) =>
     throwsA(isA<T>().having((e) => '$e', 'toString()', message));
+
+/// A list that gives the length of [real] at its first read of `length` and
+/// [later] after it, as a broken `List<int>` can. A length check must hold
+/// for the copy it makes, not only for the first read.
+class ShrinkingList extends ListBase<int> {
+  ShrinkingList(this.real, this.later);
+
+  final List<int> real;
+  final int later;
+  bool _read = false;
+
+  @override
+  int get length {
+    if (_read) return later;
+    _read = true;
+    return real.length;
+  }
+
+  @override
+  set length(int n) => throw UnsupportedError('fixed length');
+
+  @override
+  int operator [](int i) => real[i];
+
+  @override
+  void operator []=(int i, int v) => throw UnsupportedError('read only');
+}
 
 /// Whether the tests run as JavaScript, where one call or stream chunk
 /// takes at most [webMaxLength] bytes.

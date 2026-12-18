@@ -141,7 +141,7 @@ final class XWing extends KEMBase {
       lengthError('decapsulationKey', decapsulationKey.length, const {32});
     }
     final ct = validateLength('cipherText', cipherText, 1120);
-    final sk = toUint8List(decapsulationKey);
+    final sk = validateLength('decapsulationKey', decapsulationKey, 32);
     // Decapsulate(ct, sk), section 5.5
     final x = _expand(sk, 96);
     wipe(sk);

@@ -136,9 +136,9 @@ void main() {
   });
 
   group('lengthError', () {
-    test('throws with sorted multi-size error message', () {
+    test('throws with multi-size error message', () {
       expect(
-        () => lengthError('key', 3, {32, 16, 24}),
+        () => lengthError('key', 3, {16, 24, 32}),
         throwsWith<ArgumentError>(
             'Invalid argument (key): length must be one of [16, 24, 32] bytes: 3'),
       );

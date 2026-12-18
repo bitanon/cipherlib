@@ -14,7 +14,7 @@ part of '../../mlkem.dart';
 // Barrett-reduced first, to the centered residue in [-1664, 1664].
 //
 // No bounds checks: the K-PKE layer passes vectors of `k` polynomials and
-// byte lists of the KEM's sizes, which `validateLength` checks exactly:
+// byte lists of the KEM's sizes, copies `validateLength` checks exactly:
 // 384k + 32 bytes of ek, 768k + 96 of dk, `32 * (du * k + dv)` of a cipher
 // text, 64 of a message buffer. Each function reads or writes the bytes of
 // its polynomials only, at offsets within those sizes, as its comment says.

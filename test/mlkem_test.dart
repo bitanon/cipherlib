@@ -657,6 +657,33 @@ void main() {
       }
     });
 
+    // The encodings read the copies without bounds checks on the VM, so a
+    // copy shorter than the length checked must be refused, not read past
+    test('a key or cipher text that shrinks after its length check is refused',
+        () {
+      for (final kem in levels) {
+        final keys = kem.keygen(seed: Uint8List(64));
+        final ek = keys.encapsulationKey, dk = keys.decapsulationKey;
+        final ct = kem.encaps(ek).cipherText;
+        final e = ek.length, d = dk.length, c = ct.length;
+        expect(
+            () => kem.encaps(ShrinkingList(ek, e ~/ 2)),
+            throwsWith<ArgumentError>(
+                'Invalid argument (encapsulationKey): length must be $e bytes: ${e ~/ 2}'),
+            reason: '${kem.name} ek');
+        expect(
+            () => kem.decaps(ShrinkingList(dk, d ~/ 2), ct),
+            throwsWith<ArgumentError>(
+                'Invalid argument (decapsulationKey): length must be $d bytes: ${d ~/ 2}'),
+            reason: '${kem.name} dk');
+        expect(
+            () => kem.decaps(dk, ShrinkingList(ct, c - 1)),
+            throwsWith<ArgumentError>(
+                'Invalid argument (cipherText): length must be $c bytes: ${c - 1}'),
+            reason: '${kem.name} ct');
+      }
+    });
+
     test('decaps rejects keys and cipher texts across levels', () {
       final keys = kem768.keygen();
       final enc = kem768.encaps(keys.encapsulationKey);

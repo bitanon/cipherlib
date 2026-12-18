@@ -7,6 +7,8 @@ import 'dart:typed_data' show Uint8List;
 
 import 'package:hashlib/codecs.dart' show toUint8List;
 
+import '../utils/wipe.dart' show wipe;
+
 /// Whether this runs as JavaScript, where an `int` is a double: the VM and
 /// dart2wasm compile the checks on it away.
 const bool _isJS = identical(1, 1.0);
@@ -68,25 +70,34 @@ Never disposedError() => throw StateError('The cipher is disposed');
 /// literal is built on every call, and even a `const` one costs more to
 /// search than a comparison.
 ///
-/// Throws the [ArgumentError] of [lengthError], naming [name], if it is not.
+/// The copy is checked too, as the copy reads the length again: a list whose
+/// length changes between reads would give a copy of another size, and code
+/// without bounds checks reads the copy as [size] bytes. Such a copy is
+/// zeroed before the throw.
+///
+/// Throws the [ArgumentError] of [lengthError], naming [name], if either is
+/// not.
 @pragma('vm:prefer-inline')
 @pragma('dart2js:prefer-inline')
 Uint8List validateLength(String name, List<int> data, int size) {
   if (data.length != size) {
     lengthError(name, data.length, {size});
   }
-  return toUint8List(data);
+  final copy = toUint8List(data);
+  if (copy.length != size) {
+    wipe(copy);
+    lengthError(name, copy.length, {size});
+  }
+  return copy;
 }
 
 /// Throws an [ArgumentError] for a list [name] of [length] elements, which
-/// is not one of the [allowedSizes], such as
+/// is not one of the [allowedSizes], listed in the order given, such as
 /// `Invalid argument (key): length must be one of [16, 24, 32] bytes: 20`.
 @pragma('vm:never-inline')
 Never lengthError(String name, int length, Set<int> allowedSizes) {
-  final sizes = allowedSizes.toList();
-  sizes.sort((a, b) => a - b);
-  final text = sizes.length == 1
-      ? '${sizes[0]} bytes'
-      : 'one of [${sizes.join(', ')}] bytes';
+  final text = allowedSizes.length == 1
+      ? '${allowedSizes.first} bytes'
+      : 'one of [${allowedSizes.join(', ')}] bytes';
   throw ArgumentError.value(length, name, 'length must be $text');
 }

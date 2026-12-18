@@ -290,6 +290,27 @@ void main() {
       }
     });
 
+    test('a key or cipher text that shrinks after its length check is refused',
+        () {
+      final keys = kem.keygen(seed: Uint8List(32));
+      final ek = keys.encapsulationKey, dk = keys.decapsulationKey;
+      final ct = kem.encaps(ek).cipherText;
+      expect(
+          () => kem.encaps(ShrinkingList(ek, 832)),
+          throwsWith<ArgumentError>(
+              'Invalid argument (encapsulationKey): length must be 1665 bytes: '
+              '832'));
+      expect(
+          () => kem.decaps(ShrinkingList(dk, 16), ct),
+          throwsWith<ArgumentError>(
+              'Invalid argument (decapsulationKey): length must be 32 bytes: '
+              '16'));
+      expect(
+          () => kem.decaps(dk, ShrinkingList(ct, 832)),
+          throwsWith<ArgumentError>(
+              'Invalid argument (cipherText): length must be 1665 bytes: 832'));
+    });
+
     test('the ML-KEM-1024 half must pass the modulus check', () {
       // FIPS 203, section 7.2, which the draft requires
       final ek = Uint8List.fromList(kem.keygen().encapsulationKey);
