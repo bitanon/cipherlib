@@ -17,8 +17,8 @@ unzeroed rates Medium. Scope: SECURITY.md.
 
 ## Surfaces
 
-- Every AEAD: the Poly1305 AEADs, AES-GCM, AES-CCM, AES-GCM-SIV, AES-SIV
-  and AES-EAX, with `seal`/`open`, detached tags, `encryptor` and
+- Every AEAD: the Poly1305 AEADs, AES-GCM, AES-CCM, AES-GCM-SIV, AES-SIV,
+  AES-EAX and AES-OCB, with `seal`/`open`, detached tags, `encryptor` and
   `unverifiedDecryptor`.
 - The chunked stream format v1 (`sealer`, `opener`,
   `core/aead_stream.dart`): chunk boundaries, the last-chunk flag, an early
@@ -61,6 +61,15 @@ unzeroed rates Medium. Scope: SECURITY.md.
   the scratch block of `_makeBlocks`; the empty nonce refused, and tested
   through `$eaxAnyNonce`. CMAC under an EAX key makes EAX tags: the docs
   say to keep the key for EAX alone.
+- AES-OCB (`aes_modes/ocb.dart`): L_$ and L_0 taken from the CMAC
+  subkeys, L_* by a masked halving, and L_1 on by masked doublings into
+  each message's own list; the nonce block, then Ktop and the stretch,
+  built before HASH runs over the additional data (HASH first once left
+  its output in the nonce block); decryption before the tag check, with
+  the output zeroed on a mismatch; `seal`'s message off a word encrypted
+  in an aligned copy that then holds only ciphertext; the wipe of each
+  message's list. Its offsets follow from AES of a zero block, as CMAC's
+  subkeys do: the docs say to keep the key for OCB alone.
 - `lib/src/core/` and `lib/src/utils/`, which every cipher shares.
 
 ## Accepted risks
@@ -130,8 +139,8 @@ The guides state each one (`guides/nonces-and-limits.md`,
   needs it too, and a test in `test/regression/web_length_test.dart`. So
   does every other input read through a view whose length a shift gives,
   not only the message: the additional data and nonce size of AES-SIV and
-  AES-EAX are. An
-  input of a fixed length, which `validateLength` checks before any read,
+  AES-EAX, and the additional data of AES-OCB, are. An input of a fixed
+  length, which `validateLength` checks before any read,
   as ML-KEM's, X25519's and X-Wing's are, needs neither.
 - KW's step counter goes into its check value as 64 bits. The high word is
   non-zero only past about 5.3 GiB of key data, which no test reaches, and

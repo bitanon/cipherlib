@@ -32,6 +32,7 @@ part 'algorithms/aes_modes/gcm_siv.dart';
 part 'algorithms/aes_modes/ige.dart';
 part 'algorithms/aes_modes/kw.dart';
 part 'algorithms/aes_modes/kwp.dart';
+part 'algorithms/aes_modes/ocb.dart';
 part 'algorithms/aes_modes/ofb.dart';
 part 'algorithms/aes_modes/pcbc.dart';
 part 'algorithms/aes_modes/siv.dart';
@@ -56,7 +57,7 @@ part 'algorithms/aes_modes/xts.dart';
 /// aes.dispose();
 /// ```
 ///
-/// [gcm], [ccm], [gcmSiv] and [eax] are authenticated: a changed
+/// [gcm], [ccm], [gcmSiv], [eax] and [ocb] are authenticated: a changed
 /// ciphertext fails to decrypt. So is [siv], made from a key twice as long
 /// instead of from this object. [kw] and [kwp] wrap keys with a check that
 /// a change fails, and [cmac] makes a tag for a message it does not
@@ -66,8 +67,8 @@ part 'algorithms/aes_modes/xts.dart';
 /// The round keys are computed once, when the object is made, and every mode
 /// made from it shares them; the round keys for decryption are made on the
 /// first decryption, the GHASH table of GCM by the first [gcm], the subkeys
-/// of CMAC by the first [cmac] or [eax], and the blocks of EAX by the first
-/// [eax]. [dispose] zeroes them.
+/// of CMAC by the first [cmac], [eax] or [ocb], and the blocks of EAX by the
+/// first [eax]. [dispose] zeroes them.
 ///
 /// This implementation is based on **[NIST FIPS 197-upd1][nist]**.
 ///
@@ -132,8 +133,8 @@ final class AES {
   /// The GHASH table of GCM, all zero until the first [gcm].
   final Uint32List _ghash;
 
-  /// The subkeys of CMAC in words 0 to 7, all zero until the first [cmac]
-  /// or [eax], then the blocks of EAX, all zero until the first [eax].
+  /// The subkeys of CMAC in words 0 to 7, all zero until the first [cmac],
+  /// [eax] or [ocb], then the blocks of EAX, all zero until the first [eax].
   final Uint32List _subkeys;
 
   /// Throws a [StateError] after [dispose].
@@ -661,6 +662,54 @@ final class AES {
       state[_eaxed] = 1;
     }
     return AESEAX._(_EAXBox(this, nonceSize, tagSize));
+  }
+
+  /// The Offset Codebook mode (OCB3) encrypts each block once, between two
+  /// XORs with an offset that changes from block to block, and makes its
+  /// tag from the XOR of the message blocks: one pass of AES gives both
+  /// confidentiality and integrity. OpenPGP ([RFC 9580][pgp]) requires it.
+  ///
+  /// Every call takes a nonce of [nonceSize] bytes, 1 to 15, 15 by default,
+  /// and gives a tag of [tagSize] bytes, 8 to 16, 16 by default. A nonce
+  /// shorter than 12 bytes is too short to pick at random, so
+  /// [AESOCB.seal] refuses one: use it only as a counter that never repeats
+  /// under the key.
+  ///
+  /// A guess passes a tag of t bytes once in 2^(8t) tries: an 8-byte tag
+  /// once in about 2^64. Keep the 16-byte default unless a protocol fixes a
+  /// shorter tag, and keep one tag size for a key, refusing a tag of
+  /// another size under it, as RFC 7253 asks.
+  ///
+  /// The first call makes the subkeys of CMAC, which this object keeps for
+  /// every [AESOCB] made from it: they are the offsets L_$ and L_0 of OCB,
+  /// from which each message makes the others it needs.
+  ///
+  /// Keep this key for OCB alone. Its offsets follow from AES of a zero
+  /// block, which another mode under the same key can give away: ECB or CTR
+  /// of zero bytes, or GCM after a repeated nonce. With them, anyone can
+  /// swap two blocks of a message so that it still passes.
+  ///
+  /// This implementation follows the specification from [RFC 7253 - The
+  /// OCB Authenticated-Encryption Algorithm][spec].
+  ///
+  /// Throws [RangeError] if [nonceSize] is not 1 to 15 or [tagSize] is not
+  /// 8 to 16, and [StateError] after [dispose].
+  ///
+  /// [spec]: https://www.rfc-editor.org/rfc/rfc7253
+  /// [pgp]: https://www.rfc-editor.org/rfc/rfc9580
+  AESOCB ocb({int nonceSize = 15, int tagSize = 16}) {
+    final rk = _encryption();
+    if (nonceSize < 1 || nonceSize > 15) {
+      throw RangeError.range(nonceSize, 1, 15, 'nonceSize');
+    }
+    if (tagSize < 8 || tagSize > 16) {
+      throw RangeError.range(tagSize, 8, 16, 'tagSize');
+    }
+    if (_state[_keyed] == 0) {
+      AESCMAC._makeSubkeys(_subkeys, rk);
+      _state[_keyed] = 1;
+    }
+    return AESOCB._(_OCBBox(this, nonceSize, tagSize));
   }
 
   /// AES-SIV is an authenticated mode that resists the reuse of a nonce,

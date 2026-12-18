@@ -15,6 +15,7 @@ import 'aes_gcm.dart' as aes_gcm;
 import 'aes_gcm_siv.dart' as aes_gcm_siv;
 import 'aes_ige.dart' as aes_ige;
 import 'aes_kw.dart' as aes_kw;
+import 'aes_ocb.dart' as aes_ocb;
 import 'aes_ofb.dart' as aes_ofb;
 import 'aes_pcbc.dart' as aes_pcbc;
 import 'aes_siv.dart' as aes_siv;
@@ -226,6 +227,12 @@ final aesModes = <String, List<Benchmark> Function(int size)>{
       ],
   "AES-256 / EAX": (size) => [
         aes_eax.CipherlibBenchmark(size, 32),
+      ],
+  "AES-128 / OCB": (size) => [
+        aes_ocb.CipherlibBenchmark(size, 16),
+      ],
+  "AES-256 / OCB": (size) => [
+        aes_ocb.CipherlibBenchmark(size, 32),
       ],
 };
 

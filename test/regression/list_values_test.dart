@@ -46,7 +46,9 @@ void main() {
   final aesCcm = aes.ccm();
   final aesGcmSiv = aes.gcmSiv();
   final aesEax = aes.eax();
+  final aesOcb = aes.ocb();
   final nonce = iv16.sublist(0, 12);
+  final nonce15 = iv16.sublist(0, 15);
   final xts = AES.xts(key32);
 
   final blowfish = Blowfish(key16);
@@ -96,6 +98,10 @@ void main() {
     'AES/EAX': Mode(
       (m) => aesEax.encrypt(m, nonce: iv16),
       (c) => aesEax.decrypt(c, nonce: iv16),
+    ),
+    'AES/OCB': Mode(
+      (m) => aesOcb.encrypt(m, nonce: nonce15),
+      (c) => aesOcb.decrypt(c, nonce: nonce15),
     ),
     'Blowfish/ECB': Mode(bfEcb.encrypt, bfEcb.decrypt),
     'Blowfish/CBC': Mode(
@@ -253,6 +259,10 @@ void main() {
       () => aesEax.encryptor(nonce: iv16),
       () => aesEax.unverifiedDecryptor(nonce: iv16),
     ),
+    'AES/OCB': Mode(
+      (m) => aesOcb.encrypt(m, nonce: nonce15),
+      (c) => aesOcb.decrypt(c, nonce: nonce15),
+    ),
     'Blowfish/ECB': Mode(
       bfEcbPadded.encrypt,
       bfEcbPadded.decrypt,
@@ -318,6 +328,8 @@ void main() {
       'AES/GCM-SIV': (k, iv) =>
           AES(k).gcmSiv().encrypt(message, nonce: iv.sublist(0, 12)),
       'AES/EAX': (k, iv) => AES(k).eax().encrypt(message, nonce: iv),
+      'AES/OCB': (k, iv) =>
+          AES(k).ocb().encrypt(message, nonce: iv.sublist(0, 15)),
       'Blowfish/CBC': (k, iv) =>
           Blowfish(k).cbc().encrypt(message, iv: iv.sublist(0, 8)),
       'Blowfish/CTR': (k, iv) =>

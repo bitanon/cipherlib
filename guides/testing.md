@@ -121,6 +121,15 @@ AES-EAX has the vectors of the EAX paper and every Wycheproof case, and a
 reference built from `cmac()` and ECB as the paper defines it, which must
 first give the paper's vectors.
 
+No Dart package has AES-OCB either, and Wycheproof has no OCB vectors. Its
+tests have the samples of RFC 7253, appendix A, its iterated test for
+every key size and tag length, and a reference built from ECB as section 4
+of the RFC defines it, which must first give the samples. A scratch run
+against PyCryptodome and the `cryptography` package agreed on 5,000 random
+cases, every nonce and tag size among them. PyCryptodome before 3.17 used
+a 15-byte nonce as a 14-byte one, its changelog says, so its output for
+those differs: check a reference's version before trusting it.
+
 A reference that disagrees with the spec loses. A mismatch is a finding,
 not a test to adjust: shipped output does not change without the
 maintainer's decision.

@@ -21,7 +21,7 @@ where the two disagree.
 
 - **Peers:** `pointycastle`, `cryptography` (async: every class in that
   file is an `AsyncBenchmark`), `pqcrypto`. XOR, XSalsa20 and its AEAD,
-  PCBC, XTS, GCM-SIV, SIV, KW, KWP and X-Wing have only the cipherlib column,
+  PCBC, XTS, GCM-SIV, SIV, OCB, KW, KWP and X-Wing have only the cipherlib column,
   and so do AES-256 CMAC and EAX: pointycastle 4.0.0's `CMac.init`, on
   which its `EAX` runs, makes its zero IV as long as the key, so it refuses
   24- and 32-byte keys.
@@ -70,8 +70,9 @@ Traps found in review:
 - `aesModes`: one suite per key size, `"AES-128 / <MODE>"`,
   `"AES-192 / <MODE>"`, `"AES-256 / <MODE>"`, in mode order, then
   `"AES-128 / CMAC"` and `"AES-256 / CMAC"`, then `"AES-128 / SIV"` and
-  `"AES-256 / SIV"`, on keys of 32 and 64 bytes (two AES keys each), and
-  last `"AES-128 / EAX"` and `"AES-256 / EAX"`.
+  `"AES-256 / SIV"`, on keys of 32 and 64 bytes (two AES keys each), then
+  `"AES-128 / EAX"` and `"AES-256 / EAX"`, and last `"AES-128 / OCB"` and
+  `"AES-256 / OCB"`, with a 15-byte nonce.
 - `blockCiphers`: `"<Cipher>-<bits> / <MODE>"` per key size.
 - KEMs: `mlkem.kemSuites`, one entry per parameter set, and
   `xwing.kemSuites`, joined into the same `'Key Encapsulation'` table.

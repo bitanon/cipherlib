@@ -605,6 +605,20 @@
     <td><code>████████████████</code> <br> <small><b>66.6 MB/s</b> ±0.1% &#127775;</small></td>
     <td><code>████████████████</code> <br> <small><b>15.7 MB/s</b> ±0.4% &#127775;</small></td>
   </tr>
+  <tr>
+    <td>AES-128 / OCB</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>179 MB/s</b> ±1.8% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>158 MB/s</b> ±0.2% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>27.1 MB/s</b> ±0.4% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>AES-256 / OCB</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>137 MB/s</b> ±0.5% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>119 MB/s</b> ±0.2% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>21.6 MB/s</b> ±0.8% &#127775;</small></td>
+  </tr>
 </tbody>
 </table>
 
@@ -991,4 +1005,4 @@
 </tbody>
 </table>
 
-> Measured on 16 logical processors; windows "Windows 10 Pro for Workstations" 10.0 (Build 19045); Dart 3.14.3 (stable) (Tue Dec 8 00:01:08 2026 -0800) on "windows_x64", AOT; peak memory 62.1 MiB
+> Measured on 16 logical processors; windows "Windows 10 Pro for Workstations" 10.0 (Build 19045); Dart 3.14.3 (stable) (Tue Dec 8 00:01:08 2026 -0800) on "windows_x64", AOT; peak memory 61.7 MiB

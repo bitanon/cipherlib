@@ -64,3 +64,9 @@ test/
 - **`expectAEADStreamContract` takes a 12- to 16-byte tag**, as it splits
   its streams at fixed offsets: a shorter tag gets a stream test of its own
   (`aes_eax_test.dart`'s 4-byte tag).
+- **A reference's version matters:** PyCryptodome before 3.17 used a
+  15-byte OCB nonce as a 14-byte one, so a differential against it fails
+  every 15-byte nonce. Use 3.17 or later, or `cryptography` (12- to
+  15-byte nonces, 16-byte tags only).
+- **An equivalent mutant:** 0x87 to 0x86 in OCB's halving of K1 into L_*
+  changes nothing, as the shift drops bit 0; mutate another bit.

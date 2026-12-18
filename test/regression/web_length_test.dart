@@ -51,6 +51,7 @@ void main() {
   final iv8 = Uint8List(8);
   final iv16 = Uint8List(16);
   final n12 = Uint8List(12);
+  final n15 = Uint8List(15);
   final n24 = Uint8List(24);
 
   final aes = AES(key);
@@ -65,6 +66,7 @@ void main() {
     'AES-SIV': (AES.siv(key), iv16),
     'AES-SIV, deterministic': (AES.siv(key, nonceSize: 0), Uint8List(0)),
     'AES-EAX': (aes.eax(), iv16),
+    'AES-OCB': (aes.ocb(), n15),
     'ChaCha20Poly1305': (ChaCha20Poly1305(key), n12),
     'XChaCha20Poly1305': (XChaCha20Poly1305(key), n24),
     'XSalsa20Poly1305': (XSalsa20Poly1305(key), n24),
@@ -198,6 +200,20 @@ void main() {
       expect(() => eax.opener(aad: huge), aad);
       expect(() => aes.eax(nonceSize: webMaxLength + 1),
           throwsWebTooLong(webMaxLength + 1, 'nonceSize'));
+    }, skip: skip);
+
+    // HASH reads the additional data of AES-OCB through a view of words too
+    test('AES-OCB refuses a longer aad', () {
+      final aad = throwsWebTooLong(webMaxLength + 1, 'aad');
+      final ocb = aes.ocb();
+      final box = Uint8List(32);
+      expect(() => ocb.encrypt([], nonce: n15, aad: huge), aad);
+      expect(() => ocb.encryptDetached([], nonce: n15, aad: huge), aad);
+      expect(() => ocb.decrypt(box, nonce: n15, aad: huge), aad);
+      expect(() => ocb.seal([], aad: huge), aad);
+      expect(() => ocb.open(box, aad: huge), aad);
+      expect(() => ocb.sealer(aad: huge), aad);
+      expect(() => ocb.opener(aad: huge), aad);
     }, skip: skip);
 
     test('one byte less is not refused for its length', () {

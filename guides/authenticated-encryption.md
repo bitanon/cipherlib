@@ -19,11 +19,12 @@ implements the `AEAD` interface, and a failed check throws
 | `AESGCMSIV`         | `AES(key).gcmSiv()`              | 16 or 32     | 12             | 16                 |
 | `AESSIV`            | `AES.siv(key)`                   | 32, 48 or 64 | 16 (0 or more) | 16                 |
 | `AESEAX`            | `AES(key).eax()`                 | 16, 24 or 32 | 16 (1 or more) | 16 (4 to 16)       |
+| `AESOCB`            | `AES(key).ocb()`                 | 16, 24 or 32 | 15 (1 to 15)   | 16 (8 to 16)       |
 
-`gcm()`, `ccm()` and `eax()` take any size in brackets as `nonceSize:` and
-`tagSize:`, such as `AES(key).ccm(nonceSize: 13, tagSize: 8)`, and
-`AES.siv()` as `nonceSize:`; each uses the number before the brackets when
-you pass none. Each object reports its sizes as `nonceSize` and `tagSize`,
+`gcm()`, `ccm()`, `eax()` and `ocb()` take any size in brackets as
+`nonceSize:` and `tagSize:`, such as
+`AES(key).ccm(nonceSize: 13, tagSize: 8)`, and `AES.siv()` as
+`nonceSize:`; each uses the number before the brackets when you pass none. Each object reports its sizes as `nonceSize` and `tagSize`,
 and its algorithm as `name`, such as `XChaCha20/Poly1305` or
 `AES/GCM/NoPadding`.
 
@@ -57,6 +58,14 @@ and its algorithm as `name`, such as `XChaCha20/Poly1305` or
   encrypts in counter mode, and its tag, after the ciphertext, is the CMAC
   of the nonce, the additional data and the ciphertext. Keep its key for
   EAX alone: CMAC under the same key makes a tag for any message.
+- `AESOCB` follows RFC 7253 (OCB3), the AEAD that OpenPGP (RFC 9580)
+  requires, and gives the output of PyCryptodome's `MODE_OCB` and, at its
+  sizes, the `cryptography` package's `AESOCB3`. It encrypts each block
+  once, between two XORs with an offset, and its tag, after the
+  ciphertext, covers the message and the additional data. Keep one tag
+  size for a key, as RFC 7253 asks, and keep the key for OCB alone: ECB,
+  CTR or GCM under the same key can give away the offsets that let anyone
+  swap blocks of a message unnoticed.
 
 [Choosing a cipher](choosing-a-cipher.md) says which to use.
 
@@ -138,19 +147,21 @@ byte or more, as Go's `crypto/cipher` does, but a nonce of n bytes has only
 2^(8n) values: one shorter than 12 bytes is too short to pick at random,
 so use it only as a counter that never repeats under the key. `eax()` too
 takes a nonce of 1 byte or more, which CMAC reads whole; its default is 16
-bytes. A CCM nonce leaves `15 - nonceSize` bytes for the length of the
+bytes. `ocb()` takes a nonce of 1 to 15 bytes; its default is 15, as in
+OpenPGP. A CCM nonce leaves `15 - nonceSize` bytes for the length of the
 message, so a longer nonce allows a shorter message.
 
 A guess passes a tag of t bytes once in 2^(8t) tries. A GCM tag may be 12
 to 16 bytes, as Go's `crypto/cipher` allows. A CCM or EAX tag may be as
 short as 4 bytes, which a guess passes once in about 4 billion tries: few
-enough for someone who can send many forged messages. Keep the 16-byte
+enough for someone who can send many forged messages. An OCB tag may be 8
+to 16 bytes, once in about 2^64 tries at its shortest. Keep the 16-byte
 default unless a protocol fixes a shorter tag.
 
 `seal`, `open`, `sealString` and `openString` need a nonce of 12 bytes or
 more, which is safe to pick at random. With a shorter one, as in
-`ChaCha20Poly1305.original` or a GCM, CCM or EAX made with `nonceSize: 8`,
-they throw:
+`ChaCha20Poly1305.original` or a GCM, CCM, EAX or OCB made with
+`nonceSize: 8`, they throw:
 
 ```text
 Unsupported operation: A nonce of 8 bytes is too short to pick at random: pass a nonce to encrypt and decrypt
@@ -167,9 +178,10 @@ Some ciphers limit the length of a message or of its additional data:
 | `AESCCM`                                | 2^(8 * (15 - nonceSize)) - 1 bytes | 2^32 - 1 bytes |
 
 That is 16 MiB - 1 bytes for CCM with its default 12-byte nonce.
-`ChaCha20Poly1305.original`, `XSalsa20Poly1305` and `AESEAX` have no limit
-that a message can reach. A longer message throws an `ArgumentError` before any
-output: a CCM with a 13-byte nonce, given 65,536 bytes, throws
+`ChaCha20Poly1305.original`, `XSalsa20Poly1305`, `AESEAX` and `AESOCB`
+have no limit that a message can reach. A longer message throws an
+`ArgumentError` before any output: a CCM with a 13-byte nonce, given
+65,536 bytes, throws
 `Invalid argument (message): longer than 65535 bytes: 65536`.
 
 ## Large data
@@ -186,13 +198,13 @@ that another program reads or wrote.
 
 ## Errors
 
-| Error                     | Thrown for                                                                      |
-| ------------------------- | ------------------------------------------------------------------------------- |
-| `AuthenticationException` | a tag that does not match, or input too short to hold one                       |
-| `ArgumentError`           | a size, a length or additional data that the cipher refuses                     |
-| `RangeError`              | a `gcm()` or `eax()` size, or a `ccm()` or `AES.siv()` nonce size, out of range |
-| `UnsupportedError`        | a call that the cipher, its nonce or its key size cannot make                   |
-| `StateError`              | any call after `dispose()`, or an `encryptor` used twice                        |
+| Error                     | Thrown for                                                                               |
+| ------------------------- | ---------------------------------------------------------------------------------------- |
+| `AuthenticationException` | a tag that does not match, or input too short to hold one                                |
+| `ArgumentError`           | a size, a length or additional data that the cipher refuses                              |
+| `RangeError`              | a `gcm()`, `eax()` or `ocb()` size, or a `ccm()` or `AES.siv()` nonce size, out of range |
+| `UnsupportedError`        | a call that the cipher, its nonce or its key size cannot make                            |
+| `StateError`              | any call after `dispose()`, or an `encryptor` used twice                                 |
 
 A tag does not match when the ciphertext, the tag, the nonce or the
 additional data changed, or the key is not the one that sealed it, with one
@@ -221,11 +233,11 @@ Unsupported operation: AES-GCM-SIV takes a key of 16 or 32 bytes, not 24
 
 `dispose()` on `XChaCha20Poly1305`, `ChaCha20Poly1305` and
 `XSalsa20Poly1305` zeroes the cipher's copy of the key. `AESGCM`, `AESCCM`,
-`AESGCMSIV` and `AESEAX` use the round keys of the `AES` object that made
-them, so `AES.dispose()` zeroes those, the GHASH table, the CMAC subkeys
-and the EAX blocks, and stops every mode made from it. `AESSIV` holds the
-round keys of its own two halves: its `dispose()` zeroes them, the CMAC
-subkeys and the first step of its tag. Any later call throws:
+`AESGCMSIV`, `AESEAX` and `AESOCB` use the round keys of the `AES` object
+that made them, so `AES.dispose()` zeroes those, the GHASH table, the CMAC
+subkeys and the EAX blocks, and stops every mode made from it. `AESSIV`
+holds the round keys of its own two halves: its `dispose()` zeroes them,
+the CMAC subkeys and the first step of its tag. Any later call throws:
 
 ```text
 StateError: Bad state: The cipher is disposed

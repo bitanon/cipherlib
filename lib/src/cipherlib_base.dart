@@ -16,6 +16,7 @@ export 'aes.dart'
         AESIGE,
         AESKW,
         AESKWP,
+        AESOCB,
         AESOFB,
         AESPCBC,
         AESSIV,

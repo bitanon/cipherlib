@@ -112,6 +112,10 @@ void main() {
       (s, out) => s.transform(aes.eax().sealer()).pipe(out),
       (s, out) => s.transform(aes.eax().opener()).pipe(out),
     ),
+    'AESOCB chunked': (
+      (s, out) => s.transform(aes.ocb().sealer()).pipe(out),
+      (s, out) => s.transform(aes.ocb().opener()).pipe(out),
+    ),
     'BlowfishECB': (
       (s, out) => s.transform(blowfish.ecb().encryptor()).pipe(out),
       (s, out) => s.transform(blowfish.ecb().decryptor()).pipe(out),

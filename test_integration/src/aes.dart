@@ -7,8 +7,8 @@ import 'harness.dart';
 
 /// AES: every key size; ECB, CBC, PCBC, IGE, CTR, CFB, OFB and XTS; KW and
 /// KWP key wrapping; the CMAC message authentication code; GCM and EAX with
-/// their single-tag streams, and CCM, GCM-SIV and SIV through the `AEAD`
-/// interface.
+/// their single-tag streams, and CCM, GCM-SIV, SIV and OCB through the
+/// `AEAD` interface.
 Future<void> aesApi() async {
   section('AES');
   final key = bytes(32);
@@ -196,6 +196,19 @@ Future<void> aesApi() async {
     );
     await chunkedApi(label, eax, large, aad: aad);
   }
+  // AES-OCB takes a nonce of 1 to 15 bytes and a tag of 8 to 16 bytes
+  final ocbs = <String, AESOCB>{
+    'OCB': aes.ocb(),
+    'OCB/12-byte nonce, 96-bit tag': aes.ocb(nonceSize: 12, tagSize: 12),
+    'OCB/8-byte nonce, 64-bit tag': aes.ocb(nonceSize: 8, tagSize: 8),
+    'OCB/AES-128': AES(bytes(16)).ocb(),
+  };
+  for (final e in ocbs.entries) {
+    final ocb = e.value;
+    aeadInterfaceApi('AES/${e.key}', ocb, data,
+        aad: aad, seals: ocb.nonceSize >= 12);
+    await chunkedApi('AES/${e.key}', ocb, large, aad: aad);
+  }
   final noNonce = AES.siv(bytes(32, 11), nonceSize: 0);
   final firstSealed = aeadInterfaceApi('AES/SIV/no nonce', noNonce, data,
       aad: aad, seals: false);
@@ -270,6 +283,16 @@ Future<void> aesApi() async {
   eaxSealed[0] ^= 1;
   checkThrows<AuthenticationException>('AES/EAX: changed ciphertext',
       () => aes.eax().decrypt(eaxSealed, nonce: iv, aad: aad));
+  checkThrows<RangeError>('AES.ocb: 7-byte tag', () => aes.ocb(tagSize: 7));
+  checkThrows<RangeError>(
+      'AES.ocb: 16-byte nonce', () => aes.ocb(nonceSize: 16));
+  checkThrows<ArgumentError>(
+      'AESOCB: 12-byte nonce', () => aes.ocb().encrypt(data, nonce: bytes(12)));
+  final ocbNonce = bytes(15, 9);
+  final ocbSealed = aes.ocb().encrypt(data, nonce: ocbNonce, aad: aad);
+  ocbSealed[0] ^= 1;
+  checkThrows<AuthenticationException>('AES/OCB: changed ciphertext',
+      () => aes.ocb().decrypt(ocbSealed, nonce: ocbNonce, aad: aad));
 
   final cbc = aes.cbc();
   final once = cbc.encryptor(iv: iv);
@@ -314,6 +337,7 @@ Future<void> aesApi() async {
   final ccm = aes.ccm();
   final gcmSiv = aes.gcmSiv();
   final eax = aes.eax();
+  final ocb = aes.ocb();
   final kw = aes.kw();
   final kwp = aes.kwp();
   final cmac = aes.cmac();
@@ -330,6 +354,8 @@ Future<void> aesApi() async {
   checkThrows<StateError>('AES.dispose (AESGCMSIV)', () => gcmSiv.seal(data));
   checkThrows<StateError>('AES.dispose (AESEAX)', () => eax.seal(data));
   checkThrows<StateError>('AES.dispose (eax())', () => aes.eax());
+  checkThrows<StateError>('AES.dispose (AESOCB)', () => ocb.seal(data));
+  checkThrows<StateError>('AES.dispose (ocb())', () => aes.ocb());
   checkThrows<StateError>('AES.dispose (AESKW)', () => kw.wrap(keyData));
   checkThrows<StateError>('AES.dispose (AESKWP)', () => kwp.wrap(keyData));
   checkThrows<StateError>('AES.dispose (kw())', () => aes.kw());

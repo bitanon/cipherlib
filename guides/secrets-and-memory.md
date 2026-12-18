@@ -53,6 +53,8 @@ worked in:
 - the S2V state of AES-SIV, its tag and its counter block;
 - the counter block of AES-EAX, its OMAC states, and the bytes it holds
   back for the last block;
+- the offsets of AES-OCB, the checksum of its message, and the hash of its
+  additional data;
 - ML-KEM's seeds, messages, keys and secret polynomials, and its copy of the
   decapsulation key;
 - X25519's copy of the private key, and the field elements of its ladder
@@ -62,10 +64,10 @@ worked in:
 
 When a tag does not match, no byte of the message comes out. AES-GCM,
 AES-EAX and the Poly1305 AEADs check the tag before they decrypt. AES-CCM,
-AES-GCM-SIV and AES-SIV make the tag from the message, so they decrypt
-first, and zero the output when the tag does not match. An `opener` zeroes
-the chunk that failed. AES key wrap's `unwrap` also decrypts first, and
-zeroes the key data when its check fails.
+AES-GCM-SIV, AES-SIV and AES-OCB make the tag from the message, so they
+decrypt first, and zero the output when the tag does not match. An
+`opener` zeroes the chunk that failed. AES key wrap's `unwrap` also
+decrypts first, and zeroes the key data when its check fails.
 
 A stream zeroes its state when its message ends, and only then. Through
 `stream.transform(converter)`, the message ends when the source ends, when

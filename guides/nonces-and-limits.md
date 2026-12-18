@@ -32,6 +32,7 @@ What a repeat gives away depends on the cipher:
 | ---------------------------------------------------------------- | -------------------------------------------------------------------------------- |
 | AES-GCM                                                          | both messages, and anyone can forge tags under the key                           |
 | ChaCha20-Poly1305, XChaCha20-Poly1305, XSalsa20-Poly1305         | both messages, and anyone can forge tags under that nonce                        |
+| AES-OCB                                                          | equal blocks at the same place, and anyone can forge tags under the key          |
 | AES-GCM-SIV, AES-SIV                                             | only whether the two messages, with their additional data, are the same          |
 | AES-CCM, AES-EAX, CTR, OFB, and the raw ChaCha and Salsa ciphers | both messages                                                                    |
 | CFB                                                              | where the messages start the same, and the XOR of the first segment that differs |
@@ -63,13 +64,14 @@ box.length; // 33: a 12-byte nonce, 5 bytes of ciphertext, a 16-byte tag
 
 Random nonces can collide, and short ones sooner:
 
-| Nonce    | Ciphers                                      | Random nonces under one key are safe for              |
-| -------- | -------------------------------------------- | ----------------------------------------------------- |
-| 24 bytes | XChaCha20-Poly1305, XSalsa20-Poly1305        | about 2^80 messages, more than any program sends      |
-| 12 bytes | AES-GCM, AES-CCM, AES-EAX, ChaCha20-Poly1305 | about 2^32 messages, after which two may repeat       |
-| 12 bytes | AES-GCM-SIV                                  | 2^32 messages of up to 8 GiB, or 2^48 of up to 32 MiB |
-| 16 bytes | AES-SIV                                      | 2^48 messages, the most RFC 5297 advises under a key  |
-| 16 bytes | AES-EAX                                      | about 2^48 blocks (4 PiB) in all its messages         |
+| Nonce    | Ciphers                                               | Random nonces under one key are safe for              |
+| -------- | ----------------------------------------------------- | ----------------------------------------------------- |
+| 24 bytes | XChaCha20-Poly1305, XSalsa20-Poly1305                 | about 2^80 messages, more than any program sends      |
+| 12 bytes | AES-GCM, AES-CCM, AES-EAX, AES-OCB, ChaCha20-Poly1305 | about 2^32 messages, after which two may repeat       |
+| 12 bytes | AES-GCM-SIV                                           | 2^32 messages of up to 8 GiB, or 2^48 of up to 32 MiB |
+| 16 bytes | AES-SIV                                               | 2^48 messages, the most RFC 5297 advises under a key  |
+| 16 bytes | AES-EAX                                               | about 2^48 blocks (4 PiB) in all its messages         |
+| 15 bytes | AES-OCB                                               | 2^48 blocks (4 PiB) in all, the most RFC 7253 advises |
 
 Before a key with 12-byte nonces seals that many messages, change the key,
 or seal with `XChaCha20Poly1305` from the start.
@@ -160,6 +162,7 @@ AES(key).ccm().encrypt(Uint8List(1 << 24), nonce: nonce);
 | `gcmSiv()`                                                       | 2^36 bytes (68719476736)                    | 2^36 bytes              |
 | `AES.siv(key)`                                                   | 2^35 bytes (34359738368)                    | no limit                |
 | `eax()` of AES                                                   | no limit                                    | no limit                |
+| `ocb()` of AES                                                   | no limit                                    | no limit                |
 | `ccm()`                                                          | 2^(8 * (15 - nonceSize)) - 1 bytes          | 2^32 - 1 bytes          |
 | `ChaCha20Poly1305`, `XChaCha20Poly1305`                          | 2^38 - 64 bytes (274877906880)              | no limit                |
 | `ChaCha20Poly1305.original`                                      | no limit                                    | no limit                |

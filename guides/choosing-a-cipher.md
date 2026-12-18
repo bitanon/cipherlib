@@ -15,6 +15,7 @@ what you want to do:
 | Follow RFC 8439, as TLS and WireGuard do             | `ChaCha20Poly1305`                    | [Authenticated encryption](authenticated-encryption.md) |
 | Follow a protocol that names AES-CCM                 | `AES(key).ccm()`                      | [Authenticated encryption](authenticated-encryption.md) |
 | Follow a protocol that names AES-EAX                 | `AES(key).eax()`                      | [Authenticated encryption](authenticated-encryption.md) |
+| Follow OpenPGP, or a protocol that names AES-OCB     | `AES(key).ocb()`                      | [Authenticated encryption](authenticated-encryption.md) |
 | Read or write NaCl's secretbox                       | `XSalsa20Poly1305`                    | [Authenticated encryption](authenticated-encryption.md) |
 | Read or write libsodium's original ChaCha20-Poly1305 | `ChaCha20Poly1305.original`           | [Authenticated encryption](authenticated-encryption.md) |
 | Match a raw ChaCha20, XChaCha20, Salsa20 or XSalsa20 | `ChaCha20` and the others             | [Stream ciphers](stream-ciphers.md)                     |
@@ -84,6 +85,9 @@ These fit data or protocols that already name them:
 - **`AES(key).eax()`** is the EAX mode of Bellare, Rogaway and Wagner, for
   protocols that require it, such as OpenPGP (RFC 9580). Its nonce may be
   any length, 16 bytes by default, and it runs AES twice for each block.
+- **`AES(key).ocb()`** is OCB3 (RFC 7253), the AEAD that OpenPGP requires.
+  Its nonce is 1 to 15 bytes, 15 by default, and it runs AES once for each
+  block, encrypting and authenticating in one pass.
 - **`XSalsa20Poly1305`** is NaCl's `crypto_secretbox`, byte for byte, with
   the tag in front of the ciphertext. It takes no additional data.
 - **`ChaCha20Poly1305.original`** is libsodium's

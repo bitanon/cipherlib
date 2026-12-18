@@ -71,13 +71,17 @@ Every cipher has one of five shapes:
 - **Block mode:** `AESCBC` and every other mode of `AES`, `Blowfish` and
   `Twofish`, made from the keyed object and sharing its round keys.
 - **AEAD:** `ChaCha20Poly1305`, `XChaCha20Poly1305`, `XSalsa20Poly1305`,
-  `AESGCM`, `AESCCM`, `AESGCMSIV`, `AESSIV` and `AESEAX`. Each implements
-  `AEAD` and hands every call to a private subclass of `AEADCore`.
+  `AESGCM`, `AESCCM`, `AESGCMSIV`, `AESSIV`, `AESEAX` and `AESOCB`. Each
+  implements `AEAD` and hands every call to a private subclass of
+  `AEADCore`.
   `AESSIV`, the part `aes_modes/siv.dart`, holds an `AES` object for each
   half of its key, and runs S2V on the CMAC steps of `aes_modes/cmac.dart`.
   `AESEAX`, the part `aes_modes/eax.dart`, runs OMAC on the same steps,
   from three blocks the `AES` object makes on the first `eax()`, and
   holds back the last 1 to 16 bytes of the ciphertext as CMAC's sink does.
+  `AESOCB`, the part `aes_modes/ocb.dart`, takes the offsets L_$ and L_0
+  from the CMAC subkeys, makes the others each message needs, and
+  encrypts or decrypts each block once, feeding its checksum as it goes.
 - **Key wrap:** `AESKW` and `AESKWP`, the parts `aes_modes/kw.dart` and
   `aes_modes/kwp.dart`, with `wrap` and `unwrap` and no converter: each
   call reads the key data six times, so it has no stream. `AESKWP` runs
@@ -142,10 +146,11 @@ The core does the rest, once for every AEAD:
 - It compares tags in `_sameTag`, which reads all `tagSize` bytes whatever
   they hold.
 - It checks the tag before it decrypts a byte, as the MAC reads the
-  ciphertext. CCM, GCM-SIV and SIV MAC the message (`macsMessage`), so the
-  core decrypts first and zeroes the output if the tag does not match.
-  GCM-SIV and SIV also override `AEADMessage.decrypt`, as their keystream
-  starts from the received tag.
+  ciphertext. CCM, GCM-SIV, SIV and OCB MAC the message (`macsMessage`),
+  so the core decrypts first and zeroes the output if the tag does not
+  match. GCM-SIV and SIV also override `AEADMessage.decrypt`, as their
+  keystream starts from the received tag. OCB decrypts its blocks in
+  `xor`, which feeds its checksum too, so its `authenticate` does nothing.
 - It holds `encryptor` and `unverifiedDecryptor`, the single-tag streams,
   which only `AESGCM`, `ChaCha20Poly1305` and `XChaCha20Poly1305` expose.
   The unverified sink holds back the last `tagSize` bytes and checks the

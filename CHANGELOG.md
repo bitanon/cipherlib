@@ -1,7 +1,7 @@
 # _next_
 
 X25519 key agreement (RFC 7748), X-Wing, a hybrid post-quantum KEM, AES
-key wrap, AES-CMAC, AES-SIV and AES-EAX.
+key wrap, AES-CMAC, AES-SIV, AES-EAX and AES-OCB.
 
 - ✨ **New**
   - `AES.cmac()`: AES-CMAC (RFC 4493), as NIST SP 800-38B defines it, a
@@ -24,6 +24,15 @@ key wrap, AES-CMAC, AES-SIV and AES-EAX.
     from 1 byte; `unwrap` throws an `AuthenticationException` for a changed
     byte, a wrong key or a length `wrap` never gives. They pass the RFC
     examples and every Wycheproof case.
+  - `AES.ocb()`: AES-OCB (RFC 7253), the one-pass authenticated mode that
+    OpenPGP (RFC 9580) requires
+    ([#5](https://github.com/bitanon/cipherlib/issues/5)). `AESOCB` is an
+    `AEAD` with a nonce of 15 bytes, or `nonceSize` 1 to 15, and a tag of
+    16 bytes, or `tagSize` 8 to 16. Its tag covers the message, so it has
+    `sealer` and `opener` but no single-tag stream, and the stream format
+    names it `AES-OCB`. It passes the RFC's samples and its iterated test
+    for every key size and tag length, and gives the output of
+    PyCryptodome and `cryptography`.
   - `AES.siv()`: AES-SIV (RFC 5297), for a key whose nonces might repeat,
     or that has none ([#2](https://github.com/bitanon/cipherlib/issues/2)).
     A repeated nonce reveals only whether two messages, with their

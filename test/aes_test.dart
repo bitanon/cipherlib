@@ -473,6 +473,7 @@ void main() {
         'ccm()': () => aes.ccm(),
         'gcmSiv()': () => aes.gcmSiv(),
         'eax()': () => aes.eax(),
+        'ocb()': () => aes.ocb(),
         for (final mode in modes) ...{
           '${mode.name}.encrypt': () => mode.encrypt(input),
           '${mode.name}.decrypt': () => mode.decrypt(input),
@@ -559,7 +560,7 @@ void main() {
       expect(b.ecb().encrypt(input), equals(expected));
     });
 
-    test('GCM, CCM, GCM-SIV and EAX made before dispose stop with it', () {
+    test('GCM, CCM, GCM-SIV, EAX and OCB made before dispose stop with it', () {
       final aes = AES(key);
       final nonce = iv.sublist(0, 12);
       final aeads = <AEAD>[
@@ -567,6 +568,7 @@ void main() {
         aes.ccm(),
         aes.gcmSiv(),
         aes.eax(nonceSize: 12),
+        aes.ocb(nonceSize: 12),
       ];
       final boxes = [for (final aead in aeads) aead.seal(input)];
       aes.dispose();
