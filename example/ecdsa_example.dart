@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:cipherlib/cipherlib.dart';
 import 'package:cipherlib/codecs.dart';
 
@@ -11,17 +13,25 @@ void main() {
   // 2. The signer signs a message: 96 bytes, r then s
   final message = toUtf8('Pay 100 to Bob');
   final signature = ecdsa.sign(keys.privateKey, message);
+  print('${ecdsa.name}, a ${signature.length}-byte signature');
 
   // 3. Anyone with the public key checks that the message comes from the
   //    signer, unchanged
-  print(ecdsa.verify(keys.publicKey, message, signature)); // true
+  final ok = ecdsa.verify(keys.publicKey, message, signature);
+  print('  the message verifies: $ok'); // true
 
   // 4. A changed message fails, as does a changed signature
   final changed = toUtf8('Pay 900 to Bob');
-  print(ecdsa.verify(keys.publicKey, changed, signature)); // false
+  final forged = ecdsa.verify(keys.publicKey, changed, signature);
+  print('  a changed message verifies: $forged'); // false
+  final flipped = Uint8List.fromList(signature)..[0] ^= 1;
+  final broken = ecdsa.verify(keys.publicKey, message, flipped);
+  print('  a changed signature verifies: $broken'); // false
 
   // 5. Where X.509, TLS or OpenSSL reads the signature, sign in DER
   const der = ECDSA.p384(der: true);
   final encoded = der.sign(keys.privateKey, message);
-  print(der.verify(keys.publicKey, message, encoded)); // true
+  print('DER, a ${encoded.length}-byte signature');
+  final okDer = der.verify(keys.publicKey, message, encoded);
+  print('  the message verifies: $okDer'); // true
 }
