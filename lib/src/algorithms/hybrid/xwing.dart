@@ -1,7 +1,7 @@
 // Copyright (c) 2026, Sudipto Chandra
 // All rights reserved. Check LICENSE file for details.
 
-part of '../../xwing.dart';
+part of '../../hybrid.dart';
 
 /// X-Wing is a hybrid key encapsulation mechanism: ML-KEM-768 and X25519,
 /// whose two shared secrets are hashed into one with SHA3-256. The result
@@ -60,8 +60,9 @@ final class XWing extends KEMBase {
   KEMKeyPair keygen({List<int>? seed}) {
     final sk =
         seed == null ? randomBytes(32) : validateLength('seed', seed, 32);
-    // GenerateKeyPairDerand(sk), section 5.2: pk = pk_M || pk_X
-    final x = _expand(sk);
+    // GenerateKeyPairDerand(sk), section 5.2: pk = pk_M || pk_X, from
+    // expandDecapsulationKey, the ML-KEM-768 seed and the X25519 key
+    final x = _expand(sk, 96);
     try {
       final m = MLKEM.kem768().keygen(seed: Uint8List.sublistView(x, 0, 64));
       wipe(m.decapsulationKey);
@@ -115,7 +116,8 @@ final class XWing extends KEMBase {
       final ct = Uint8List(1120)
         ..setRange(0, 1088, m.cipherText)
         ..setRange(1088, 1120, ctX);
-      return KEMSecret(ct, _combine(m.sharedSecret.bytes, ssX, ctX, pkX));
+      return KEMSecret(
+          ct, _combine(m.sharedSecret.bytes, ssX, ctX, pkX, _xwingLabel));
     } finally {
       wipe(e);
     }
@@ -141,7 +143,7 @@ final class XWing extends KEMBase {
     final ct = validateLength('cipherText', cipherText, 1120);
     final sk = toUint8List(decapsulationKey);
     // Decapsulate(ct, sk), section 5.5
-    final x = _expand(sk);
+    final x = _expand(sk, 96);
     wipe(sk);
     final kem = MLKEM.kem768();
     final m = kem.keygen(seed: Uint8List.sublistView(x, 0, 64));
@@ -151,7 +153,7 @@ final class XWing extends KEMBase {
       final skX = Uint8List.sublistView(x, 64);
       final ctX = Uint8List.sublistView(ct, 1088);
       final pkX = const X25519().publicKey(skX);
-      return _combine(ssM.bytes, $x25519(skX, ctX), ctX, pkX);
+      return _combine(ssM.bytes, $x25519(skX, ctX), ctX, pkX, _xwingLabel);
     } finally {
       wipe(m.decapsulationKey);
       wipe(x);
@@ -166,33 +168,5 @@ final class XWing extends KEMBase {
 KEMSecret $xwingEncapsDerand(List<int> encapsulationKey, List<int> eseed) =>
     const XWing()._encaps(encapsulationKey, eseed);
 
-/// `expandDecapsulationKey`, section 5.2: SHAKE256 of [sk] to 96 bytes, the
-/// ML-KEM-768 seed d || z, then the X25519 private key.
-@pragma('vm:prefer-inline')
-Uint8List _expand(Uint8List sk) {
-  final h = const Shake256(96).createSink()..add(sk);
-  final x = h.digest().bytes;
-  h.dispose();
-  return x;
-}
-
-/// The combiner, section 5.3: SHA3-256(ss_M || ss_X || ct_X || pk_X ||
-/// label). Zeroes [ssM], [ssX] and the hash's state.
-@pragma('vm:prefer-inline')
-HashDigest _combine(
-    Uint8List ssM, Uint8List ssX, Uint8List ctX, Uint8List pkX) {
-  final h = sha3_256.createSink()
-    ..add(ssM)
-    ..add(ssX)
-    ..add(ctX)
-    ..add(pkX)
-    ..add(_label);
-  final ss = h.digest();
-  h.dispose();
-  wipe(ssM);
-  wipe(ssX);
-  return ss;
-}
-
 /// XWingLabel of the draft, section 5.3: `\./` then `/^\`, 5c2e2f2f5e5c.
-const _label = [0x5c, 0x2e, 0x2f, 0x2f, 0x5e, 0x5c];
+const _xwingLabel = [0x5c, 0x2e, 0x2f, 0x2f, 0x5e, 0x5c];

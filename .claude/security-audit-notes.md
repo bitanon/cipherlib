@@ -34,12 +34,13 @@ unzeroed rates Medium. Scope: SECURITY.md.
   fixed-base comb's masked select and negation (VM only), the
   low-order refusal in `sharedSecret`, and both field twins
   (`x25519/arith_64bit.dart`, `x25519/arith_32bit.dart`).
-- X-Wing: the seed expansion and its wipes, the order of the combiner's
-  inputs, and the ML-KEM-768 modulus check in `encaps`.
-- MLKEM1024-P384 (`hybrid.dart`, `algorithms/hybrid/`): the same as X-Wing,
-  plus the P-384 point checks in `encaps` and `decaps`, made before the
-  scalar is read, and the range check of RandomScalar in `$p384Group`
-  (`_Curve.nominal` in `algorithms/ec/curve.dart`).
+- The hybrid KEMs (`hybrid.dart`, `algorithms/hybrid/`). X-Wing: the seed
+  expansion and its wipes, the order of the combiner's inputs, and the
+  ML-KEM-768 modulus check in `encaps`.
+- MLKEM1024-P384: the same as X-Wing, plus the P-384 point checks in
+  `encaps` and `decaps`, made before the scalar is read, and the range
+  check of RandomScalar in `$p384Group` (`_Curve.nominal` in
+  `algorithms/ec/curve.dart`).
 - ECDH and ECDSA on P-384 (`ec.dart`, `algorithms/ec/`): SEC 1 decoding
   (x and y below p, the curve equation, the root of a compressed point);
   the private key's range check; the seed's masked reduction mod n - 1;

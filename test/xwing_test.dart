@@ -7,7 +7,7 @@ import 'package:cipherlib/cipherlib.dart';
 import 'package:cipherlib/codecs.dart';
 import 'package:cipherlib/hashlib.dart' show Shake256;
 import 'package:cipherlib/random.dart';
-import 'package:cipherlib/src/xwing.dart' show $xwingEncapsDerand;
+import 'package:cipherlib/src/hybrid.dart' show $xwingEncapsDerand;
 import 'package:test/test.dart';
 
 import 'fixtures/xwing_vectors.dart';

@@ -16,7 +16,7 @@ lib/
   src/
     cipherlib_base.dart   exports each family library through a show list
     aes.dart, blowfish.dart, chacha20.dart, ec.dart, hybrid.dart, mlkem.dart,
-    salsa20.dart, twofish.dart, x25519.dart, xor.dart, xwing.dart
+    salsa20.dart, twofish.dart, x25519.dart, xor.dart
                           one library per family: its imports and parts
     xchacha20.dart, chacha20_poly1305.dart, xchacha20_poly1305.dart,
     xsalsa20.dart, xsalsa20_poly1305.dart
@@ -287,11 +287,13 @@ built on first use, on the Edwards form of the curve, 2.65x faster than
 its ladder. The web twin keeps the ladder, and a VM test checks the two
 paths against each other.
 
-`src/xwing.dart` builds `XWing` on the two, with no arithmetic of its
-own: `MLKEM.kem768()` makes the keys and decapsulates, the `$encapsInternal`
+`src/hybrid.dart` holds the hybrid KEMs, as parts in `algorithms/hybrid/`.
+It builds `XWing` on the two, with no arithmetic of its own:
+`MLKEM.kem768()` makes the keys and decapsulates, the `$encapsInternal`
 hook encapsulates from the given randomness, and `X25519` and the
 unchecked `$x25519` hook make the other half. So both twins of each run
-under it, as the platform picks.
+under it, as the platform picks. The two KEMs share the seed expansion and
+the combiner, which differ only in a length and a label.
 
 `src/ec.dart` holds the curves of the form y^2 = x^3 - 3x + b, P-384 first,
 with `ECDH` and `ECDSA` on them, as parts in `algorithms/ec/`. The points,
@@ -304,8 +306,8 @@ products fit in 64 bits, and `arith_32bit.dart` in 16-bit limbs, whose
 products stay below 2^53. A VM test checks both against `BigInt`. The twins
 of ML-KEM, X25519 and the curves are the only code tuned for the web.
 
-`src/hybrid.dart` builds `MLKEM1024P384` as `src/xwing.dart` builds
-`XWing`, with no arithmetic of its own: `MLKEM.kem1024()` and
+`src/hybrid.dart` builds `MLKEM1024P384` as it builds `XWing`, with no
+arithmetic of its own: `MLKEM.kem1024()` and
 `$encapsInternal` make the ML-KEM-1024 half, and the `$p384Group` hook of
 `src/ec.dart` the P-384 half. That hook takes the private key from a seed
 as the hybrid KEM draft's RandomScalar does, refusing 0 and n or more,

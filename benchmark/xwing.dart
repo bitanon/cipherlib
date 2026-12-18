@@ -4,7 +4,7 @@
 import 'dart:typed_data';
 
 import 'package:cipherlib/cipherlib.dart';
-import 'package:cipherlib/src/xwing.dart' show $xwingEncapsDerand;
+import 'package:cipherlib/src/hybrid.dart' show $xwingEncapsDerand;
 import 'package:microbench/microbench.dart';
 
 import '_common.dart';

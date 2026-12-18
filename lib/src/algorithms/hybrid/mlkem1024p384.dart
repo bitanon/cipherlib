@@ -66,8 +66,9 @@ final class MLKEM1024P384 extends KEMBase {
     final sk =
         seed == null ? randomBytes(32) : validateLength('seed', seed, 32);
     // DeriveKeyPair(seed), section 5.5 of the framework: ek = ek_PQ || ek_T,
-    // P-384 first, so that its RandomScalar throws before the rest
-    final x = _expand(sk);
+    // P-384 first, so that its RandomScalar throws before the rest; from
+    // expandDecapsKeyG (section 5.1.1), the ML-KEM-1024 and P-384 seeds
+    final x = _expand(sk, 112);
     bool done = false;
     try {
       final (pkT, _) = $p384Group(Uint8List.sublistView(x, 64), 'seed');
@@ -129,7 +130,7 @@ final class MLKEM1024P384 extends KEMBase {
       final ct = Uint8List(1665)
         ..setRange(0, 1568, m.cipherText)
         ..setRange(1568, 1665, ctT);
-      return KEMSecret(ct, _combine(ssM, ssT!, ctT, pkT));
+      return KEMSecret(ct, _combine(ssM, ssT!, ctT, pkT, _mlkem1024p384Label));
     } finally {
       wipe(r);
       // when the P-384 half failed
@@ -160,7 +161,7 @@ final class MLKEM1024P384 extends KEMBase {
     final ct = validateLength('cipherText', cipherText, 1665);
     final sk = toUint8List(decapsulationKey);
     // Decaps(dk, ct), section 5.5 of the framework
-    final x = _expand(sk);
+    final x = _expand(sk, 112);
     wipe(sk);
     Uint8List? dkM;
     try {
@@ -172,7 +173,7 @@ final class MLKEM1024P384 extends KEMBase {
       final kem = MLKEM.kem1024();
       dkM = kem.keygen(seed: Uint8List.sublistView(x, 0, 64)).decapsulationKey;
       final ssM = kem.decaps(dkM, Uint8List.sublistView(ct, 0, 1568));
-      return _combine(ssM.bytes, ssT!, ctT, pkT);
+      return _combine(ssM.bytes, ssT!, ctT, pkT, _mlkem1024p384Label);
     } finally {
       if (dkM != null) wipe(dkM);
       wipe(x);
@@ -188,38 +189,9 @@ KEMSecret $mlkem1024p384EncapsDerand(
         List<int> encapsulationKey, List<int> randomness) =>
     const MLKEM1024P384()._encaps(encapsulationKey, randomness);
 
-/// `expandDecapsKeyG`, section 5.1.1 of the framework, with SHAKE256 as the
-/// PRG: [sk] to 112 bytes, the ML-KEM-1024 seed d || z, then the P-384 seed.
-@pragma('vm:prefer-inline')
-Uint8List _expand(Uint8List sk) {
-  final h = const Shake256(112).createSink()..add(sk);
-  final x = h.digest().bytes;
-  h.dispose();
-  return x;
-}
-
-/// `C2PRICombiner`, section 5.1.3 of the framework, with SHA3-256 as the
-/// KDF: SHA3-256(ss_PQ || ss_T || ct_T || ek_T || label). Zeroes [ssM],
-/// [ssT] and the hash's state.
-@pragma('vm:prefer-inline')
-HashDigest _combine(
-    Uint8List ssM, Uint8List ssT, Uint8List ctT, Uint8List pkT) {
-  final h = sha3_256.createSink()
-    ..add(ssM)
-    ..add(ssT)
-    ..add(ctT)
-    ..add(pkT)
-    ..add(_label);
-  final ss = h.digest();
-  h.dispose();
-  wipe(ssM);
-  wipe(ssT);
-  return ss;
-}
-
 /// The label of section 4.3 of the concrete draft: `MLKEM1024-P384`, 4d4c4b
 /// 454d313032342d50333834.
-const _label = [
+const _mlkem1024p384Label = [
   0x4d, 0x4c, 0x4b, 0x45, 0x4d, 0x31, 0x30, //
   0x32, 0x34, 0x2d, 0x50, 0x33, 0x38, 0x34,
 ];
