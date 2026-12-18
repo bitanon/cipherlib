@@ -82,9 +82,13 @@ Traps found in review:
 - Key agreements: `x25519.agreementSuites` and `ecdh.agreementSuites`,
   joined into the `'Key Agreement'` table.
 - Signatures: `ecdsa.signatureSuites`, `"ECDSA P-384"`, then
-  `mldsa.signatureSuites`, `"ML-DSA-44"`, `"ML-DSA-65"` and `"ML-DSA-87"`
+  `mldsa.signatureSuites`, `"ML-DSA-44"`, `"ML-DSA-65"` and `"ML-DSA-87"`,
+  then `"HashML-DSA-44-with-SHA-256"`, `"HashML-DSA-65-with-SHA-384"` and
+  `"HashML-DSA-87-with-SHA-512"`, the one hash `pqcrypto` has for each set,
   with `pqcrypto` beside cipherlib, in the `'Signatures'` table after
-  `'Key Agreement'`.
+  `'Key Agreement'`. A HashML-DSA key pair is ML-DSA's, so its keygen
+  column repeats theirs. Its sign column is not ML-DSA's plus a hash: the
+  digest changes M', and with it the number of tries.
 - Key wrap: `aes_kw.wrapSuites`, `"AES-<bits> / KW"` and `"AES-<bits> /
   KWP"` for 128 and 256 bits, in the `'Key Wrap'` table after `'AES'`.
 - FF1: `aes_ff1.ff1Suites`, `"AES-<bits> / FF1 / <input>"` for 128 and

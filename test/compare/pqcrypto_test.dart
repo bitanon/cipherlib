@@ -12,8 +12,9 @@ import 'dart:typed_data' show Uint8List;
 
 import 'package:cipherlib/cipherlib.dart';
 import 'package:cipherlib/codecs.dart';
+import 'package:cipherlib/hashlib.dart' show sha256, sha384, sha512;
 import 'package:cipherlib/random.dart';
-import 'package:cipherlib/src/mldsa.dart' show $mldsaSign;
+import 'package:cipherlib/src/mldsa.dart' show $hashMldsaSign, $mldsaSign;
 import 'package:cipherlib/src/mlkem.dart' show $encapsInternal;
 import 'package:pqcrypto/pqcrypto.dart' as pqc;
 import 'package:test/test.dart';
@@ -28,6 +29,17 @@ final dsaLevels = {
   const MLDSA.dsa44(deterministic: true): pqc.DilithiumParams.mlDsa44,
   const MLDSA.dsa65(deterministic: true): pqc.DilithiumParams.mlDsa65,
   const MLDSA.dsa87(deterministic: true): pqc.DilithiumParams.mlDsa87,
+};
+
+// pqcrypto's HashML-DSA pre-hashes with one hash a set: SHA-256 for
+// ML-DSA-44, SHA-384 for ML-DSA-65 and SHA-512 for ML-DSA-87
+final hashDsaLevels = {
+  const HashMLDSA.dsa44(sha256, deterministic: true):
+      pqc.DilithiumParams.mlDsa44,
+  const HashMLDSA.dsa65(sha384, deterministic: true):
+      pqc.DilithiumParams.mlDsa65,
+  const HashMLDSA.dsa87(sha512, deterministic: true):
+      pqc.DilithiumParams.mlDsa87,
 };
 
 void main() {
@@ -149,6 +161,66 @@ void main() {
           expect(
               dsa.verify(keys.publicKey, message, bad, context: context),
               pqc.MlDsa.verify(keys.publicKey, message, bad, params,
+                  ctx: context),
+              reason: '${dsa.name} tampered [round: $i]');
+        }
+      });
+    });
+  });
+
+  group('HashML-DSA', () {
+    test('pqcrypto: the same signature from the same rnd', () {
+      hashDsaLevels.forEach((dsa, params) {
+        final keys = dsa.keygen();
+        for (int i = 0; i < 10; ++i) {
+          final message = randomBytes(i * 37);
+          final context = randomBytes(i * 28);
+          final rnd = randomBytes(32);
+          final theirs = pqc.MlDsa.hashSign(keys.privateKey, message, params,
+              ctx: context, rnd: Uint8List(32));
+          expect(toHex(dsa.sign(keys.privateKey, message, context: context)),
+              toHex(theirs),
+              reason: '${dsa.name} deterministic [round: $i]');
+          expect(
+              toHex(dsa.signDigest(
+                  keys.privateKey, dsa.preHash.convert(message).bytes,
+                  context: context)),
+              toHex(theirs),
+              reason: '${dsa.name} digest [round: $i]');
+          expect(
+              toHex($hashMldsaSign(dsa, keys.privateKey, message, rnd,
+                  context: context)),
+              toHex(pqc.MlDsa.hashSign(keys.privateKey, message, params,
+                  ctx: context, rnd: rnd)),
+              reason: '${dsa.name} hedged [round: $i]');
+        }
+      });
+    });
+    test('pqcrypto: cross verification', () {
+      hashDsaLevels.forEach((dsa, params) {
+        final keys = dsa.keygen();
+        for (int i = 0; i < 10; ++i) {
+          final message = randomBytes(i * 41);
+          final context = randomBytes(i * 3);
+          // both hedged
+          final ours = $hashMldsaSign(
+              dsa, keys.privateKey, message, randomBytes(32),
+              context: context);
+          final theirs = pqc.MlDsa.hashSign(keys.privateKey, message, params,
+              ctx: context);
+          expect(
+              pqc.MlDsa.hashVerify(keys.publicKey, message, ours, params,
+                  ctx: context),
+              isTrue,
+              reason: '${dsa.name} ours [round: $i]');
+          expect(dsa.verify(keys.publicKey, message, theirs, context: context),
+              isTrue,
+              reason: '${dsa.name} theirs [round: $i]');
+          final bad = Uint8List.fromList(theirs);
+          bad[(i * 211) % bad.length] ^= 0x10;
+          expect(
+              dsa.verify(keys.publicKey, message, bad, context: context),
+              pqc.MlDsa.hashVerify(keys.publicKey, message, bad, params,
                   ctx: context),
               reason: '${dsa.name} tampered [round: $i]');
         }

@@ -219,6 +219,40 @@ mldsa.sign(keys.privateKey, message, context: Uint8List(256));
 `verify` returns `false` for any signature that does not verify: one of
 another length, with a malformed hint or a value out of range among them.
 
+### HashML-DSA
+
+HashML-DSA is the pre-hash form of FIPS 204 (section 5.4): it signs the
+digest of a message instead of the message, with the hash's OID in front,
+so its signatures verify only as HashML-DSA with the same hash, never as
+ML-DSA. `HashMLDSA` extends `MLDSA` with the same sets, keys and sizes; its
+`name` adds the hash's, such as `HashML-DSA-65-with-SHA-512`.
+
+```dart
+const hashed = HashMLDSA.dsa65(sha512);
+final keys = hashed.keygen();
+final signature = hashed.sign(keys.privateKey, message); // hashes it
+
+// a digest made elsewhere, such as of a file hashed as it streams
+final sink = sha512.createSink()..add(part1)..add(part2);
+final digest = sink.digest().bytes;
+hashed.verifyDigest(keys.publicKey, digest, signature); // true
+```
+
+- FIPS 204 prefers pure ML-DSA, which reads the message itself. HashML-DSA
+  is for a protocol that asks for it, or a digest made away from the key.
+- It recommends that a key pair sign in only one of the two forms.
+- It takes the twelve hashes NIST tests it with: `sha224`, `sha256`,
+  `sha384`, `sha512`, `sha512t224`, `sha512t256`, `sha3_224`, `sha3_256`,
+  `sha3_384`, `sha3_512`, `shake128_256` and `shake256_512`, all from
+  `package:cipherlib/hashlib.dart`. Any other hash throws an
+  `ArgumentError` when it signs, verifies or gives its name.
+- A hash keeps the strength of the set only with a digest of twice its
+  security bits (FIPS 204, section 5.4): 32 bytes or more for ML-DSA-44,
+  48 for ML-DSA-65 and 64 for ML-DSA-87. The 28-byte hashes fall short of
+  every set.
+- `signDigest` and `verifyDigest` throw an `ArgumentError` for a digest
+  that is not as long as the hash gives.
+
 ### Timing and memory
 
 ML-DSA keeps the timing structure of its reference implementation: what

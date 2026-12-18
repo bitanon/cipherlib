@@ -216,6 +216,12 @@ where the two disagree.
   - The twiddles as one `Int32List` built on first use instead of two
     `const` lists: neutral on x64 (geomean +0.1%), 85 lines to 30, and no
     boxed Shoup constant where pointers are compressed (Smis of 31 bits).
+  - HashML-DSA adds within 1.5 µs to a signature of 200-290 µs, timed as
+    `signDigest` against the internal sign of the same M' (the same
+    tries), alternated in one aligned build; most of it is the wipe of
+    the key and rnd copies, which the hook skips. Finding the hash by
+    reference before by name: the lookup 116-122 ns to 68 ns for the last
+    of the twelve, 68 to 62 for the first, timed alone.
   - Trap, caught on node: |x| as `(x ^ s) - s` with `s = x >> 31` holds on
     the VM, but on dart2js s is 2^32 - 1 for a negative x, so no norm check
     failed. `(x + s) ^ s` puts the XOR last and holds on both.

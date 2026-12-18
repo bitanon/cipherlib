@@ -1,13 +1,29 @@
 import 'dart:typed_data';
 
 import 'package:cipherlib/cipherlib.dart';
+import 'package:cipherlib/hashlib.dart'
+    show
+        Shake128,
+        md5,
+        sha224,
+        sha256,
+        sha384,
+        sha3_224,
+        sha3_256,
+        sha3_384,
+        sha3_512,
+        sha512,
+        sha512t224,
+        sha512t256,
+        shake128_256,
+        shake256_512;
 
 import 'harness.dart';
 
 /// ECDSA on P-384 in every form, through the `SignatureBase` interface:
 /// sizes, key pairs (random and from a seed), signing and verifying, and
 /// the refusal of a changed message, another key, a key off the curve and a
-/// private key out of range. Then ML-DSA the same way.
+/// private key out of range. Then ML-DSA the same way, and HashML-DSA.
 void signaturesApi() {
   section('Signatures');
   const forms = {
@@ -155,6 +171,97 @@ void _mldsa() {
       'MLDSA.publicKey(s1 out of range)', () => m.publicKey(outOfRange));
   checkThrows<ArgumentError>(
       'MLDSA.keygen(short seed)', () => m.keygen(seed: bytes(31)));
+
+  _hashMldsa();
+}
+
+/// HashML-DSA in every set, with each of its twelve hashes: the name, the
+/// message and digest forms, and their agreement; then the refusal of
+/// another hash, a digest of another length and a pure signature.
+void _hashMldsa() {
+  const sets = {
+    'HashMLDSA.dsa44': HashMLDSA.dsa44,
+    'HashMLDSA.dsa65': HashMLDSA.dsa65,
+    'HashMLDSA.dsa87': HashMLDSA.dsa87,
+  };
+  // each hash with its name in HashMLDSA.name and its digest size
+  const hashes = {
+    'SHA-224': (sha224, 28),
+    'SHA-256': (sha256, 32),
+    'SHA-384': (sha384, 48),
+    'SHA-512': (sha512, 64),
+    'SHA-512/224': (sha512t224, 28),
+    'SHA-512/256': (sha512t256, 32),
+    'SHA3-224': (sha3_224, 28),
+    'SHA3-256': (sha3_256, 32),
+    'SHA3-384': (sha3_384, 48),
+    'SHA3-512': (sha3_512, 64),
+    'SHAKE-128/256': (shake128_256, 32),
+    'SHAKE-256/512': (shake256_512, 64),
+  };
+  final context = bytes(9, 5);
+  sets.forEach((label, make) {
+    final level = label.substring(13);
+    final pair = run('$label keys', () => make(sha512).keygen());
+    if (pair == null) return;
+    final other = make(sha512).keygen();
+    check('$label keys, those of ML-DSA',
+        _same(make(sha512).publicKey(pair.privateKey), pair.publicKey), true);
+    hashes.forEach((name, h) {
+      final (hash, size) = h;
+      final hedged = make(hash);
+      final det = make(hash, deterministic: true);
+      final at = '$label($name)';
+      check('$at.name', hedged.name, 'HashML-DSA-$level-with-$name');
+      check('$at.preHash', identical(hedged.preHash, hash), true);
+      check('$at.deterministic', '${hedged.deterministic} ${det.deterministic}',
+          'false true');
+      final digest = hash.convert(data).bytes;
+      check('$at digest size', digest.length, size);
+      final sig = run('$at.sign',
+          () => hedged.sign(pair.privateKey, data, context: context));
+      if (sig == null) return;
+      check('$at.signatureSize', sig.length, hedged.signatureSize);
+      check('$at.verify',
+          hedged.verify(pair.publicKey, data, sig, context: context), true);
+      check(
+          '$at.verifyDigest',
+          hedged.verifyDigest(pair.publicKey, digest, sig, context: context),
+          true);
+      final bySign = det.sign(pair.privateKey, data, context: context);
+      final byDigest =
+          det.signDigest(pair.privateKey, digest, context: context);
+      check('$at.signDigest, deterministic', _same(bySign, byDigest), true);
+      check('$at.verify(no context)', hedged.verify(pair.publicKey, data, sig),
+          false);
+      check('$at.verify(another key)',
+          hedged.verify(other.publicKey, data, sig, context: context), false);
+    });
+  });
+
+  const h = HashMLDSA.dsa65(sha512);
+  final keys = h.keygen();
+  final sig = h.sign(keys.privateKey, data);
+  final plain = const MLDSA.dsa65().sign(keys.privateKey, data);
+  check('HashMLDSA.verify(pure signature)',
+      h.verify(keys.publicKey, data, plain), false);
+  check('MLDSA.verify(HashML-DSA signature)',
+      const MLDSA.dsa65().verify(keys.publicKey, data, sig), false);
+  check(
+      'HashMLDSA.verifyDigest(another hash of 64 bytes)',
+      const HashMLDSA.dsa65(sha3_512)
+          .verifyDigest(keys.publicKey, sha512.convert(data).bytes, sig),
+      false);
+  checkThrows<ArgumentError>('HashMLDSA(md5).sign',
+      () => const HashMLDSA.dsa65(md5).sign(keys.privateKey, data));
+  checkThrows<ArgumentError>(
+      'HashMLDSA(Shake128(64)).name', () => HashMLDSA.dsa65(Shake128(64)).name);
+  checkThrows<ArgumentError>('HashMLDSA.signDigest(short digest)',
+      () => h.signDigest(keys.privateKey, bytes(63)));
+  checkThrows<ArgumentError>('HashMLDSA.verifyDigest(long digest)',
+      () => h.verifyDigest(keys.publicKey, bytes(65), sig));
+  checkThrows<ArgumentError>('HashMLDSA.signDigest(256-byte context)',
+      () => h.signDigest(keys.privateKey, bytes(64), context: bytes(256)));
 }
 
 bool _same(List<int> a, List<int> b) {

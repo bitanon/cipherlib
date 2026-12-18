@@ -44,6 +44,13 @@ unzeroed rates Medium. Scope: SECURITY.md.
   kernel twins (`mldsa/arith_64bit.dart`, `mldsa/arith_32bit.dart`). The
   VM twin writes rho' and rho'' into the SHAKE256 state, so its samplers
   zero that state.
+- HashML-DSA (`HashMLDSA` in `algorithms/mldsa/mldsa.dart`): `preHash` is
+  found by reference, then by name, among hashlib's twelve constants, and
+  the message is hashed with that constant, so the OID always matches the
+  hash that ran; any other hash throws before a key is read. The prefix 1
+  || |ctx| || ctx || DER(OID); a digest of another length throws; the
+  same signing and its wipes as ML-DSA. A pre-hash signature never
+  verifies as pure ML-DSA or under another hash, and the other way round.
 - X25519: the clamped private key copy, the ladder's masked swap, the
   fixed-base comb's masked select and negation (VM only), the
   low-order refusal in `sharedSecret`, and both field twins

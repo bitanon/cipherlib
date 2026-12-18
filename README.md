@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  AES(17 modes) &middot; Blowfish &middot; Twofish &middot; ChaCha20 &middot; XChaCha20 &middot; Salsa20 &middot; XSalsa20 &middot; Poly1305-AEAD &middot; AES-GCM &middot; AES-CCM &middot; AES-GCM-SIV &middot; AES-SIV &middot; AES-EAX &middot; AES-OCB &middot; AES-KW &middot; AES-FF1 &middot; AES-CMAC &middot; ML-KEM (Kyber) &middot; X-Wing &middot; MLKEM1024-P384 &middot; X25519 &middot; ECDH (P-384) &middot; ECDSA (P-384) &middot; ML-DSA (Dilithium) &middot; XOR
+  AES(17 modes) &middot; Blowfish &middot; Twofish &middot; ChaCha20 &middot; XChaCha20 &middot; Salsa20 &middot; XSalsa20 &middot; Poly1305-AEAD &middot; AES-GCM &middot; AES-CCM &middot; AES-GCM-SIV &middot; AES-SIV &middot; AES-EAX &middot; AES-OCB &middot; AES-KW &middot; AES-FF1 &middot; AES-CMAC &middot; ML-KEM (Kyber) &middot; X-Wing &middot; MLKEM1024-P384 &middot; X25519 &middot; ECDH (P-384) &middot; ECDSA (P-384) &middot; ML-DSA (Dilithium) &middot; HashML-DSA &middot; XOR
 </p>
 
 <p align="center">
@@ -304,10 +304,11 @@ key pair, as FIPS 186-5, appendix A.2.1, describes.
 
 ### ✍️ Signatures
 
-| Algorithm | Also known as                   | Public class and methods |            Source            |
-| --------- | ------------------------------- | ------------------------ | :--------------------------: |
-| ECDSA     | ECDSA P-384 with SHA-384, ES384 | `ECDSA.p384()`           | [NIST.FIPS.186-5][fips186-5] |
-| ML-DSA    | Dilithium, CRYSTALS-Dilithium   | `MLDSA`                  |   [NIST.FIPS.204][fips204]   |
+| Algorithm  | Also known as                   | Public class and methods |            Source            |
+| ---------- | ------------------------------- | ------------------------ | :--------------------------: |
+| ECDSA      | ECDSA P-384 with SHA-384, ES384 | `ECDSA.p384()`           | [NIST.FIPS.186-5][fips186-5] |
+| ML-DSA     | Dilithium, CRYSTALS-Dilithium   | `MLDSA`                  |   [NIST.FIPS.204][fips204]   |
+| HashML-DSA | Pre-hash ML-DSA                 | `HashMLDSA`              |   [NIST.FIPS.204][fips204]   |
 
 `ECDSA.p384()` signs a message with a private key, and checks the
 signature with the public key, on the same keys as `ECDH.p384()`. A
@@ -329,6 +330,13 @@ binds a signature to one use. Each signature mixes 32 random bytes into its
 mask, the hedged form FIPS 204 makes the default; `deterministic: true`
 leaves them out. ML-DSA is CRYSTALS-Dilithium as NIST standardized it: its
 signatures differ from those of Dilithium's round-3 submission.
+
+`HashMLDSA.dsa65(sha512)` is HashML-DSA, the pre-hash form of FIPS 204: it
+signs the digest of a message, with any of the twelve hashes NIST tests it
+with, and `signDigest` and `verifyDigest` take a digest made elsewhere, such
+as of a file hashed as it streams. Its signatures verify only as HashML-DSA
+with the same hash. FIPS 204 prefers pure ML-DSA, and a key pair that signs
+in only one of the two forms.
 
 ## 🍳 Recipes
 
@@ -1805,12 +1813,51 @@ at the top.
     <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>99.7 ops/s ±0.3% &#128315;19.58x</small></td>
     <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>287 ops/s ±0.2% &#128315;16.31x</small></td>
   </tr>
+  <tr>
+    <td rowspan="2">HashML-DSA-44-with-SHA-256</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>14.1 kops/s</b> ±0.8% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>2.31 kops/s</b> ±0.3% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>12.7 kops/s</b> ±0.4% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>pqcrypto</td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>884 ops/s ±0.3% &#128315;16x</small></td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>135 ops/s ±0.5% &#128315;17.14x</small></td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>820 ops/s ±0.2% &#128315;15.43x</small></td>
+  </tr>
+  <tr>
+    <td rowspan="2">HashML-DSA-65-with-SHA-384</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>8.14 kops/s</b> ±0.7% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>2.85 kops/s</b> ±0.3% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>7.75 kops/s</b> ±0.4% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>pqcrypto</td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>496 ops/s ±0.4% &#128315;16.42x</small></td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>161 ops/s ±0.3% &#128315;17.7x</small></td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>487 ops/s ±0.2% &#128315;15.89x</small></td>
+  </tr>
+  <tr>
+    <td rowspan="2">HashML-DSA-87-with-SHA-512</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>4.91 kops/s</b> ±0.6% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>2.99 kops/s</b> ±0.3% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>4.68 kops/s</b> ±0.7% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>pqcrypto</td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>293 ops/s ±0.4% &#128315;16.75x</small></td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>174 ops/s ±0.3% &#128315;17.21x</small></td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>286 ops/s ±0.3% &#128315;16.36x</small></td>
+  </tr>
 </tbody>
 </table>
 
-> **Geomean vs baseline:** pqcrypto 16.73x slower (9 cells)
+> **Geomean vs baseline:** pqcrypto 16.63x slower (18 cells)
 
-> Measured on 16 logical processors; windows "Windows 10 Pro for Workstations" 10.0 (Build 19045); Dart 3.14.3 (stable) (Tue Dec 8 00:01:08 2026 -0800) on "windows_x64", AOT; peak memory 63.4 MiB
+> Measured on 16 logical processors; windows "Windows 10 Pro for Workstations" 10.0 (Build 19045); Dart 3.14.3 (stable) (Tue Dec 8 00:01:08 2026 -0800) on "windows_x64", AOT; peak memory 63.8 MiB
 <!-- end BENCHMARK.md -->
 
 ## 📄 License

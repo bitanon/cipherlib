@@ -1,9 +1,9 @@
 # _next_
 
-X25519 key agreement (RFC 7748), ECDH and ECDSA on P-384, ML-DSA
-post-quantum signatures (FIPS 204), the hybrid post-quantum KEMs X-Wing and
-MLKEM1024-P384, AES key wrap, AES-CMAC, AES-SIV, AES-EAX, AES-OCB and
-AES-FF1 format-preserving encryption.
+X25519 key agreement (RFC 7748), ECDH and ECDSA on P-384, ML-DSA and
+HashML-DSA post-quantum signatures (FIPS 204), the hybrid post-quantum KEMs
+X-Wing and MLKEM1024-P384, AES key wrap, AES-CMAC, AES-SIV, AES-EAX, AES-OCB
+and AES-FF1 format-preserving encryption.
 
 - ✨ **New**
   - `AES.cmac()`: AES-CMAC (RFC 4493), as NIST SP 800-38B defines it, a
@@ -77,6 +77,16 @@ AES-FF1 format-preserving encryption.
     6979. It passes the RFC 6979 examples and every Wycheproof case, in
     DER and in r-then-s form, and gives the signatures of pyca/cryptography
     and PointyCastle.
+  - `HashMLDSA`: HashML-DSA, the pre-hash form of ML-DSA (FIPS 204,
+    section 5.4), as `HashMLDSA.dsa44(sha512)`, `dsa65` and `dsa87`
+    ([#26](https://github.com/bitanon/cipherlib/issues/26)). It takes any of
+    the twelve hashes NIST tests it with: SHA-224, SHA-256, SHA-384,
+    SHA-512, SHA-512/224, SHA-512/256, the four SHA-3, SHAKE128 and
+    SHAKE256. It extends `MLDSA`, with the same keys: `sign` and `verify`
+    hash the message, and `signDigest` and `verifyDigest` take a digest made
+    elsewhere. Another hash throws an `ArgumentError` when it signs,
+    verifies or gives its name. It passes NIST's ACVP vectors for every set
+    and hash, and gives the signatures of `pqcrypto`.
   - `KeyPair` and `SignatureBase`: `KeyPair` holds the private and public
     key that `X25519`, `ECDH`, `ECDSA` and `MLDSA` make. `SignatureBase`,
     which `ECDSA` and `MLDSA` extend, declares `keygen`, `publicKey`,
