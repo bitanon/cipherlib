@@ -259,9 +259,9 @@ inlined they made the functions that call them several times larger.
 ## ML-KEM, X25519, the hybrids, the curves and the web twins
 
 `src/mlkem.dart` is one library: `MLKEM` on `KEMBase`, the K-PKE layer and
-the polynomial code, as parts in `algorithms/mlkem/`. Its leaf arithmetic,
-the Montgomery and Barrett reductions and two compression steps, has two
-versions, and the app picks one when it is compiled:
+the encodings, as parts in `algorithms/mlkem/`. Its kernels, the NTTs, the
+products in the NTT domain and the samplers, have two versions, and the app
+picks one when it is compiled:
 
 ```dart
 import 'algorithms/mlkem/arith_64bit.dart'
@@ -269,11 +269,17 @@ import 'algorithms/mlkem/arith_64bit.dart'
 ```
 
 `dart.library.js_interop` is true on dart2js and on dart2wasm, so both run
-the 32-bit file. It keeps every product exact in a double, below 2^53, and
-never shifts a value that may be negative, which dart2js can turn into its
-unsigned 32-bit form. The two files stay separate libraries, not parts, so
-that the import can choose. A change to one is a change to both, tested with
-`dart test -p node`.
+the 32-bit file. It follows the reference implementation, with products in
+the Montgomery domain that stay exact in a double, below 2^53, and never
+shifts a value that may be negative, which dart2js can turn into its
+unsigned 32-bit form. The 64-bit file keeps every value in the normal
+domain: a product by a known zeta takes Shoup's form, a dot product sums in
+64 bits and reduces once, and the samplers write the words of hashlib's
+Keccak state and read its output words, with no copy. The two files stay
+separate libraries, not parts, so that the import can choose. They agree on
+every value the K-PKE layer reads as it is, and `mlkem_arith_test.dart`
+runs both on the VM against the algorithms of FIPS 203 and against each
+other; a change to the 32-bit file is also tested with `dart test -p node`.
 
 `src/x25519.dart` does the same for X25519. Its `algorithms/x25519/`
 twins each hold the field arithmetic modulo 2^255 - 19 and the whole

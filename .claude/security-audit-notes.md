@@ -29,7 +29,9 @@ unzeroed rates Medium. Scope: SECURITY.md.
   zeroes (AGENTS.md D4).
 - The nonce helpers (`Nonce64`, `Nonce128`).
 - ML-KEM: keygen, encapsulation, decapsulation with its H(ek) check, and
-  seeds, and its web-only 32-bit arithmetic (`mlkem/arith_32bit.dart`).
+  seeds, and both kernel twins (`mlkem/arith_64bit.dart`,
+  `mlkem/arith_32bit.dart`). The VM twin writes sigma into the SHAKE256
+  state and reads the noise from it, so its sampler zeroes that state.
 - X25519: the clamped private key copy, the ladder's masked swap, the
   fixed-base comb's masked select and negation (VM only), the
   low-order refusal in `sharedSecret`, and both field twins
@@ -146,14 +148,14 @@ The guides state each one (`guides/nonces-and-limits.md`,
 - The chunked format v1 is frozen (AGENTS.md B9): a fix that changes its
   bytes needs a new version, not an edit.
 - Functions under `vm:unsafe:no-bounds-checks` (the AES and Twofish cores,
-  GHASH, the ChaCha and Salsa rounds and keystreams, XOR, the ML-KEM core,
-  X25519's 64-bit field functions, `wipe`) corrupt memory on a bad index
-  instead of throwing, and only in AOT code. Check each against the proof
-  in its comment, and run its tests with `dart test -p vm -c exe`. The
-  pragma also drops the checks on a caller's `List<int>` once the compiler
-  resolves its class, and stays in effect where the function is inlined
-  into a caller: a proof must hold for every list a caller can pass, and
-  for every caller.
+  GHASH, the ChaCha and Salsa rounds and keystreams, XOR, the ML-KEM VM
+  kernels and encodings, X25519's 64-bit field functions, `wipe`) corrupt
+  memory on a bad index instead of throwing, and only in AOT code. Check
+  each against the proof in its comment, and run its tests with
+  `dart test -p vm -c exe`. The pragma also drops the checks on a caller's
+  `List<int>` once the compiler resolves its class, and stays in effect
+  where the function is inlined into a caller: a proof must hold for every
+  list a caller can pass, and for every caller.
 - On JavaScript, lengths and offsets of 2^32 or more lose their high bits
   in `>>>`, `&` and `<<`, and at -O4 a read past a typed list gives
   `undefined` and a write is lost. Every call and stream chunk checks

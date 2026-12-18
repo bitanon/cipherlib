@@ -105,6 +105,11 @@ AES-SIV, AES-EAX, AES-OCB and AES-FF1 format-preserving encryption.
     secret all zero. On the VM, `keygen` and `publicKey` run at about 18x
     the speed of the `cryptography` package's pure-Dart X25519, and
     `sharedSecret` at about 7x.
+- ⚡ **Performance** (on the VM, against 0.10.0 on the same machine)
+  - `MLKEM`: key generation, encapsulation and decapsulation are 1.28-1.43x
+    faster at every size; ML-KEM-768 takes 37, 42 and 55 µs where it took
+    49, 59 and 76. The output is the same: it passes every Wycheproof case
+    of ML-KEM and the accumulated test of Go's crypto/mlkem.
 
 # 0.10.0
 

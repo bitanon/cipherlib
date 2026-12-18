@@ -192,13 +192,23 @@ final class MLKEM extends KEMBase {
   /// `ek == ByteEncode12(ByteDecode12(ek))` round-trip of the standard,
   /// because a 12-bit value re-encodes to itself exactly when it is already
   /// reduced mod q.
+  ///
+  /// It ANDs `x - 3329` over every coefficient `x`, so bit 31 of the result
+  /// stays set only if every one is below 3329, and tests it once: on the
+  /// web a bitwise result is unsigned, so a sign test would not do.
+  ///
+  /// No bounds checks: [ek] holds `384 * k + 32` bytes, by `validateLength`.
+  @pragma('vm:unsafe:no-bounds-checks')
   void _checkModulus(Uint8List ek) {
-    int i, n = 384 * k;
+    int i, b, ok = -1;
+    final n = 384 * k;
     for (i = 0; i < n; i += 3) {
-      if ((ek[i] | (ek[i + 1] << 8)) & 0xFFF >= 3329 ||
-          ((ek[i + 1] >> 4) | (ek[i + 2] << 4)) & 0xFFF >= 3329) {
-        throw ArgumentError('modulus check failed', 'encapsulationKey');
-      }
+      b = ek[i + 1];
+      ok &= (((ek[i] | (b << 8)) & 0xFFF) - 3329) &
+          (((b >> 4) | (ek[i + 2] << 4)) - 3329);
+    }
+    if (ok & 0x80000000 == 0) {
+      throw ArgumentError('modulus check failed', 'encapsulationKey');
     }
   }
 }

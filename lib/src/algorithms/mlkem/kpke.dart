@@ -8,7 +8,8 @@ part of '../../mlkem.dart';
 ///
 /// K-PKE is not IND-CCA secure on its own and is only used through the
 /// ML-KEM layer. Ported from `indcpa.c` of the reference implementation;
-/// the names follow FIPS 203.
+/// the names follow FIPS 203. The arithmetic and the samplers are the
+/// platform twin's.
 extension _KPKE on MLKEM {
   /// `K-PKE.KeyGen(d)`, FIPS 203 Algorithm 13, from `d` = [dz] bytes 0..31:
   /// writes the encapsulation key into [ek] and `dk_PKE` into the start of
@@ -21,19 +22,21 @@ extension _KPKE on MLKEM {
     final g = _g(seed, 33);
     seed.setRange(0, 32, g); // rho
     final a = Int16List((k * k) << 8);
-    _sampleMatrix(a, seed, false);
+    $sampleMatrix(a, seed, k, false);
     seed.setRange(0, 32, g, 32); // sigma
     final s = Int16List(k << 8);
     final e = Int16List(k << 8);
-    _sampleNoise(s, seed, 0, eta1);
-    _sampleNoise(e, seed, k, eta1);
-    _ntt(s);
-    _ntt(e);
+    $sampleNoise(s, seed, 0, eta1);
+    $sampleNoise(e, seed, k, eta1);
+    $ntt(s, true); // reduced, for dk
+    $ntt(e, false);
+    final c = Int16List(k << 7);
+    $mulCache(c, s);
+    // t = A s + e
     final t = Int16List(k << 8);
-    _mulMatrix(t, a, s);
-    _toMont(t);
-    _add(t, e);
-    _reduce(t);
+    for (int i = 0; i < k; ++i) {
+      $basemulAccAdd(t, i << 8, a, (i * k) << 8, s, c, e);
+    }
     $polyToBytes(dk, s);
     $polyToBytes(ek, t);
     ek.setRange(384 * k, 384 * k + 32, g);
@@ -41,6 +44,7 @@ extension _KPKE on MLKEM {
     wipe(g);
     wipe(s);
     wipe(e);
+    wipe(c);
   }
 
   /// `K-PKE.Encrypt(ek, m, r)`, FIPS 203 Algorithm 14, with `ek` read from
@@ -51,11 +55,12 @@ extension _KPKE on MLKEM {
   /// of the cipher text before they are compressed.
   void _pkeEncrypt(
       Uint8List ek, int eo, Uint8List mh, Uint8List kr, Uint8List ct) {
+    int i;
     final t = Int16List(k << 8);
     $polyFromBytes(t, ek, eo);
     final seed = Uint8List(34)..setRange(0, 32, ek, eo + 384 * k); // rho
     final at = Int16List((k * k) << 8);
-    _sampleMatrix(at, seed, true);
+    $sampleMatrix(at, seed, k, true);
 
     // the nonces are KAT-critical: y gets 0..k-1 (eta1), e1 gets k..2k-1
     // (eta2 = 2), e2 gets 2k (eta2)
@@ -63,24 +68,30 @@ extension _KPKE on MLKEM {
     final y = Int16List(k << 8);
     final e1 = Int16List(k << 8);
     final e2 = Int16List(256);
-    _sampleNoise(y, seed, 0, eta1);
-    _sampleNoise(e1, seed, k, 2);
-    _sampleNoise(e2, seed, 2 * k, 2);
-    _ntt(y);
+    $sampleNoise(y, seed, 0, eta1);
+    $sampleNoise(e1, seed, k, 2);
+    $sampleNoise(e2, seed, 2 * k, 2);
+    $ntt(y, false);
+    final c = Int16List(k << 7);
+    $mulCache(c, y);
 
+    // u = A^T y, v = t . y
     final u = Int16List(k << 8);
-    _mulMatrix(u, at, y);
+    for (i = 0; i < k; ++i) {
+      $basemulAcc(u, i << 8, at, (i * k) << 8, y, c);
+    }
     final v = Int16List(256);
-    _basemulAcc(v, 0, t, 0, y);
-    _invntt(u);
-    _invntt(v);
-    _add(u, e1);
-    _add(v, e2);
+    $basemulAcc(v, 0, t, 0, y, c);
+    $invntt(u);
+    $invntt(v);
     final mu = Int16List(256);
     $polyFromMsg(mu, mh);
-    _add(v, mu);
-    _reduce(u);
-    _reduce(v);
+    for (i = 0; i < u.length; ++i) {
+      u[i] = $barrett(u[i] + e1[i]);
+    }
+    for (i = 0; i < 256; ++i) {
+      v[i] = $barrett(v[i] + e2[i] + mu[i]);
+    }
     if (du == 10) {
       $vecCompress10(ct, u);
       $polyCompress4(ct, 320 * k, v);
@@ -90,6 +101,7 @@ extension _KPKE on MLKEM {
     }
     wipe(seed);
     wipe(y);
+    wipe(c);
     wipe(e1);
     wipe(e2);
     wipe(mu);
@@ -113,73 +125,19 @@ extension _KPKE on MLKEM {
     }
     final s = Int16List(k << 8);
     $polyFromBytes(s, dk, 0);
-    _ntt(u);
+    $ntt(u, false);
+    final c = Int16List(k << 7);
+    $mulCache(c, u);
     final w = Int16List(256);
-    _basemulAcc(w, 0, s, 0, u);
-    _invntt(w);
+    $basemulAcc(w, 0, s, 0, u, c);
+    $invntt(w);
     for (int i = 0; i < 256; i++) {
-      w[i] = v[i] - w[i];
+      w[i] = $barrett(v[i] - w[i]);
     }
-    _reduce(w);
     $polyToMsg(m, w);
     wipe(s);
     wipe(w);
   }
-
-  /// Expands `rho` in [seed] bytes 0..31 into the `k x k` matrix A (or its
-  /// transpose) by rejection sampling on SHAKE128 output: `SampleNTT` of
-  /// FIPS 203 Algorithm 7, ported from `gen_matrix` (indcpa.c).
-  ///
-  /// [seed] holds 34 bytes, the last two set per entry. One sink serves
-  /// every entry through `reset()`; each `$update()` squeezes the next
-  /// `blockLength` (168) bytes into the start of its `buffer`.
-  void _sampleMatrix(Int16List a, Uint8List seed, bool transposed) {
-    int i, j, n, off;
-    final xof = const Shake128(0).createSink();
-    for (i = 0; i < k; ++i) {
-      for (j = 0; j < k; ++j) {
-        seed[32] = transposed ? i : j;
-        seed[33] = transposed ? j : i;
-        xof.reset();
-        xof.add(seed);
-        xof.$finalize();
-        off = (i * k + j) << 8;
-        n = $rejUniform(a, off, 0, xof.buffer, xof.blockLength);
-        while (n < 256) {
-          xof.$update();
-          n = $rejUniform(a, off, n, xof.buffer, xof.blockLength);
-        }
-      }
-    }
-  }
-}
-
-/// Samples every polynomial of [r] from the centered binomial distribution
-/// with parameter [eta], the `i`-th from `PRF(sigma, nonce + i)`:
-/// `SamplePolyCBD` of FIPS 203 Algorithm 8. [seed] holds `sigma` in bytes
-/// 0..31; byte 32 is overwritten with each nonce.
-///
-/// The PRF is SHAKE256 with `64 * eta` output bytes. One sink serves every
-/// polynomial through `reset()`, as in `_sampleMatrix`. The 128 bytes of
-/// eta 2 fit in the first 136-byte block of its `buffer`; the 192 bytes of
-/// eta 3 take a second block. Its state and output are zeroed at the end.
-void _sampleNoise(Int16List r, Uint8List seed, int nonce, int eta) {
-  final prf = const Shake256(0).createSink();
-  final out = eta == 3 ? Uint8List(192) : prf.buffer;
-  for (int off = 0; off < r.length; off += 256) {
-    seed[32] = nonce++;
-    prf.reset();
-    prf.add(seed, 0, 33);
-    prf.$finalize();
-    if (eta == 3) {
-      out.setRange(0, 136, prf.buffer);
-      prf.$update();
-      out.setRange(136, 192, prf.buffer);
-    }
-    _cbd(r, off, out, eta);
-  }
-  prf.dispose();
-  wipe(out);
 }
 
 /// `G` of FIPS 203: returns SHA3-512 of the first [n] bytes of [data], and

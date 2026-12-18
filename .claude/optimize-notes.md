@@ -42,8 +42,9 @@ where the two disagree.
   (a state of 1065 words); the ChaCha and Salsa rounds, after one
   `RangeError.checkValidRange`; and every function of
   `x25519/arith_64bit.dart` that indexes (its `Int64List(10)`s and the
-  32-byte k, u and out). Blowfish and ML-KEM's `_basemulAcc` go without:
-  it gained nothing there.
+  32-byte k, u and out); and every kernel of `mlkem/arith_64bit.dart` and
+  every encoding of `mlkem/mlkem_core.dart`, on lists of the KEM's sizes.
+  Blowfish goes without: it gained nothing there.
 - **Cold code stays out of line** (section 8): `wipe`'s loops and every
   `AEADMessage.erase()` are `vm:never-inline`.
 - **X25519** (`x25519/arith_64bit.dart`, sections 9 and 11):
@@ -120,6 +121,32 @@ where the two disagree.
     formulas: the maintainer's call); signed windows with 8-entry tables
     in `mulSecret` (about 4%, estimated); verify adding u1 G from the comb
     table (about 4%, estimated).
+- **ML-KEM** (`mlkem/arith_64bit.dart`, sections 9 and 11). Aligned A/B
+  of the pass: 1.28-1.43x at every size and operation (ML-KEM-1024
+  encapsulation 87.5 to 61.5 µs); node within its noise. Steps at k = 4,
+  native:
+  - Every value stays in the normal domain. A product by a zeta takes
+    Shoup's form, `x*z - ((x*zs + 2^31) >> 32)*q` with `zs` computed per
+    block, which is at most 1665 from zero for any int16 `x`. NTT 6.4 to
+    4.3 µs, inverse NTT 8.5 to 4.7 (with the 128^-1 folded into its last
+    layer), both with layers merged in pairs on four locals.
+  - Dot products cache `b_odd * zeta` once per vector, sum 8 products per
+    4 outputs in 64 bits and reduce once, by a wide Barrett exact below
+    3.6e9: the matrix product 12.0 to 5.0 µs. Only ŝ, which goes into dk,
+    leaves the NTT reduced; `t = A s + e` reduces once with e added.
+  - The samplers write hashlib's 64-bit Keccak state, which is its sink's
+    buffer, and permute it with `$update()`: no `reset()` (110 ns, a
+    `fillRange`), no absorb. Rejection reads 16 candidates from 3 words
+    and stores each, moving on only when it is below q: matrix 31.1 to
+    25.5 µs, noise 3.7 to 2.7.
+  - The encodings: the pragma, running offsets and written-out locals in
+    place of 8-entry temp lists, 1.2-1.9x each; the modulus check ANDs
+    `x - q` over the key and tests bit 31 once, 1.25x.
+  - The floor is Keccak, about 60% of encapsulation at k = 4: about 460 ns
+    a permutation in the program, 435 in a small exe whether its rotations
+    go through the helper or are written out, and whether its round
+    constants come from the `const` list or an `Int64List`. Lead, in
+    hashlib: lane complementing, which drops 20 of the 25 NOTs of a round.
 - **FF1** (`aes_modes/ff1.dart`, sections 9 and 11): its 11 AES blocks are
   the floor of a short call, about 780 of 1150 ns for 16 digits.
   - While r^v <= 2^31 (up to 18 decimal digits), each half is one `int`:

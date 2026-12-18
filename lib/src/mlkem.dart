@@ -8,11 +8,15 @@
 import 'dart:typed_data';
 
 import 'package:hashlib/hashlib.dart'
-    show HashDigest, Shake128, Shake256, sha3_256, sha3_512;
+    show HashDigest, Shake256, sha3_256, sha3_512;
 import 'package:hashlib/random.dart' show randomBytes;
 
 import 'algorithms/mlkem/arith_64bit.dart'
     if (dart.library.js_interop) 'algorithms/mlkem/arith_32bit.dart';
+
+export 'algorithms/mlkem/arith_64bit.dart'
+    if (dart.library.js_interop) 'algorithms/mlkem/arith_32bit.dart'
+    show $rejUniform;
 import 'core/checks.dart' show validateLength;
 import 'core/kem.dart';
 import 'utils/wipe.dart';
