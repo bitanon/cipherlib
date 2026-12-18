@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  AES(17 modes) &middot; Blowfish &middot; Twofish &middot; ChaCha20 &middot; XChaCha20 &middot; Salsa20 &middot; XSalsa20 &middot; Poly1305-AEAD &middot; AES-GCM &middot; AES-CCM &middot; AES-GCM-SIV &middot; AES-SIV &middot; AES-EAX &middot; AES-OCB &middot; AES-KW &middot; AES-FF1 &middot; AES-CMAC &middot; ML-KEM (Kyber) &middot; X-Wing &middot; X25519 &middot; XOR
+  AES(17 modes) &middot; Blowfish &middot; Twofish &middot; ChaCha20 &middot; XChaCha20 &middot; Salsa20 &middot; XSalsa20 &middot; Poly1305-AEAD &middot; AES-GCM &middot; AES-CCM &middot; AES-GCM-SIV &middot; AES-SIV &middot; AES-EAX &middot; AES-OCB &middot; AES-KW &middot; AES-FF1 &middot; AES-CMAC &middot; ML-KEM (Kyber) &middot; X-Wing &middot; X25519 &middot; ECDH (P-384) &middot; ECDSA (P-384) &middot; XOR
 </p>
 
 <p align="center">
@@ -28,9 +28,9 @@
 </p>
 
 A pure-Dart cryptography library: modern stream ciphers, authenticated
-encryption, a full AES mode set, X25519 key agreement, and post-quantum
-key exchange with ML-KEM and the hybrid X-Wing, with no native bindings
-and a single dependency.
+encryption, a full AES mode set, X25519 and P-384 key agreement, ECDSA
+signatures, and post-quantum key exchange with ML-KEM and the hybrid
+X-Wing, with no native bindings and a single dependency.
 
 `cipherlib` is the top layer of a three-package family:
 
@@ -129,6 +129,7 @@ secret; the nonce needs no care. `seal` and `open` do the same for bytes.
 | Encrypt with a password                            | `argon2id` from `hashlib`, then a cipher  |
 | Agree on a key with someone                        | `X25519()`                                |
 | Agree on a key that resists quantum computers      | `XWing()`                                 |
+| Sign a message that anyone can check               | `ECDSA.p384()`                            |
 | Find a record by its encrypted value               | `AES.siv(key, nonceSize: 0)`              |
 | Store data keys under a master key                 | `AES(key).kw()`                           |
 | Encrypt a card number into a card number           | `AES(key).ff1()`                          |
@@ -144,13 +145,13 @@ Start with the first three, then pick the task at hand. The
 [API reference](https://pub.dev/documentation/cipherlib/latest/) groups
 every symbol under the same topics.
 
-| Section     | Guides                                                                                                                                                                                     |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Get started | [Getting started][getting-started] · [Choosing a cipher][choosing-a-cipher] · [Authenticated encryption][authenticated-encryption]                                                         |
-| How-to      | [Large data and files][large-data] · [Block cipher modes][block-cipher-modes] · [Stream ciphers][stream-ciphers] · [Key encapsulation][key-encapsulation] · [Migrating to 0.10][migrating] |
-| Advanced    | [Nonces and limits][nonces-and-limits] · [Secrets in memory][secrets-and-memory] · [The stream format][stream-format] · [Performance and platforms][performance-and-platforms]             |
-| Contributor | [Architecture][architecture] · [Contributing][contributing] · [Testing][testing] · [Benchmarking][benchmarking]                                                                            |
-| Reference   | [Vocabulary][vocabulary]                                                                                                                                                                   |
+| Section     | Guides                                                                                                                                                                                                                |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Get started | [Getting started][getting-started] · [Choosing a cipher][choosing-a-cipher] · [Authenticated encryption][authenticated-encryption]                                                                                    |
+| How-to      | [Large data and files][large-data] · [Block cipher modes][block-cipher-modes] · [Stream ciphers][stream-ciphers] · [Key encapsulation][key-encapsulation] · [Signatures][signatures] · [Migrating to 0.10][migrating] |
+| Advanced    | [Nonces and limits][nonces-and-limits] · [Secrets in memory][secrets-and-memory] · [The stream format][stream-format] · [Performance and platforms][performance-and-platforms]                                        |
+| Contributor | [Architecture][architecture] · [Contributing][contributing] · [Testing][testing] · [Benchmarking][benchmarking]                                                                                                       |
+| Reference   | [Vocabulary][vocabulary]                                                                                                                                                                                              |
 
 ## 🧬 Supported algorithms
 
@@ -283,13 +284,36 @@ X25519MLKEM768 a different one.
 
 ### 🤝 Key agreement
 
-| Algorithm | Also known as | Public class and methods |       Source        |
-| --------- | ------------- | ------------------------ | :-----------------: |
-| X25519    | Curve25519    | `X25519`                 | [RFC-7748][rfc7748] |
+| Algorithm | Also known as         | Public class and methods |             Source             |
+| --------- | --------------------- | ------------------------ | :----------------------------: |
+| X25519    | Curve25519            | `X25519`                 |      [RFC-7748][rfc7748]       |
+| ECDH      | ECDH P-384, secp384r1 | `ECDH.p384()`            | [NIST.SP.800-56Ar3][sp800-56a] |
 
 `X25519` makes key pairs of 32-byte keys, the public key of a private key,
 and the shared secret of a private key and the other side's public key. It
 refuses a public key of small order, whose shared secret is all zero.
+
+`ECDH.p384()` does the same on the NIST curve P-384 ([FIPS 186-5][fips186-5]),
+with 48-byte private keys and secrets, and public keys as SEC 1 points
+([SEC 1 v2][sec1]): 97 bytes uncompressed, or 49 compressed. It refuses a
+public key that is not a point on the curve. A seed of 56 bytes gives a
+key pair, as FIPS 186-5, appendix A.2.1, describes.
+
+### ✍️ Signatures
+
+| Algorithm | Also known as                   | Public class and methods |            Source            |
+| --------- | ------------------------------- | ------------------------ | :--------------------------: |
+| ECDSA     | ECDSA P-384 with SHA-384, ES384 | `ECDSA.p384()`           | [NIST.FIPS.186-5][fips186-5] |
+
+`ECDSA.p384()` signs a message with a private key, and checks the
+signature with the public key, on the same keys as `ECDH.p384()`. A
+signature is 96 bytes, r then s, or with `der: true` the DER encoding that
+X.509 and TLS use. Each signature takes a new nonce from the HMAC-DRBG of
+[RFC-6979][rfc6979], with 48 random bytes added, so that neither a weak
+random generator nor a fault while signing gives the key away;
+`deterministic: true` leaves the random bytes out. `verify` returns `false`
+for any signature that does not verify, and throws for a public key that
+is not a point on the curve.
 
 ## 🍳 Recipes
 
@@ -483,8 +507,9 @@ void main() {
 
 Each side must get the other's public key intact and from the right
 party, such as signed or pinned: an attacker who swaps them in transit
-reads every message. X25519 alone is not safe against a quantum computer;
-the next recipe is.
+reads every message. Where a standard names the NIST curve P-384,
+`ECDH.p384()` takes the same calls ([example][ecdh-example]). Neither is
+safe against a quantum computer; the next recipe is.
 
 ### Agree on a key that resists quantum computers (X-Wing)
 
@@ -527,6 +552,48 @@ refuse a changed cipher text without an error: the two sides just get
 different secrets. Compare secrets with `isEqual`, which takes constant
 time, not `==`.
 
+### Sign a message (ECDSA)
+
+The signer keeps a private key and publishes the public key. Anyone with
+the public key can check that a message comes from the signer, unchanged,
+but cannot sign one.
+
+<!-- file: example/ecdsa_example.dart -->
+
+```dart
+import 'package:cipherlib/cipherlib.dart';
+import 'package:cipherlib/codecs.dart';
+
+void main() {
+  const ecdsa = ECDSA.p384();
+
+  // 1. The signer makes a key pair once, keeps the private key secret,
+  //    and publishes the public key
+  final keys = ecdsa.keygen();
+
+  // 2. The signer signs a message: 96 bytes, r then s
+  final message = toUtf8('Pay 100 to Bob');
+  final signature = ecdsa.sign(keys.privateKey, message);
+
+  // 3. Anyone with the public key checks that the message comes from the
+  //    signer, unchanged
+  print(ecdsa.verify(keys.publicKey, message, signature)); // true
+
+  // 4. A changed message fails, as does a changed signature
+  final changed = toUtf8('Pay 900 to Bob');
+  print(ecdsa.verify(keys.publicKey, changed, signature)); // false
+
+  // 5. Where X.509, TLS or OpenSSL reads the signature, sign in DER
+  const der = ECDSA.p384(der: true);
+  final encoded = der.sign(keys.privateKey, message);
+  print(der.verify(keys.publicKey, message, encoded)); // true
+}
+```
+
+The public key must reach whoever checks intact and from the signer, such
+as pinned in an app. The [Signatures][signatures] guide covers the forms,
+keys and nonces.
+
 ### More examples
 
 The [example folder][examples] has a program for every algorithm, such as
@@ -560,11 +627,13 @@ at the top.
   which on many CPUs takes longer for some values. ChaCha20 and Salsa20 use
   no tables. Weigh the deployment environment before using them where
   timing side channels matter.
-- **ML-KEM, X-Wing and X25519 timing.** They follow the constant-time
-  structure of their reference implementations, but Dart runtimes (JIT,
-  AOT, dart2js) cannot guarantee constant-time execution. Consider the
-  deployment environment before using them in side-channel-sensitive
-  settings.
+- **ML-KEM, X-Wing, X25519, ECDH and ECDSA timing.** The first three
+  follow the constant-time structure of their reference implementations,
+  and ECDH and ECDSA make no branch or memory access that depends on a
+  secret, but Dart runtimes (JIT, AOT, dart2js) cannot guarantee
+  constant-time execution.
+  Consider the deployment environment before using them in
+  side-channel-sensitive settings.
 - **Keys in memory.** Every cipher keeps a copy of its key until
   `dispose()` zeroes it, and each call zeroes what it made for itself. The
   garbage collector may still leave copies, and a `String` cannot be
@@ -1630,10 +1699,50 @@ at the top.
     <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>2.15 kops/s ±2.2% &#128315;18.89x</small></td>
     <td><code>██░░░░░░░░░░░░░░</code> <br> <small>2.17 kops/s ±0.2% &#128315;7.01x</small></td>
   </tr>
+  <tr>
+    <td rowspan="2">ECDH P-384</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>256 ops/s</b> ±0.2% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>257 ops/s</b> ±0.4% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>PointyCastle</td>
+    <td><code>███████░░░░░░░░░</code> <br> <small>114 ops/s ±0.5% &#128315;2.24x</small></td>
+    <td><code>███████░░░░░░░░░</code> <br> <small>112 ops/s ±0.9% &#128315;2.3x</small></td>
+  </tr>
 </tbody>
 </table>
 
-> Measured on 16 logical processors; windows "Windows 10 Pro for Workstations" 10.0 (Build 19045); Dart 3.14.3 (stable) (Tue Dec 8 00:01:08 2026 -0800) on "windows_x64", AOT; peak memory 62 MiB
+### Signatures
+
+<table>
+<thead>
+  <tr>
+    <th>Algorithm</th>
+    <th>Library</th>
+    <th>Key Generation</th>
+    <th>Sign</th>
+    <th>Verify</th>
+  </tr>
+</thead>
+<tbody>
+  <tr>
+    <td rowspan="2">ECDSA P-384</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>256 ops/s</b> ±0.3% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>238 ops/s</b> ±0.4% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>205 ops/s</b> ±0.3% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>PointyCastle</td>
+    <td><code>███████░░░░░░░░░</code> <br> <small>115 ops/s ±0.3% &#128315;2.22x</small></td>
+    <td><code>███████░░░░░░░░░</code> <br> <small>107 ops/s ±0.5% &#128315;2.23x</small></td>
+    <td><code>██████░░░░░░░░░░</code> <br> <small>74.1 ops/s ±0.9% &#128315;2.77x</small></td>
+  </tr>
+</tbody>
+</table>
+
+> Measured on 16 logical processors; windows "Windows 10 Pro for Workstations" 10.0 (Build 19045); Dart 3.14.3 (stable) (Tue Dec 8 00:01:08 2026 -0800) on "windows_x64", AOT; peak memory 62.4 MiB
 <!-- end BENCHMARK.md -->
 
 ## 📄 License
@@ -1645,6 +1754,7 @@ contributions are welcome at
 [showcase-example]: https://github.com/bitanon/cipherlib/blob/main/example/showcase_example.dart
 [examples]: https://github.com/bitanon/cipherlib/tree/main/example
 [mlkem-example]: https://github.com/bitanon/cipherlib/blob/main/example/mlkem_example.dart
+[ecdh-example]: https://github.com/bitanon/cipherlib/blob/main/example/ecdh_example.dart
 [guide-index]: https://github.com/bitanon/cipherlib/blob/main/guides/README.md
 [getting-started]: https://github.com/bitanon/cipherlib/blob/main/guides/getting-started.md
 [choosing-a-cipher]: https://github.com/bitanon/cipherlib/blob/main/guides/choosing-a-cipher.md
@@ -1653,6 +1763,7 @@ contributions are welcome at
 [block-cipher-modes]: https://github.com/bitanon/cipherlib/blob/main/guides/block-cipher-modes.md
 [stream-ciphers]: https://github.com/bitanon/cipherlib/blob/main/guides/stream-ciphers.md
 [key-encapsulation]: https://github.com/bitanon/cipherlib/blob/main/guides/key-encapsulation.md
+[signatures]: https://github.com/bitanon/cipherlib/blob/main/guides/signatures.md
 [migrating]: https://github.com/bitanon/cipherlib/blob/main/guides/migrating-to-0.10.md
 [nonces-and-limits]: https://github.com/bitanon/cipherlib/blob/main/guides/nonces-and-limits.md
 [secrets-and-memory]: https://github.com/bitanon/cipherlib/blob/main/guides/secrets-and-memory.md
@@ -1684,5 +1795,9 @@ contributions are welcome at
 [fips203]: https://doi.org/10.6028/NIST.FIPS.203
 [xwing-draft]: https://datatracker.ietf.org/doc/html/draft-connolly-cfrg-xwing-kem-11
 [rfc7748]: https://www.rfc-editor.org/rfc/rfc7748
+[sp800-56a]: https://doi.org/10.6028/NIST.SP.800-56Ar3
+[fips186-5]: https://doi.org/10.6028/NIST.FIPS.186-5
+[sec1]: https://www.secg.org/sec1-v2.pdf
+[rfc6979]: https://www.rfc-editor.org/rfc/rfc6979
 [ieee1619]: https://standards.ieee.org/ieee/1619/11552/
 [sp800-38g]: https://doi.org/10.6028/NIST.SP.800-38G

@@ -36,6 +36,15 @@ unzeroed rates Medium. Scope: SECURITY.md.
   (`x25519/arith_64bit.dart`, `x25519/arith_32bit.dart`).
 - X-Wing: the seed expansion and its wipes, the order of the combiner's
   inputs, and the ML-KEM-768 modulus check in `encaps`.
+- ECDH and ECDSA on P-384 (`ec.dart`, `algorithms/ec/`): SEC 1 decoding
+  (x and y below p, the curve equation, the root of a compressed point);
+  the private key's range check; the seed's masked reduction mod n - 1;
+  the secret scalar's masked 16-entry select and complete additions;
+  verify's range checks of r and s, its point-at-infinity check, strict
+  DER and its OR-diff compare; RFC 6979's HMAC-DRBG with the hedged k';
+  the wipes of the work list, K, V, int2octets(d), bits2octets(h), k' and
+  keygen's random seed; and both arithmetic twins
+  (`ec/arith_64bit.dart`, `ec/arith_32bit.dart`).
 - AES key wrap (`aes_modes/kw.dart`, `kwp.dart`): `unwrap`'s one
   accumulator over the check value, KWP's length and its zero pad, with no
   early exit; the wipes of the block and of a failed unwrap; the 64-bit
@@ -115,6 +124,11 @@ The guides state each one (`guides/nonces-and-limits.md`,
   tag, and a message sent again with its tag passes again; the guides say
   to put a counter or a time in it. A `tagSize` of 4 passes a guess once in
   2^32 tries; the dartdoc says to keep 16 unless a protocol fixes less.
+- **ECDSA branches on rejected nonces.** `sign` tests each candidate k
+  for k < n and k != 0, and each signature for r != 0 and s != 0, with
+  branches; only a rejected candidate takes the other path, about 2^-190
+  per signature on P-384, as in RFC 6979 itself. `verify` and the
+  decoding of a public key branch freely: their inputs are public.
 - **AES-SIV shows equal messages.** Under a repeated nonce, and always
   with `nonceSize: 0`, equal messages with equal additional data give equal
   output, as RFC 5297 defines it; the guides say the deterministic form

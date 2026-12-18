@@ -1053,7 +1053,47 @@
     <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>2.15 kops/s ±2.2% &#128315;18.89x</small></td>
     <td><code>██░░░░░░░░░░░░░░</code> <br> <small>2.17 kops/s ±0.2% &#128315;7.01x</small></td>
   </tr>
+  <tr>
+    <td rowspan="2">ECDH P-384</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>256 ops/s</b> ±0.2% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>257 ops/s</b> ±0.4% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>PointyCastle</td>
+    <td><code>███████░░░░░░░░░</code> <br> <small>114 ops/s ±0.5% &#128315;2.24x</small></td>
+    <td><code>███████░░░░░░░░░</code> <br> <small>112 ops/s ±0.9% &#128315;2.3x</small></td>
+  </tr>
 </tbody>
 </table>
 
-> Measured on 16 logical processors; windows "Windows 10 Pro for Workstations" 10.0 (Build 19045); Dart 3.14.3 (stable) (Tue Dec 8 00:01:08 2026 -0800) on "windows_x64", AOT; peak memory 62 MiB
+### Signatures
+
+<table>
+<thead>
+  <tr>
+    <th>Algorithm</th>
+    <th>Library</th>
+    <th>Key Generation</th>
+    <th>Sign</th>
+    <th>Verify</th>
+  </tr>
+</thead>
+<tbody>
+  <tr>
+    <td rowspan="2">ECDSA P-384</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>256 ops/s</b> ±0.3% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>238 ops/s</b> ±0.4% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>205 ops/s</b> ±0.3% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>PointyCastle</td>
+    <td><code>███████░░░░░░░░░</code> <br> <small>115 ops/s ±0.3% &#128315;2.22x</small></td>
+    <td><code>███████░░░░░░░░░</code> <br> <small>107 ops/s ±0.5% &#128315;2.23x</small></td>
+    <td><code>██████░░░░░░░░░░</code> <br> <small>74.1 ops/s ±0.9% &#128315;2.77x</small></td>
+  </tr>
+</tbody>
+</table>
+
+> Measured on 16 logical processors; windows "Windows 10 Pro for Workstations" 10.0 (Build 19045); Dart 3.14.3 (stable) (Tue Dec 8 00:01:08 2026 -0800) on "windows_x64", AOT; peak memory 62.4 MiB

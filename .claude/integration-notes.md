@@ -43,12 +43,14 @@ src/stream_ciphers.dart  ChaCha20, XChaCha20, Salsa20, XSalsa20, XOR
 src/aead.dart            the Poly1305 AEADs: ChaCha20Poly1305 (and
                          .original), XChaCha20Poly1305, XSalsa20Poly1305
 src/kem.dart             ML-KEM and X-Wing through KEMBase, and MLKEM's
-                         internals; X25519 and X25519KeyPair
+                         internals; X25519 and KeyPair; ECDH
+src/signatures.dart      ECDSA in every form through SignatureBase
 src/utilities.dart       Padding, Nonce / Nonce64 / Nonce128
 src/scenarios.dart       end-to-end flows: sealed envelope, data key wrapped
                          with AES-KW, password-protected file, ML-KEM key
                          exchange, X-Wing to a stored seed, X25519 key
-                         agreement with HKDF, authenticated upload, disk
+                         agreement with HKDF, a release signed with
+                         ECDSA in DER, authenticated upload, disk
                          sectors, request bound to its ID, a searchable
                          column with AES-SIV and no nonce, sensor frames
                          with a 4-byte AES-CMAC code, legacy Blowfish,
@@ -75,8 +77,12 @@ the failed checks.
   ciphertext (`ChaCha20Poly1305`, `XChaCha20Poly1305`, `AESGCM`, `AESEAX`)
   adds `singleTagApi`.
 - **A new KEM:** add it to the `KEMBase` list in `kem.dart`.
-- **A new key agreement:** a section in `kem.dart` like `x25519Api`: both
-  sides agree, and a point of small order is refused.
+- **A new key agreement:** a section in `kem.dart` like `x25519Api` or
+  `ecdhApi`: both sides agree, and a public key it must refuse (a point of
+  small order, or one off the curve) is refused.
+- **A new signature scheme or form:** add it to the `SignatureBase` list
+  in `signatures.dart`, plus its own options, a cut signature, and a
+  public key it must refuse.
 - **A one-shot AES method** such as `kw()`: for each key size, a round
   trip, a changed byte refused, each length error, and `dispose()`.
 - **A new core class or primitive:** use it in `extending.dart`.

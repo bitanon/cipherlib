@@ -60,7 +60,12 @@ worked in:
 - X25519's copy of the private key, and the field elements of its ladder
   or, for the base point on the VM, its digits and points;
 - X-Wing's copy of the seed, the ML-KEM-768 and X25519 keys it derives from
-  it, the encapsulation randomness, and the secrets of both halves.
+  it, the encapsulation randomness, and the secrets of both halves;
+- the copy of the private key that ECDH and ECDSA work on, and the points
+  and table of their scalar multiplications, and a random seed `keygen`
+  draws;
+- ECDSA's nonce, the keys and state of its HMAC-DRBG, the copies of the
+  private key and the hash it feeds that, and its random bytes.
 
 When a tag does not match, no byte of the message comes out. AES-GCM,
 AES-EAX and the Poly1305 AEADs check the tag before they decrypt. AES-CCM,
@@ -135,12 +140,12 @@ to zero, with `fillRange(0, list.length, 0)`, when you are done with them.
 The key data that `unwrap` returns is a view of the list it decrypted in,
 past the 8 bytes it checked, so cipherlib keeps no other copy of it.
 
-`MLKEM`, `XWing` and `X25519` hold no key, so they have no `dispose()`.
-Their `keygen` gives you the decapsulation key or the private key as a
-`Uint8List`, yours to zero. `encaps`, `decaps` and `sharedSecret` give
-the shared secret as a `HashDigest`, whose `dispose()` zeroes its
-bytes, and every list that shares them. A key derived from it with `hkdf`,
-from `package:cipherlib/hashlib.dart`, is a `HashDigest` too:
+`MLKEM`, `XWing`, `X25519`, `ECDH` and `ECDSA` hold no key, so they have
+no `dispose()`. Their `keygen` gives you the decapsulation key or the
+private key as a `Uint8List`, yours to zero. `encaps`, `decaps` and
+`sharedSecret` give the shared secret as a `HashDigest`, whose `dispose()`
+zeroes its bytes, and every list that shares them. A key derived from it
+with `hkdf`, from `package:cipherlib/hashlib.dart`, is a `HashDigest` too:
 
 ```dart
 final secret = kem.decaps(pair.decapsulationKey, cipherText);
@@ -193,6 +198,12 @@ How long an operation takes can leak a secret too:
   additions instead: each reads every entry of its table row and keeps one
   with masks, and negates it with a mask, so no table position depends on
   the key.
+- ECDH and ECDSA multiply a point by a secret number 4 bits at a time:
+  each step reads all 16 entries of its table and keeps one with masks,
+  and adds points with complete formulas, the same steps for any two
+  points, so no branch or table position depends on the private key or
+  the nonce. `verify` works only on public values, and skips steps where
+  they are zero.
 - AES looks up tables at positions that depend on the key and the data, and
   so do GHASH and POLYVAL, with a table built from the hash key. Blowfish
   and Twofish look up their key-dependent S-boxes at positions given by the
@@ -205,8 +216,8 @@ How long an operation takes can leak a secret too:
 - `AES.xts` compares the two halves of its key in full, so the time it
   takes says nothing about where they differ.
 - Pure Dart makes no promise of constant time: the compilers and the CPU
-  decide. Weigh that where side channels matter, for ML-KEM, X-Wing and
-  X25519 too.
+  decide. Weigh that where side channels matter, for ML-KEM, X-Wing,
+  X25519, ECDH and ECDSA too.
 
 [SECURITY.md](../SECURITY.md) describes the security model and how to
 report a vulnerability.
@@ -216,7 +227,8 @@ report a vulnerability.
 - [The stream format](stream-format.md): the stream key that a `sealer`
   derives and zeroes.
 - [Nonces and limits](nonces-and-limits.md): why a nonce never repeats.
-- [Key encapsulation](key-encapsulation.md): the keys of ML-KEM, X-Wing
-  and X25519.
+- [Key encapsulation](key-encapsulation.md): the keys of ML-KEM, X-Wing,
+  X25519 and ECDH.
+- [Signatures](signatures.md): the keys and nonces of ECDSA.
 
 [All guides](README.md) · Next: [The stream format](stream-format.md)

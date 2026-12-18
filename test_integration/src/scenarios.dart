@@ -17,6 +17,7 @@ Future<void> scenarios() async {
   _postQuantumKeyExchange();
   _hybridKeyExchange();
   _keyAgreement();
+  _signedRelease();
   await _authenticatedUpload();
   _diskSectors();
   _requestBoundToId();
@@ -186,6 +187,30 @@ void _hybridKeyExchange() {
 /// Key agreement for one message: the sender makes a key pair for it,
 /// agrees a secret with the recipient's public key, derives the key with
 /// HKDF over both public keys, and sends its public key with the box.
+/// A release signed with ECDSA on P-384 in DER, as X.509 tools write it:
+/// the client keeps the publisher's public key pinned, and installs only a
+/// file whose signature verifies under it.
+void _signedRelease() {
+  section('Scenario: signed release (ECDSA P-384, DER)');
+  const ecdsa = ECDSA.p384(der: true);
+  final publisher = ecdsa.keygen();
+  final release = bytes(4000, 9);
+  final signature = ecdsa.sign(publisher.privateKey, release);
+  final download = {'file': release, 'sig': toBase64(signature)};
+
+  final pinned = Uint8List.fromList(publisher.publicKey);
+  bool install(Map<String, Object> d) => ecdsa.verify(
+      pinned, d['file'] as List<int>, fromBase64(d['sig'] as String));
+  check('a signed release installs', install(download), true);
+  final changed = Uint8List.fromList(release)..[1234] ^= 1;
+  check('a changed file does not',
+      install({'file': changed, 'sig': download['sig']!}), false);
+  final other = ecdsa.keygen();
+  final forged = toBase64(ecdsa.sign(other.privateKey, release));
+  check('a file signed by another key does not',
+      install({'file': release, 'sig': forged}), false);
+}
+
 void _keyAgreement() {
   section('Scenario: X25519 key agreement + HKDF + XChaCha20-Poly1305');
   const x = X25519();

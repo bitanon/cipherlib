@@ -1,8 +1,8 @@
 # _next_
 
-X25519 key agreement (RFC 7748), X-Wing, a hybrid post-quantum KEM, AES
-key wrap, AES-CMAC, AES-SIV, AES-EAX, AES-OCB and AES-FF1
-format-preserving encryption.
+X25519 key agreement (RFC 7748), ECDH and ECDSA on P-384, X-Wing, a
+hybrid post-quantum KEM, AES key wrap, AES-CMAC, AES-SIV, AES-EAX, AES-OCB
+and AES-FF1 format-preserving encryption.
 
 - ✨ **New**
   - `AES.cmac()`: AES-CMAC (RFC 4493), as NIST SP 800-38B defines it, a
@@ -53,6 +53,33 @@ format-preserving encryption.
     `open` need a nonce of 12 bytes or more; `sealer` and `opener` work with
     any, and the stream format names it `AES-SIV`. It passes the RFC
     examples and every Wycheproof case.
+  - `ECDH.p384()`: elliptic-curve Diffie-Hellman on the NIST curve P-384
+    (NIST SP 800-56A), the key agreement half of
+    [#37](https://github.com/bitanon/cipherlib/issues/37). `keygen()` makes
+    a `KeyPair`, at random or from a 56-byte seed as FIPS 186-5, appendix
+    A.2.1, describes; `publicKey` gives the public key of a private one,
+    and `sharedSecret` the 48-byte x-coordinate both sides agree on. Public
+    keys are SEC 1 points, 97 bytes uncompressed or 49 compressed, and
+    `sharedSecret` throws an `ArgumentError` for one that is not on the
+    curve. It passes every Wycheproof case and gives the output of
+    pyca/cryptography and PointyCastle.
+  - `ECDSA.p384()`: ECDSA on P-384 with SHA-384 (FIPS 186-5), the
+    signature half of [#37](https://github.com/bitanon/cipherlib/issues/37).
+    It makes the key pairs of `ECDH.p384()`, and `publicKey` gives the
+    public key of a private one. `sign` returns r then s, 96 bytes, or with
+    `der: true` the DER encoding of X.509 and TLS. `verify` returns `false` for any signature that does
+    not verify, or is not in the strict encoding of its form, and throws an
+    `ArgumentError` for a public key that is not on the curve. Each nonce
+    comes from the HMAC-DRBG of RFC 6979 with 48 random bytes added
+    (section 3.6), so that neither a weak random generator nor a fault
+    while signing gives the key away; `deterministic: true` is plain RFC
+    6979. It passes the RFC 6979 examples and every Wycheproof case, in
+    DER and in r-then-s form, and gives the signatures of pyca/cryptography
+    and PointyCastle.
+  - `KeyPair` and `SignatureBase`: `KeyPair` holds the private and public
+    key that `X25519`, `ECDH` and `ECDSA` make. `SignatureBase`, which
+    `ECDSA` extends, declares `keygen`, `publicKey`, `sign`, `verify` and
+    the sizes, so code that takes one works with any signature scheme.
   - `XWing`: the X-Wing hybrid KEM of draft-connolly-cfrg-xwing-kem-11,
     which joins ML-KEM-768 and X25519 so that the shared secret stays safe
     while either holds. It extends `KEMBase` like `MLKEM`, with a 32-byte
@@ -60,10 +87,10 @@ format-preserving encryption.
     those of the CFRG's MLKEM768-X25519, the same KEM. As in the draft, it
     does not refuse an X25519 point of small order, and `decaps` never
     throws for a cipher text of the right length.
-  - `X25519` and `X25519KeyPair`: Diffie-Hellman key agreement on
-    Curve25519 (RFC 7748), the X25519 half of
-    [#19](https://github.com/bitanon/cipherlib/issues/19). `keygen()` makes
-    a key pair, `publicKey` gives the public key of a private one, and
+  - `X25519`: Diffie-Hellman key agreement on Curve25519 (RFC 7748), the
+    X25519 half of [#19](https://github.com/bitanon/cipherlib/issues/19).
+    `keygen()` makes a `KeyPair`, `publicKey` gives the public key of a
+    private one, and
     `sharedSecret` gives the 32 bytes both sides agree on. It throws an
     `ArgumentError` for a public key of small order, which would make the
     secret all zero. On the VM, `keygen` and `publicKey` run at about 18x

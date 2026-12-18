@@ -12,9 +12,11 @@ where the two disagree.
 - **Proof:** a spec-sourced KAT for every changed keystream, counter, tag or
   padding path (AGENTS.md §0), then the differential dump of section 16 over
   every algorithm, both directions, one-shot and stream.
-- **Web-only code** is `mlkem/arith_32bit.dart` and
-  `x25519/arith_32bit.dart`; everything else is shared and decided on the
-  VM.
+- **Web-only code** is `mlkem/arith_32bit.dart`,
+  `x25519/arith_32bit.dart` and `ec/arith_32bit.dart`; everything else is
+  shared and decided on the VM. The curve code in `ec/curve.dart`,
+  `ecdh.dart` and `ecdsa.dart` is shared and limb-agnostic, so a VM-only
+  speedup there belongs in `ec/arith_64bit.dart` instead.
 - **Words** (section 6): every cipher copies the message once into the
   output and works on its words in place. CFB and OFB take words only for
   a segment of 4, 8, 12 or 16 bytes; GCM, CCM and GCM-SIV only from a

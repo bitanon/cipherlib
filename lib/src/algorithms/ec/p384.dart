@@ -1,0 +1,41 @@
+// Copyright (c) 2026, Sudipto Chandra
+// All rights reserved. Check LICENSE file for details.
+
+part of '../../ec.dart';
+
+/// P-384 (secp384r1) of FIPS 186-5 and SEC 2: y^2 = x^3 - 3x + b over GF(p).
+/// Its limbs come from the twin of the platform.
+const _p384 = _Curve(
+  'P-384',
+  48,
+  $Mont($p384p, $p384p0, $p384pR2),
+  $Mont($p384n, $p384n0, $p384nR2),
+  b: $p384b,
+  gx: $p384gx,
+  gy: $p384gy,
+  one: $p384pOne,
+  pInv: _p384pInv,
+  nInv: _p384nInv,
+  pSqrt: _p384pSqrt,
+);
+
+// The exponents of the inverses and the square root, the same on every
+// platform; generated with the limbs.
+
+/// p - 2: a^(p-2) = a^-1 mod p, in 32-bit words
+const _p384pInv = [
+  0xfffffffd, 0x00000000, 0x00000000, 0xffffffff, 0xfffffffe, 0xffffffff, //
+  0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff
+];
+
+/// n - 2: a^(n-2) = a^-1 mod n, in 32-bit words
+const _p384nInv = [
+  0xccc52971, 0xecec196a, 0x48b0a77a, 0x581a0db2, 0xf4372ddf, 0xc7634d81, //
+  0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff
+];
+
+/// (p + 1) / 4: a square root mod p, as p = 3 mod 4, in 32-bit words
+const _p384pSqrt = [
+  0x40000000, 0x00000000, 0xc0000000, 0xbfffffff, 0xffffffff, 0xffffffff, //
+  0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0x3fffffff
+];

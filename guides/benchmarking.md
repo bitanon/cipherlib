@@ -10,8 +10,8 @@ it, how to add a benchmark, and how `BENCHMARK.md` is made.
 ```text
 benchmark/
   benchmark.dart   the full suite: stream ciphers and their AEADs, AES
-                   modes, CMAC and key wrap, Blowfish and Twofish,
-                   ML-KEM, X-Wing, X25519
+                   modes, CMAC, key wrap and FF1, Blowfish and Twofish,
+                   ML-KEM, X-Wing, X25519, ECDH and ECDSA
   <cipher>.dart    one cipher or mode's benchmarks, runnable on its own
   streams.dart     streams and chunked streams against one-shot calls
   aes_keygen.dart  AES key expansion, outside the suite
@@ -26,8 +26,9 @@ library gets one benchmark class per file, such as `CipherlibBenchmark`,
 comes first in every suite, so the other rows show their speed as a ratio
 of it. Ciphers and CMAC run on messages of 1 MiB, 1 KiB and 32 bytes.
 ML-KEM and X-Wing report how many key pairs, encapsulations and
-decapsulations they make per second, X25519 how many key pairs and shared
-secrets, and AES key wrap how many 32-byte keys it wraps and unwraps.
+decapsulations they make per second, X25519 and ECDH how many key pairs
+and shared secrets, ECDSA how many key pairs, signatures and checks, and
+AES key wrap how many 32-byte keys it wraps and unwraps.
 
 ## Measure a change
 
@@ -58,8 +59,8 @@ dart test -p node
 What to measure:
 
 - **The VM first.** Speed on the VM comes first. `arith_32bit.dart` of
-  ML-KEM and of X25519 runs only on the web, so a change there is measured
-  on node.
+  ML-KEM, of X25519 and of the curves runs only on the web, so a change
+  there is measured on node.
 - **Everything that shares the code.** A change to `lib/src/utils/`, to a
   block mode's base or to the AES core touches many ciphers: measure
   AES-CBC, AES-GCM and ChaCha20 at least.
@@ -113,9 +114,9 @@ aligned builds.
 ## On the web
 
 The VM numbers say nothing about code that only the web runs, such as
-`arith_32bit.dart` of ML-KEM and of X25519. V8 can also put a whole process
-into a slow mode, so measure such a change on node in six processes a side.
-In the baseline worktree, then in your own:
+`arith_32bit.dart` of ML-KEM, of X25519 and of the curves. V8 can also
+put a whole process into a slow mode, so measure such a change on node in
+six processes a side. In the baseline worktree, then in your own:
 
 ```sh
 dart run microbench benchmark/mlkem.dart --target=js --processes=6 \

@@ -15,7 +15,8 @@ with the migration guide.
 | How-to      | [Large data and files](large-data.md)                     | Encrypt files and streams chunk by chunk, and single-tag streams for other software.    |
 | How-to      | [Block cipher modes](block-cipher-modes.md)               | AES, Blowfish and Twofish modes, IVs, padding, what they leave open, key wrap and CMAC. |
 | How-to      | [Stream ciphers](stream-ciphers.md)                       | ChaCha20, XChaCha20, Salsa20 and XSalsa20: nonces, counters and the nonce helpers.      |
-| How-to      | [Key encapsulation](key-encapsulation.md)                 | ML-KEM and X-Wing encapsulation, X25519 key agreement, and a shared key for an AEAD.    |
+| How-to      | [Key encapsulation](key-encapsulation.md)                 | ML-KEM and X-Wing, X25519 and ECDH key agreement, and a shared key for an AEAD.         |
+| How-to      | [Signatures](signatures.md)                               | Sign and verify with ECDSA on P-384: raw or DER, keys, nonces, and what is checked.     |
 | How-to      | [Migrating to 0.10](migrating-to-0.10.md)                 | The new shape, every renamed and removed call, and which 0.9 data decrypts.             |
 | Advanced    | [Nonces and limits](nonces-and-limits.md)                 | Why a nonce never repeats, random nonces, and every length limit and its error.         |
 | Advanced    | [Secrets in memory](secrets-and-memory.md)                | What cipherlib copies and zeroes, `dispose()`, timing, and what no Dart code wipes.     |

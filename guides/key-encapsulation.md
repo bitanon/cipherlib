@@ -7,8 +7,9 @@ the ciphertext, which only the holder of the decapsulation key can open.
 This guide covers ML-KEM, the KEM of NIST's FIPS 203, built to stay safe
 against an attacker with a quantum computer: its three parameter sets, the
 exchange, the checks it makes, and turning the secret into an AEAD key. It
-also covers X-Wing, which pairs ML-KEM-768 with X25519, and X25519 itself,
-the older way to agree on a secret, by key agreement.
+also covers X-Wing, which pairs ML-KEM-768 with X25519, and the older way
+to agree on a secret, by key agreement: X25519, and ECDH on the NIST curve
+P-384.
 
 ## The parameter sets
 
@@ -159,7 +160,7 @@ final atBob = x25519.sharedSecret(bob.privateKey, alice.publicKey);
 atAlice.isEqual(atBob); // true
 ```
 
-- Both keys of an `X25519KeyPair` and the secret are 32 bytes each, as
+- Both keys of its `KeyPair` and the secret are 32 bytes each, as
   `privateKeySize`, `publicKeySize` and `sharedSecretSize` say.
 - The private key is what to store. `keygen(seed: privateKey)` takes it
   as it is and gives the same pair again, and `publicKey(privateKey)`
@@ -200,6 +201,54 @@ final key = hkdf(
 Bob derives the same key from `atBob`, with the public keys in the same
 order.
 
+## Key agreement with ECDH on P-384
+
+`ECDH.p384()` agrees on a secret the same way, on the NIST curve P-384, for
+where a standard or the other side names that curve. Its calls are those of
+X25519:
+
+```dart
+const ecdh = ECDH.p384();
+final alice = ecdh.keygen();
+final bob = ecdh.keygen();
+
+final atAlice = ecdh.sharedSecret(alice.privateKey, bob.publicKey);
+final atBob = ecdh.sharedSecret(bob.privateKey, alice.publicKey);
+atAlice.isEqual(atBob); // true
+```
+
+| `name`       | Private key | Public key | Shared secret | Seed     |
+| ------------ | ----------- | ---------- | ------------- | -------- |
+| `ECDH/P-384` | 48 bytes    | 97 bytes   | 48 bytes      | 56 bytes |
+
+- A private key is a big-endian number from 1 to n - 1, where n is the
+  order of the curve, and any other value throws. `keygen(seed: seed)` maps
+  56 bytes to one, as FIPS 186-5, appendix A.2.1, does, and gives the same
+  pair every time. `publicKey(privateKey)` gives the public key of a
+  private key.
+- A public key from `keygen` and `publicKey` is an uncompressed SEC 1
+  point: `04`, then x and y. `sharedSecret` also takes the compressed point
+  of 49 bytes: `02` or `03`, then x.
+- `sharedSecret` checks that the public key is a point on the curve, as
+  SP 800-56A requires of a key from another party. Without that check, a
+  crafted point could give away the private key. A key that fails throws an
+  `ArgumentError`:
+
+  ```dart
+  ecdh.sharedSecret(alice.privateKey, Uint8List(97)..[0] = 4);
+  // ArgumentError: Invalid argument(s) (publicKey): not a point on the curve
+  ```
+
+- The secret is the x-coordinate of the shared point, as SP 800-56A
+  computes it. Like X25519's, it is not a uniformly random key: derive keys
+  from it with HKDF, over both public keys.
+- The same seed gives the same key pair for `ECDSA.p384()`. Use one key
+  pair for one purpose: to agree on keys, or to sign.
+
+The public keys must reach each side intact and from the right party, as
+with X25519, and ECDH on P-384 is not safe against an attacker with a
+quantum computer either.
+
 ## A key for an AEAD
 
 Derive the keys you need from the shared secret with a key derivation
@@ -223,14 +272,15 @@ Bob derives the same key from `bob.sharedSecret` with the same `info`, and
 ## Timing and memory
 
 ML-KEM, X-Wing and X25519 follow the constant-time structure of their
-reference code, but the Dart runtimes (JIT, AOT, dart2js) cannot guarantee
-constant-time execution. Consider where your code runs before you rely on
-them where side channels matter.
+reference code, and ECDH makes no branch and no memory access that depends
+on the private key, but the Dart runtimes (JIT, AOT, dart2js) cannot
+guarantee constant-time execution. Consider where your code runs before
+you rely on them where side channels matter.
 
-`MLKEM`, `XWing` and `X25519` hold no key, so they have no `dispose()`.
-`decaps` works on a copy of the decapsulation key, and X25519 on a copy of
-the private key, and each zeroes its copy, as `XWing` zeroes the keys it
-derives. The key pairs and the secrets they
+`MLKEM`, `XWing`, `X25519` and `ECDH` hold no key, so they have no
+`dispose()`. `decaps` works on a copy of the decapsulation key, and X25519
+and ECDH on a copy of the private key, and each zeroes its copy, as
+`XWing` zeroes the keys it derives. The key pairs and the secrets they
 return are yours to keep or clear, as
 [Secrets in memory](secrets-and-memory.md) describes.
 
@@ -240,8 +290,11 @@ return are yours to keep or clear, as
   with the key you derived.
 - [Secrets in memory](secrets-and-memory.md): what cipherlib zeroes and
   what it cannot.
+- [Signatures](signatures.md): sign and verify with ECDSA on the same
+  curve.
 - The runnable [ML-KEM example](../example/mlkem_example.dart),
-  [X-Wing example](../example/xwing_example.dart) and
-  [X25519 example](../example/x25519_example.dart).
+  [X-Wing example](../example/xwing_example.dart),
+  [X25519 example](../example/x25519_example.dart) and
+  [ECDH example](../example/ecdh_example.dart).
 
-[All guides](README.md) · Next: [Migrating to 0.10](migrating-to-0.10.md)
+[All guides](README.md) · Next: [Signatures](signatures.md)

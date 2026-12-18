@@ -9,6 +9,7 @@ dartdoc:
     - "Block ciphers"
     - "Stream ciphers"
     - "Key encapsulation"
+    - "Signatures"
   categories:
     "Authenticated encryption":
       markdown: guides/authenticated-encryption.md
@@ -18,3 +19,5 @@ dartdoc:
       markdown: guides/stream-ciphers.md
     "Key encapsulation":
       markdown: guides/key-encapsulation.md
+    "Signatures":
+      markdown: guides/signatures.md

@@ -15,8 +15,8 @@ lib/
                           re-export hashlib, the one runtime dependency
   src/
     cipherlib_base.dart   exports each family library through a show list
-    aes.dart, blowfish.dart, chacha20.dart, mlkem.dart, salsa20.dart,
-    twofish.dart, x25519.dart, xor.dart, xwing.dart
+    aes.dart, blowfish.dart, chacha20.dart, ec.dart, mlkem.dart,
+    salsa20.dart, twofish.dart, x25519.dart, xor.dart, xwing.dart
                           one library per family: its imports and parts
     xchacha20.dart, chacha20_poly1305.dart, xchacha20_poly1305.dart,
     xsalsa20.dart, xsalsa20_poly1305.dart
@@ -54,6 +54,8 @@ shows.
 | `aead_core.dart`                | `AEADCore` and `AEADMessage`; its part `aead_stream.dart` is the chunked stream |
 | `poly1305_aead.dart`            | `Poly1305AEAD`, `Poly1305Layout` and `Keystream`                                |
 | `kem.dart`                      | `KEMBase`, `KEMKeyPair` and `KEMSecret`                                         |
+| `key_pair.dart`                 | `KeyPair`, the private and public key of X25519, ECDH and ECDSA                 |
+| `signature.dart`                | `SignatureBase`, which `ECDSA` extends                                          |
 | `aes.dart`                      | `AESCore`, a library of its own, outside the exports                            |
 | `blowfish.dart`, `twofish.dart` | the block functions, parts of their family libraries                            |
 
@@ -254,7 +256,7 @@ loops and every `erase()` are never inlined. They run once per message, and
 inlined they made the functions that call them several times larger.
 [Secrets in memory](secrets-and-memory.md) describes what users see.
 
-## ML-KEM, X25519, X-Wing and the web twins
+## ML-KEM, X25519, X-Wing, the curves and the web twins
 
 `src/mlkem.dart` is one library: `MLKEM` on `KEMBase`, the K-PKE layer and
 the polynomial code, as parts in `algorithms/mlkem/`. Its leaf arithmetic,
@@ -283,14 +285,24 @@ ladder, a VM test runs both against every vector. For the base point, which
 fixed-base method instead: 64 additions of points from a 60 KiB table,
 built on first use, on the Edwards form of the curve, 2.65x faster than
 its ladder. The web twin keeps the ladder, and a VM test checks the two
-paths against each other. The twins of ML-KEM and X25519 are the only code
-tuned for the web.
+paths against each other.
 
 `src/xwing.dart` builds `XWing` on the two, with no arithmetic of its
 own: `MLKEM.kem768()` makes the keys and decapsulates, the `$encapsInternal`
 hook encapsulates from the given randomness, and `X25519` and the
 unchecked `$x25519` hook make the other half. So both twins of each run
 under it, as the platform picks.
+
+`src/ec.dart` holds the curves of the form y^2 = x^3 - 3x + b, P-384 first,
+with `ECDH` and `ECDSA` on them, as parts in `algorithms/ec/`. The points,
+the scalar multiplications and both algorithms are shared code, written
+once for any such curve; a curve is its constants and sizes, in `p384.dart`.
+Under them, the twins in `algorithms/ec/` hold Montgomery multiplication
+modulo any odd number of up to 384 bits, the same names in each, with
+P-384's constants as limbs: `arith_64bit.dart` in 32-bit limbs, whose
+products fit in 64 bits, and `arith_32bit.dart` in 16-bit limbs, whose
+products stay below 2^53. A VM test checks both against `BigInt`. The twins
+of ML-KEM, X25519 and the curves are the only code tuned for the web.
 
 ## Speed
 

@@ -1,0 +1,24 @@
+// Copyright (c) 2026, Sudipto Chandra
+// All rights reserved. Check LICENSE file for details.
+
+// Elliptic curves y^2 = x^3 - 3x + b of prime order as one library: points,
+// ECDH and ECDSA, over the Montgomery arithmetic of a twin, 32-bit limbs on
+// the VM and 16-bit on the web. The barrel shows only [ECDH] and [ECDSA].
+
+import 'dart:typed_data';
+
+import 'package:hashlib/codecs.dart' show toUint8List;
+import 'package:hashlib/hashlib.dart' show HMAC, HashDigest, sha384;
+import 'package:hashlib/random.dart' show randomBytes;
+
+import 'algorithms/ec/arith_64bit.dart'
+    if (dart.library.js_interop) 'algorithms/ec/arith_32bit.dart';
+import 'core/checks.dart' show lengthError;
+import 'core/key_pair.dart';
+import 'core/signature.dart';
+import 'utils/wipe.dart';
+
+part 'algorithms/ec/curve.dart';
+part 'algorithms/ec/ecdh.dart';
+part 'algorithms/ec/ecdsa.dart';
+part 'algorithms/ec/p384.dart';

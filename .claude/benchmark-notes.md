@@ -14,7 +14,8 @@ where the two disagree.
 | AES mode | `benchmark/aes_cbc.dart` | size + key size arguments |
 | Blowfish / Twofish mode | `benchmark/blowfish_cbc.dart`, `twofish_cbc.dart` | size + key size arguments |
 | KEM | `benchmark/mlkem.dart` | one class per operation (keygen, encaps, decaps) |
-| Key agreement | `benchmark/x25519.dart` | one class per operation (keygen, shared secret) |
+| Key agreement | `benchmark/x25519.dart` | one class per operation (keygen, shared secret); `benchmark/ecdh.dart` the same, synchronous, keygen from a 56-byte seed |
+| Signature | `benchmark/ecdsa.dart` | one class per operation (keygen, sign, verify); deterministic nonces, so `--verify` compares the signatures; verify decodes the public key in each run |
 | Key wrap | `benchmark/aes_kw.dart` | one class per operation (wrap, unwrap) on a 32-byte key, KW and KWP per key size; each run makes the `AES` too |
 | Format-preserving | `benchmark/aes_ff1.dart` | one class, encrypt or decrypt, per key size and input (6 and 16 digits, 256 numerals of radix 256); the `AESFF1` is made once, as a tokenizing service keeps its key |
 | MAC | `benchmark/aes_cmac.dart` | size + key size arguments; the tag of the whole message, one direction; each run makes the `AES` too |
@@ -77,8 +78,10 @@ Traps found in review:
 - `blockCiphers`: `"<Cipher>-<bits> / <MODE>"` per key size.
 - KEMs: `mlkem.kemSuites`, one entry per parameter set, and
   `xwing.kemSuites`, joined into the same `'Key Encapsulation'` table.
-- Key agreements: `x25519.agreementSuites`, in the `'Key Agreement'`
-  table.
+- Key agreements: `x25519.agreementSuites` and `ecdh.agreementSuites`,
+  joined into the `'Key Agreement'` table.
+- Signatures: `ecdsa.signatureSuites`, `"ECDSA P-384"`, in the
+  `'Signatures'` table after `'Key Agreement'`.
 - Key wrap: `aes_kw.wrapSuites`, `"AES-<bits> / KW"` and `"AES-<bits> /
   KWP"` for 128 and 256 bits, in the `'Key Wrap'` table after `'AES'`.
 - FF1: `aes_ff1.ff1Suites`, `"AES-<bits> / FF1 / <input>"` for 128 and
@@ -103,9 +106,10 @@ maintainer asks.
   affects every mode on it; benchmark AES-CBC, AES-GCM and ChaCha20 at least.
 - **Streams:** a change to a converter or `CipherSink` also runs
   `benchmark/streams.dart`; the stream row stays within 15% of one-shot.
-- **Web-only code:** the 32-bit arithmetic of ML-KEM and X25519
-  (`mlkem/arith_32bit.dart`, `x25519/arith_32bit.dart`) runs only on the
-  web; for a change there, measure on node.
+- **Web-only code:** the 32-bit arithmetic of ML-KEM, X25519 and the
+  elliptic curves (`mlkem/arith_32bit.dart`, `x25519/arith_32bit.dart`,
+  `ec/arith_32bit.dart`) runs only on the web; for a change there, measure
+  on node.
 - **Proof:** `dart test -p vm` (every KAT) and `dart test -p node`.
 - **Bar:** AGENTS.md §5 "Performance".
 - **Commit messages** for a regeneration: `Update benchmarks` or

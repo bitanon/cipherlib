@@ -70,7 +70,7 @@ void x25519Api() {
   if (alice == null || bob == null) return;
   check('X25519.privateKeySize', alice.privateKey.length, x.privateKeySize);
   check('X25519.publicKeySize', alice.publicKey.length, x.publicKeySize);
-  check('X25519KeyPair.privateKey is the seed', bob.privateKey, bytes(32, 3));
+  check('KeyPair.privateKey is the seed', bob.privateKey, bytes(32, 3));
   check('X25519.publicKey', x.publicKey(bob.privateKey), bob.publicKey);
 
   final ab = x.sharedSecret(alice.privateKey, bob.publicKey);
@@ -78,8 +78,8 @@ void x25519Api() {
   check('X25519.sharedSecretSize', ab.length, x.sharedSecretSize);
   check('X25519.sharedSecret from either side', ab.bytes, ba.bytes);
 
-  final keys = X25519KeyPair(bob.privateKey, bob.publicKey);
-  check('X25519KeyPair', x.sharedSecret(keys.privateKey, alice.publicKey).bytes,
+  final keys = KeyPair(bob.privateKey, bob.publicKey);
+  check('KeyPair', x.sharedSecret(keys.privateKey, alice.publicKey).bytes,
       ab.bytes);
 
   // u = 1 has order 4: its shared secret is all zero, which is refused
@@ -87,4 +87,41 @@ void x25519Api() {
       () => x.sharedSecret(alice.privateKey, Uint8List(32)..[0] = 1));
   checkThrows<ArgumentError>(
       'X25519.keygen(short seed)', () => x.keygen(seed: bytes(31)));
+}
+
+/// ECDH on P-384: sizes, key pairs (random and from a seed), the public key
+/// of a private key, one shared secret from either side, a compressed
+/// public key, and the refusal of a point off the curve.
+void ecdhApi() {
+  section('ECDH');
+  const e = ECDH.p384();
+  check('ECDH.name', e.name, 'ECDH/P-384');
+  final alice = run('ECDH.keygen', () => e.keygen());
+  final bob = run('ECDH.keygen(seed:)', () => e.keygen(seed: bytes(56, 3)));
+  if (alice == null || bob == null) return;
+  check('ECDH.privateKeySize', alice.privateKey.length, e.privateKeySize);
+  check('ECDH.publicKeySize', alice.publicKey.length, e.publicKeySize);
+  check('ECDH.seedSize', e.seedSize, 56);
+  check('ECDH.keygen(seed:) again', e.keygen(seed: bytes(56, 3)).privateKey,
+      bob.privateKey);
+  check('ECDH.publicKey', e.publicKey(bob.privateKey), bob.publicKey);
+
+  final ab = e.sharedSecret(alice.privateKey, bob.publicKey);
+  final ba = e.sharedSecret(bob.privateKey, alice.publicKey);
+  check('ECDH.sharedSecretSize', ab.length, e.sharedSecretSize);
+  check('ECDH.sharedSecret from either side', ab.bytes, ba.bytes);
+
+  // 02 or 03 by the parity of y, then x
+  final pk = bob.publicKey;
+  final compressed = [2 + (pk[96] & 1), ...pk.sublist(1, 49)];
+  check('ECDH.sharedSecret(compressed)',
+      e.sharedSecret(alice.privateKey, compressed).bytes, ab.bytes);
+
+  final offCurve = Uint8List.fromList(pk)..[96] ^= 1;
+  checkThrows<ArgumentError>('ECDH.sharedSecret(off the curve)',
+      () => e.sharedSecret(alice.privateKey, offCurve));
+  checkThrows<ArgumentError>(
+      'ECDH.publicKey(zero)', () => e.publicKey(Uint8List(48)));
+  checkThrows<ArgumentError>(
+      'ECDH.keygen(short seed)', () => e.keygen(seed: bytes(48)));
 }

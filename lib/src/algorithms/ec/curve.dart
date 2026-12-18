@@ -1,0 +1,449 @@
+// Copyright (c) 2026, Sudipto Chandra
+// All rights reserved. Check LICENSE file for details.
+
+part of '../../ec.dart';
+
+// Slots of the work list, one value of L limbs each. The list starts with
+// the L + 2 words of scratch of [$Mont]; slot k sits after it, at L + 2 +
+// k L.
+const int _sT0 = 0; // T0 to T4: the temporaries of [_Curve.add]
+const int _sX3 = 5; // X3, Y3, Z3: its result, before it is copied out
+const int _sB = 8; // b, in Montgomery form
+const int _sAcc = 9; // a point of three slots: X, Y, Z
+const int _sSel = 12; // the point picked from a table
+const int _sK1 = 15; // a scalar, plain
+const int _sK2 = 16; // a second scalar, plain
+const int _sOne = 17; // 1, plain: a product with it leaves Montgomery form
+const int _sR2 = 18; // R^2 mod p or n, to enter Montgomery form
+const int _sE0 = 19; // E0 to E7: values of the callers
+const int _sTA = 27; // a table of 16 points, 0 P to 15 P, 48 slots
+const int _sTB = 75; // a second table
+const int _slots = 123;
+
+/// A curve y^2 = x^3 - 3x + b over GF(p) with a prime number n of points,
+/// and its generator G.
+///
+/// Points are (X, Y, Z) in projective coordinates, x = X / Z and y = Y / Z,
+/// with the point at infinity (0, 1, 0), in Montgomery form mod p. Every
+/// operation on a secret scalar takes the same steps and reads the same
+/// places for every value of it.
+final class _Curve {
+  const _Curve(
+    this.name,
+    this.size,
+    this.fp,
+    this.fn, {
+    required this.b,
+    required this.gx,
+    required this.gy,
+    required this.one,
+    required this.pInv,
+    required this.nInv,
+    required this.pSqrt,
+  });
+
+  /// The name of the curve, such as P-384
+  final String name;
+
+  /// The bytes of a field element or a scalar
+  final int size;
+
+  /// Arithmetic mod p
+  final $Mont fp;
+
+  /// Arithmetic mod n
+  final $Mont fn;
+
+  /// b, x of G and y of G, in Montgomery form
+  final List<int> b, gx, gy;
+
+  /// 1 in Montgomery form: R mod p
+  final List<int> one;
+
+  /// p - 2, n - 2 and (p + 1) / 4, as exponents for [$Mont.pow]
+  final List<int> pInv, nInv, pSqrt;
+
+  /// Returns a new work list, with b and the plain 1 in their slots.
+  Uint32List work() {
+    final l = fp.m.length;
+    final s = Uint32List(l + 2 + _slots * l);
+    load(s, at(_sB), b);
+    s[at(_sOne)] = 1;
+    return s;
+  }
+
+  /// The index of a slot in the work list
+  int at(int slot) {
+    final l = fp.m.length;
+    return l + 2 + slot * l;
+  }
+
+  /// Copies the value [v] of L limbs to [o].
+  void load(Uint32List s, int o, List<int> v) {
+    for (int j = 0; j < v.length; ++j) {
+      s[o + j] = v[j];
+    }
+  }
+
+  /// Returns whether the plain value at [a] is from 1 to n - 1.
+  bool inRange(Uint32List s, int a) =>
+      $Mont.less(s, a, fn.m) == 1 && $Mont.any(s, a, fn.m.length) != 0;
+
+  /// Reads the private key [sk] to [_sK1].
+  ///
+  /// Throws [ArgumentError] if it is not [size] bytes, or not from 1 to
+  /// n - 1.
+  void scalar(Uint32List s, List<int> sk) {
+    if (sk.length != size) {
+      lengthError('privateKey', sk.length, {size});
+    }
+    final k = at(_sK1);
+    $fromBytes(s, k, fp.m.length, sk, 0, size);
+    if (!inRange(s, k)) {
+      throw ArgumentError('must be in [1, n - 1]', 'privateKey');
+    }
+  }
+
+  /// Sets [_sK1] to (c mod (n - 1)) + 1 for the [seed] c, as FIPS 186-5,
+  /// appendix A.2.1, makes a private key from N + 64 random bits.
+  ///
+  /// It reduces one bit at a time: shift the bit in, then subtract n - 1
+  /// under a mask, so no branch depends on the seed.
+  void reduce(Uint32List s, List<int> seed) {
+    final l = fn.m.length;
+    final k = at(_sK1), m1 = at(_sE0);
+    // n - 1: n is odd, so only its lowest limb changes
+    load(s, m1, fn.m);
+    s[m1] -= 1;
+    for (int i = 0; i < seed.length; ++i) {
+      final byte = seed[i] & 0xFF;
+      for (int b = 7; b >= 0; --b) {
+        // k = 2k + the bit, with c the bit shifted out at the top
+        int c = (byte >>> b) & 1;
+        for (int j = 0; j < l; ++j) {
+          final v = s[k + j];
+          s[k + j] = ((v << 1) | c) & $lm;
+          c = v >>> ($w - 1);
+        }
+        // below 2 (n - 1), as k was below n - 1: subtract it once, unless
+        // that borrows with no bit at the top
+        int borrow = 0;
+        for (int j = 0; j < l; ++j) {
+          final x = s[k + j] - s[m1 + j] - borrow;
+          s[j] = x & $lm;
+          borrow = (x >> $w) & 1;
+        }
+        final take = -((borrow & (c ^ 1)) ^ 1) & $lm;
+        for (int j = 0; j < l; ++j) {
+          final v = s[k + j];
+          s[k + j] = v ^ ((s[j] ^ v) & take);
+        }
+      }
+    }
+    // plus 1, with no carry out of a value below n - 1
+    int c = 1;
+    for (int j = 0; j < l; ++j) {
+      final x = s[k + j] + c;
+      s[k + j] = x & $lm;
+      c = x >>> $w;
+    }
+  }
+
+  /// Makes a key pair from a [seed] of [size] + 8 bytes, or from as many
+  /// random bytes when it is `null`.
+  ///
+  /// Throws [ArgumentError] if [seed] is not [size] + 8 bytes.
+  KeyPair keygen(List<int>? seed) {
+    final n = size + 8;
+    if (seed != null && seed.length != n) {
+      lengthError('seed', seed.length, {n});
+    }
+    final own = seed == null ? randomBytes(n) : null;
+    final s = work();
+    try {
+      reduce(s, seed ?? own!);
+      final sk = Uint8List(size);
+      $toBytes(sk, 0, size, s, at(_sK1), fp.m.length);
+      return KeyPair(sk, _public(s));
+    } finally {
+      wipe(s);
+      if (own != null) wipe(own);
+    }
+  }
+
+  /// Returns the public key of the private key [sk].
+  Uint8List publicKey(List<int> sk) {
+    final s = work();
+    try {
+      scalar(s, sk);
+      return _public(s);
+    } finally {
+      wipe(s);
+    }
+  }
+
+  /// Returns x of [sk] times the point [pk], [size] bytes: the shared
+  /// secret of SP 800-56A, section 5.7.1.2.
+  ///
+  /// It cannot be the point at infinity: n is prime, the point is on the
+  /// curve and not at infinity, and the scalar is from 1 to n - 1.
+  Uint8List shared(List<int> sk, List<int> pk) {
+    final s = work();
+    try {
+      final l = fp.m.length;
+      final t = at(_sTA);
+      decode(s, t + 3 * l, pk);
+      scalar(s, sk);
+      table(s, t);
+      mulSecret(s);
+      final x = at(_sE0);
+      affine(s, x, x + l, x + 2 * l);
+      final out = Uint8List(size);
+      $toBytes(out, 0, size, s, x, l);
+      return out;
+    } finally {
+      wipe(s);
+    }
+  }
+
+  /// The SEC 1 public key, d G, for d at [_sK1].
+  Uint8List _public(Uint32List s) {
+    final l = fp.m.length;
+    final t = at(_sTA);
+    loadG(s, t + 3 * l);
+    table(s, t);
+    mulSecret(s);
+    final x = at(_sE0);
+    affine(s, x, x + l, x + 2 * l);
+    return encode(s, x, x + l);
+  }
+
+  /// Writes G to [p], as (x, y, 1).
+  void loadG(Uint32List s, int p) {
+    final l = fp.m.length;
+    load(s, p, gx);
+    load(s, p + l, gy);
+    load(s, p + 2 * l, one);
+  }
+
+  /// Reads the SEC 1 point [pk] to [p], as (x, y, 1): 1 + 2 [size] bytes,
+  /// 04 then x and y, or 1 + [size] bytes, 02 or 03 then x, with the low bit
+  /// of y in the first byte. Each element is read as its low 8 bits.
+  ///
+  /// Throws [ArgumentError] for any other length or first byte, a
+  /// coordinate of p or more, or a point that is not on the curve.
+  void decode(Uint32List s, int p, List<int> pk) {
+    final f = fp;
+    final l = f.m.length;
+    final n = pk.length;
+    final full = 1 + 2 * size;
+    if (n != full && n != 1 + size) {
+      lengthError('publicKey', n, {1 + size, full});
+    }
+    final tag = pk[0] & 0xFF;
+    if (n == full ? tag != 4 : (tag | 1) != 3) {
+      throw ArgumentError(
+          'not an uncompressed or compressed SEC 1 point', 'publicKey');
+    }
+    final x = p, y = p + l;
+    final r2 = at(_sR2), e0 = at(_sE0), e1 = e0 + l;
+    $fromBytes(s, x, l, pk, 1, size);
+    if ($Mont.less(s, x, f.m) == 0) _notOnCurve();
+    if (n == full) {
+      $fromBytes(s, y, l, pk, 1 + size, size);
+      if ($Mont.less(s, y, f.m) == 0) _notOnCurve();
+    }
+    load(s, r2, f.r2);
+    f.mul(s, x, x, r2);
+    // e0 = x^3 - 3x + b
+    f.mul(s, e0, x, x);
+    f.mul(s, e0, e0, x);
+    f.sub(s, e0, e0, x);
+    f.sub(s, e0, e0, x);
+    f.sub(s, e0, e0, x);
+    f.add(s, e0, e0, at(_sB));
+    if (n == full) {
+      f.mul(s, y, y, r2);
+    } else {
+      // e0^((p + 1) / 4) is a square root of e0 if e0 has one, as p = 3 mod
+      // 4; the check below fails if it has none. Then the root with the
+      // parity asked for: y or p - y.
+      load(s, y, one);
+      f.pow(s, y, e0, pSqrt);
+      f.mul(s, e1, y, at(_sOne));
+      if (((s[e1] ^ tag) & 1) != 0) {
+        for (int j = 0; j < l; ++j) {
+          s[e1 + j] = 0;
+        }
+        f.sub(s, y, e1, y);
+      }
+    }
+    f.mul(s, e1, y, y);
+    f.sub(s, e1, e1, e0);
+    if ($Mont.any(s, e1, l) != 0) _notOnCurve();
+    load(s, y + l, one);
+  }
+
+  /// The uncompressed SEC 1 point of the plain [x] and [y]: 04, x, y.
+  Uint8List encode(Uint32List s, int x, int y) {
+    final l = fp.m.length;
+    final out = Uint8List(1 + 2 * size);
+    out[0] = 4;
+    $toBytes(out, 1, size, s, x, l);
+    $toBytes(out, 1 + size, size, s, y, l);
+    return out;
+  }
+
+  /// Writes x and y of the point at [_sAcc] to [x] and [y], plain, with
+  /// [z] for 1 / Z. Returns 0 for the point at infinity, and not 0
+  /// otherwise.
+  int affine(Uint32List s, int x, int y, int z) {
+    final f = fp;
+    final l = f.m.length;
+    final a = at(_sAcc), one = at(_sOne);
+    load(s, z, this.one);
+    f.pow(s, z, a + 2 * l, pInv);
+    f.mul(s, x, a, z);
+    f.mul(s, x, x, one);
+    f.mul(s, y, a + l, z);
+    f.mul(s, y, y, one);
+    return $Mont.any(s, a + 2 * l, l);
+  }
+
+  /// Writes the table of the point P at [t] + 3 L, its entry 1: 16 points,
+  /// 0 P to 15 P. The list is new, so X and Z of entry 0 are already 0.
+  void table(Uint32List s, int t) {
+    final l = fp.m.length;
+    final l3 = 3 * l;
+    load(s, t + l, one);
+    for (int i = 2; i < 16; ++i) {
+      add(s, t + i * l3, t + (i - 1) * l3, t + l3);
+    }
+  }
+
+  /// Sets [_sAcc] to k P, for the scalar k at [_sK1] and the table of P at
+  /// [_sTA]: four doublings and one addition for each 4 bits of k, from the
+  /// top. Every window reads the whole table.
+  void mulSecret(Uint32List s) {
+    final l = fp.m.length;
+    final a = at(_sAcc), sel = at(_sSel), k = at(_sK1), t = at(_sTA);
+    int bit = l * $w - 4;
+    select(s, a, t, (s[k + (bit >>> $wb)] >>> (bit & ($w - 1))) & 15);
+    for (bit -= 4; bit >= 0; bit -= 4) {
+      add(s, a, a, a);
+      add(s, a, a, a);
+      add(s, a, a, a);
+      add(s, a, a, a);
+      select(s, sel, t, (s[k + (bit >>> $wb)] >>> (bit & ($w - 1))) & 15);
+      add(s, a, a, sel);
+    }
+  }
+
+  /// Sets [_sAcc] to u1 G + u2 Q, for u1 at [_sK1], u2 at [_sK2], and the
+  /// tables of G at [_sTA] and of Q at [_sTB], sharing the doublings. Both
+  /// scalars are public, so a window indexes its table, and a window of 0
+  /// adds nothing.
+  void mulPublic(Uint32List s) {
+    final l = fp.m.length;
+    final l3 = 3 * l;
+    final a = at(_sAcc), k1 = at(_sK1), k2 = at(_sK2);
+    final ta = at(_sTA), tb = at(_sTB);
+    int bit = l * $w - 4;
+    int i = bit >>> $wb, sh = bit & ($w - 1);
+    int w1 = (s[k1 + i] >>> sh) & 15, w2 = (s[k2 + i] >>> sh) & 15;
+    s.setRange(a, a + l3, s, ta + w1 * l3);
+    if (w2 != 0) add(s, a, a, tb + w2 * l3);
+    for (bit -= 4; bit >= 0; bit -= 4) {
+      add(s, a, a, a);
+      add(s, a, a, a);
+      add(s, a, a, a);
+      add(s, a, a, a);
+      i = bit >>> $wb;
+      sh = bit & ($w - 1);
+      w1 = (s[k1 + i] >>> sh) & 15;
+      w2 = (s[k2 + i] >>> sh) & 15;
+      if (w1 != 0) add(s, a, a, ta + w1 * l3);
+      if (w2 != 0) add(s, a, a, tb + w2 * l3);
+    }
+  }
+
+  /// Copies entry [w] of the table at [t] to [d]. It reads every entry and
+  /// keeps one by a mask, so no branch or index depends on [w].
+  void select(Uint32List s, int d, int t, int w) {
+    final l3 = 3 * fp.m.length;
+    for (int j = 0; j < l3; ++j) {
+      s[d + j] = 0;
+    }
+    for (int i = 0; i < 16; ++i) {
+      // all ones when i == w, else 0
+      final mask = -((((i ^ w) - 1) >> 8) & 1) & $lm;
+      final e = t + i * l3;
+      for (int j = 0; j < l3; ++j) {
+        s[d + j] |= s[e + j] & mask;
+      }
+    }
+  }
+
+  /// Writes the sum of the points at [p] and [q] to [r]: Algorithm 4 of
+  /// Renes, Costello and Batina, "Complete addition formulas for prime order
+  /// elliptic curves" (2016), for a = -3. It is complete: it also doubles
+  /// (p == q) and takes the point at infinity. [r] may be [p] or [q].
+  void add(Uint32List s, int r, int p, int q) {
+    final f = fp;
+    final l = f.m.length;
+    final t0 = l + 2 + _sT0 * l, t1 = t0 + l, t2 = t1 + l, t3 = t2 + l;
+    final t4 = t3 + l, x3 = l + 2 + _sX3 * l, y3 = x3 + l, z3 = y3 + l;
+    final b = l + 2 + _sB * l;
+    final x1 = p, y1 = p + l, z1 = y1 + l;
+    final x2 = q, y2 = q + l, z2 = y2 + l;
+    f.mul(s, t0, x1, x2);
+    f.mul(s, t1, y1, y2);
+    f.mul(s, t2, z1, z2);
+    f.add(s, t3, x1, y1);
+    f.add(s, t4, x2, y2);
+    f.mul(s, t3, t3, t4);
+    f.add(s, t4, t0, t1);
+    f.sub(s, t3, t3, t4);
+    f.add(s, t4, y1, z1);
+    f.add(s, x3, y2, z2);
+    f.mul(s, t4, t4, x3);
+    f.add(s, x3, t1, t2);
+    f.sub(s, t4, t4, x3);
+    f.add(s, x3, x1, z1);
+    f.add(s, y3, x2, z2);
+    f.mul(s, x3, x3, y3);
+    f.add(s, y3, t0, t2);
+    f.sub(s, y3, x3, y3);
+    f.mul(s, z3, b, t2);
+    f.sub(s, x3, y3, z3);
+    f.add(s, z3, x3, x3);
+    f.add(s, x3, x3, z3);
+    f.sub(s, z3, t1, x3);
+    f.add(s, x3, t1, x3);
+    f.mul(s, y3, b, y3);
+    f.add(s, t1, t2, t2);
+    f.add(s, t2, t1, t2);
+    f.sub(s, y3, y3, t2);
+    f.sub(s, y3, y3, t0);
+    f.add(s, t1, y3, y3);
+    f.add(s, y3, t1, y3);
+    f.add(s, t1, t0, t0);
+    f.add(s, t0, t1, t0);
+    f.sub(s, t0, t0, t2);
+    f.mul(s, t1, t4, y3);
+    f.mul(s, t2, t0, y3);
+    f.mul(s, y3, x3, z3);
+    f.add(s, y3, y3, t2);
+    f.mul(s, x3, t3, x3);
+    f.sub(s, x3, x3, t1);
+    f.mul(s, z3, t4, z3);
+    f.mul(s, t1, t3, t0);
+    f.add(s, z3, z3, t1);
+    s.setRange(r, r + 3 * l, s, x3);
+  }
+}
+
+/// Throws the [ArgumentError] of a public key off the curve.
+@pragma('vm:never-inline')
+Never _notOnCurve() =>
+    throw ArgumentError('not a point on the curve', 'publicKey');

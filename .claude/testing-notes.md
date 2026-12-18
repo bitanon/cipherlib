@@ -18,7 +18,8 @@ test/
                        length checks and copies (typed_data), the chunked
                        stream
   compare/             against pointycastle (pointycastle_test.dart, with
-                       cryptography for the ChaCha20 AEADs;
+                       cryptography for the ChaCha20 AEADs, and ECDH and
+                       ECDSA on P-384;
                        pointycastle_v4_test.dart is stable-only),
                        cryptography for X25519 (cryptography_test.dart),
                        and pqcrypto for ML-KEM
@@ -70,3 +71,22 @@ test/
   15-byte nonces, 16-byte tags only).
 - **An equivalent mutant:** 0x87 to 0x86 in OCB's halving of K1 into L_*
   changes nothing, as the shift drops bit 0; mutate another bit.
+- **ECDSA paths no test reaches:** a hash of n or more (bits2octets'
+  reduction), a candidate k of n or more and an r or s of 0 each happen
+  about 2^-190 of the time on P-384, so no vector reaches the reduction,
+  and the retry sits between coverage markers: check them by reading. The
+  hedged nonce's k' shows only in that two signatures of one message
+  differ, so no test can tell whether both HMAC updates take it.
+- **Equivalent ECDSA mutants:** dropping verify's range check of r (an r
+  of n or more never equals x mod n) or its point-at-infinity check (x is
+  then 0, and r is at least 1) changes no result a test can reach. Keep
+  both: FIPS 186-5 requires them, and they guard each other.
+- **Mutation runs:** package:test keeps an incremental kernel in
+  `.dart_tool/test`; a script that mutates and reruns in a loop let 2
+  mutants pass on a stale compile. Delete that folder before each run.
+- **ECDH and ECDSA references:** Wycheproof's `ecdh_secp384r1` (private
+  keys padded to 48 bytes), `ecdsa_secp384r1_sha384` and its `_p1363`
+  form, RFC 6979 A.2.6, and pyca/cryptography for seeds, secrets and
+  deterministic signatures (`test/fixtures/ecdh_p384_vectors.dart`,
+  `ecdsa_p384_vectors.dart`). `ec_arith_test.dart` checks both arithmetic
+  twins against `BigInt` on the VM.

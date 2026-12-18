@@ -27,6 +27,8 @@ what you want to do:
 | Agree on a key with another party                    | `MLKEM.kem768()`                      | [Key encapsulation](key-encapsulation.md)               |
 | Agree on a key that holds if ML-KEM or X25519 breaks | `XWing()`                             | [Key encapsulation](key-encapsulation.md)               |
 | Agree on a key where a protocol names X25519         | `X25519()`                            | [Key encapsulation](key-encapsulation.md)               |
+| Agree on a key where a standard names P-384          | `ECDH.p384()`                         | [Key encapsulation](key-encapsulation.md)               |
+| Sign a message that anyone can check                 | `ECDSA.p384()`                        | [Signatures](signatures.md)                             |
 
 The table splits on one question first: **does it matter if someone changes
 the data?** It nearly always does. An authenticated cipher (AEAD) encrypts
@@ -179,7 +181,14 @@ ML-KEM-768 with X25519, so its secret holds while either one does; its
 decapsulation key is a 32-byte seed. [Key encapsulation](key-encapsulation.md)
 covers the rest, and X25519 (RFC 7748), the key agreement that protocols
 such as TLS 1.3 and Signal use: it is faster and its keys are 32 bytes,
-but it is not safe against a quantum computer.
+but it is not safe against a quantum computer. `ECDH.p384()` is the same
+kind of key agreement on the NIST curve P-384, for where a standard names
+that curve.
+
+None of these shows who sent a message. A signature does: `ECDSA.p384()`
+signs with a private key, and anyone with the public key checks that a
+message comes from its holder, unchanged.
+[Signatures](signatures.md) covers it.
 
 ## Next
 

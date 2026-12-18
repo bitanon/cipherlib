@@ -3,20 +3,6 @@
 
 part of '../../x25519.dart';
 
-/// A key pair for [X25519]: a private key and the public key made from it,
-/// 32 bytes each.
-///
-/// {@category Key encapsulation}
-final class X25519KeyPair {
-  /// The private key, which stays with its owner
-  final Uint8List privateKey;
-
-  /// The public key, which goes to the other party
-  final Uint8List publicKey;
-
-  const X25519KeyPair(this.privateKey, this.publicKey);
-}
-
 /// X25519 is the Diffie-Hellman function on Curve25519. Two parties, each
 /// with a key pair, agree on a 32-byte shared secret by exchanging only
 /// their public keys.
@@ -58,19 +44,19 @@ final class X25519 {
   /// Byte length of the shared secret
   int get sharedSecretSize => 32;
 
-  /// Generates an [X25519KeyPair].
+  /// Generates a [KeyPair] of two 32-byte keys.
   ///
   /// If [seed] is `null`, the private key is 32 bytes from a secure random
   /// generator. A [seed] of 32 bytes is the private key itself: the key
   /// pair holds a copy of it.
   ///
   /// Throws [ArgumentError] if a provided [seed] is not 32 bytes.
-  X25519KeyPair keygen({List<int>? seed}) {
+  KeyPair keygen({List<int>? seed}) {
     final sk =
         seed == null ? randomBytes(32) : validateLength('seed', seed, 32);
     final pk = Uint8List(32);
     _scalarMult(pk, Uint8List(32)..setRange(0, 32, sk), null);
-    return X25519KeyPair(sk, pk);
+    return KeyPair(sk, pk);
   }
 
   /// Returns the public key of the [privateKey]: X25519 of the key and the

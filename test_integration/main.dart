@@ -5,6 +5,7 @@ import 'src/extending.dart';
 import 'src/harness.dart';
 import 'src/kem.dart';
 import 'src/scenarios.dart';
+import 'src/signatures.dart';
 import 'src/stream_ciphers.dart';
 import 'src/utilities.dart';
 
@@ -28,6 +29,8 @@ Future<void> main() async {
   await aeadsApi();
   kemApi();
   x25519Api();
+  ecdhApi();
+  signaturesApi();
   await utilitiesApi();
 
   // how applications combine and extend them

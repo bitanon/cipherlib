@@ -12,7 +12,7 @@ where the two disagree.
 | KATs | known-answer coverage check (below) | keystream, counter, state, tag or padding code changed |
 | integration | `cd test_integration && dart pub get && dart run main.dart`, then `dart run tool/check_integration_api.dart` | always |
 | example | `dart run example/cipherlib_example.dart` | always |
-| API docs | `dart doc --output build/doc`: 0 warnings, and the 4 category pages in `build/doc/topics/` | a doc comment, `{@category}` line, guide or `dartdoc_options.yaml` changed |
+| API docs | `dart doc --output build/doc`: 0 warnings, and the 5 category pages in `build/doc/topics/` | a doc comment, `{@category}` line, guide or `dartdoc_options.yaml` changed |
 
 The cross-cutting tests (`test/core/`, `test/compare/`, `test/regression/`
 and `padding_test`) exercise shared paths; that is why the full suite

@@ -12,6 +12,7 @@ import 'package:cipherlib/random.dart';
 import 'package:cryptography/cryptography.dart' as crypto;
 import 'package:pointycastle/block/aes.dart';
 import 'package:pointycastle/block/modes/ccm.dart';
+import 'package:pointycastle/ecc/ecdh.dart' show ECDHBasicAgreement;
 import 'package:pointycastle/macs/cmac.dart';
 import 'package:pointycastle/export.dart' show GCMBlockCipher;
 import 'package:pointycastle/pointycastle.dart' as pc;
@@ -618,4 +619,101 @@ void main() {
       }
     });
   });
+
+  group('ECDH/P-384', () {
+    test('pointycastle: public keys and shared secrets of random keys', () {
+      const ecdh = my.ECDH.p384();
+      final params = pc.ECDomainParameters('secp384r1');
+      for (int i = 0; i < 20; ++i) {
+        final a = ecdh.keygen();
+        final b = ecdh.keygen();
+        final d = _number(a.privateKey);
+        expect(toHex(a.publicKey), toHex((params.G * d)!.getEncoded(false)),
+            reason: '[pair: $i]');
+        final agreement = ECDHBasicAgreement()
+          ..init(pc.ECPrivateKey(d, params));
+        final z = agreement.calculateAgreement(
+            pc.ECPublicKey(params.curve.decodePoint(b.publicKey), params));
+        expect(ecdh.sharedSecret(a.privateKey, b.publicKey).hex(),
+            toHex(_bytes(z, 48)),
+            reason: '[pair: $i]');
+      }
+    });
+  });
+
+  group('ECDSA/P-384', () {
+    final params = pc.ECDomainParameters('secp384r1');
+
+    test('pointycastle: deterministic signatures, lengths to 300', () {
+      const ecdsa = my.ECDSA.p384(deterministic: true);
+      for (int n = 0; n <= 300; n += n < 40 ? 1 : 13) {
+        final keys = ecdsa.keygen();
+        final message = randomBytes(n);
+        final signer = pc.Signer('SHA-384/DET-ECDSA')
+          ..init(
+              true,
+              pc.PrivateKeyParameter(
+                  pc.ECPrivateKey(_number(keys.privateKey), params)));
+        final rs = signer.generateSignature(message) as pc.ECSignature;
+        expect(toHex(ecdsa.sign(keys.privateKey, message)),
+            toHex([..._bytes(rs.r, 48), ..._bytes(rs.s, 48)]),
+            reason: '[message: $n]');
+      }
+    });
+
+    test('pointycastle: each verifies the signatures of the other', () {
+      const ecdsa = my.ECDSA.p384();
+      final random = pc.SecureRandom('Fortuna')
+        ..seed(pc.KeyParameter(randomBytes(32)));
+      for (int n = 0; n <= 300; n += n < 40 ? 3 : 37) {
+        final keys = ecdsa.keygen();
+        final message = randomBytes(n);
+        final q = params.curve.decodePoint(keys.publicKey);
+        // signed with a hedged nonce here, verified there
+        final mine = ecdsa.sign(keys.privateKey, message);
+        final verifier = pc.Signer('SHA-384/ECDSA')
+          ..init(false, pc.PublicKeyParameter(pc.ECPublicKey(q, params)));
+        expect(
+            verifier.verifySignature(
+                message,
+                pc.ECSignature(
+                    _number(mine.sublist(0, 48)), _number(mine.sublist(48)))),
+            isTrue,
+            reason: '[message: $n]');
+        // signed there with a random nonce, verified here
+        final signer = pc.Signer('SHA-384/ECDSA')
+          ..init(
+              true,
+              pc.ParametersWithRandom(
+                  pc.PrivateKeyParameter(
+                      pc.ECPrivateKey(_number(keys.privateKey), params)),
+                  random));
+        final rs = signer.generateSignature(message) as pc.ECSignature;
+        expect(
+            ecdsa.verify(keys.publicKey, message,
+                [..._bytes(rs.r, 48), ..._bytes(rs.s, 48)]),
+            isTrue,
+            reason: '[message: $n]');
+      }
+    });
+  });
+}
+
+/// The unsigned big-endian number of [bytes].
+BigInt _number(List<int> bytes) {
+  var v = BigInt.zero;
+  for (final b in bytes) {
+    v = (v << 8) | BigInt.from(b);
+  }
+  return v;
+}
+
+/// The [size] big-endian bytes of [v].
+Uint8List _bytes(BigInt v, int size) {
+  final out = Uint8List(size);
+  for (int i = size - 1; i >= 0; i--) {
+    out[i] = (v & BigInt.from(0xFF)).toInt();
+    v >>= 8;
+  }
+  return out;
 }
