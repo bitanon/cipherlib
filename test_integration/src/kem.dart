@@ -4,16 +4,17 @@ import 'package:cipherlib/cipherlib.dart';
 
 import 'harness.dart';
 
-/// ML-KEM at every level and X-Wing, through the `KEMBase` interface:
-/// sizes, key generation (random and from a seed), encapsulation and
-/// decapsulation, and implicit rejection of a tampered cipher text.
+/// ML-KEM at every level, X-Wing and MLKEM1024-P384, through the `KEMBase`
+/// interface: sizes, key generation (random and from a seed), encapsulation
+/// and decapsulation, and implicit rejection of a tampered cipher text.
 void kemApi() {
-  section('ML-KEM and X-Wing');
+  section('ML-KEM, X-Wing and MLKEM1024-P384');
   final kems = <KEMBase>[
     MLKEM.kem512(),
     MLKEM.kem768(),
     MLKEM.kem1024(),
     const XWing(),
+    const MLKEM1024P384(),
   ];
   for (final kem in kems) {
     final name = kem.name;
@@ -56,6 +57,18 @@ void kemApi() {
   final kem = MLKEM.kem768();
   check('MLKEM.kem768 k', kem.k, 3);
   check('MLKEM.kem768 eta1/du/dv', [kem.eta1, kem.du, kem.dv], [2, 10, 4]);
+
+  // MLKEM1024-P384 refuses a P-384 point off the curve, on either side.
+  const hybrid = MLKEM1024P384();
+  check('MLKEM1024P384.name', hybrid.name, 'MLKEM1024-P384');
+  final keys = hybrid.keygen(seed: bytes(32, 5));
+  final ek = Uint8List.fromList(keys.encapsulationKey)..[1664] ^= 1;
+  checkThrows<ArgumentError>(
+      'MLKEM1024P384.encaps(off the curve)', () => hybrid.encaps(ek));
+  final ct = Uint8List.fromList(hybrid.encaps(keys.encapsulationKey).cipherText)
+    ..[1664] ^= 1;
+  checkThrows<ArgumentError>('MLKEM1024P384.decaps(off the curve)',
+      () => hybrid.decaps(keys.decapsulationKey, ct));
 }
 
 /// X25519: sizes, key pairs (random and from a seed), the public key of a

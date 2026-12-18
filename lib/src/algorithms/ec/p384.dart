@@ -23,6 +23,13 @@ const _p384 = _Curve(
 /// The table of [_Curve.mulBase] for G
 Uint32List _p384Base() => _p384BaseTable;
 
+/// The P-384 nominal group of draft-irtf-cfrg-concrete-hybrid-kems, section
+/// 3.1.1, for MLKEM1024-P384: [_Curve.nominal] on P-384, with a [seed] of 48
+/// bytes and a [point] of 97.
+(Uint8List, Uint8List?) $p384Group(List<int> seed, String seedName,
+        [List<int>? point, String pointName = 'point']) =>
+    _p384.nominal(seed, seedName, point, pointName);
+
 /// Made on first use, as no constant holds it: 97 rows of 8 points, 74.5 KiB
 /// with the limbs of 32 bits of the VM, and twice that on the web.
 final Uint32List _p384BaseTable = _p384.baseTable();

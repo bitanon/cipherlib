@@ -228,7 +228,7 @@ final class ECDSA extends SignatureBase {
     final l = f.m.length;
     final s = c.work();
     final ta = c.at(_sTA), tb = c.at(_sTB);
-    c.decode(s, tb + 3 * l, publicKey);
+    c.decode(s, tb + 3 * l, publicKey, 'publicKey');
     final rs = der
         ? _fromDer(signature, size)
         : signature.length == 2 * size

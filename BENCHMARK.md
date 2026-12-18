@@ -1025,6 +1025,13 @@
     <td><code>████████████████</code> <br> <small><b>6.73 kops/s</b> ±2.1% &#127775;</small></td>
     <td><code>████████████████</code> <br> <small><b>4.67 kops/s</b> ±1.3% &#127775;</small></td>
   </tr>
+  <tr>
+    <td>MLKEM1024-P384</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>3.67 kops/s</b> ±1.8% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>958 ops/s</b> ±0.7% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>875 ops/s</b> ±0.7% &#127775;</small></td>
+  </tr>
 </tbody>
 </table>
 
@@ -1096,4 +1103,4 @@
 </tbody>
 </table>
 
-> Measured on 16 logical processors; windows "Windows 10 Pro for Workstations" 10.0 (Build 19045); Dart 3.14.3 (stable) (Tue Dec 8 00:01:08 2026 -0800) on "windows_x64", AOT; peak memory 63 MiB
+> Measured on 16 logical processors; windows "Windows 10 Pro for Workstations" 10.0 (Build 19045); Dart 3.14.3 (stable) (Tue Dec 8 00:01:08 2026 -0800) on "windows_x64", AOT; peak memory 63.2 MiB

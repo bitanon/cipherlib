@@ -195,20 +195,65 @@ final class _Curve {
   Uint8List shared(List<int> sk, List<int> pk) {
     final s = work();
     try {
-      final l = fp.m.length;
-      final t = at(_sTA);
-      decode(s, t + 3 * l, pk);
+      decode(s, at(_sTA) + 3 * fp.m.length, pk, 'publicKey');
       scalar(s, sk);
-      table(s, t);
-      mulSecret(s);
-      final x = at(_sE0);
-      affine(s, x, x + l, x + 2 * l);
-      final out = Uint8List(size);
-      $toBytes(out, 0, size, s, x, l);
-      return out;
+      return _times(s);
     } finally {
       wipe(s);
     }
+  }
+
+  /// The nominal group of the hybrid KEM drafts, section 3.1.1 of
+  /// draft-irtf-cfrg-concrete-hybrid-kems: returns Exp(g, k), the
+  /// uncompressed point k G, for k = RandomScalar([seed]), and with a
+  /// [point], ElementToSharedSecret(Exp(P, k)): x of k P, [size] bytes, for
+  /// the uncompressed point P of [point], 1 + 2 [size] bytes.
+  ///
+  /// RandomScalar reads the [size] bytes of [seed] as a big-endian number k,
+  /// and fails unless it is from 1 to n - 1: the seed holds one scalar, so
+  /// one rejection fails.
+  ///
+  /// Throws [ArgumentError] naming [pointName] if [point] is not an
+  /// uncompressed point on the curve, checked first, and naming [seedName]
+  /// if RandomScalar fails.
+  (Uint8List, Uint8List?) nominal(
+      List<int> seed, String seedName, List<int>? point, String pointName) {
+    final s = work();
+    try {
+      final l = fp.m.length;
+      // the point waits in the place of the second table, which [mulBase]
+      // leaves alone
+      final q = at(_sTB) + 3 * l;
+      if (point != null) decode(s, q, point, pointName);
+      final k = at(_sK1);
+      $fromBytes(s, k, l, seed, 0, size);
+      if (!inRange(s, k)) _noScalar(seedName);
+      final kg = _public(s);
+      if (point == null) return (kg, null);
+      // the point to entry 1 of the table; [mulBase] wrote over entry 0,
+      // whose X and Z [table] needs at zero
+      final t = at(_sTA);
+      for (int j = 0; j < 3 * l; ++j) {
+        s[t + j] = 0;
+      }
+      s.setRange(t + 3 * l, t + 6 * l, s, q);
+      return (kg, _times(s));
+    } finally {
+      wipe(s);
+    }
+  }
+
+  /// Returns x of k P, [size] bytes, for the scalar k at [_sK1] and the
+  /// point P at entry 1 of the table at [_sTA], whose entry 0 is all zeros.
+  Uint8List _times(Uint32List s) {
+    final l = fp.m.length;
+    table(s, at(_sTA));
+    mulSecret(s);
+    final x = at(_sE0);
+    affine(s, x, x + l, x + 2 * l);
+    final out = Uint8List(size);
+    $toBytes(out, 0, size, s, x, l);
+    return out;
   }
 
   /// The SEC 1 public key, d G, for d at [_sK1].
@@ -232,28 +277,28 @@ final class _Curve {
   /// 04 then x and y, or 1 + [size] bytes, 02 or 03 then x, with the low bit
   /// of y in the first byte. Each element is read as its low 8 bits.
   ///
-  /// Throws [ArgumentError] for any other length or first byte, a
-  /// coordinate of p or more, or a point that is not on the curve.
-  void decode(Uint32List s, int p, List<int> pk) {
+  /// Throws [ArgumentError], naming [name], for any other length or first
+  /// byte, a coordinate of p or more, or a point that is not on the curve.
+  void decode(Uint32List s, int p, List<int> pk, String name) {
     final f = fp;
     final l = f.m.length;
     final n = pk.length;
     final full = 1 + 2 * size;
     if (n != full && n != 1 + size) {
-      lengthError('publicKey', n, {1 + size, full});
+      lengthError(name, n, {1 + size, full});
     }
     final tag = pk[0] & 0xFF;
     if (n == full ? tag != 4 : (tag | 1) != 3) {
       throw ArgumentError(
-          'not an uncompressed or compressed SEC 1 point', 'publicKey');
+          'not an uncompressed or compressed SEC 1 point', name);
     }
     final x = p, y = p + l;
     final r2 = at(_sR2), e0 = at(_sE0), e1 = e0 + l;
     $fromBytes(s, x, l, pk, 1, size);
-    if ($Mont.less(s, x, f.m) == 0) _notOnCurve();
+    if ($Mont.less(s, x, f.m) == 0) _notOnCurve(name);
     if (n == full) {
       $fromBytes(s, y, l, pk, 1 + size, size);
-      if ($Mont.less(s, y, f.m) == 0) _notOnCurve();
+      if ($Mont.less(s, y, f.m) == 0) _notOnCurve(name);
     }
     load(s, r2, f.r2);
     f.mul(s, x, x, r2);
@@ -282,7 +327,7 @@ final class _Curve {
     }
     f.mul(s, e1, y, y);
     f.sub(s, e1, e1, e0);
-    if ($Mont.any(s, e1, l) != 0) _notOnCurve();
+    if ($Mont.any(s, e1, l) != 0) _notOnCurve(name);
     load(s, y + l, one);
   }
 
@@ -655,7 +700,12 @@ final class _Curve {
   }
 }
 
-/// Throws the [ArgumentError] of a public key off the curve.
+/// Throws the [ArgumentError] of a point off the curve, naming [name].
 @pragma('vm:never-inline')
-Never _notOnCurve() =>
-    throw ArgumentError('not a point on the curve', 'publicKey');
+Never _notOnCurve(String name) =>
+    throw ArgumentError('not a point on the curve', name);
+
+/// Throws the [ArgumentError] of a seed that gives no scalar, naming [name].
+@pragma('vm:never-inline')
+Never _noScalar(String name) =>
+    throw ArgumentError('gives no scalar from 1 to n - 1', name);

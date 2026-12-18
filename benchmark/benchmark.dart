@@ -29,6 +29,7 @@ import 'chacha20_poly1305.dart' as chacha20poly1305;
 import 'ecdh.dart' as ecdh;
 import 'ecdsa.dart' as ecdsa;
 import 'mlkem.dart' as mlkem;
+import 'mlkem1024p384.dart' as mlkem1024p384;
 import 'salsa20.dart' as salsa20;
 import 'twofish_ecb.dart' as twofish_ecb;
 import 'twofish_cbc.dart' as twofish_cbc;
@@ -358,7 +359,7 @@ Future<void> main(List<String> args) => microbench(args, () async {
         'Key Encapsulation',
         [0, 1, 2],
         (op) => mlkem.operations[op],
-        {...mlkem.kemSuites, ...xwing.kemSuites},
+        {...mlkem.kemSuites, ...xwing.kemSuites, ...mlkem1024p384.kemSuites},
         metric: Metric.rate,
       );
       await measureTable<int>(

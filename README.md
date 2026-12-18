@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  AES(17 modes) &middot; Blowfish &middot; Twofish &middot; ChaCha20 &middot; XChaCha20 &middot; Salsa20 &middot; XSalsa20 &middot; Poly1305-AEAD &middot; AES-GCM &middot; AES-CCM &middot; AES-GCM-SIV &middot; AES-SIV &middot; AES-EAX &middot; AES-OCB &middot; AES-KW &middot; AES-FF1 &middot; AES-CMAC &middot; ML-KEM (Kyber) &middot; X-Wing &middot; X25519 &middot; ECDH (P-384) &middot; ECDSA (P-384) &middot; XOR
+  AES(17 modes) &middot; Blowfish &middot; Twofish &middot; ChaCha20 &middot; XChaCha20 &middot; Salsa20 &middot; XSalsa20 &middot; Poly1305-AEAD &middot; AES-GCM &middot; AES-CCM &middot; AES-GCM-SIV &middot; AES-SIV &middot; AES-EAX &middot; AES-OCB &middot; AES-KW &middot; AES-FF1 &middot; AES-CMAC &middot; ML-KEM (Kyber) &middot; X-Wing &middot; MLKEM1024-P384 &middot; X25519 &middot; ECDH (P-384) &middot; ECDSA (P-384) &middot; XOR
 </p>
 
 <p align="center">
@@ -29,8 +29,8 @@
 
 A pure-Dart cryptography library: modern stream ciphers, authenticated
 encryption, a full AES mode set, X25519 and P-384 key agreement, ECDSA
-signatures, and post-quantum key exchange with ML-KEM and the hybrid
-X-Wing, with no native bindings and a single dependency.
+signatures, and post-quantum key exchange with ML-KEM and the hybrids
+X-Wing and MLKEM1024-P384, with no native bindings and a single dependency.
 
 `cipherlib` is the top layer of a three-package family:
 
@@ -52,7 +52,7 @@ primitives it is built on, and that is its only runtime dependency.
 | ⚡  | **Fast**                           | Outperforms `PointyCastle` and `cryptography` in nearly every benchmark. See the [benchmark results](#-benchmarks) for comparisons by algorithm.                                                                               |
 | 🛡️  | **Authenticated encryption**       | AES-GCM, AES-CCM, AES-GCM-SIV, AES-SIV, AES-EAX, AES-OCB, and the Poly1305 AEADs of ChaCha20, XChaCha20, and XSalsa20 reject tampered messages with constant-time checks.                                                      |
 | 🌍  | **Runs on every Dart platform**    | Pure Dart runs on the VM, on Flutter mobile and desktop, and on the web via dart2js or dart2wasm.                                                                                                                              |
-| ⚛️  | **Post-quantum key establishment** | Establish a shared secret with ML-KEM-512, ML-KEM-768, or ML-KEM-1024 (Kyber), the three parameter sets standardized in FIPS 203, or with X-Wing, which pairs ML-KEM-768 with X25519.                                          |
+| ⚛️  | **Post-quantum key establishment** | Establish a shared secret with ML-KEM-512, ML-KEM-768, or ML-KEM-1024 (Kyber) of FIPS 203, or with the hybrids X-Wing, ML-KEM-768 with X25519, and MLKEM1024-P384, ML-KEM-1024 with P-384.                                     |
 | 🧱  | **Broad AES coverage**             | Choose from seventeen AES modes, including GCM, CCM, GCM-SIV, SIV, EAX, and OCB for authenticated encryption, KW and KWP to wrap keys, XTS for storage, FF1 for format-preserving encryption, and CBC and ECB, plus CMAC tags. |
 | 🌊  | **One-shot or streaming**          | Encrypt a buffer in one call or pipe a `Stream<List<int>>` through any cipher; `sealer` and `opener` check large data chunk by chunk.                                                                                          |
 
@@ -259,10 +259,11 @@ the subkeys from which any tag follows.
 
 ### ⚛️ Post-Quantum Cryptography
 
-| Algorithm | Also known as         | Public class and methods |                     Source                      |
-| --------- | --------------------- | ------------------------ | :---------------------------------------------: |
-| ML-KEM    | Kyber, CRYSTALS-Kyber | `MLKEM`                  |            [NIST.FIPS.203][fips203]             |
-| X-Wing    | MLKEM768-X25519       | `XWing`                  | [draft-connolly-cfrg-xwing-kem-11][xwing-draft] |
+| Algorithm      | Also known as         | Public class and methods |                              Source                              |
+| -------------- | --------------------- | ------------------------ | :--------------------------------------------------------------: |
+| ML-KEM         | Kyber, CRYSTALS-Kyber | `MLKEM`                  |                     [NIST.FIPS.203][fips203]                     |
+| X-Wing         | MLKEM768-X25519       | `XWing`                  |         [draft-connolly-cfrg-xwing-kem-11][xwing-draft]          |
+| MLKEM1024-P384 | ML-KEM-1024 + P-384   | `MLKEM1024P384`          | [draft-irtf-cfrg-concrete-hybrid-kems-04][concrete-hybrid-draft] |
 
 `MLKEM.kem512()`, `MLKEM.kem768()`, and `MLKEM.kem1024()` provide key
 generation, encapsulation, and decapsulation, with optional deterministic key
@@ -275,6 +276,12 @@ into one that stays safe while either holds. Its decapsulation key is a
 32-byte seed. It follows revision 11 of an Internet-Draft that may still
 change; the CFRG's MLKEM768-X25519 is the same KEM, and TLS's
 X25519MLKEM768 a different one.
+
+`MLKEM1024P384` is built the same way from ML-KEM-1024 and P-384, both at
+a higher security level, as revision 4 of the CFRG's concrete hybrid KEM
+draft defines it. Unlike X-Wing, `encaps` and `decaps` throw an
+`ArgumentError` for a P-384 half that is not a point on the curve, as the
+draft requires. TLS's SecP384r1MLKEM1024 is a different KEM.
 
 ### 🤝 Key agreement
 
@@ -539,12 +546,14 @@ void main() {
 }
 ```
 
-Where a standard names ML-KEM alone, `MLKEM.kem512()`, `MLKEM.kem768()`
-and `MLKEM.kem1024()` take the same calls, but decapsulate with the full
-`decapsulationKey` that `keygen` returns ([example][mlkem-example]). Both
-refuse a changed cipher text without an error: the two sides just get
-different secrets. Compare secrets with `isEqual`, which takes constant
-time, not `==`.
+For a higher security level, `MLKEM1024P384()` takes the same calls, with
+ML-KEM-1024 and P-384 ([example][mlkem1024p384-example]). Where a standard
+names ML-KEM alone, `MLKEM.kem512()`, `MLKEM.kem768()` and
+`MLKEM.kem1024()` take them too, but decapsulate with the full
+`decapsulationKey` that `keygen` returns ([example][mlkem-example]). All of
+them refuse a changed ML-KEM cipher text without an error: the two sides
+just get different secrets. Compare secrets with `isEqual`, which takes
+constant time, not `==`.
 
 ### Sign a message (ECDSA)
 
@@ -621,9 +630,10 @@ at the top.
   which on many CPUs takes longer for some values. ChaCha20 and Salsa20 use
   no tables. Weigh the deployment environment before using them where
   timing side channels matter.
-- **ML-KEM, X-Wing, X25519, ECDH and ECDSA timing.** The first three
-  follow the constant-time structure of their reference implementations,
-  and ECDH and ECDSA make no branch or memory access that depends on a
+- **ML-KEM, X-Wing, MLKEM1024-P384, X25519, ECDH and ECDSA timing.**
+  ML-KEM, X-Wing and X25519 follow the constant-time structure of their
+  reference implementations, and the P-384 code of ECDH, ECDSA and
+  MLKEM1024-P384 makes no branch or memory access that depends on a
   secret, but Dart runtimes (JIT, AOT, dart2js) cannot guarantee
   constant-time execution.
   Consider the deployment environment before using them in
@@ -1665,6 +1675,13 @@ at the top.
     <td><code>████████████████</code> <br> <small><b>6.73 kops/s</b> ±2.1% &#127775;</small></td>
     <td><code>████████████████</code> <br> <small><b>4.67 kops/s</b> ±1.3% &#127775;</small></td>
   </tr>
+  <tr>
+    <td>MLKEM1024-P384</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>3.67 kops/s</b> ±1.8% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>958 ops/s</b> ±0.7% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>875 ops/s</b> ±0.7% &#127775;</small></td>
+  </tr>
 </tbody>
 </table>
 
@@ -1736,7 +1753,7 @@ at the top.
 </tbody>
 </table>
 
-> Measured on 16 logical processors; windows "Windows 10 Pro for Workstations" 10.0 (Build 19045); Dart 3.14.3 (stable) (Tue Dec 8 00:01:08 2026 -0800) on "windows_x64", AOT; peak memory 63 MiB
+> Measured on 16 logical processors; windows "Windows 10 Pro for Workstations" 10.0 (Build 19045); Dart 3.14.3 (stable) (Tue Dec 8 00:01:08 2026 -0800) on "windows_x64", AOT; peak memory 63.2 MiB
 <!-- end BENCHMARK.md -->
 
 ## 📄 License
@@ -1748,6 +1765,7 @@ contributions are welcome at
 [showcase-example]: https://github.com/bitanon/cipherlib/blob/main/example/showcase_example.dart
 [examples]: https://github.com/bitanon/cipherlib/tree/main/example
 [mlkem-example]: https://github.com/bitanon/cipherlib/blob/main/example/mlkem_example.dart
+[mlkem1024p384-example]: https://github.com/bitanon/cipherlib/blob/main/example/mlkem1024p384_example.dart
 [ecdh-example]: https://github.com/bitanon/cipherlib/blob/main/example/ecdh_example.dart
 [guide-index]: https://github.com/bitanon/cipherlib/blob/main/guides/README.md
 [getting-started]: https://github.com/bitanon/cipherlib/blob/main/guides/getting-started.md
@@ -1788,6 +1806,7 @@ contributions are welcome at
 [rfc4494]: https://www.rfc-editor.org/rfc/rfc4494
 [fips203]: https://doi.org/10.6028/NIST.FIPS.203
 [xwing-draft]: https://datatracker.ietf.org/doc/html/draft-connolly-cfrg-xwing-kem-11
+[concrete-hybrid-draft]: https://datatracker.ietf.org/doc/html/draft-irtf-cfrg-concrete-hybrid-kems-04
 [rfc7748]: https://www.rfc-editor.org/rfc/rfc7748
 [sp800-56a]: https://doi.org/10.6028/NIST.SP.800-56Ar3
 [fips186-5]: https://doi.org/10.6028/NIST.FIPS.186-5

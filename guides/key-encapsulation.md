@@ -7,8 +7,9 @@ the ciphertext, which only the holder of the decapsulation key can open.
 This guide covers ML-KEM, the KEM of NIST's FIPS 203, built to stay safe
 against an attacker with a quantum computer: its three parameter sets, the
 exchange, the checks it makes, and turning the secret into an AEAD key. It
-also covers X-Wing, which pairs ML-KEM-768 with X25519, and the older way
-to agree on a secret, by key agreement: X25519, and ECDH on the NIST curve
+also covers the hybrids X-Wing, which pairs ML-KEM-768 with X25519, and
+MLKEM1024-P384, which pairs ML-KEM-1024 with P-384, and the older way to
+agree on a secret, by key agreement: X25519, and ECDH on the NIST curve
 P-384.
 
 ## The parameter sets
@@ -139,6 +140,50 @@ xwing.decaps(alice.decapsulationKey, bob.cipherText)
   CFRG's hybrid KEM draft defines the same KEM as MLKEM768-X25519, and
   cipherlib passes both drafts' test vectors. TLS's X25519MLKEM768 is a
   different KEM, which does not interoperate with it.
+
+## MLKEM1024-P384: ML-KEM-1024 with P-384
+
+`MLKEM1024P384` is the hybrid KEM of section 4.3 of the CFRG's concrete
+hybrid KEM draft, revision 4. It is built as X-Wing is, with both parts at
+a higher security level: ML-KEM-1024 in place of ML-KEM-768, and ECDH on
+P-384 in place of X25519. The calls are the same:
+
+```dart
+const kem = MLKEM1024P384();
+final alice = kem.keygen();
+final bob = kem.encaps(alice.encapsulationKey);
+kem.decaps(alice.decapsulationKey, bob.cipherText)
+    .isEqual(bob.sharedSecret); // true
+```
+
+| `name`           | Encapsulation key | Decapsulation key | Ciphertext | Seed     |
+| ---------------- | ----------------- | ----------------- | ---------- | -------- |
+| `MLKEM1024-P384` | 1665 bytes        | 32 bytes          | 1665 bytes | 32 bytes |
+
+- The decapsulation key is the 32-byte seed, as with X-Wing, and each
+  `decaps` derives the ML-KEM-1024 key and the P-384 private key from it
+  again, and zeroes them when done.
+- The P-384 halves of the encapsulation key and the ciphertext are
+  uncompressed points, 97 bytes. Unlike X25519, P-384 has byte strings that
+  are not points, and the draft requires them refused: `encaps` and
+  `decaps` throw an `ArgumentError` for a half that is not a point on the
+  curve. The check reads only public data.
+
+  ```dart
+  kem.decaps(alice.decapsulationKey, changedPoint);
+  // ArgumentError: Invalid argument(s) (cipherText): not a point on the curve
+  ```
+
+- A change in the ML-KEM-1024 half of the ciphertext gives another secret,
+  as with ML-KEM, and nothing throws.
+- The P-384 private key is the 48 bytes the seed expands to, read as a
+  number. The draft refuses one of 0, or of n or more, so `keygen`,
+  `encaps` and `decaps` throw then, with a chance below 2^-192.
+- The draft may still change, so the output is tied to revision 4, which
+  uses revision 12 of the CFRG's hybrid KEM framework. cipherlib passes the
+  draft's test vectors and gives the output of its reference
+  implementation. TLS's SecP384r1MLKEM1024 is a different KEM, which does
+  not interoperate with it.
 
 ## Key agreement with X25519
 
@@ -272,16 +317,17 @@ Bob derives the same key from `bob.sharedSecret` with the same `info`, and
 ## Timing and memory
 
 ML-KEM, X-Wing and X25519 follow the constant-time structure of their
-reference code, and ECDH makes no branch and no memory access that depends
-on the private key, but the Dart runtimes (JIT, AOT, dart2js) cannot
-guarantee constant-time execution. Consider where your code runs before
-you rely on them where side channels matter.
+reference code, and the P-384 code of ECDH and MLKEM1024-P384 makes no
+branch and no memory access that depends on the private key, but the Dart
+runtimes (JIT, AOT, dart2js) cannot guarantee constant-time execution.
+Consider where your code runs before you rely on them where side channels
+matter.
 
-`MLKEM`, `XWing`, `X25519` and `ECDH` hold no key, so they have no
-`dispose()`. `decaps` works on a copy of the decapsulation key, and X25519
-and ECDH on a copy of the private key, and each zeroes its copy, as
-`XWing` zeroes the keys it derives. The key pairs and the secrets they
-return are yours to keep or clear, as
+`MLKEM`, `XWing`, `MLKEM1024P384`, `X25519` and `ECDH` hold no key, so
+they have no `dispose()`. `decaps` works on a copy of the decapsulation
+key, and X25519 and ECDH on a copy of the private key, and each zeroes its
+copy, as `XWing` and `MLKEM1024P384` zero the keys they derive. The key
+pairs and the secrets they return are yours to keep or clear, as
 [Secrets in memory](secrets-and-memory.md) describes.
 
 ## Next
@@ -294,6 +340,7 @@ return are yours to keep or clear, as
   curve.
 - The runnable [ML-KEM example](../example/mlkem_example.dart),
   [X-Wing example](../example/xwing_example.dart),
+  [MLKEM1024-P384 example](../example/mlkem1024p384_example.dart),
   [X25519 example](../example/x25519_example.dart) and
   [ECDH example](../example/ecdh_example.dart).
 

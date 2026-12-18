@@ -42,8 +42,9 @@ src/block_ciphers.dart   Blowfish, Twofish
 src/stream_ciphers.dart  ChaCha20, XChaCha20, Salsa20, XSalsa20, XOR
 src/aead.dart            the Poly1305 AEADs: ChaCha20Poly1305 (and
                          .original), XChaCha20Poly1305, XSalsa20Poly1305
-src/kem.dart             ML-KEM and X-Wing through KEMBase, and MLKEM's
-                         internals; X25519 and KeyPair; ECDH
+src/kem.dart             ML-KEM, X-Wing and MLKEM1024-P384 through KEMBase,
+                         MLKEM's internals, MLKEM1024-P384's point checks;
+                         X25519 and KeyPair; ECDH
 src/signatures.dart      ECDSA in every form through SignatureBase
 src/utilities.dart       Padding, Nonce / Nonce64 / Nonce128
 src/scenarios.dart       end-to-end flows: sealed envelope, data key wrapped

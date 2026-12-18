@@ -177,7 +177,9 @@ final aead = XChaCha20Poly1305(key.bytes);
 A changed ciphertext does not throw: Alice gets a different secret, and
 the two sides fail to agree. `XWing()` is used the same way and pairs
 ML-KEM-768 with X25519, so its secret holds while either one does; its
-decapsulation key is a 32-byte seed. [Key encapsulation](key-encapsulation.md)
+decapsulation key is a 32-byte seed. `MLKEM1024P384()` pairs ML-KEM-1024
+with P-384 the same way, at a higher security level.
+[Key encapsulation](key-encapsulation.md)
 covers the rest, and X25519 (RFC 7748), the key agreement that protocols
 such as TLS 1.3 and Signal use: it is faster and its keys are 32 bytes,
 but it is not safe against a quantum computer. `ECDH.p384()` is the same

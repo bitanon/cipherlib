@@ -23,7 +23,7 @@ where the two disagree.
 
 - **Peers:** `pointycastle`, `cryptography` (async: every class in that
   file is an `AsyncBenchmark`), `pqcrypto`. XOR, XSalsa20 and its AEAD,
-  PCBC, XTS, GCM-SIV, SIV, OCB, KW, KWP, FF1 and X-Wing have only the cipherlib column,
+  PCBC, XTS, GCM-SIV, SIV, OCB, KW, KWP, FF1, X-Wing and MLKEM1024-P384 have only the cipherlib column,
   and so do AES-256 CMAC and EAX: pointycastle 4.0.0's `CMac.init`, on
   which its `EAX` runs, makes its zero IV as long as the key, so it refuses
   24- and 32-byte keys.
@@ -76,8 +76,9 @@ Traps found in review:
   `"AES-128 / EAX"` and `"AES-256 / EAX"`, and last `"AES-128 / OCB"` and
   `"AES-256 / OCB"`, with a 15-byte nonce.
 - `blockCiphers`: `"<Cipher>-<bits> / <MODE>"` per key size.
-- KEMs: `mlkem.kemSuites`, one entry per parameter set, and
-  `xwing.kemSuites`, joined into the same `'Key Encapsulation'` table.
+- KEMs: `mlkem.kemSuites`, one entry per parameter set, then
+  `xwing.kemSuites` and `mlkem1024p384.kemSuites`, joined into the same
+  `'Key Encapsulation'` table.
 - Key agreements: `x25519.agreementSuites` and `ecdh.agreementSuites`,
   joined into the `'Key Agreement'` table.
 - Signatures: `ecdsa.signatureSuites`, `"ECDSA P-384"`, in the

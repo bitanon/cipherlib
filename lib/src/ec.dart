@@ -3,7 +3,8 @@
 
 // Elliptic curves y^2 = x^3 - 3x + b of prime order as one library: points,
 // ECDH and ECDSA, over the Montgomery arithmetic of a twin, 32-bit limbs on
-// the VM and 16-bit on the web. The barrel shows only [ECDH] and [ECDSA].
+// the VM and 16-bit on the web. The barrel shows only [ECDH] and [ECDSA];
+// `$p384Group` is the P-384 group of the hybrid KEMs.
 
 import 'dart:typed_data';
 

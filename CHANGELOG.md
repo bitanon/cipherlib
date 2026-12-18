@@ -1,8 +1,8 @@
 # _next_
 
-X25519 key agreement (RFC 7748), ECDH and ECDSA on P-384, X-Wing, a
-hybrid post-quantum KEM, AES key wrap, AES-CMAC, AES-SIV, AES-EAX, AES-OCB
-and AES-FF1 format-preserving encryption.
+X25519 key agreement (RFC 7748), ECDH and ECDSA on P-384, the hybrid
+post-quantum KEMs X-Wing and MLKEM1024-P384, AES key wrap, AES-CMAC,
+AES-SIV, AES-EAX, AES-OCB and AES-FF1 format-preserving encryption.
 
 - ✨ **New**
   - `AES.cmac()`: AES-CMAC (RFC 4493), as NIST SP 800-38B defines it, a
@@ -80,6 +80,15 @@ and AES-FF1 format-preserving encryption.
     key that `X25519`, `ECDH` and `ECDSA` make. `SignatureBase`, which
     `ECDSA` extends, declares `keygen`, `publicKey`, `sign`, `verify` and
     the sizes, so code that takes one works with any signature scheme.
+  - `MLKEM1024P384`: the MLKEM1024-P384 hybrid KEM of
+    draft-irtf-cfrg-concrete-hybrid-kems-04
+    ([#38](https://github.com/bitanon/cipherlib/issues/38)), which joins
+    ML-KEM-1024 and ECDH on P-384 as X-Wing joins ML-KEM-768 and X25519. It
+    extends `KEMBase` like `MLKEM`, with a 32-byte seed as its decapsulation
+    key. As the draft requires, `encaps` and `decaps` throw an
+    `ArgumentError` for a P-384 half that is not a point on the curve. It
+    passes the draft's test vectors and gives the output of the draft's
+    reference implementation.
   - `XWing`: the X-Wing hybrid KEM of draft-connolly-cfrg-xwing-kem-11,
     which joins ML-KEM-768 and X25519 so that the shared secret stays safe
     while either holds. It extends `KEMBase` like `MLKEM`, with a 32-byte

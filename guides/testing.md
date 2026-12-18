@@ -56,6 +56,7 @@ then Go's `x/crypto` vectors.
 | ML-KEM                      | the NIST ACVP server vectors, and C2SP's CCTV       |
 | X25519                      | RFC 7748, and Project Wycheproof                    |
 | X-Wing                      | its draft, and the CFRG's MLKEM768-X25519 vectors   |
+| MLKEM1024-P384              | its draft, and its Rust reference implementation    |
 | ECDH P-384                  | Project Wycheproof, and pyca/cryptography           |
 | ECDSA P-384                 | RFC 6979, Project Wycheproof, and pyca/cryptography |
 
@@ -116,10 +117,12 @@ implementations over random inputs of many lengths:
 - `pqcrypto_test.dart`: ML-KEM.
 - `cryptography_test.dart`: X25519.
 
-No Dart package has X-Wing, AES key wrap or AES-SIV, so their vectors are
-their references: those of X-Wing's two drafts, and for key wrap and
-AES-SIV the RFC examples and every Wycheproof case, the invalid ones
-included. AES-SIV also has its reference S2V and SIV, built from RFC 5297.
+No Dart package has X-Wing, MLKEM1024-P384, AES key wrap or AES-SIV, so
+their vectors are their references: those of X-Wing's two drafts; for
+MLKEM1024-P384, its draft's and 14 cases of the draft's Rust reference
+implementation, which a model built from kyber-py, OpenSSL and Python's
+hashlib also gives; and for key wrap and AES-SIV the RFC examples and
+every Wycheproof case, the invalid ones included. AES-SIV also has its reference S2V and SIV, built from RFC 5297.
 AES-EAX has the vectors of the EAX paper and every Wycheproof case, and a
 reference built from `cmac()` and ECB as the paper defines it, which must
 first give the paper's vectors.

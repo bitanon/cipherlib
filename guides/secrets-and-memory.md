@@ -61,6 +61,8 @@ worked in:
   or, for the base point on the VM, its digits and points;
 - X-Wing's copy of the seed, the ML-KEM-768 and X25519 keys it derives from
   it, the encapsulation randomness, and the secrets of both halves;
+- MLKEM1024-P384's the same, with the ML-KEM-1024 key and the P-384
+  private key;
 - the copy of the private key that ECDH and ECDSA work on, and the points
   and table of their scalar multiplications, and a random seed `keygen`
   draws;
@@ -140,12 +142,13 @@ to zero, with `fillRange(0, list.length, 0)`, when you are done with them.
 The key data that `unwrap` returns is a view of the list it decrypted in,
 past the 8 bytes it checked, so cipherlib keeps no other copy of it.
 
-`MLKEM`, `XWing`, `X25519`, `ECDH` and `ECDSA` hold no key, so they have
-no `dispose()`. Their `keygen` gives you the decapsulation key or the
-private key as a `Uint8List`, yours to zero. `encaps`, `decaps` and
-`sharedSecret` give the shared secret as a `HashDigest`, whose `dispose()`
-zeroes its bytes, and every list that shares them. A key derived from it
-with `hkdf`, from `package:cipherlib/hashlib.dart`, is a `HashDigest` too:
+`MLKEM`, `XWing`, `MLKEM1024P384`, `X25519`, `ECDH` and `ECDSA` hold no
+key, so they have no `dispose()`. Their `keygen` gives you the
+decapsulation key or the private key as a `Uint8List`, yours to zero.
+`encaps`, `decaps` and `sharedSecret` give the shared secret as a
+`HashDigest`, whose `dispose()` zeroes its bytes, and every list that
+shares them. A key derived from it with `hkdf`, from
+`package:cipherlib/hashlib.dart`, is a `HashDigest` too:
 
 ```dart
 final secret = kem.decaps(pair.decapsulationKey, cipherText);
@@ -217,7 +220,7 @@ How long an operation takes can leak a secret too:
   takes says nothing about where they differ.
 - Pure Dart makes no promise of constant time: the compilers and the CPU
   decide. Weigh that where side channels matter, for ML-KEM, X-Wing,
-  X25519, ECDH and ECDSA too.
+  MLKEM1024-P384, X25519, ECDH and ECDSA too.
 
 [SECURITY.md](../SECURITY.md) describes the security model and how to
 report a vulnerability.
@@ -228,7 +231,7 @@ report a vulnerability.
   derives and zeroes.
 - [Nonces and limits](nonces-and-limits.md): why a nonce never repeats.
 - [Key encapsulation](key-encapsulation.md): the keys of ML-KEM, X-Wing,
-  X25519 and ECDH.
+  MLKEM1024-P384, X25519 and ECDH.
 - [Signatures](signatures.md): the keys and nonces of ECDSA.
 
 [All guides](README.md) · Next: [The stream format](stream-format.md)
