@@ -21,8 +21,9 @@ test/
                        cryptography for the ChaCha20 AEADs, and ECDH and
                        ECDSA on P-384;
                        pointycastle_v4_test.dart is stable-only),
-                       cryptography for X25519 (cryptography_test.dart),
-                       and pqcrypto for ML-KEM
+                       cryptography for X25519 and Ed25519
+                       (cryptography_test.dart), and pqcrypto for ML-KEM
+                       and ML-DSA
   regression/          cross-cutting: every cipher's agreement
                        (correctness), counters (counter_boundary),
                        out-of-range values (list_values), converters that
@@ -84,6 +85,23 @@ test/
 - **Mutation runs:** package:test keeps an incremental kernel in
   `.dart_tool/test`; a script that mutates and reruns in a loop let 2
   mutants pass on a stale compile. Delete that folder before each run.
+- **Ed25519 references:** RFC 8032 7.1-7.3, Wycheproof's
+  `ed25519_test.json`, ed25519-speccheck's twelve cases and ACVP EDDSA
+  (`test/fixtures/ed25519_vectors.dart`, each pinned to a commit); a model
+  of libsodium's rule in big integers (RFC 8032's Python code with the
+  cofactored check and the refusals of small order) for speccheck's
+  expected row, the hedged nonces and `ruleVectors`; `cryptography` in
+  `compare/`. OpenSSL 3.5 agreed as a one-off differential on Ed25519,
+  Ed25519ctx and Ed25519ph, but its `pkeyutl` cannot read an empty
+  message file.
+- **What no outside Ed25519 vector reaches:** a non-canonical R that every
+  other rule passes, and a Q with a component of order 8. `ruleVectors`
+  makes both with a key whose scalar the model knows: S = k * a with R of
+  y = p or p + 1, and R = r * B + T with T of order 8.
+- **Equivalent Ed25519 mutants:** accepting S = L needs a valid signature
+  with S = 0, a hash preimage; a third doubling before the x check changes
+  nothing (4Q and 8Q have x = 0 for the same Q). The 64-byte key check is
+  tested at every byte: a step of 3 missed a loop that stopped at byte 31.
 - **ECDH and ECDSA references:** Wycheproof's `ecdh_secp384r1` (private
   keys padded to 48 bytes), `ecdsa_secp384r1_sha384` and its `_p1363`
   form, RFC 6979 A.2.6, and pyca/cryptography for seeds, secrets and

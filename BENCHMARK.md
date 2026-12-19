@@ -1101,6 +1101,19 @@
     <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>71.1 ops/s ±2.2% &#128315;15.06x</small></td>
   </tr>
   <tr>
+    <td rowspan="2">Ed25519</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>39.5 kops/s</b> ±0.2% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>20.9 kops/s</b> ±0.4% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>13.2 kops/s</b> ±0.3% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>cryptography</td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>1.17 kops/s ±0.3% &#128315;33.89x</small></td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>574 ops/s ±0.6% &#128315;36.48x</small></td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>548 ops/s ±0.4% &#128315;24.11x</small></td>
+  </tr>
+  <tr>
     <td rowspan="2">ML-DSA-44</td>
     <td>cipherlib</td>
     <td><code>████████████████</code> <br> <small><b>14 kops/s</b> ±1% &#127775;</small></td>
@@ -1183,4 +1196,4 @@
 
 > **Geomean vs baseline:** pqcrypto 16.63x slower (18 cells)
 
-> Measured on 16 logical processors; windows "Windows 10 Pro for Workstations" 10.0 (Build 19045); Dart 3.14.3 (stable) (Tue Dec 8 00:01:08 2026 -0800) on "windows_x64", AOT; peak memory 63.8 MiB
+> Measured on 16 logical processors; windows "Windows 10 Pro for Workstations" 10.0 (Build 19045); Dart 3.14.3 (stable) (Tue Dec 8 00:01:08 2026 -0800) on "windows_x64", AOT; peak memory 64.5 MiB

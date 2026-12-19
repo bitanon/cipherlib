@@ -1,0 +1,22 @@
+// Copyright (c) 2026, Sudipto Chandra
+// All rights reserved. Check LICENSE file for details.
+
+// Ed25519 (RFC 8032) as one library: the signature scheme and its
+// arithmetic modulo the group order. The curve arithmetic is a part of the
+// X25519 twins, whose field it shares. The barrel shows only [Ed25519] and
+// [Ed25519ph]; the `$` functions are hooks for known-answer tests.
+
+import 'dart:typed_data';
+
+import 'package:hashlib/hashlib.dart' show sha512;
+import 'package:hashlib/random.dart' show randomBytes;
+
+import 'algorithms/x25519/arith_64bit.dart'
+    if (dart.library.js_interop) 'algorithms/x25519/arith_32bit.dart';
+import 'core/checks.dart' show lengthError, validateLength;
+import 'core/key_pair.dart';
+import 'core/signature.dart';
+import 'utils/wipe.dart';
+
+part 'algorithms/ed25519/ed25519.dart';
+part 'algorithms/ed25519/scalar.dart';

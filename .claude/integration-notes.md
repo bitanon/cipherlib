@@ -45,7 +45,10 @@ src/aead.dart            the Poly1305 AEADs: ChaCha20Poly1305 (and
 src/kem.dart             ML-KEM, X-Wing and MLKEM1024-P384 through KEMBase,
                          MLKEM's internals, MLKEM1024-P384's point checks;
                          X25519 and KeyPair; ECDH
-src/signatures.dart      ECDSA in every form through SignatureBase
+src/signatures.dart      ECDSA, ML-DSA, HashML-DSA, Ed25519 and Ed25519ph
+                         in every form through SignatureBase; digests,
+                         contexts, Ed25519's 64-byte key and the keys
+                         each refuses
 src/utilities.dart       Padding, Nonce / Nonce64 / Nonce128
 src/scenarios.dart       end-to-end flows: sealed envelope, data key wrapped
                          with AES-KW, password-protected file, ML-KEM key

@@ -55,6 +55,19 @@ unzeroed rates Medium. Scope: SECURITY.md.
   fixed-base comb's masked select and negation (VM only), the
   low-order refusal in `sharedSecret`, and both field twins
   (`x25519/arith_64bit.dart`, `x25519/arith_32bit.dart`).
+- Ed25519 and Ed25519ph (`ed25519.dart`, `algorithms/ed25519/`):
+  libsodium's verification, each rule its own test (canonical A and R by
+  `_canonical`, S below L by `_belowL`, small-order A and R by
+  `_smallOrder`, with either sign bit, then the cofactored check: X of 4Q
+  is 0); A checked before the signature, and a key that fails throws
+  while a bad signature returns false; the context's length and dom2; the
+  64-byte private key's public half compared with an OR of differences
+  after it is derived again; the hedged nonce's prefix, SHA-512(prefix ||
+  Z) cut to 32 bytes; the scalars mod L (generated, `tool/`), and on the
+  web their carries by division; the wipes of the key copy, h, the hedged
+  prefix and Z, r, and every buffer of `_comb` and `$edBase2`, after
+  success and after a failed key check; and both arithmetic twins
+  (`ed25519/arith_64bit.dart`, `ed25519/arith_32bit.dart`).
 - The hybrid KEMs (`hybrid.dart`, `algorithms/hybrid/`). X-Wing: the seed
   expansion and its wipes, the order of the combiner's inputs, and the
   ML-KEM-768 modulus check in `encaps`.
@@ -165,6 +178,13 @@ The guides state each one (`guides/nonces-and-limits.md`,
   shows which check failed first and at which coefficient: the same facts
   the reference's order shows. `verify` and the decoding of a public key
   branch freely.
+- **Ed25519's rules and branches.** `verify` follows libsodium, so it
+  refuses some keys and signatures that RFC 8032's cofactorless check, Go
+  or ZIP 215 accept (small-order A or R) and accepts mixed-order ones that
+  the cofactorless check refuses; the owner chose it (2026-12-19), and the
+  guide says so. `verify` and the decoding of a public key branch freely,
+  as their inputs are public. Signing is deterministic by default, as RFC
+  8032 has it, and hedged only with `deterministic: false`.
 - **AES-SIV shows equal messages.** Under a repeated nonce, and always
   with `nonceSize: 0`, equal messages with equal additional data give equal
   output, as RFC 5297 defines it; the guides say the deterministic form
@@ -179,7 +199,8 @@ The guides state each one (`guides/nonces-and-limits.md`,
 - Functions under `vm:unsafe:no-bounds-checks` (the AES and Twofish cores,
   GHASH, the ChaCha and Salsa rounds and keystreams, XOR, the ML-KEM VM
   kernels and encodings, the ML-DSA VM kernels and the core's encodings,
-  `_sign` and `_verify`, X25519's 64-bit field functions, `wipe`) corrupt
+  `_sign` and `_verify`, X25519's 64-bit field functions and comb, the
+  Ed25519 VM decode, slide and verify, `wipe`) corrupt
   memory on a bad index instead of throwing, and only in AOT code. Check
   each against the proof in its comment, and run its tests with
   `dart test -p vm -c exe`. The pragma also drops the checks on a caller's
@@ -196,7 +217,8 @@ The guides state each one (`guides/nonces-and-limits.md`,
   AES-EAX, and the additional data of AES-OCB, are. An input of a fixed
   length, which `validateLength` checks before any read,
   as ML-KEM's, X25519's, X-Wing's and MLKEM1024-P384's are, needs neither,
-  nor does ML-DSA's message, which only hashlib's SHAKE256 reads.
+  nor does ML-DSA's message, which only hashlib's SHAKE256 reads, nor
+  Ed25519's, which only hashlib's SHA-512 reads.
 - ML-DSA's VM ExpandA takes a candidate one at a time only past 248 kept
   coefficients after a rejection, about once in 38 million polynomials
   for a q there: a fixed rho in `test/mldsa_arith_test.dart` covers it,

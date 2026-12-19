@@ -7,8 +7,9 @@ can check a signature, but cannot make one. A MAC, such as CMAC, also
 detects a change, but whoever checks its tag holds the key and could have
 made it. This guide covers ECDSA on the NIST curve P-384 with SHA-384, of
 FIPS 186-5: its forms, the exchange, keys, nonces and the checks it makes.
-Then [ML-DSA](#ml-dsa), of FIPS 204, which a quantum computer cannot
-forge, in the same calls.
+Then [Ed25519](#ed25519), of RFC 8032 and FIPS 186-5, and
+[ML-DSA](#ml-dsa), of FIPS 204, which a quantum computer cannot forge, in
+the same calls.
 
 ## The forms
 
@@ -141,6 +142,109 @@ state of its HMAC-DRBG and the random bytes. The key pairs it returns are
 yours to keep or clear, as [Secrets in memory](secrets-and-memory.md)
 describes.
 
+## Ed25519
+
+Ed25519 is EdDSA, of RFC 8032 and FIPS 186-5, on edwards25519, the curve of
+X25519 in another form. It takes the calls above, with 32-byte keys and
+64-byte signatures.
+
+| Made by                       | Signs              | Context                    |
+| ----------------------------- | ------------------ | -------------------------- |
+| `Ed25519()`                   | the message        | none: Ed25519              |
+| `Ed25519()`, with a `context` | the message        | 1 to 255 bytes: Ed25519ctx |
+| `Ed25519ph()`                 | its SHA-512 digest | 0 to 255 bytes             |
+
+The `name` is `Ed25519` or `Ed25519ph`. `privateKeySize`, `publicKeySize`
+and `seedSize` are 32, and `signatureSize` is 64.
+
+```dart
+const ed25519 = Ed25519();
+final keys = ed25519.keygen();
+final signature = ed25519.sign(keys.privateKey, message);
+ed25519.verify(keys.publicKey, message, signature); // true
+```
+
+### Nonces
+
+Ed25519 needs no random generator to sign: its nonce is a hash of a secret
+half of the key's hash and the message, so the same key and message always
+give the same signature, as RFC 8032 and FIPS 186-5 define it. That is the
+default here, unlike ECDSA and ML-DSA, which hedge by default: each follows
+its own standard.
+
+`deterministic: false` adds 32 fresh random bytes to that hash, the hedged
+EdDSA of [draft-irtf-cfrg-det-sigs-with-noise][noise]. It defends against
+faults and side channels while signing, and its signatures verify as any
+other. As the secret half of the key's hash still goes into the nonce,
+random bytes that repeat or are weak give nothing away.
+
+### Keys
+
+- A private key is the 32-byte seed of RFC 8032. `keygen(seed: seed)`
+  gives the pair of a seed, whose private key is the seed itself. Without a
+  seed, `keygen` draws one from a secure random generator.
+- `sign` and `publicKey` also take 64 bytes: the seed, then its public key,
+  as libsodium, Go and OpenSSH keep a private key. They check that the last
+  32 bytes are the public key of the seed, and throw an `ArgumentError`
+  otherwise: two signatures of one message under two public keys would give
+  the private key away.
+- `Ed25519()` and `Ed25519ph()` take the same keys. An X25519 key pair is
+  not an Ed25519 one, though the curves are the same.
+- cipherlib reads and writes these raw bytes only, not key files such as
+  PEM, SPKI or PKCS#8.
+
+### Verification
+
+Implementations of Ed25519 differ on which edge cases they accept. A
+signature from a signer that follows RFC 8032 verifies under every rule in
+use; they differ only on keys and signatures made to tell them apart, as
+the [ed25519-speccheck][speccheck] table lists. `verify` takes the rules of
+libsodium:
+
+- The public key and the R of a signature must be the canonical encodings
+  of points on the curve: y below p, and no sign bit on an x of 0. S must
+  be below L, the order of the group, so no signature has a second form
+  that verifies.
+- A public key or R of small order, one of the 8 points whose order
+  divides the cofactor, is refused: a signature under such a key would
+  verify for many messages.
+- It checks that s * B - k * A - R is of small order: the cofactored
+  equation of RFC 8032, section 5.1.7, which every honest signature passes.
+
+`verify` throws an `ArgumentError` for a public key that is not 32 bytes,
+not canonical, of small order or not on the curve, and returns `false` for
+any signature that does not verify:
+
+```dart
+ed25519.verify(Uint8List(32), message, signature);
+// ArgumentError: Invalid argument(s) (publicKey): a point of small order
+```
+
+### Ed25519ctx and Ed25519ph
+
+- A `context` of 1 to 255 bytes makes a signature Ed25519ctx, which
+  verifies only with the same context, as with ML-DSA. FIPS 186-5 approves
+  Ed25519 and Ed25519ph, but not Ed25519ctx.
+- `Ed25519ph()` signs the SHA-512 digest of a message, and takes a context
+  of 0 to 255 bytes. `signDigest` and `verifyDigest` take a 64-byte digest
+  made elsewhere, such as of a file hashed as it streams. Its signatures
+  verify only as Ed25519ph, and those of `Ed25519()` never do.
+- RFC 8032 prefers pure Ed25519, whose security does not rest on the
+  collision resistance of the hash.
+
+### Timing and memory
+
+Signing keeps the constant-time structure of the ref10 code of SUPERCOP:
+on the VM a comb over a table whose entries are picked with masks, and on
+the web a ladder with conditional swaps. Verification reads only public
+values and takes the time they need. The Dart runtimes (JIT, AOT, dart2js)
+cannot guarantee constant-time execution.
+
+`Ed25519` holds no key, so it has no `dispose()`. `sign` works on a copy of
+the private key, and zeroes it when done, with the hash of the key, the
+nonce and the random bytes. `keygen` and `publicKey` zero the hash of the
+key.
+
 ## ML-DSA
 
 ML-DSA is CRYSTALS-Dilithium as NIST standardized it in FIPS 204: a
@@ -272,7 +376,11 @@ copy and every secret it derived.
   the same curve, or with ML-KEM.
 - [Secrets in memory](secrets-and-memory.md): what cipherlib zeroes and
   what it cannot.
-- The runnable [ECDSA example](../example/ecdsa_example.dart) and
+- The runnable [ECDSA example](../example/ecdsa_example.dart),
+  [Ed25519 example](../example/ed25519_example.dart) and
   [ML-DSA example](../example/mldsa_example.dart).
 
 [All guides](README.md) · Next: [Migrating to 0.10](migrating-to-0.10.md)
+
+[noise]: https://datatracker.ietf.org/doc/html/draft-irtf-cfrg-det-sigs-with-noise-05
+[speccheck]: https://github.com/novifinancial/ed25519-speccheck

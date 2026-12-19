@@ -31,7 +31,8 @@
 // table built on first use, and 4 doublings, on the Edwards curve. Its
 // formulas pass [_mul] sums and differences of up to 4 carried elements,
 // whose sums of products an interval analysis keeps below 2^61.6, within 64
-// bits. The web twin keeps the ladder.
+// bits. The web twin keeps the ladder. Ed25519 shares the field and the comb,
+// in its part `../ed25519/arith_64bit.dart`.
 //
 // Each function that indexes runs under `vm:unsafe:no-bounds-checks`, which
 // made X25519 7.5-9% faster on AOT. They index the field elements, each an
@@ -40,6 +41,23 @@
 // [_select] and [_copy] show.
 
 import 'dart:typed_data';
+
+part '../ed25519/arith_64bit.dart';
+
+/// The base point B of RFC 8032, section 5.1, as its affine x and y, and
+/// 2 * d, with d = -121665 / 121666, in limbs
+const _bx = [
+  52811034, 25909283, 16144682, 17082669, 27570973, //
+  30858332, 40966398, 8378388, 20764389, 8758491,
+];
+const _by = [
+  40265304, 26843545, 13421772, 20132659, 26843545, //
+  6710886, 53687091, 13421772, 40265318, 26843545,
+];
+const _d2 = [
+  45281625, 27714825, 36363642, 13898781, 229458, //
+  15978800, 54557047, 27058993, 29715967, 9444199,
+];
 
 /// Writes X25519(k, u) of RFC 7748, section 5, to the 32 bytes of [out]: the
 /// u-coordinate of [k] times the point whose u-coordinate is [u]. [k] is a
@@ -52,7 +70,7 @@ import 'dart:typed_data';
 @pragma('vm:unsafe:no-bounds-checks')
 int $scalarMult(Uint8List out, Uint8List k, Uint8List? u) {
   if (u == null) {
-    return _scalarMultBase(out, k);
+    return _scalarMultBase(out, k, false);
   }
   final x1 = Int64List(10);
   final x2 = Int64List(10);
@@ -161,11 +179,13 @@ void _zero(Int64List f) {
 }
 
 /// Writes [h], reduced to `[0, p)`, to the 32 bytes of [s]. [h] comes from
-/// [_mul] or [_sq]. Returns 0 exactly when [s] is all zero.
+/// [_mul] or [_sq], or is a sum or difference of two such: the q below then
+/// misses floor(h / p) by less than 1 / 2. Returns 0 exactly when [s] is
+/// all zero.
 @pragma('vm:unsafe:no-bounds-checks')
 int _toBytes(Uint8List s, Int64List h) {
-  // In range: s is the `Uint8List(32)` that the callers of `_scalarMult`
-  // in x25519.dart make, and h a field element.
+  // In range: s is a `Uint8List(32)` made by the callers of `_scalarMult`
+  // in x25519.dart or of the Ed25519 functions, and h a field element.
   int h0 = h[0],
       h1 = h[1],
       h2 = h[2],
@@ -459,10 +479,23 @@ void _addSub(Int64List s, Int64List d, Int64List f, Int64List g) {
   d[9] = x - y;
 }
 
-/// out = z^(p - 2) = 1 / z, by the addition chain of ref10: 254 squares
-/// and 11 multiplies. [out] may be [z]; the scratch [t0] to [t3] may not.
+/// out = z^(p - 2) = 1 / z, by the addition chain of ref10: [_pow250], then
+/// 5 squares and a multiply, 254 squares and 11 multiplies in all. [out] may
+/// be [z]; the scratch [t0] to [t3] may not.
 void _invert(Int64List out, Int64List z, Int64List t0, Int64List t1,
     Int64List t2, Int64List t3) {
+  _pow250(t1, t0, z, t2, t3);
+  for (int i = 0; i < 5; i++) {
+    _sq(t1, t1);
+  }
+  _mul(out, t1, t0); // z^(2^255 - 21)
+}
+
+/// t1 = z^(2^250 - 1) and t0 = z^11, the start of ref10's chains for
+/// 1 / z and z^((p - 5) / 8), with the scratch [t2] and [t3]. [z] is not
+/// changed.
+void _pow250(
+    Int64List t1, Int64List t0, Int64List z, Int64List t2, Int64List t3) {
   int i;
   _sq(t0, z); // z^2
   _sq(t1, t0);
@@ -504,10 +537,6 @@ void _invert(Int64List out, Int64List z, Int64List t0, Int64List t1,
     _sq(t2, t2);
   }
   _mul(t1, t2, t1); // z^(2^250 - 1)
-  for (i = 0; i < 5; i++) {
-    _sq(t1, t1);
-  }
-  _mul(out, t1, t0); // z^(2^255 - 21)
 }
 
 /// e = f - g into [f], limb by limb, then g + 121666 * e, carried, into
@@ -879,25 +908,21 @@ void _sq(Int64List h, Int64List f) {
   h[9] = h9;
 }
 
-/// The table of [_scalarMultBase], made on first use: entry j of row i is
+/// The table of [_comb], made on first use: entry j of row i is
 /// (j + 1) * 256^i * B, for j < 8 and i < 32, as y + x, y - x and
 /// 2 * d * x * y of its affine (x, y), 10 limbs each.
 final Int64List _base = _baseTable();
 
 /// Writes X25519(k, 9) to the 32 bytes of [out], and returns 0 exactly when
 /// [out] is all zero. [k] is a clamped scalar of 32 bytes. It zeroes every
-/// buffer it makes.
+/// buffer it makes. With [ed], it writes instead the encoding of k * B of
+/// RFC 8032, section 5.1.2, for the first 32 bytes of [k] as any number
+/// below 2^255, for Ed25519.
 ///
-/// This is ref10's fixed-base multiply. The point whose u-coordinate is 9
-/// is B of RFC 8032 on the twisted Edwards curve -x^2 + y^2 = 1 +
-/// d * x^2 * y^2, and u = (1 + y) / (1 - y), so X25519(k, 9) is that u of
-/// k * B. With k as 64 signed digits of 4 bits, k * B takes 64 additions of
-/// table points and 4 doublings, against the ladder's 255 steps. The row
-/// each addition reads follows from the digit's position, and the entry is
-/// picked from all 8 with masks, so no branch or index depends on [k].
-@pragma('vm:unsafe:no-bounds-checks')
-int _scalarMultBase(Uint8List out, Uint8List k) {
-  final table = _base;
+/// The point whose u-coordinate is 9 is B of RFC 8032 on the twisted
+/// Edwards curve -x^2 + y^2 = 1 + d * x^2 * y^2, and u = (1 + y) / (1 - y),
+/// so X25519(k, 9) is that u of k * B, which [_comb] makes.
+int _scalarMultBase(Uint8List out, Uint8List k, bool ed) {
   final e = Int8List(64);
   final x = Int64List(10);
   final y = Int64List(10);
@@ -910,10 +935,69 @@ int _scalarMultBase(Uint8List out, Uint8List k) {
   final b = Int64List(10);
   final c = Int64List(10);
   final d = Int64List(10);
+  int v;
+  _comb(k, e, x, y, z, t, tp, tm, td, a, b, c, d);
 
-  // In range: k is 32 bytes, as the callers of `_scalarMult` in x25519.dart
-  // make it or `validateLength` checks the copy, and e is the 64 digits made
-  // here, read below 64.
+  if (ed) {
+    // y = Y / Z, with the low bit of x = X / Z as bit 255
+    _invert(a, z, b, c, d, tp);
+    _encode(out, x, y, a);
+    v = 0;
+  } else {
+    // u = (1 + y) / (1 - y) = (z + y) / (z - y). z - y is not 0: k * B is
+    // the neutral point only if B's order L divides k, and a clamped k, a
+    // multiple of 8, would then be at least 8 * L, above 2^255
+    _addSub(a, b, z, y);
+    _invert(b, b, c, d, tp, tm);
+    _mul(a, a, b);
+    v = _toBytes(out, a);
+  }
+
+  _zero(x);
+  _zero(y);
+  _zero(z);
+  _zero(t);
+  _zero(tp);
+  _zero(tm);
+  _zero(td);
+  _zero(a);
+  _zero(b);
+  _zero(c);
+  _zero(d);
+  return v;
+}
+
+/// Writes k * B to [x], [y] and [z], projective, for the first 32 bytes of
+/// [k] as a number below 2^255, and zeroes its 64 digits [e]; the others are
+/// scratch, which the caller zeroes.
+///
+/// This is ref10's fixed-base multiply. With k as 64 signed digits of 4
+/// bits, k * B takes 64 additions of table points and 4 doublings, against
+/// the ladder's 255 steps. The row each addition reads follows from the
+/// digit's position, and the entry is picked from all 8 with masks, so no
+/// branch or index depends on [k].
+@pragma('vm:unsafe:no-bounds-checks')
+void _comb(
+    Uint8List k,
+    Int8List e,
+    Int64List x,
+    Int64List y,
+    Int64List z,
+    Int64List t,
+    Int64List tp,
+    Int64List tm,
+    Int64List td,
+    Int64List a,
+    Int64List b,
+    Int64List c,
+    Int64List d) {
+  final table = _base;
+
+  // In range: k has at least 32 bytes, and only k[0] to k[31] are read: 32,
+  // as the callers of `_scalarMult` in x25519.dart make it or
+  // `validateLength` checks the copy, or the 64 bytes of a SHA-512 digest
+  // that the Ed25519 functions make. e is 64 digits, read below 64, and the
+  // rest are field elements.
   int i, v, carry = 0;
 
   // e[i] = bits 4i to 4i + 3 of k, then carried up so that e[0] to e[62]
@@ -933,6 +1017,10 @@ int _scalarMultBase(Uint8List out, Uint8List k) {
   // (x, y, z, t) = the sum of e[i] * 16^(i - 1) * B over odd i, from the
   // neutral point (0, 1, 1, 0); then 16 times that, plus e[i] * 16^i * B
   // over even i
+  _zero(x);
+  _zero(y);
+  _zero(z);
+  _zero(t);
   y[0] = 1;
   z[0] = 1;
   for (i = 1; i < 64; i += 2) {
@@ -951,30 +1039,9 @@ int _scalarMultBase(Uint8List out, Uint8List k) {
     _select(tp, tm, td, table, i >> 1, e[i]);
     _madd(x, y, z, t, tp, tm, td, a, b, c, d);
   }
-
-  // u = (1 + y) / (1 - y) = (z + y) / (z - y). z - y is not 0: k * B is the
-  // neutral point only if B's order L divides k, and a clamped k, a
-  // multiple of 8, would then be at least 8 * L, above 2^255
-  _addSub(a, b, z, y);
-  _invert(b, b, c, d, tp, tm);
-  _mul(a, a, b);
-  v = _toBytes(out, a);
-
   for (i = 0; i < 64; i++) {
     e[i] = 0;
   }
-  _zero(x);
-  _zero(y);
-  _zero(z);
-  _zero(t);
-  _zero(tp);
-  _zero(tm);
-  _zero(td);
-  _zero(a);
-  _zero(b);
-  _zero(c);
-  _zero(d);
-  return v;
 }
 
 /// Writes e * 256^pos * B to [tp], [tm] and [td], from row [pos] of
@@ -1044,8 +1111,32 @@ void _select(
 
 /// (x, y, z, t) += the table point (tp, tm, td), with [a] to [d] as
 /// scratch: ref10's ge_madd, then ge_p1p1_to_p3.
-@pragma('vm:unsafe:no-bounds-checks')
 void _madd(
+    Int64List x,
+    Int64List y,
+    Int64List z,
+    Int64List t,
+    Int64List tp,
+    Int64List tm,
+    Int64List td,
+    Int64List a,
+    Int64List b,
+    Int64List c,
+    Int64List d) {
+  _maddP1(x, y, z, t, tp, tm, td, a, b, c, d);
+  _mul(x, a, d);
+  _mul(y, b, c);
+  _mul(z, c, d);
+  _mul(t, a, b);
+}
+
+/// (x, y, z, t) + the table point (tp, tm, td) into [a] to [d], as ref10's
+/// ge_madd does, for the caller to multiply out: x = a * d, y = b * c,
+/// z = c * d and t = a * b. A point (y + x, y - x, 2 * d * t) whose z is not
+/// 1 adds the same way after [z] is multiplied by its z: ref10's ge_add.
+@pragma('vm:prefer-inline')
+@pragma('vm:unsafe:no-bounds-checks')
+void _maddP1(
     Int64List x,
     Int64List y,
     Int64List z,
@@ -1143,10 +1234,6 @@ void _madd(
   b[9] = p + q;
   c[9] = z2 + s;
   d[9] = z2 - s;
-  _mul(x, a, d);
-  _mul(y, b, c);
-  _mul(z, c, d);
-  _mul(t, a, b);
 }
 
 /// 2 * (x, y, z) into [a] to [d], as ref10's ge_p2_dbl does, for the
@@ -1255,28 +1342,12 @@ void _dbl(Int64List x, Int64List y, Int64List z, Int64List a, Int64List b,
 /// Makes [_base]. Each row makes 2P to 8P of its point P by additions, and
 /// the next row's point, 256P, by 5 doublings of 8P, all projective, with
 /// the X, Y and Z of each entry kept in its place in the table. One
-/// inversion then takes all 256 to affine. Its limbs stay as [_mul] leaves
-/// them.
+/// inversion in [_affine] then takes all 256 to affine.
 Int64List _baseTable() {
   final table = Int64List(7680);
-  // B of RFC 8032, section 5.1, and 2 * d, with d = -121665 / 121666
-  final x = Int64List.fromList(const [
-    52811034, 25909283, 16144682, 17082669, 27570973, //
-    30858332, 40966398, 8378388, 20764389, 8758491,
-  ]);
-  final y = Int64List.fromList(const [
-    40265304, 26843545, 13421772, 20132659, 26843545, //
-    6710886, 53687091, 13421772, 40265318, 26843545,
-  ]);
-  final d2 = Int64List.fromList(const [
-    45281625, 27714825, 36363642, 13898781, 229458, //
-    15978800, 54557047, 27058993, 29715967, 9444199,
-  ]);
-  // Z0 * ... * Zk-1 of the entries' Z's, at 10 * k. Entries and products
-  // reach [_mul] only through copies into the lists below: an `Int64List`
-  // taken from a list of lists made [_mul] and [_sq] larger, as the compiler
-  // could no longer tell its class.
-  final pq = Int64List(2560);
+  final x = Int64List.fromList(_bx);
+  final y = Int64List.fromList(_by);
+  final d2 = Int64List.fromList(_d2);
   final z = Int64List(10);
   final t = Int64List(10);
   final rz = Int64List(10);
@@ -1359,28 +1430,54 @@ Int64List _baseTable() {
     _mul(z, c, d);
     _mul(t, a, b);
   }
+  _affine(table, 256);
+  return table;
+}
 
-  // 1 / Z of all 256: c is the product of all Z's, inverted once, then
-  // unwound from the last entry, with a = 1 / Zk and c = 1 / (Z0 * ... *
-  // Zk-1) at entry k
+/// Takes the [n] points of [table], each X, Y and Z of 10 limbs, to y + x,
+/// y - x and 2 * d * x * y of their affine x = X / Z and y = Y / Z, in
+/// place, with one inversion: c is the product of all Z's, inverted once,
+/// then unwound from the last entry, with a = 1 / Zk and c = 1 / (Z0 * ...
+/// * Zk-1) at entry k. Its limbs stay as [_mul] leaves them.
+void _affine(Int64List table, int n) {
+  // Z0 * ... * Zk-1 at 10 * k. Entries and products reach [_mul] only
+  // through copies into the lists below: an `Int64List` taken from a list
+  // of lists made [_mul] and [_sq] larger, as the compiler could no longer
+  // tell its class.
+  final pq = Int64List(10 * n);
+  final d2 = Int64List.fromList(_d2);
+  final x = Int64List(10);
+  final y = Int64List(10);
+  final tp = Int64List(10);
+  final tm = Int64List(10);
+  final td = Int64List(10);
+  final a = Int64List(10);
+  final b = Int64List(10);
+  final c = Int64List(10);
+  final d = Int64List(10);
+  int i;
   _copy(c, 0, table, 20);
-  for (i = 10; i < 2560; i += 10) {
+  for (i = 10; i < 10 * n; i += 10) {
     _copy(pq, i, c, 0);
     _copy(a, 0, table, 3 * i + 20);
     _mul(c, c, a);
   }
   _invert(c, c, a, b, d, tp);
-  for (i = 2550; i > 0; i -= 10) {
+  for (i = 10 * n - 10; i >= 0; i -= 10) {
     final o = 3 * i;
-    _copy(b, 0, pq, i);
-    _mul(a, c, b);
-    _copy(b, 0, table, o + 20);
-    _mul(c, c, b);
-    // the entry: x = X / Z and y = Y / Z, as y + x, y - x and 2 * d * x * y
+    // 1 / Z of the entry: a, or c for the first
+    Int64List zi = c;
+    if (i > 0) {
+      _copy(b, 0, pq, i);
+      _mul(a, c, b);
+      _copy(b, 0, table, o + 20);
+      _mul(c, c, b);
+      zi = a;
+    }
     _copy(x, 0, table, o);
     _copy(y, 0, table, o + 10);
-    _mul(x, x, a);
-    _mul(y, y, a);
+    _mul(x, x, zi);
+    _mul(y, y, zi);
     _addSub(tp, tm, y, x);
     _mul(td, x, y);
     _mul(td, td, d2);
@@ -1388,28 +1485,15 @@ Int64List _baseTable() {
     _copy(table, o + 10, tm, 0);
     _copy(table, o + 20, td, 0);
   }
-
-  // the last entry, with c = 1 / Z0
-  _copy(x, 0, table, 0);
-  _copy(y, 0, table, 10);
-  _mul(x, x, c);
-  _mul(y, y, c);
-  _addSub(tp, tm, y, x);
-  _mul(td, x, y);
-  _mul(td, td, d2);
-  _copy(table, 0, tp, 0);
-  _copy(table, 10, tm, 0);
-  _copy(table, 20, td, 0);
-
-  return table;
 }
 
 /// Copies 10 limbs of [src], from [s], to [dst], from [d].
 @pragma('vm:prefer-inline')
 @pragma('vm:unsafe:no-bounds-checks')
 void _copy(Int64List dst, int d, Int64List src, int s) {
-  // In range: [_baseTable], the only caller, copies whole field elements,
-  // at offsets of at most the list's length minus 10.
+  // In range: every caller copies whole field elements, at offsets of at
+  // most the list's length minus 10: entries of the tables, of the points
+  // from [$edDecode], and field elements at 0.
   for (int i = 0; i < 10; i++) {
     dst[d + i] = src[s + i];
   }

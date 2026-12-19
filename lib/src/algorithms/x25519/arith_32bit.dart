@@ -14,8 +14,12 @@
 // so every one that can be negative is stored into an `Int32List` at once,
 // which takes its low 32 bits as signed; and a carry is a floor division,
 // since a column passes 2^32 and may be negative.
+//
+// Ed25519 shares the field, in its part `../ed25519/arith_32bit.dart`.
 
 import 'dart:typed_data';
+
+part '../ed25519/arith_32bit.dart';
 
 /// Writes X25519(k, u) of RFC 7748, section 5, to the 32 bytes of [out]: the
 /// u-coordinate of [k] times the point whose u-coordinate is [u]. [k] is a
@@ -178,10 +182,23 @@ void _zero(Int32List o) {
   }
 }
 
-/// out = z^(p - 2) = 1 / z, by the addition chain of ref10: 254 squares
-/// and 11 multiplies. [out] may be [z]; the scratch [t0] to [t3] may not.
+/// out = z^(p - 2) = 1 / z, by the addition chain of ref10: [_pow250], then
+/// 5 squares and a multiply, 254 squares and 11 multiplies in all. [out] may
+/// be [z]; the scratch [t0] to [t3] may not.
 void _invert(Int32List out, Int32List z, Int32List t0, Int32List t1,
     Int32List t2, Int32List t3) {
+  _pow250(t1, t0, z, t2, t3);
+  for (int i = 0; i < 5; i++) {
+    _sq(t1, t1);
+  }
+  _mul(out, t1, t0); // z^(2^255 - 21)
+}
+
+/// t1 = z^(2^250 - 1) and t0 = z^11, the start of ref10's chains for
+/// 1 / z and z^((p - 5) / 8), with the scratch [t2] and [t3]. [z] is not
+/// changed.
+void _pow250(
+    Int32List t1, Int32List t0, Int32List z, Int32List t2, Int32List t3) {
   int i;
   _sq(t0, z); // z^2
   _sq(t1, t0);
@@ -223,10 +240,6 @@ void _invert(Int32List out, Int32List z, Int32List t0, Int32List t1,
     _sq(t2, t2);
   }
   _mul(t1, t2, t1); // z^(2^250 - 1)
-  for (i = 0; i < 5; i++) {
-    _sq(t1, t1);
-  }
-  _mul(out, t1, t0); // z^(2^255 - 21)
 }
 
 /// o = 121666 * a, carried. [a] is a sum or difference of two carried

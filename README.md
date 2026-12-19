@@ -1,11 +1,11 @@
 <h1 align="center">cipherlib</h1>
 
 <p align="center">
-  <b>Fast, pure-Dart ciphers, authenticated encryption, and post-quantum key exchange.</b>
+  <b>Fast, pure-Dart ciphers, authenticated encryption, key exchange and signatures, post-quantum included.</b>
 </p>
 
 <p align="center">
-  AES(17 modes) &middot; Blowfish &middot; Twofish &middot; ChaCha20 &middot; XChaCha20 &middot; Salsa20 &middot; XSalsa20 &middot; Poly1305-AEAD &middot; AES-GCM &middot; AES-CCM &middot; AES-GCM-SIV &middot; AES-SIV &middot; AES-EAX &middot; AES-OCB &middot; AES-KW &middot; AES-FF1 &middot; AES-CMAC &middot; ML-KEM (Kyber) &middot; X-Wing &middot; MLKEM1024-P384 &middot; X25519 &middot; ECDH (P-384) &middot; ECDSA (P-384) &middot; ML-DSA (Dilithium) &middot; HashML-DSA &middot; XOR
+  AES (17 modes) &middot; Blowfish &middot; Twofish &middot; ChaCha20 &middot; XChaCha20 &middot; Salsa20 &middot; XSalsa20 &middot; XOR &middot; Poly1305-AEAD &middot; AES-GCM &middot; AES-CCM &middot; AES-GCM-SIV &middot; AES-SIV &middot; AES-EAX &middot; AES-OCB &middot; AES-KW &middot; AES-FF1 &middot; AES-CMAC &middot; X25519 &middot; ECDH (P-384) &middot; ML-KEM (Kyber) &middot; X-Wing &middot; MLKEM1024-P384 &middot; Ed25519 &middot; ECDSA (P-384) &middot; ML-DSA (Dilithium) &middot; HashML-DSA
 </p>
 
 <p align="center">
@@ -28,10 +28,10 @@
 </p>
 
 A pure-Dart cryptography library: modern stream ciphers, authenticated
-encryption, a full AES mode set, X25519 and P-384 key agreement, ECDSA
-signatures, post-quantum key exchange with ML-KEM and the hybrids X-Wing
-and MLKEM1024-P384, and post-quantum signatures with ML-DSA, with no native
-bindings and a single dependency.
+encryption, a full AES mode set, X25519 and P-384 key agreement, ECDSA and
+Ed25519 signatures, post-quantum key exchange with ML-KEM and the hybrids
+X-Wing and MLKEM1024-P384, and post-quantum signatures with ML-DSA, with no
+native bindings and a single dependency.
 
 `cipherlib` is the top layer of a three-package family:
 
@@ -43,27 +43,29 @@ bindings and a single dependency.
   <a href="https://pub.dev/packages/cipherlib"><img src="https://img.shields.io/badge/cipherlib-success?style=for-the-badge&amp;logo=dart" alt="cipherlib"></a>
 </p>
 
-It reuses `hashlib` for the SHA-3/SHAKE, Poly1305, and secure-random
-primitives it is built on, and that is its only runtime dependency.
+It reuses `hashlib` for the hashes (SHA-2, SHA-3 and SHAKE), Poly1305 and
+secure random bytes it is built on, and that is its only runtime
+dependency.
 
 ## ✨ Highlights
 
 |     | Feature                         | What you get                                                                                                                                                                                                                   |
 | :-: | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| ⚡  | **Fast**                        | Outperforms `PointyCastle` and `cryptography` in nearly every benchmark. See the [benchmark results](#-benchmarks) for comparisons by algorithm.                                                                               |
+| ⚡  | **Fast**                        | Outperforms `PointyCastle`, `cryptography` and `pqcrypto` in nearly every benchmark. See the [benchmark results](#-benchmarks) for comparisons by algorithm.                                                                   |
 | 🛡️  | **Authenticated encryption**    | AES-GCM, AES-CCM, AES-GCM-SIV, AES-SIV, AES-EAX, AES-OCB, and the Poly1305 AEADs of ChaCha20, XChaCha20, and XSalsa20 reject tampered messages with constant-time checks.                                                      |
 | 🌍  | **Runs on every Dart platform** | Pure Dart runs on the VM, on Flutter mobile and desktop, and on the web via dart2js or dart2wasm.                                                                                                                              |
+| 🔑  | **Keys and signatures**         | Agree on keys with X25519 or ECDH on P-384, and sign with Ed25519 or ECDSA on P-384, each tested against the Wycheproof vectors.                                                                                               |
 | ⚛️  | **Post-quantum security**       | Establish a shared secret with ML-KEM-512, ML-KEM-768, or ML-KEM-1024 (Kyber) of FIPS 203, or with the hybrids X-Wing and MLKEM1024-P384, and sign with ML-DSA-44, ML-DSA-65, or ML-DSA-87 (Dilithium) of FIPS 204.            |
 | 🧱  | **Broad AES coverage**          | Choose from seventeen AES modes, including GCM, CCM, GCM-SIV, SIV, EAX, and OCB for authenticated encryption, KW and KWP to wrap keys, XTS for storage, FF1 for format-preserving encryption, and CBC and ECB, plus CMAC tags. |
 | 🌊  | **One-shot or streaming**       | Encrypt a buffer in one call or pipe a `Stream<List<int>>` through any cipher; `sealer` and `opener` check large data chunk by chunk.                                                                                          |
 
 ## 📦 Install
 
-```yaml
+```sh
 dart pub add cipherlib
 ```
 
-A single import allows access to every algorithm:
+One import gives every algorithm:
 
 ```dart
 import 'package:cipherlib/cipherlib.dart';
@@ -120,17 +122,17 @@ secret; the nonce needs no care. `seal` and `open` do the same for bytes.
 
 ## 🧭 Which one to use
 
-| You want to                                   | Use                             |
-| --------------------------------------------- | ------------------------------- |
-| Generate key from a password                  | `argon2id` from `hashlib`       |
-| Protect data with a master key                | `XChaCha20Poly1305(key)`        |
-| Agree on a key with someone                   | `X25519()`                      |
-| Agree on a key that resists quantum computers | `XWing()`                       |
-| Sign a message that anyone can check          | `ECDSA.p384()`                  |
-| Quantum computers safe message signing        | `MLDSA.dsa65()`                 |
-| Protect a bank account or card number         | `AES(key).ff1()`                |
-| Protect the sectors of a disk                 | `AES.xts(key)`                  |
-| Protect very large files                      | `sealer()` or `opener()` stream |
+| You want to                                   | Use                       |
+| --------------------------------------------- | ------------------------- |
+| Make a key from a password                    | `argon2id` from `hashlib` |
+| Protect data with a master key                | `XChaCha20Poly1305(key)`  |
+| Agree on a key with someone                   | `X25519()`                |
+| Agree on a key that resists quantum computers | `XWing()`                 |
+| Sign a message that anyone can check          | `Ed25519()`               |
+| Sign a message that resists quantum computers | `MLDSA.dsa65()`           |
+| Protect a bank account or card number         | `AES(key).ff1()`          |
+| Protect the sectors of a disk                 | `AES.xts(key)`            |
+| Encrypt a large file or stream                | `sealer()` and `opener()` |
 
 The [Choosing a cipher][choosing-a-cipher] guide covers more.
 
@@ -221,24 +223,28 @@ Blowfish and Twofish support 3 modes:
 | XChaCha20/Poly1305 | XChaCha20-Poly1305, `AEAD_XChaCha20_Poly1305` | `XChaCha20Poly1305`      | [libsodium][sodium-xchacha-aead] |
 | XSalsa20/Poly1305  | NaCl secretbox, `crypto_secretbox`            | `XSalsa20Poly1305`       |  [libsodium][sodium-secretbox]   |
 
-AES adds authenticated encryption through its `GCM`, `CCM` and `GCM-SIV`
-([RFC-8452][rfc8452]) modes. `GCM-SIV` is for keys whose nonces might
-repeat: a repeated nonce reveals only whether two messages, with their
-additional data, are the same. It takes a 16- or 32-byte key.
-`AES.siv(key)` ([RFC-5297][rfc5297], `AEAD_AES_SIV_CMAC_256`, `_384` and
-`_512`) resists a repeated nonce the same way. It takes a 32-, 48- or
-64-byte key, two AES keys, and puts the tag before the ciphertext. With
-`nonceSize: 0` it is deterministic: the same message and additional data
-always encrypt the same.
-`AES(key).eax()` ([EAX-2004][eax]) encrypts in counter mode and makes its
-tag with CMAC. Its nonce is 16 bytes by default, or any length a protocol
-fixes, and its tag 4 to 16 bytes. Keep its key for EAX alone: CMAC under
-the same key makes a tag for any message.
-`AES(key).ocb()` ([RFC-7253][rfc7253]), the AEAD that OpenPGP requires,
-encrypts and authenticates in one pass of AES. Its nonce is 15 bytes by
-default, or 1 to 15, and its tag 8 to 16 bytes. Keep its key for OCB
-alone: ECB, CTR or GCM under the same key can give away the offsets that
-let anyone swap blocks of a message unnoticed.
+AES adds authenticated encryption in six modes:
+
+- `AES(key).gcm()` and `AES(key).ccm()`: GCM is the mode most standards
+  and services name, and CCM the one of WPA2 Wi-Fi and Bluetooth LE.
+- `AES(key).gcmSiv()` ([RFC-8452][rfc8452]) is for keys whose nonces might
+  repeat: a repeated nonce reveals only whether two messages, with their
+  additional data, are the same. It takes a 16- or 32-byte key.
+- `AES.siv(key)` ([RFC-5297][rfc5297], `AEAD_AES_SIV_CMAC_256`, `_384` and
+  `_512`) resists a repeated nonce the same way. It takes a 32-, 48- or
+  64-byte key, two AES keys, and puts the tag before the ciphertext. With
+  `nonceSize: 0` it is deterministic: the same message and additional data
+  always encrypt the same.
+- `AES(key).eax()` ([EAX-2004][eax]) encrypts in counter mode and makes its
+  tag with CMAC. Its nonce is 16 bytes by default, or any length a protocol
+  fixes, and its tag 4 to 16 bytes. Keep its key for EAX alone: CMAC under
+  the same key makes a tag for any message.
+- `AES(key).ocb()` ([RFC-7253][rfc7253]), the AEAD that OpenPGP requires,
+  encrypts and authenticates in one pass of AES. Its nonce is 15 bytes by
+  default, or 1 to 15, and its tag 8 to 16 bytes. Keep its key for OCB
+  alone: ECB, CTR or GCM under the same key can give away the offsets that
+  let anyone swap blocks of a message unnoticed.
+
 `XSalsa20Poly1305` is NaCl's `crypto_secretbox`, byte for byte: the tag
 comes before the ciphertext, and it takes no additional data.
 `ChaCha20Poly1305.original` is libsodium's original construction, with an
@@ -259,7 +265,7 @@ AES-CMAC-96 ([RFC-4494][rfc4494]) is `cmac(tagSize: 12)`. Keep its key for
 CMAC alone: another mode under the same key, GCM included, can give away
 the subkeys from which any tag follows.
 
-### ⚛️ Post-Quantum Cryptography
+### ⚛️ Post-quantum key encapsulation
 
 | Algorithm      | Also known as         | Public class and methods |                              Source                              |
 | -------------- | --------------------- | ------------------------ | :--------------------------------------------------------------: |
@@ -267,23 +273,21 @@ the subkeys from which any tag follows.
 | X-Wing         | MLKEM768-X25519       | `XWing`                  |         [draft-connolly-cfrg-xwing-kem-11][xwing-draft]          |
 | MLKEM1024-P384 | ML-KEM-1024 + P-384   | `MLKEM1024P384`          | [draft-irtf-cfrg-concrete-hybrid-kems-04][concrete-hybrid-draft] |
 
-`MLKEM.kem512()`, `MLKEM.kem768()`, and `MLKEM.kem1024()` provide key
-generation, encapsulation, and decapsulation, with optional deterministic key
-generation from a 64-byte seed. ML-KEM is CRYSTALS-Kyber as NIST
-standardized it: its keys and shared secrets differ from those of Kyber's
-round-3 submission, so the two do not interoperate.
-
-`XWing` is a hybrid KEM: ML-KEM-768 and X25519, whose secrets are hashed
-into one that stays safe while either holds. Its decapsulation key is a
-32-byte seed. It follows revision 11 of an Internet-Draft that may still
-change; the CFRG's MLKEM768-X25519 is the same KEM, and TLS's
-X25519MLKEM768 a different one.
-
-`MLKEM1024P384` is built the same way from ML-KEM-1024 and P-384, both at
-a higher security level, as revision 4 of the CFRG's concrete hybrid KEM
-draft defines it. Unlike X-Wing, `encaps` and `decaps` throw an
-`ArgumentError` for a P-384 half that is not a point on the curve, as the
-draft requires. TLS's SecP384r1MLKEM1024 is a different KEM.
+- `MLKEM.kem512()`, `MLKEM.kem768()`, and `MLKEM.kem1024()` provide key
+  generation, encapsulation, and decapsulation, with optional deterministic key
+  generation from a 64-byte seed. ML-KEM is CRYSTALS-Kyber as NIST
+  standardized it: its keys and shared secrets differ from those of Kyber's
+  round-3 submission, so the two do not interoperate.
+- `XWing` is a hybrid KEM: ML-KEM-768 and X25519, whose secrets are hashed
+  into one that stays safe while either holds. Its decapsulation key is a
+  32-byte seed. It follows revision 11 of an Internet-Draft that may still
+  change; the CFRG's MLKEM768-X25519 is the same KEM, and TLS's
+  X25519MLKEM768 a different one.
+- `MLKEM1024P384` is built the same way from ML-KEM-1024 and P-384, both at
+  a higher security level, as revision 4 of the CFRG's concrete hybrid KEM
+  draft defines it. Unlike X-Wing, `encaps` and `decaps` throw an
+  `ArgumentError` for a P-384 half that is not a point on the curve, as the
+  draft requires. TLS's SecP384r1MLKEM1024 is a different KEM.
 
 ### 🤝 Key agreement
 
@@ -292,51 +296,62 @@ draft requires. TLS's SecP384r1MLKEM1024 is a different KEM.
 | X25519    | Curve25519            | `X25519`                 |      [RFC-7748][rfc7748]       |
 | ECDH      | ECDH P-384, secp384r1 | `ECDH.p384()`            | [NIST.SP.800-56Ar3][sp800-56a] |
 
-`X25519` makes key pairs of 32-byte keys, the public key of a private key,
-and the shared secret of a private key and the other side's public key. It
-refuses a public key of small order, whose shared secret is all zero.
-
-`ECDH.p384()` does the same on the NIST curve P-384 ([FIPS 186-5][fips186-5]),
-with 48-byte private keys and secrets, and public keys as SEC 1 points
-([SEC 1 v2][sec1]): 97 bytes uncompressed, or 49 compressed. It refuses a
-public key that is not a point on the curve. A seed of 56 bytes gives a
-key pair, as FIPS 186-5, appendix A.2.1, describes.
+- `X25519` makes key pairs of 32-byte keys, the public key of a private key,
+  and the shared secret of a private key and the other side's public key. It
+  refuses a public key of small order, whose shared secret is all zero.
+- `ECDH.p384()` does the same on the NIST curve P-384 ([FIPS 186-5][fips186-5]),
+  with 48-byte private keys and secrets, and public keys as SEC 1 points
+  ([SEC 1 v2][sec1]): 97 bytes uncompressed, or 49 compressed. It refuses a
+  public key that is not a point on the curve. A seed of 56 bytes gives a
+  key pair, as FIPS 186-5, appendix A.2.1, describes.
 
 ### ✍️ Signatures
 
 | Algorithm  | Also known as                   | Public class and methods |            Source            |
 | ---------- | ------------------------------- | ------------------------ | :--------------------------: |
 | ECDSA      | ECDSA P-384 with SHA-384, ES384 | `ECDSA.p384()`           | [NIST.FIPS.186-5][fips186-5] |
+| Ed25519    | EdDSA, Ed25519ctx               | `Ed25519`                |     [RFC-8032][rfc8032]      |
+| Ed25519ph  | Pre-hash Ed25519                | `Ed25519ph`              |     [RFC-8032][rfc8032]      |
 | ML-DSA     | Dilithium, CRYSTALS-Dilithium   | `MLDSA`                  |   [NIST.FIPS.204][fips204]   |
 | HashML-DSA | Pre-hash ML-DSA                 | `HashMLDSA`              |   [NIST.FIPS.204][fips204]   |
 
-`ECDSA.p384()` signs a message with a private key, and checks the
-signature with the public key, on the same keys as `ECDH.p384()`. A
-signature is 96 bytes, r then s, or with `der: true` the DER encoding that
-X.509 and TLS use. Each signature takes a new nonce from the HMAC-DRBG of
-[RFC-6979][rfc6979], with 48 random bytes added, so that neither a weak
-random generator nor a fault while signing gives the key away;
-`deterministic: true` leaves the random bytes out. `verify` returns `false`
-for any signature that does not verify, and throws for a public key that
-is not a point on the curve.
-
-`MLDSA.dsa44()`, `MLDSA.dsa65()` and `MLDSA.dsa87()` sign and verify in the
-same calls, safe against a quantum computer, at security categories 2, 3
-and 5. Their keys and signatures are larger: ML-DSA-65 has 1952-byte public
-keys and 3309-byte signatures. A private key is the expanded form of FIPS
-204, and `keygen` takes the 32-byte seed it follows from, the compact form
-to store. `sign` and `verify` take a context of up to 255 bytes, which
-binds a signature to one use. Each signature mixes 32 random bytes into its
-mask, the hedged form FIPS 204 makes the default; `deterministic: true`
-leaves them out. ML-DSA is CRYSTALS-Dilithium as NIST standardized it: its
-signatures differ from those of Dilithium's round-3 submission.
-
-`HashMLDSA.dsa65(sha512)` is HashML-DSA, the pre-hash form of FIPS 204: it
-signs the digest of a message, with any of the twelve hashes NIST tests it
-with, and `signDigest` and `verifyDigest` take a digest made elsewhere, such
-as of a file hashed as it streams. Its signatures verify only as HashML-DSA
-with the same hash. FIPS 204 prefers pure ML-DSA, and a key pair that signs
-in only one of the two forms.
+- `Ed25519()` is EdDSA on edwards25519, the curve of X25519, as RFC 8032 and
+  FIPS 186-5 define it: 32-byte keys and 64-byte signatures. A private key is
+  the 32-byte seed of RFC 8032; `sign` and `publicKey` also take the 64 bytes
+  of the seed and its public key that libsodium, Go and OpenSSH keep. Signing
+  is deterministic, as both standards define it, and `deterministic: false`
+  mixes 32 random bytes into the nonce. A context of 1 to 255 bytes makes
+  Ed25519ctx, and `Ed25519ph()` signs the SHA-512 digest of a message, with
+  `signDigest` and `verifyDigest` for a digest made elsewhere. `verify`
+  follows libsodium: it refuses encodings that are not canonical and points
+  of small order, and checks with the cofactor, so a signature from any
+  signer that follows RFC 8032 verifies. It throws for a public key it
+  refuses.
+- `ECDSA.p384()` signs a message with a private key, and checks the
+  signature with the public key, on the same keys as `ECDH.p384()`. A
+  signature is 96 bytes, r then s, or with `der: true` the DER encoding that
+  X.509 and TLS use. Each signature takes a new nonce from the HMAC-DRBG of
+  [RFC-6979][rfc6979], with 48 random bytes added, so that neither a weak
+  random generator nor a fault while signing gives the key away;
+  `deterministic: true` leaves the random bytes out. `verify` returns `false`
+  for any signature that does not verify, and throws for a public key that
+  is not a point on the curve.
+- `MLDSA.dsa44()`, `MLDSA.dsa65()` and `MLDSA.dsa87()` sign and verify in the
+  same calls, safe against a quantum computer, at security categories 2, 3
+  and 5. Their keys and signatures are larger: ML-DSA-65 has 1952-byte public
+  keys and 3309-byte signatures. A private key is the expanded form of FIPS
+  204, and `keygen` takes the 32-byte seed it follows from, the compact form
+  to store. `sign` and `verify` take a context of up to 255 bytes, which
+  binds a signature to one use. Each signature mixes 32 random bytes into its
+  mask, the hedged form FIPS 204 makes the default; `deterministic: true`
+  leaves them out. ML-DSA is CRYSTALS-Dilithium as NIST standardized it: its
+  signatures differ from those of Dilithium's round-3 submission.
+- `HashMLDSA.dsa65(sha512)` is HashML-DSA, the pre-hash form of FIPS 204: it
+  signs the digest of a message, with any of the twelve hashes NIST tests it
+  with, and `signDigest` and `verifyDigest` take a digest made elsewhere, such
+  as of a file hashed as it streams. Its signatures verify only as HashML-DSA
+  with the same hash. FIPS 204 prefers pure ML-DSA, and a key pair that signs
+  in only one of the two forms.
 
 ## 🍳 Recipes
 
@@ -586,6 +601,8 @@ but cannot sign one.
 <!-- file: example/ecdsa_example.dart -->
 
 ```dart
+import 'dart:typed_data';
+
 import 'package:cipherlib/cipherlib.dart';
 import 'package:cipherlib/codecs.dart';
 
@@ -599,27 +616,36 @@ void main() {
   // 2. The signer signs a message: 96 bytes, r then s
   final message = toUtf8('Pay 100 to Bob');
   final signature = ecdsa.sign(keys.privateKey, message);
+  print('${ecdsa.name}, a ${signature.length}-byte signature');
 
   // 3. Anyone with the public key checks that the message comes from the
   //    signer, unchanged
-  print(ecdsa.verify(keys.publicKey, message, signature)); // true
+  final ok = ecdsa.verify(keys.publicKey, message, signature);
+  print('  the message verifies: $ok'); // true
 
   // 4. A changed message fails, as does a changed signature
   final changed = toUtf8('Pay 900 to Bob');
-  print(ecdsa.verify(keys.publicKey, changed, signature)); // false
+  final forged = ecdsa.verify(keys.publicKey, changed, signature);
+  print('  a changed message verifies: $forged'); // false
+  final flipped = Uint8List.fromList(signature)..[0] ^= 1;
+  final broken = ecdsa.verify(keys.publicKey, message, flipped);
+  print('  a changed signature verifies: $broken'); // false
 
   // 5. Where X.509, TLS or OpenSSL reads the signature, sign in DER
   const der = ECDSA.p384(der: true);
   final encoded = der.sign(keys.privateKey, message);
-  print(der.verify(keys.publicKey, message, encoded)); // true
+  print('DER, a ${encoded.length}-byte signature');
+  final okDer = der.verify(keys.publicKey, message, encoded);
+  print('  the message verifies: $okDer'); // true
 }
 ```
 
 The public key must reach whoever checks intact and from the signer, such
-as pinned in an app. For a signature that a quantum computer cannot forge,
-`MLDSA.dsa65()` takes the same calls, with a context to bind it to one use
-([example][mldsa-example]). The [Signatures][signatures] guide covers the
-forms, keys and nonces.
+as pinned in an app. `Ed25519()` takes the same calls, with 32-byte keys
+and 64-byte signatures ([example][ed25519-example]). For a signature that a
+quantum computer cannot forge, `MLDSA.dsa65()` takes them too, with a
+context to bind it to one use ([example][mldsa-example]). The
+[Signatures][signatures] guide covers the forms, keys and nonces.
 
 ### More examples
 
@@ -654,14 +680,13 @@ at the top.
   which on many CPUs takes longer for some values. ChaCha20 and Salsa20 use
   no tables. Weigh the deployment environment before using them where
   timing side channels matter.
-- **ML-KEM, ML-DSA, X-Wing, MLKEM1024-P384, X25519, ECDH and ECDSA
-  timing.** ML-KEM, ML-DSA, X-Wing and X25519 follow the constant-time
-  structure of their reference implementations, and the P-384 code of
-  ECDH, ECDSA and MLKEM1024-P384 makes no branch or memory access that
-  depends on a secret, but Dart runtimes (JIT, AOT, dart2js) cannot
-  guarantee constant-time execution.
-  Consider the deployment environment before using them in
-  side-channel-sensitive settings.
+- **Key exchange and signatures are not guaranteed constant-time either.**
+  ML-KEM, ML-DSA, X-Wing, X25519 and Ed25519 signing follow the
+  constant-time structure of their reference implementations, and the
+  P-384 code of ECDH, ECDSA and MLKEM1024-P384 makes no branch or memory
+  access that depends on a secret, but Dart runtimes (JIT, AOT, dart2js)
+  cannot guarantee constant-time execution. Consider the deployment
+  environment before using them in side-channel-sensitive settings.
 - **Keys in memory.** Every cipher keeps a copy of its key until
   `dispose()` zeroes it, and each call zeroes what it made for itself. The
   garbage collector may still leave copies, and a `String` cannot be
@@ -672,6 +697,7 @@ at the top.
   of them until it ends without an exception.
 
 <!-- file: BENCHMARK.md -->
+
 ## 🚀 Benchmarks
 
 ### Libraries
@@ -1775,6 +1801,19 @@ at the top.
     <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>71.1 ops/s ±2.2% &#128315;15.06x</small></td>
   </tr>
   <tr>
+    <td rowspan="2">Ed25519</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>39.5 kops/s</b> ±0.2% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>20.9 kops/s</b> ±0.4% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>13.2 kops/s</b> ±0.3% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>cryptography</td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>1.17 kops/s ±0.3% &#128315;33.89x</small></td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>574 ops/s ±0.6% &#128315;36.48x</small></td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>548 ops/s ±0.4% &#128315;24.11x</small></td>
+  </tr>
+  <tr>
     <td rowspan="2">ML-DSA-44</td>
     <td>cipherlib</td>
     <td><code>████████████████</code> <br> <small><b>14 kops/s</b> ±1% &#127775;</small></td>
@@ -1857,7 +1896,8 @@ at the top.
 
 > **Geomean vs baseline:** pqcrypto 16.63x slower (18 cells)
 
-> Measured on 16 logical processors; windows "Windows 10 Pro for Workstations" 10.0 (Build 19045); Dart 3.14.3 (stable) (Tue Dec 8 00:01:08 2026 -0800) on "windows_x64", AOT; peak memory 63.8 MiB
+> Measured on 16 logical processors; windows "Windows 10 Pro for Workstations" 10.0 (Build 19045); Dart 3.14.3 (stable) (Tue Dec 8 00:01:08 2026 -0800) on "windows_x64", AOT; peak memory 64.5 MiB
+
 <!-- end BENCHMARK.md -->
 
 ## 📄 License
@@ -1872,6 +1912,7 @@ contributions are welcome at
 [mlkem1024p384-example]: https://github.com/bitanon/cipherlib/blob/main/example/mlkem1024p384_example.dart
 [ecdh-example]: https://github.com/bitanon/cipherlib/blob/main/example/ecdh_example.dart
 [mldsa-example]: https://github.com/bitanon/cipherlib/blob/main/example/mldsa_example.dart
+[ed25519-example]: https://github.com/bitanon/cipherlib/blob/main/example/ed25519_example.dart
 [guide-index]: https://github.com/bitanon/cipherlib/blob/main/guides/README.md
 [getting-started]: https://github.com/bitanon/cipherlib/blob/main/guides/getting-started.md
 [choosing-a-cipher]: https://github.com/bitanon/cipherlib/blob/main/guides/choosing-a-cipher.md
@@ -1918,5 +1959,6 @@ contributions are welcome at
 [fips204]: https://doi.org/10.6028/NIST.FIPS.204
 [sec1]: https://www.secg.org/sec1-v2.pdf
 [rfc6979]: https://www.rfc-editor.org/rfc/rfc6979
+[rfc8032]: https://www.rfc-editor.org/rfc/rfc8032
 [ieee1619]: https://standards.ieee.org/ieee/1619/11552/
 [sp800-38g]: https://doi.org/10.6028/NIST.SP.800-38G

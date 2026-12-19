@@ -23,7 +23,8 @@ import 'harness.dart';
 /// ECDSA on P-384 in every form, through the `SignatureBase` interface:
 /// sizes, key pairs (random and from a seed), signing and verifying, and
 /// the refusal of a changed message, another key, a key off the curve and a
-/// private key out of range. Then ML-DSA the same way, and HashML-DSA.
+/// private key out of range. Then ML-DSA the same way, HashML-DSA, and
+/// Ed25519.
 void signaturesApi() {
   section('Signatures');
   const forms = {
@@ -84,6 +85,7 @@ void signaturesApi() {
       'ECDSA.keygen(short seed)', () => e.keygen(seed: bytes(32)));
 
   _mldsa();
+  _ed25519();
 }
 
 /// ML-DSA in every set and form, through the `SignatureBase` interface,
@@ -262,6 +264,95 @@ void _hashMldsa() {
       () => h.verifyDigest(keys.publicKey, bytes(65), sig));
   checkThrows<ArgumentError>('HashMLDSA.signDigest(256-byte context)',
       () => h.signDigest(keys.privateKey, bytes(64), context: bytes(256)));
+}
+
+/// Ed25519 and Ed25519ph, deterministic and hedged, through the
+/// `SignatureBase` interface, with and without a context; the 64-byte
+/// private key; the digest forms of Ed25519ph; then the refusal of a long
+/// context, a private key whose public half is another, and public keys of
+/// small order, not canonical or off the curve.
+void _ed25519() {
+  const forms = {
+    'Ed25519()': Ed25519(),
+    'Ed25519(deterministic: false)': Ed25519(deterministic: false),
+    'Ed25519ph()': Ed25519ph(),
+    'Ed25519ph(deterministic: false)': Ed25519ph(deterministic: false),
+  };
+  final context = bytes(7, 3);
+  forms.forEach((label, Ed25519 e) {
+    final SignatureBase s = e;
+    check('$label.name', s.name, e is Ed25519ph ? 'Ed25519ph' : 'Ed25519');
+    check(
+        '$label sizes',
+        '${s.publicKeySize} ${s.privateKeySize} ${s.signatureSize} '
+            '${s.seedSize}',
+        '32 32 64 32');
+    check('$label.deterministic', e.deterministic, !label.contains('false'));
+    final keys = run('$label.keygen', () => s.keygen());
+    final seeded =
+        run('$label.keygen(seed:)', () => s.keygen(seed: bytes(32, 7)));
+    if (keys == null || seeded == null) return;
+    check('$label.keygen(seed:), the seed is the key',
+        _same(seeded.privateKey, bytes(32, 7)), true);
+    check('$label.publicKey',
+        _same(s.publicKey(keys.privateKey), keys.publicKey), true);
+    final full = [...keys.privateKey, ...keys.publicKey];
+    check('$label.publicKey(64-byte key)',
+        _same(s.publicKey(full), keys.publicKey), true);
+    final sig = run('$label.sign', () => s.sign(keys.privateKey, data));
+    if (sig == null) return;
+    check('$label.signatureSize', sig.length, s.signatureSize);
+    check('$label.verify', s.verify(keys.publicKey, data, sig), true);
+    check('$label.verify(changed message)',
+        s.verify(keys.publicKey, [...data, 0], sig), false);
+    check('$label.verify(another key)', s.verify(seeded.publicKey, data, sig),
+        false);
+    check('$label.verify(a context)',
+        e.verify(keys.publicKey, data, sig, context: context), false);
+    final ctx = e.sign(keys.privateKey, data, context: context);
+    check('$label.sign(context:)',
+        e.verify(keys.publicKey, data, ctx, context: context), true);
+    check('$label.sign twice, the same only when deterministic',
+        _same(s.sign(keys.privateKey, data), sig), e.deterministic);
+    check('$label.sign(64-byte key) verifies',
+        s.verify(keys.publicKey, data, s.sign(full, data)), true);
+  });
+
+  const ed = Ed25519();
+  const ph = Ed25519ph();
+  final keys = ed.keygen(seed: bytes(32, 9));
+  final pk = keys.publicKey;
+  final sig = ed.sign(keys.privateKey, data);
+  check('Ed25519ph.verify(Ed25519 signature)', ph.verify(pk, data, sig), false);
+  final digest = sha512.convert(data).bytes;
+  final byDigest = ph.signDigest(keys.privateKey, digest, context: context);
+  check('Ed25519ph.signDigest',
+      _same(byDigest, ph.sign(keys.privateKey, data, context: context)), true);
+  check('Ed25519ph.verifyDigest',
+      ph.verifyDigest(pk, digest, byDigest, context: context), true);
+  check('Ed25519.verify(cut signature)',
+      ed.verify(pk, data, sig.sublist(0, 63)), false);
+  check('Ed25519.sign(255-byte context)',
+      ed.sign(keys.privateKey, data, context: bytes(255)).length, 64);
+  checkThrows<ArgumentError>('Ed25519.sign(256-byte context)',
+      () => ed.sign(keys.privateKey, data, context: bytes(256)));
+  checkThrows<ArgumentError>('Ed25519.sign(64-byte key, another public key)',
+      () => ed.sign([...keys.privateKey, ...sig.sublist(0, 32)], data));
+  checkThrows<ArgumentError>(
+      'Ed25519.sign(33-byte key)', () => ed.sign(bytes(33), data));
+  // the neutral point, of order 1
+  checkThrows<ArgumentError>('Ed25519.verify(small-order key)',
+      () => ed.verify([1, ...bytes(31)], data, sig));
+  // y = p + 1, the neutral point again, not canonical
+  checkThrows<ArgumentError>('Ed25519.verify(non-canonical key)',
+      () => ed.verify([0xee, ...List.filled(30, 0xff), 0x7f], data, sig));
+  // y = 2 has no x on the curve
+  checkThrows<ArgumentError>('Ed25519.verify(key off the curve)',
+      () => ed.verify([2, ...bytes(31)], data, sig));
+  checkThrows<ArgumentError>('Ed25519ph.signDigest(short digest)',
+      () => ph.signDigest(keys.privateKey, bytes(63)));
+  checkThrows<ArgumentError>(
+      'Ed25519.keygen(short seed)', () => ed.keygen(seed: bytes(31)));
 }
 
 bool _same(List<int> a, List<int> b) {

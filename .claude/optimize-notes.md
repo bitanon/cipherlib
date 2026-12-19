@@ -13,7 +13,8 @@ where the two disagree.
   padding path (AGENTS.md §0), then the differential dump of section 16 over
   every algorithm, both directions, one-shot and stream.
 - **Web-only code** is `mlkem/arith_32bit.dart`, `mldsa/arith_32bit.dart`,
-  `x25519/arith_32bit.dart` and `ec/arith_32bit.dart`; everything else is
+  `x25519/arith_32bit.dart`, `ed25519/arith_32bit.dart` and
+  `ec/arith_32bit.dart`; everything else is
   shared and decided on the VM. The curve code in `ec/curve.dart`,
   `ecdh.dart` and `ecdsa.dart` is shared and limb-agnostic, so a VM-only
   speedup there belongs in `ec/arith_64bit.dart` instead.
@@ -42,7 +43,8 @@ where the two disagree.
   (a state of 1065 words); the ChaCha and Salsa rounds, after one
   `RangeError.checkValidRange`; and every function of
   `x25519/arith_64bit.dart` that indexes (its `Int64List(10)`s and the
-  32-byte k, u and out); and every kernel of `mlkem/arith_64bit.dart` and
+  32-byte k, u and out), and of its part `ed25519/arith_64bit.dart` (the
+  verify tables, 256 digits a scalar); and every kernel of `mlkem/arith_64bit.dart` and
   every encoding of `mlkem/mlkem_core.dart`, on lists of the KEM's sizes;
   and every kernel of `mldsa/arith_64bit.dart` that indexes, on lists the
   core makes, and the encodings, SampleInBall, Power2Round, `_sign` and
@@ -93,6 +95,40 @@ where the two disagree.
     `vm:prefer-inline` on `_sumE`, `vm:unsafe:no-interrupts` on
     `$scalarMult` and `_invert`, and `vm:never-inline` on the add/sub
     passes.
+- **Ed25519** (`ed25519/arith_64bit.dart`, a part of
+  `x25519/arith_64bit.dart`, sections 9 and 12). Aligned A/B of the pass,
+  standard: sign 53.4 to 48.5 µs (-9.2%), verify 78.9 to 76.0 (-3.6%),
+  keygen 26.0 to 25.8; 24-36x `cryptography`; X25519 unchanged (+0.2%,
+  +0.4%) after `_comb` was split out. Before the pass, sign is
+  two base multiplies (24.4 µs each) and 2.7 µs of SHA-512; verify a
+  decode (5.2) and the double multiply (72.3); the scalars mod L take 0.07
+  and 0.12 µs.
+  - Keygen and signing take X25519's comb, `_comb`, split out of
+    `_scalarMultBase`, and its table.
+  - Signing makes A and R in `$edBase2`: two combs and one inversion of
+    z1 z2, times z2 and z1 for each. Sign 52.9 to 47.6 µs (-9.9%), keygen
+    and verify within noise.
+  - Verify is ref10's double multiply: sliding windows, an 8-entry table of
+    -A made per call, and s's digits up to 127 from `_bOdd`, 64 odd
+    multiples of B (15 KiB, built on first use). 15 to 127: verify 79.9 to
+    76.5 µs (-4.4%).
+  - The cofactored check costs 2 doublings and no inversion: 4Q has X = 0
+    exactly when 8Q is neutral, as (0, -1) is of order 2 (the file shows
+    why). A third doubling, which a mutant showed changed nothing, went.
+  - The scalars are ref10's sc_reduce and sc_muladd on 21-bit limbs,
+    written by `tool/ed25519_scalar_gen.dart`. The web divides for each
+    carry (`((s + 2^20) / 2^21).floor()`). The generator's own check
+    simulates the operations, not the emitted text: a missing pair of
+    parentheses there passed it and failed only on node.
+  - The JIT runs hashlib's SHA-512 (`sha2_1024_64bit.dart`) 170-290x
+    slower than AOT: 177 µs for 32 bytes against 0.62, 359 for 160 against
+    2.1. So `dart run` signs about 1.2k times a second against 19k native.
+    Lead, in hashlib.
+  - Leads: a comb on the web, whose ladder takes 1.9 ms a key, 3.8 a
+    signature and 1.8 a verify on node (dart2js -O4); verify with scalars
+    halved by lattice reduction (Pornin, 2020), about 20-30% estimated. A
+    wider table of -A is a loss by count: it costs more additions to build
+    than it saves in one double multiply.
 - **P-384** (`ec/arith_64bit.dart` and `ec/curve.dart`, sections 9, 11
   and 12). Aligned A/B of the pass: ECDH keygen 3.93 ms to 207 µs, shared
   secret 3.91 ms to 732 µs; ECDSA keygen 3.89 ms to 212 µs, sign 4.22 ms

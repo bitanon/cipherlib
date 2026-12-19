@@ -16,6 +16,7 @@ where the two disagree.
 | KEM | `benchmark/mlkem.dart` | one class per operation (keygen, encaps, decaps) |
 | Key agreement | `benchmark/x25519.dart` | one class per operation (keygen, shared secret); `benchmark/ecdh.dart` the same, synchronous, keygen from a 56-byte seed |
 | Signature | `benchmark/ecdsa.dart` | one class per operation (keygen, sign, verify); deterministic nonces, so `--verify` compares the signatures; verify decodes the public key in each run |
+| Signature with an async peer | `benchmark/ed25519.dart` | as `ecdsa.dart`, every class an `AsyncBenchmark`; cipherlib signs with the 32-byte seed, so each run derives the public key, while `cryptography` signs with a key pair made in `setup()` that holds it, as each library's users keep their keys |
 | Key wrap | `benchmark/aes_kw.dart` | one class per operation (wrap, unwrap) on a 32-byte key, KW and KWP per key size; each run makes the `AES` too |
 | Format-preserving | `benchmark/aes_ff1.dart` | one class, encrypt or decrypt, per key size and input (6 and 16 digits, 256 numerals of radix 256); the `AESFF1` is made once, as a tokenizing service keeps its key |
 | MAC | `benchmark/aes_cmac.dart` | size + key size arguments; the tag of the whole message, one direction; each run makes the `AES` too |
@@ -82,7 +83,8 @@ Traps found in review:
 - Key agreements: `x25519.agreementSuites` and `ecdh.agreementSuites`,
   joined into the `'Key Agreement'` table.
 - Signatures: `ecdsa.signatureSuites`, `"ECDSA P-384"`, then
-  `mldsa.signatureSuites`, `"ML-DSA-44"`, `"ML-DSA-65"` and `"ML-DSA-87"`,
+  `ed25519.signatureSuites`, `"Ed25519"`, with `cryptography` beside
+  cipherlib, then `mldsa.signatureSuites`, `"ML-DSA-44"`, `"ML-DSA-65"` and `"ML-DSA-87"`,
   then `"HashML-DSA-44-with-SHA-256"`, `"HashML-DSA-65-with-SHA-384"` and
   `"HashML-DSA-87-with-SHA-512"`, the one hash `pqcrypto` has for each set,
   with `pqcrypto` beside cipherlib, in the `'Signatures'` table after
@@ -113,10 +115,14 @@ maintainer asks.
   affects every mode on it; benchmark AES-CBC, AES-GCM and ChaCha20 at least.
 - **Streams:** a change to a converter or `CipherSink` also runs
   `benchmark/streams.dart`; the stream row stays within 15% of one-shot.
-- **Web-only code:** the 32-bit arithmetic of ML-KEM, X25519 and the
-  elliptic curves (`mlkem/arith_32bit.dart`, `x25519/arith_32bit.dart`,
-  `ec/arith_32bit.dart`) runs only on the web; for a change there, measure
-  on node.
+- **Web-only code:** the 32-bit arithmetic of ML-KEM, ML-DSA, X25519,
+  Ed25519 and the elliptic curves (`mlkem/arith_32bit.dart`,
+  `mldsa/arith_32bit.dart`, `x25519/arith_32bit.dart`,
+  `ed25519/arith_32bit.dart`, `ec/arith_32bit.dart`) runs only on the web;
+  for a change there, measure on node. microbench fails there on Node 26
+  for the key agreement and signature files ("type 'minified:...' is not a
+  subtype of type 'bool'"), X25519's included: time such a change with a
+  Stopwatch program compiled by `dart compile js -O4` until it is fixed.
 - **Proof:** `dart test -p vm` (every KAT) and `dart test -p node`.
 - **Bar:** AGENTS.md §5 "Performance".
 - **Commit messages** for a regeneration: `Update benchmarks` or

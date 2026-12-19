@@ -1,9 +1,10 @@
 # _next_
 
-X25519 key agreement (RFC 7748), ECDH and ECDSA on P-384, ML-DSA and
-HashML-DSA post-quantum signatures (FIPS 204), the hybrid post-quantum KEMs
-X-Wing and MLKEM1024-P384, AES key wrap, AES-CMAC, AES-SIV, AES-EAX, AES-OCB
-and AES-FF1 format-preserving encryption.
+X25519 key agreement (RFC 7748), ECDH and ECDSA on P-384, Ed25519
+signatures (RFC 8032), ML-DSA and HashML-DSA post-quantum signatures (FIPS
+204), the hybrid post-quantum KEMs X-Wing and MLKEM1024-P384, AES key wrap,
+AES-CMAC, AES-SIV, AES-EAX, AES-OCB and AES-FF1 format-preserving
+encryption.
 
 - ✨ **New**
   - `AES.cmac()`: AES-CMAC (RFC 4493), as NIST SP 800-38B defines it, a
@@ -77,6 +78,21 @@ and AES-FF1 format-preserving encryption.
     6979. It passes the RFC 6979 examples and every Wycheproof case, in
     DER and in r-then-s form, and gives the signatures of pyca/cryptography
     and PointyCastle.
+  - `Ed25519` and `Ed25519ph`: EdDSA on edwards25519 (RFC 8032, FIPS
+    186-5) ([#43](https://github.com/bitanon/cipherlib/issues/43)), with
+    Ed25519ctx for a `context` of 1 to 255 bytes. Keys are 32 bytes and
+    signatures 64; `sign` and `publicKey` also take the 64-byte private key
+    of libsodium, Go and OpenSSH, and check its public half. Signing is
+    deterministic, as RFC 8032 defines it; `deterministic: false` adds 32
+    random bytes to the nonce. `Ed25519ph` signs the SHA-512 digest, with
+    `signDigest` and `verifyDigest` for a digest made elsewhere. `verify`
+    takes libsodium's rules: canonical encodings, no point of small order
+    and the cofactored check. It returns `false` for any signature that
+    does not verify, and throws an `ArgumentError` for a public key it
+    refuses. It passes the RFC examples, every Wycheproof case, NIST's ACVP
+    vectors and libsodium's row of the ed25519-speccheck table, and gives
+    the signatures of OpenSSL 3.5 and `cryptography`. On the VM it runs at
+    24-36x the speed of `cryptography`.
   - `HashMLDSA`: HashML-DSA, the pre-hash form of ML-DSA (FIPS 204,
     section 5.4), as `HashMLDSA.dsa44(sha512)`, `dsa65` and `dsa87`
     ([#26](https://github.com/bitanon/cipherlib/issues/26)). It takes any of
@@ -88,10 +104,10 @@ and AES-FF1 format-preserving encryption.
     verifies or gives its name. It passes NIST's ACVP vectors for every set
     and hash, and gives the signatures of `pqcrypto`.
   - `KeyPair` and `SignatureBase`: `KeyPair` holds the private and public
-    key that `X25519`, `ECDH`, `ECDSA` and `MLDSA` make. `SignatureBase`,
-    which `ECDSA` and `MLDSA` extend, declares `keygen`, `publicKey`,
-    `sign`, `verify` and the sizes, so code that takes one works with any
-    signature scheme.
+    key that `X25519`, `ECDH`, `ECDSA`, `Ed25519` and `MLDSA` make.
+    `SignatureBase`, which `ECDSA`, `Ed25519` and `MLDSA` extend, declares
+    `keygen`, `publicKey`, `sign`, `verify` and the sizes, so code that
+    takes one works with any signature scheme.
   - `MLDSA`: ML-DSA (FIPS 204), the post-quantum signature that NIST made
     of CRYSTALS-Dilithium, in its three sets `MLDSA.dsa44()`, `dsa65()` and
     `dsa87()` ([#26](https://github.com/bitanon/cipherlib/issues/26)).
