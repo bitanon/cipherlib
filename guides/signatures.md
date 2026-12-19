@@ -7,9 +7,9 @@ can check a signature, but cannot make one. A MAC, such as CMAC, also
 detects a change, but whoever checks its tag holds the key and could have
 made it. This guide covers ECDSA on the NIST curve P-384 with SHA-384, of
 FIPS 186-5: its forms, the exchange, keys, nonces and the checks it makes.
-Then [Ed25519](#ed25519), of RFC 8032 and FIPS 186-5, and
-[ML-DSA](#ml-dsa), of FIPS 204, which a quantum computer cannot forge, in
-the same calls.
+Then [Ed25519](#ed25519), of RFC 8032 and FIPS 186-5, and the two a
+quantum computer cannot forge, [ML-DSA](#ml-dsa), of FIPS 204, and
+[SLH-DSA](#slh-dsa), of FIPS 205, in the same calls.
 
 ## The forms
 
@@ -370,6 +370,108 @@ the private key, and zeroes it when done, with the secret vectors, the
 mask, the seed it derived and the random bytes. `keygen` zeroes the seed's
 copy and every secret it derived.
 
+## SLH-DSA
+
+SLH-DSA is SPHINCS+ as NIST standardized it in FIPS 205: a signature built
+from a hash function and nothing else. A quantum computer cannot forge it,
+and its security needs no assumption about lattices, so it is the
+conservative choice beside ML-DSA. In return its signatures are larger and
+signing is far slower. It takes the calls above.
+
+| Made by               | Security category | Public key | Private key | Signature   |
+| --------------------- | :---------------: | ---------- | ----------- | ----------- |
+| `SLHDSA.sha2_128s()`  |         1         | 32 bytes   | 64 bytes    | 7856 bytes  |
+| `SLHDSA.sha2_128f()`  |         1         | 32 bytes   | 64 bytes    | 17088 bytes |
+| `SLHDSA.sha2_192s()`  |         3         | 48 bytes   | 96 bytes    | 16224 bytes |
+| `SLHDSA.sha2_192f()`  |         3         | 48 bytes   | 96 bytes    | 35664 bytes |
+| `SLHDSA.sha2_256s()`  |         5         | 64 bytes   | 128 bytes   | 29792 bytes |
+| `SLHDSA.sha2_256f()`  |         5         | 64 bytes   | 128 bytes   | 49856 bytes |
+
+`SLHDSA.shake_128s()` to `SLHDSA.shake_256f()` are the same six sets on
+SHAKE256, with the same sizes. The `name` is the one FIPS 205 gives, such
+as `SLH-DSA-SHA2-128s` or `SLH-DSA-SHAKE-256f`. Both sides must use the
+same set: a signature of one never verifies in another.
+
+```dart
+const slhdsa = SLHDSA.sha2_128f();
+final keys = slhdsa.keygen();
+final context = toUtf8('releases');
+final signature = slhdsa.sign(keys.privateKey, message, context: context);
+slhdsa.verify(keys.publicKey, message, signature, context: context); // true
+```
+
+### Choosing a set
+
+- **`s` or `f`.** An `s` set makes the small signatures and signs slowly;
+  an `f` set signs ten to twenty times faster and its signatures are
+  about twice the size. Verifying goes the other way: an `s` signature
+  verifies two to three times faster. Take `s` for what is signed
+  rarely and checked often, such as a firmware release, and `f` where
+  signing must keep up.
+- **SHA-2 or SHAKE.** The security is the same. Compiled natively, a SHA-2
+  set takes about 30% less time than the SHAKE set of the same shape.
+  Compiled to JavaScript or WebAssembly the SHAKE sets are many times
+  slower than the SHA-2 ones, and in `dart run` (the JIT) the SHA-2 sets of
+  categories 3 and 5, which also use SHA-512, sign very slowly; a compiled
+  program does not have that cost.
+- **The category.** Category 1 is about the strength of AES-128, 3 of
+  AES-192 and 5 of AES-256.
+
+Signing an `s` set takes about one to two seconds in a compiled program,
+and it does not yield: run it in an isolate where a user interface must
+stay live.
+
+### The context and the random bytes
+
+`sign` and `verify` take a `context` of up to 255 bytes, empty by default,
+as with ML-DSA: a signature verifies only with the context it was made
+with, and a longer context throws.
+
+Each signature mixes fresh random bytes, as many as a hash value has (16,
+24 or 32), into its randomizer: the hedged form that FIPS 205 makes the
+default, so two signatures of the same message differ. Weak or repeated
+random bytes give nothing away: at worst a signature is the one the same
+bytes made before. `deterministic: true` takes the public seed in their
+place, so the same key, message and context always give the same
+signature.
+
+### Keys
+
+- A private key is four values of a hash value's length: the secret seed,
+  the secret PRF key, the public seed and the public root. The last two
+  are the public key, and `publicKey(privateKey)` returns them.
+- `keygen(seed: seed)` takes `seedSize` bytes, the first three of those
+  values in that order, and computes the root: 48, 72 or 96 bytes. A
+  private key therefore starts with its seed. Without a seed, `keygen`
+  draws one from a secure random generator. OpenSSL 3.5 makes the same
+  pair from the same three values.
+- SLH-DSA is stateless: unlike LMS and XMSS, a signer keeps no counter,
+  and a key may sign 2^64 messages.
+- cipherlib reads and writes these raw bytes only, not key files such as
+  PEM, SPKI or PKCS#8.
+
+### Checks
+
+A seed, private key or public key of the wrong length throws an
+`ArgumentError` that names it, and so does a context over 255 bytes.
+`verify` returns `false` for any signature that does not verify, one of
+another length among them. A private key has no value out of range to
+refuse: any bytes of the right length are a key.
+
+There is no pre-hash form here: HashSLH-DSA of FIPS 205, section 10.2, is
+left out, and pure SLH-DSA reads the whole message twice.
+
+### Timing and memory
+
+Signing reads the private key in the same steps whatever its value: which
+hashes run depends only on the message digest, which is public. The Dart
+runtimes (JIT, AOT, dart2js) cannot guarantee constant-time execution.
+
+`SLHDSA` holds no key, so it has no `dispose()`. `sign` works on a copy of
+the private key, and zeroes it when done, with the secret seed, every
+secret value made from it, the hash states and the random bytes. `keygen`
+zeroes the seed's copy and the same working values.
+
 ## Next
 
 - [Key encapsulation](key-encapsulation.md): agree on a key with ECDH on
@@ -377,8 +479,9 @@ copy and every secret it derived.
 - [Secrets in memory](secrets-and-memory.md): what cipherlib zeroes and
   what it cannot.
 - The runnable [ECDSA example](../example/ecdsa_example.dart),
-  [Ed25519 example](../example/ed25519_example.dart) and
-  [ML-DSA example](../example/mldsa_example.dart).
+  [Ed25519 example](../example/ed25519_example.dart),
+  [ML-DSA example](../example/mldsa_example.dart) and
+  [SLH-DSA example](../example/slhdsa_example.dart).
 
 [All guides](README.md) · Next: [Migrating to 0.10](migrating-to-0.10.md)
 

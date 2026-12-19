@@ -22,8 +22,8 @@ test/
                        ECDSA on P-384;
                        pointycastle_v4_test.dart is stable-only),
                        cryptography for X25519 and Ed25519
-                       (cryptography_test.dart), and pqcrypto for ML-KEM
-                       and ML-DSA
+                       (cryptography_test.dart), and pqcrypto for ML-KEM,
+                       ML-DSA and SLH-DSA
   regression/          cross-cutting: every cipher's agreement
                        (correctness), counters (counter_boundary),
                        out-of-range values (list_values), converters that
@@ -85,7 +85,25 @@ test/
 - **Mutation runs:** package:test keeps an incremental kernel in
   `.dart_tool/test`; a script that mutates and reruns in a loop let 2
   mutants pass on a stale compile. Delete that folder before each run.
-- **Ed25519 references:** RFC 8032 7.1-7.3, Wycheproof's
+- **SLH-DSA references:** NIST's ACVP vectors for FIPS 205 (keyGen,
+  sigGen and sigVer, pinned to a commit) and OpenSSL 3.5
+  (`test/fixtures/slhdsa_acvp_vectors.dart`, a sample of each set with the
+  signatures as SHA-256 digests, and `slhdsa_openssl_vectors.dart`);
+  `pqcrypto` in `compare/` for the six `f` sets. `slhdsa_hash_test.dart`
+  checks both SHAKE twins against SHAKE256 of the definition's input on
+  the VM. A scratch program ran every pure ACVP case of the twelve sets
+  natively (912 checks); the suite keeps one or two signing cases a set.
+- **SLH-DSA signing is too slow for some platforms:** a signature of an
+  `s` set is about two million hashes. The JIT runs hashlib's SHA-512
+  about 200 times slower than native code (62 s for SHA2-192s), and the
+  web its Keccak (22 to 37 s for a SHAKE `s` set on node). `signSkip` in
+  `slhdsa_test.dart` skips those signing cases there: each runs on the
+  other platforms and in `dart test -p vm -c exe`, which runs them all.
+  The tests that make a whole tree of an `s` set take `Timeout.factor(4)`.
+- **An SLH-DSA mutant no test reaches:** comparing all but the last byte
+  of the root in `verify`. H_msg hashes the public key, so changing its
+  root changes the digest and every node; reaching the compare with a
+  one-byte difference takes a hash preimage. Check it by reading.- **Ed25519 references:** RFC 8032 7.1-7.3, Wycheproof's
   `ed25519_test.json`, ed25519-speccheck's twelve cases and ACVP EDDSA
   (`test/fixtures/ed25519_vectors.dart`, each pinned to a commit); a model
   of libsodium's rule in big integers (RFC 8032's Python code with the

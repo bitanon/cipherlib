@@ -90,7 +90,12 @@ Traps found in review:
   with `pqcrypto` beside cipherlib, in the `'Signatures'` table after
   `'Key Agreement'`. A HashML-DSA key pair is ML-DSA's, so its keygen
   column repeats theirs. Its sign column is not ML-DSA's plus a hash: the
-  digest changes M', and with it the number of tries.
+  digest changes M', and with it the number of tries. Last come
+  `slhdsa.signatureSuites`: `"SLH-DSA-SHA2-128s"`, `"SLH-DSA-SHA2-128f"`,
+  `"SLH-DSA-SHAKE-128s"` and `"SLH-DSA-SHAKE-128f"`, with `pqcrypto`. The
+  other eight sets run the same code on longer values and other tree
+  shapes, and a signature of an `s` set takes a second or more, so they
+  stay out of the table.
 - Key wrap: `aes_kw.wrapSuites`, `"AES-<bits> / KW"` and `"AES-<bits> /
   KWP"` for 128 and 256 bits, in the `'Key Wrap'` table after `'AES'`.
 - FF1: `aes_ff1.ff1Suites`, `"AES-<bits> / FF1 / <input>"` for 128 and
@@ -117,7 +122,7 @@ maintainer asks.
   `benchmark/streams.dart`; the stream row stays within 15% of one-shot.
 - **Web-only code:** the 32-bit arithmetic of ML-KEM, ML-DSA, X25519,
   Ed25519 and the elliptic curves (`mlkem/arith_32bit.dart`,
-  `mldsa/arith_32bit.dart`, `x25519/arith_32bit.dart`,
+  `mldsa/arith_32bit.dart`, `slhdsa/shake_32bit.dart`, `x25519/arith_32bit.dart`,
   `ed25519/arith_32bit.dart`, `ec/arith_32bit.dart`) runs only on the web;
   for a change there, measure on node. microbench fails there on Node 26
   for the key agreement and signature files ("type 'minified:...' is not a

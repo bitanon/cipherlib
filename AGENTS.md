@@ -44,7 +44,7 @@ Layout:
 - `lib/src/core/`: one concern per file: `checks.dart` (length and dispose
   errors), `converter.dart` (`CipherConverter`, `CipherSink`), `aead.dart`
   (`AEAD`, `AuthenticationException`), `aead_core.dart` (`AEADCore` and
-  `AEADMessage`: the checks, the nonce and tag framing, the constant-time
+  `AEADMessage`: the checks, the nonce and tag framing, the full-length
   tag check and the single-tag stream sinks every AEAD shares; its part
   `aead_stream.dart` holds the chunked stream of `sealer` and `opener`),
   `block_modes.dart` (the padded block sinks), `poly1305_aead.dart` (the
@@ -357,9 +357,10 @@ AEAD whose nonce is too short to pick at random
 - **D1.** Every AEAD's tag check (`AEADCore._sameTag`) reads all
   `tagSize` bytes without breaking, on purpose (`CountingTagReadList` in
   `test/aes_gcm_test.dart` asserts it).
-- **D2.** `HashDigest.isEqual` (convertlib's `ByteCollector.isEqual`) is
-  constant-time over content, early-exit only on length; recheck after a
-  dependency bump. ML-KEM decapsulation keeps its own branch-free
+- **D2.** `HashDigest.isEqual` (convertlib's `ByteCollector.isEqual`) scans
+  distinct equal-length digests in full. Identity and length checks can
+  return early. Dart does not guarantee constant execution time. Recheck
+  after a dependency bump. ML-KEM decapsulation keeps its own branch-free
   `_verify`/`_cmov`.
 - **D3.** Never log, print or put in an exception any key, nonce, keystream or
   internal state in `lib/`.

@@ -71,8 +71,9 @@ Some checks need more than a list of vectors:
 - **The construction.** The Poly1305 AEAD tests rebuild each tag from the
   raw cipher and hashlib's `poly1305auth`, so the layout is checked apart
   from the vectors.
-- **Constant time.** `CountingTagReadList` in `aes_gcm_test.dart` checks
-  that a tag check reads every byte of the tag, whatever they hold.
+- **Tag comparisons.** `CountingTagReadList` in `aes_gcm_test.dart` checks
+  that the comparison reads every tag byte even after a mismatch. This
+  test counts reads and makes no claim about execution time.
 - **No outside vector.** A form that no standard covers has its output
   pinned as SHA-256 digests, recorded from a reference build, in a group
   such as `ChaCha20 matches 0.9`.

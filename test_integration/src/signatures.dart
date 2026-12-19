@@ -23,8 +23,8 @@ import 'harness.dart';
 /// ECDSA on P-384 in every form, through the `SignatureBase` interface:
 /// sizes, key pairs (random and from a seed), signing and verifying, and
 /// the refusal of a changed message, another key, a key off the curve and a
-/// private key out of range. Then ML-DSA the same way, HashML-DSA, and
-/// Ed25519.
+/// private key out of range. Then ML-DSA the same way, HashML-DSA, SLH-DSA
+/// and Ed25519.
 void signaturesApi() {
   section('Signatures');
   const forms = {
@@ -85,6 +85,7 @@ void signaturesApi() {
       'ECDSA.keygen(short seed)', () => e.keygen(seed: bytes(32)));
 
   _mldsa();
+  _slhdsa();
   _ed25519();
 }
 
@@ -264,6 +265,127 @@ void _hashMldsa() {
       () => h.verifyDigest(keys.publicKey, bytes(65), sig));
   checkThrows<ArgumentError>('HashMLDSA.signDigest(256-byte context)',
       () => h.signDigest(keys.privateKey, bytes(64), context: bytes(256)));
+}
+
+/// SLH-DSA in its twelve sets through the `SignatureBase` interface: the
+/// name, the sizes and a key pair of each; signing and verifying with a
+/// context in the fastest set of each hash family; then the refusal of a
+/// long context and of keys of another length.
+void _slhdsa() {
+  const sets = {
+    'SLHDSA.sha2_128s()': SLHDSA.sha2_128s(),
+    'SLHDSA.sha2_128f()': SLHDSA.sha2_128f(),
+    'SLHDSA.sha2_192s()': SLHDSA.sha2_192s(),
+    'SLHDSA.sha2_192f()': SLHDSA.sha2_192f(),
+    'SLHDSA.sha2_256s()': SLHDSA.sha2_256s(),
+    'SLHDSA.sha2_256f()': SLHDSA.sha2_256f(),
+    'SLHDSA.shake_128s()': SLHDSA.shake_128s(),
+    'SLHDSA.shake_128f()': SLHDSA.shake_128f(),
+    'SLHDSA.shake_192s()': SLHDSA.shake_192s(),
+    'SLHDSA.shake_192f()': SLHDSA.shake_192f(),
+    'SLHDSA.shake_256s()': SLHDSA.shake_256s(),
+    'SLHDSA.shake_256f()': SLHDSA.shake_256f(),
+  };
+  // public key, private key, signature and seed, by the end of the name
+  const sizes = {
+    '128s': '32 64 7856 48',
+    '128f': '32 64 17088 48',
+    '192s': '48 96 16224 72',
+    '192f': '48 96 35664 72',
+    '256s': '64 128 29792 96',
+    '256f': '64 128 49856 96',
+  };
+  sets.forEach((label, SLHDSA d) {
+    final SignatureBase s = d;
+    // SLHDSA.sha2_128s() has the name SLH-DSA-SHA2-128s
+    final set = label.substring(7, label.length - 2).split('_');
+    check('$label.name', s.name, 'SLH-DSA-${set[0].toUpperCase()}-${set[1]}');
+    check(
+        '$label sizes',
+        '${s.publicKeySize} ${s.privateKeySize} ${s.signatureSize} '
+            '${s.seedSize}',
+        sizes[set[1]]);
+    check('$label.deterministic', d.deterministic, false);
+    final keys = run('$label.keygen', () => s.keygen());
+    final seeded =
+        run('$label.keygen(seed:)', () => s.keygen(seed: bytes(s.seedSize, 7)));
+    if (keys == null || seeded == null) return;
+    check(
+        '$label.keygen, the key sizes',
+        '${keys.publicKey.length} ${keys.privateKey.length}',
+        '${s.publicKeySize} ${s.privateKeySize}');
+    check(
+        '$label.keygen(seed:), the key starts with the seed',
+        _same(seeded.privateKey.sublist(0, s.seedSize), bytes(s.seedSize, 7)),
+        true);
+    check('$label.publicKey',
+        _same(s.publicKey(keys.privateKey), keys.publicKey), true);
+  });
+
+  // Signing takes hundreds of times longer in the other sets
+  const fast = {
+    'SLHDSA.sha2_128f()': (
+      SLHDSA.sha2_128f(),
+      SLHDSA.sha2_128f(deterministic: true)
+    ),
+    'SLHDSA.shake_128f()': (
+      SLHDSA.shake_128f(),
+      SLHDSA.shake_128f(deterministic: true)
+    ),
+  };
+  final context = bytes(12, 3);
+  fast.forEach((label, pair) {
+    final (SLHDSA hedged, SLHDSA det) = pair;
+    final SignatureBase s = hedged;
+    check('$label(deterministic: true)', det.deterministic, true);
+    final keys = s.keygen();
+    final other = s.keygen();
+    final sig = run('$label.sign',
+        () => hedged.sign(keys.privateKey, data, context: context));
+    if (sig == null) return;
+    check('$label.signatureSize', sig.length, s.signatureSize);
+    check('$label.verify',
+        hedged.verify(keys.publicKey, data, sig, context: context), true);
+    check('$label.verify(no context)', s.verify(keys.publicKey, data, sig),
+        false);
+    check(
+        '$label.verify(changed message)',
+        hedged.verify(keys.publicKey, [...data, 0], sig, context: context),
+        false);
+    check('$label.verify(another key)',
+        hedged.verify(other.publicKey, data, sig, context: context), false);
+    check(
+        '$label.sign twice, hedged',
+        _same(hedged.sign(keys.privateKey, data, context: context), sig),
+        false);
+    final once = det.sign(keys.privateKey, data);
+    check('$label.sign twice, deterministic',
+        _same(once, det.sign(keys.privateKey, data)), true);
+    check('$label.verify(deterministic)', s.verify(keys.publicKey, data, once),
+        true);
+  });
+
+  const d = SLHDSA.sha2_128f(deterministic: true);
+  final keys = d.keygen();
+  final sig = d.sign(keys.privateKey, data);
+  check('SLHDSA.verify(cut signature)',
+      d.verify(keys.publicKey, data, sig.sublist(0, 17087)), false);
+  check('SLHDSA.verify(as another set)',
+      const SLHDSA.shake_128f().verify(keys.publicKey, data, sig), false);
+  check('SLHDSA.sign(255-byte context)',
+      d.sign(keys.privateKey, data, context: bytes(255)).length, 17088);
+  checkThrows<ArgumentError>('SLHDSA.sign(256-byte context)',
+      () => d.sign(keys.privateKey, data, context: bytes(256)));
+  checkThrows<ArgumentError>('SLHDSA.verify(256-byte context)',
+      () => d.verify(keys.publicKey, data, sig, context: bytes(256)));
+  checkThrows<ArgumentError>('SLHDSA.verify(short public key)',
+      () => d.verify(keys.publicKey.sublist(1), data, sig));
+  checkThrows<ArgumentError>('SLHDSA.sign(key of SLH-DSA-SHA2-192f)',
+      () => d.sign(const SLHDSA.sha2_192f().keygen().privateKey, data));
+  checkThrows<ArgumentError>('SLHDSA.publicKey(short key)',
+      () => d.publicKey(keys.privateKey.sublist(1)));
+  checkThrows<ArgumentError>(
+      'SLHDSA.keygen(short seed)', () => d.keygen(seed: bytes(47)));
 }
 
 /// Ed25519 and Ed25519ph, deterministic and hedged, through the

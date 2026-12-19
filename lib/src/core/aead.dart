@@ -160,6 +160,10 @@ abstract interface class AEAD {
   /// The format is the same whatever the [nonceSize] and [tagSize] of this
   /// object. A stream holds at most 2^32 chunks: 2^48 bytes of data.
   ///
+  /// The sealer keeps up to 64 KiB of pending data between input events.
+  /// One event can complete many chunks, returned together in one list.
+  /// Limit input event sizes to bound the size of each output allocation.
+  ///
   /// Throws [ArgumentError] if the data grows longer than 2^48 bytes, and
   /// [UnsupportedError] for `ChaCha20Poly1305.original`, whose 8-byte nonce
   /// the format does not take.
@@ -168,11 +172,14 @@ abstract interface class AEAD {
   /// Returns a converter that decrypts what [sealer] made, under the same
   /// key and additional data [aad].
   ///
-  /// It gives out each chunk only once its tag matches, and holds back at
-  /// most one chunk, so a stream needs about 64 KiB of memory whatever its
-  /// size. A chunk that was changed, moved, cut, added or taken away, and a
-  /// stream that ends early, throw an [AuthenticationException]: the output
-  /// is the whole data only once the stream ends cleanly. It can be used
-  /// again.
+  /// The opener checks each chunk's tag before releasing its bytes. It
+  /// holds back up to one sealed chunk (64 KiB plus a 16-byte tag) between
+  /// input events. A single output list can contain many verified chunks.
+  /// Limit input event sizes and consume the output as it arrives.
+  ///
+  /// A changed, moved, truncated, extra or missing chunk causes an
+  /// [AuthenticationException]. Earlier chunks may already have reached
+  /// the destination. Commit the output only after the stream ends without
+  /// error. The converter can be used again.
   Converter<List<int>, List<int>> opener({List<int>? aad});
 }

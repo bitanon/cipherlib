@@ -1,3 +1,26 @@
+# _next_
+
+SLH-DSA post-quantum signatures (FIPS 205).
+
+- ✨ **New**
+  - **SLH-DSA** (FIPS 205): `SLHDSA.sha2_128s()` to `SLHDSA.shake_256f()`,
+    the twelve parameter sets of the stateless hash-based signature NIST
+    standardized from SPHINCS+
+    ([#27](https://github.com/bitanon/cipherlib/issues/27)), on the
+    signature API of ML-DSA. Its security rests on SHA-2 or SHAKE256 alone.
+    An `s` set makes the small signatures (7856 bytes at category 1) and an
+    `f` set signs ten to twenty times faster. `sign` and `verify` take a
+    context of up to 255 bytes; signatures are hedged with fresh random
+    bytes, or the same every time with `deterministic: true`; and `keygen`
+    takes a seed of `seedSize` bytes: SK.seed, SK.prf and PK.seed. The
+    pre-hash form, HashSLH-DSA, is not included. On the VM it runs at about
+    5.5x the speed of `pqcrypto` in the SHA-2 sets and 18x in the SHAKE
+    sets.
+- 📝 **Documentation**
+  - Explain how input event sizes affect streaming memory use, what a
+    full byte comparison guarantees, and which versions receive security
+    fixes.
+
 # 0.11.0
 
 Key agreement and signatures, post-quantum included: X25519, ECDH and ECDSA
@@ -70,8 +93,7 @@ six more AES modes.
     of 4 to 16 bytes. It has `encryptor` and `unverifiedDecryptor`.
   - **AES-OCB** (RFC 7253): `AES(key).ocb()`
     ([#5](https://github.com/bitanon/cipherlib/issues/5)), the one-pass
-    mode that OpenPGP requires, with a nonce of 15 bytes (`nonceSize` 1 to
-    15) and a tag of 8 to 16 bytes. SIV, EAX and OCB have `sealer` and
+    mode that OpenPGP requires, with a nonce of 15 bytes (`nonceSize` 1 to 15) and a tag of 8 to 16 bytes. SIV, EAX and OCB have `sealer` and
     `opener`, which the stream format names `AES-SIV`, `AES-EAX` and
     `AES-OCB`.
   - **AES-CMAC** (RFC 4493): `AES(key).cmac()`, a `hashlib` MAC with

@@ -168,7 +168,7 @@ final class MLKEM extends KEMBase {
     mh.setRange(32, 64, dk, h);
     final kr = _g(mh, 64);
 
-    // re-encrypt and compare in constant time
+    // Re-encrypt and compare every byte.
     final c = Uint8List(cipherTextSize);
     _pkeEncrypt(dk, ek, mh, kr, c);
     final fail = _verify(ct, c);
@@ -221,8 +221,8 @@ final class MLKEM extends KEMBase {
 KEMSecret $encapsInternal(MLKEM kem, List<int> encapsulationKey, List<int> m) =>
     kem._encaps(encapsulationKey, m);
 
-/// Returns 0 if the equal-length [a] and [b] are equal, 1 otherwise, in
-/// constant time. Ported from `verify` (verify.c): the loop never exits
+/// Returns 0 if the equal-length [a] and [b] are equal, 1 otherwise.
+/// Ported from `verify` (verify.c). The loop never exits
 /// early, and `r | -r` sets the sign bit, read as bit 31 on every platform,
 /// whenever `r` in `[0, 255]` is not zero.
 int _verify(Uint8List a, Uint8List b) {

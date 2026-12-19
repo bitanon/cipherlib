@@ -33,6 +33,7 @@ import 'mldsa.dart' as mldsa;
 import 'mlkem.dart' as mlkem;
 import 'mlkem1024p384.dart' as mlkem1024p384;
 import 'salsa20.dart' as salsa20;
+import 'slhdsa.dart' as slhdsa;
 import 'twofish_ecb.dart' as twofish_ecb;
 import 'twofish_cbc.dart' as twofish_cbc;
 import 'twofish_ctr.dart' as twofish_ctr;
@@ -379,6 +380,7 @@ Future<void> main(List<String> args) => microbench(args, () async {
           ...ecdsa.signatureSuites,
           ...ed25519.signatureSuites,
           ...mldsa.signatureSuites,
+          ...slhdsa.signatureSuites,
         },
         metric: Metric.rate,
       );

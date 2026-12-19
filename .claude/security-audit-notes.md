@@ -51,7 +51,17 @@ unzeroed rates Medium. Scope: SECURITY.md.
   || |ctx| || ctx || DER(OID); a digest of another length throws; the
   same signing and its wipes as ML-DSA. A pre-hash signature never
   verifies as pure ML-DSA or under another hash, and the other way round.
-- X25519: the clamped private key copy, the ladder's masked swap, the
+- SLH-DSA (`slhdsa.dart`, `algorithms/slhdsa/`): the context's length and
+  the prefix 0 || |ctx| || ctx; hedged signing, opt_rand from
+  `randomBytes` or PK.seed; `verify`'s length check of the signature, on
+  which the unchecked hashes rely, and its compare of the root over every
+  byte; the split of the digest into FORS leaves, a tree index of up to 64
+  bits in two halves and a leaf; the wipes of the key, seed and opt_rand
+  copies, SK.seed, the WOTS+ values, the tree stacks, the digest, HMAC's
+  key copy and tag, and every hash state, after success and failure; and
+  both SHAKE twins (`slhdsa/shake_64bit.dart`, `slhdsa/shake_32bit.dart`).
+  Which hashes run depends on the digest only, which is public: no branch
+  or index depends on SK.seed or SK.prf.- X25519: the clamped private key copy, the ladder's masked swap, the
   fixed-base comb's masked select and negation (VM only), the
   low-order refusal in `sharedSecret`, and both field twins
   (`x25519/arith_64bit.dart`, `x25519/arith_32bit.dart`).
@@ -92,7 +102,8 @@ unzeroed rates Medium. Scope: SECURITY.md.
   than branched on the top bit; K1 or K2 by the length of the last block;
   the sink holding back the last 1 to 16 bytes; the wipes of the state and
   of the bytes held back; the subkeys that `AES.dispose` zeroes. `verify`
-  is hashlib's constant-time compare.
+  uses hashlib's full comparison of equal-length tags. Dart does not
+  guarantee constant execution time.
 - AES-SIV (`aes_modes/siv.dart`): S2V's components in order (the
   additional data always, empty or not, then the nonce when `nonceSize` is
   above 0, then the message); the last block's xorend in place, undone
@@ -109,8 +120,8 @@ unzeroed rates Medium. Scope: SECURITY.md.
   the scratch block of `_makeBlocks`; the empty nonce refused, and tested
   through `$eaxAnyNonce`. CMAC under an EAX key makes EAX tags: the docs
   say to keep the key for EAX alone.
-- AES-OCB (`aes_modes/ocb.dart`): L_$ and L_0 taken from the CMAC
-  subkeys, L_* by a masked halving, and L_1 on by masked doublings into
+- AES-OCB (`aes_modes/ocb.dart`): L*$ and L_0 taken from the CMAC
+  subkeys, L*\* by a masked halving, and L_1 on by masked doublings into
   each message's own list; the nonce block, then Ktop and the stretch,
   built before HASH runs over the additional data (HASH first once left
   its output in the nonce block); decryption before the tag check, with

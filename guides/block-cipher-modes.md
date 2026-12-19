@@ -269,8 +269,9 @@ cmac.verify(tag.bytes, message); // true
 
 - **A MAC of hashlib.** `AESCMAC` works as hashlib's HMAC does: `sign`
   and `verify` take a whole message, `createSink` takes one in chunks,
-  `bind` a stream, and `string` a text as UTF-8. `verify` compares in
-  constant time, and returns false for a tag of another length.
+  `bind` a stream, and `string` a text as UTF-8. `verify` rejects a tag of
+  the wrong length and compares all bytes of a correctly sized tag. Dart
+  does not guarantee [constant execution time](secrets-and-memory.md#timing).
 - **Tag size.** `cmac(tagSize: n)` keeps the first n bytes, 4 to 16.
   Another size throws
   `RangeError (tagSize): Invalid value: Not in inclusive range 4..16: 3`.

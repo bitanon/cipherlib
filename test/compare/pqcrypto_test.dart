@@ -16,6 +16,7 @@ import 'package:cipherlib/hashlib.dart' show sha256, sha384, sha512;
 import 'package:cipherlib/random.dart';
 import 'package:cipherlib/src/mldsa.dart' show $hashMldsaSign, $mldsaSign;
 import 'package:cipherlib/src/mlkem.dart' show $encapsInternal;
+import 'package:cipherlib/src/slhdsa.dart' show $slhdsaSign;
 import 'package:pqcrypto/pqcrypto.dart' as pqc;
 import 'package:test/test.dart';
 
@@ -41,6 +42,26 @@ final hashDsaLevels = {
   const HashMLDSA.dsa87(sha512, deterministic: true):
       pqc.DilithiumParams.mlDsa87,
 };
+
+// The fast (`f`) sets: pqcrypto refuses to sign with a small (`s`) set
+// unless asked, and a signature takes it seconds
+final slhLevels = {
+  const SLHDSA.sha2_128f(deterministic: true): pqc.SlhDsaParams.sha2128f,
+  const SLHDSA.sha2_192f(deterministic: true): pqc.SlhDsaParams.sha2192f,
+  const SLHDSA.sha2_256f(deterministic: true): pqc.SlhDsaParams.sha2256f,
+  const SLHDSA.shake_128f(deterministic: true): pqc.SlhDsaParams.shake128f,
+  const SLHDSA.shake_192f(deterministic: true): pqc.SlhDsaParams.shake192f,
+  const SLHDSA.shake_256f(deterministic: true): pqc.SlhDsaParams.shake256f,
+};
+
+/// Whether [dsa] signs on SHA-512, which the VM's JIT runs about two hundred
+/// times slower than native code: its signatures are compared in
+/// slhdsa_test.dart, against ACVP and OpenSSL
+bool slowHere(SLHDSA dsa) =>
+    dsa.name.contains('SHA2') && dsa.publicKeySize > 32;
+
+/// The SHA-256 of [data] in hex: a signature is up to 50 kB
+String sha(List<int> data) => toHex(sha256.convert(data).bytes);
 
 void main() {
   group('ML-KEM', () {
@@ -222,6 +243,73 @@ void main() {
               dsa.verify(keys.publicKey, message, bad, context: context),
               pqc.MlDsa.hashVerify(keys.publicKey, message, bad, params,
                   ctx: context),
+              reason: '${dsa.name} tampered [round: $i]');
+        }
+      });
+    });
+  });
+  group('SLH-DSA', () {
+    test('pqcrypto: key generation from the same seed', () {
+      slhLevels.forEach((dsa, params) {
+        final n = dsa.publicKeySize >>> 1;
+        final seed = randomBytes(3 * n);
+        final keys = dsa.keygen(seed: seed);
+        final (pk, sk) = pqc.SlhDsa.generateKeyPairSeeded(params,
+            seed.sublist(0, n), seed.sublist(n, 2 * n), seed.sublist(2 * n));
+        expect(toHex(pk), toHex(keys.publicKey), reason: '${dsa.name} pk');
+        expect(toHex(sk), toHex(keys.privateKey), reason: '${dsa.name} sk');
+      });
+    });
+    test('pqcrypto: the same signature, deterministic and from the same rnd',
+        () {
+      slhLevels.forEach((dsa, params) {
+        if (slowHere(dsa)) return;
+        final n = dsa.publicKeySize >>> 1;
+        final keys = dsa.keygen();
+        for (int i = 0; i < 2; ++i) {
+          final message = randomBytes(1 + i * 300);
+          final context = randomBytes(i * 100);
+          expect(
+              sha(dsa.sign(keys.privateKey, message, context: context)),
+              sha(pqc.SlhDsa.signDeterministic(keys.privateKey, message, params,
+                  context: context)),
+              reason: '${dsa.name} deterministic [round: $i]');
+          final rnd = randomBytes(n);
+          expect(
+              sha($slhdsaSign(dsa, keys.privateKey, message,
+                  rnd: rnd, context: context)),
+              sha(pqc.SlhDsa.sign(keys.privateKey, message, params,
+                  context: context, additionalRandomness: rnd)),
+              reason: '${dsa.name} hedged [round: $i]');
+        }
+      });
+    });
+    test('pqcrypto: cross verification', () {
+      slhLevels.forEach((dsa, params) {
+        if (slowHere(dsa)) return;
+        final keys = dsa.keygen();
+        final message = randomBytes(77);
+        final context = randomBytes(13);
+        // both hedged
+        final ours = $slhdsaSign(dsa, keys.privateKey, message,
+            rnd: randomBytes(dsa.publicKeySize >>> 1), context: context);
+        final theirs =
+            pqc.SlhDsa.sign(keys.privateKey, message, params, context: context);
+        expect(
+            pqc.SlhDsa.verify(keys.publicKey, message, ours, params,
+                context: context),
+            isTrue,
+            reason: '${dsa.name} ours');
+        expect(dsa.verify(keys.publicKey, message, theirs, context: context),
+            isTrue,
+            reason: '${dsa.name} theirs');
+        for (int i = 0; i < 6; ++i) {
+          final bad = Uint8List.fromList(theirs);
+          bad[(i * 7919 + i) % bad.length] ^= 0x10;
+          expect(
+              dsa.verify(keys.publicKey, message, bad, context: context),
+              pqc.SlhDsa.verify(keys.publicKey, message, bad, params,
+                  context: context),
               reason: '${dsa.name} tampered [round: $i]');
         }
       });

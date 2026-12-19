@@ -59,7 +59,7 @@ abstract class AEADMessage {
 }
 
 /// The work every authenticated cipher shares: the checks, the framing of
-/// the nonce and the tag, and the check of the tag in constant time. A
+/// the nonce and the tag, and the full comparison of tag bytes. A
 /// cipher gives its sizes, and the keystream and MAC of a message
 /// ([begin]).
 abstract class AEADCore {
@@ -419,8 +419,8 @@ abstract class AEADCore {
   }
 
   /// Whether the first [tagSize] bytes of [tag] equal the [tagSize] bytes
-  /// from [t] of [data], each read as its low 8 bits. Takes the same time
-  /// either way.
+  /// from [t] of [data], each read as its low 8 bits. Reads every byte
+  /// even after a mismatch.
   ///
   /// Then zeroes [tag], the tag the cipher made for the data: it would pass
   /// for that data, which may be a forgery that was just refused.

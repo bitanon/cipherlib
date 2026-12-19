@@ -13,6 +13,7 @@ where the two disagree.
   padding path (AGENTS.md §0), then the differential dump of section 16 over
   every algorithm, both directions, one-shot and stream.
 - **Web-only code** is `mlkem/arith_32bit.dart`, `mldsa/arith_32bit.dart`,
+  `slhdsa/shake_32bit.dart`,
   `x25519/arith_32bit.dart`, `ed25519/arith_32bit.dart` and
   `ec/arith_32bit.dart`; everything else is
   shared and decided on the VM. The curve code in `ec/curve.dart`,
@@ -48,7 +49,10 @@ where the two disagree.
   every encoding of `mlkem/mlkem_core.dart`, on lists of the KEM's sizes;
   and every kernel of `mldsa/arith_64bit.dart` that indexes, on lists the
   core makes, and the encodings, SampleInBall, Power2Round, `_sign` and
-  `_verify` of `mldsa/mldsa_core.dart`, on lists of the set's sizes.
+  `_verify` of `mldsa/mldsa_core.dart`, on lists of the set's sizes;
+  and the hash functions of SLH-DSA (F, the chain, H and T_l in
+  `slhdsa/slhdsa_hash.dart` and `slhdsa/shake_64bit.dart`), on lists the
+  core makes or checks against the set's sizes.
   Blowfish goes without: it gained nothing there.
 - **Cold code stays out of line** (section 8): `wipe`'s loops and every
   `AEADMessage.erase()` are `vm:never-inline`.
@@ -261,3 +265,30 @@ where the two disagree.
   - Trap, caught on node: |x| as `(x ^ s) - s` with `s = x >> 31` holds on
     the VM, but on dart2js s is 2^32 - 1 for a negative x, so no norm check
     failed. `(x + s) ^ s` puts the XOR last and holds on both.
+- **SLH-DSA** (`slhdsa/slhdsa_hash.dart`, `slhdsa/shake_64bit.dart`). A
+  signature is hashes and nothing else: about 2.1 million calls of F for
+  SLH-DSA-SHA2-128s. Aligned A/B of the pass against the first build, the
+  same at keygen, sign and verify: 27-30% less time in the SHA-2 sets
+  (128s sign 975 to 708 ms, 192s 1843 to 1289), 20% in the SHAKE sets
+  (128s sign 1291 to 1039 ms). Steps:
+  - No `Uint8List` view anywhere in the signing path: 27% in the SHA-2
+    sets. `Uint8List.sublistView` of the private key, for HMAC's key and
+    opt_rand, put the view class in the program, and every list read in
+    the hot loops then checked for it. Copies (`sublist`) cost nothing
+    here.
+  - The VM SHAKE twin writes PK.seed, the address and the input as 64-bit
+    lanes into the sponge's `qstate`, keeps the address as four lane
+    values, and in the chain keeps the value in locals from one step to
+    the next: 20%. The web twin stays on bytes.
+  - SHA-2 starts every hash from the state after the block of PK.seed, so
+    F is one compression. Its padding sits in the block from the start.
+  - The bounds-checks pragma: 2.8% on SHA-2's F and chain, about 1% more
+    on H and T_l in the sets on SHA-512, nothing at n = 16.
+  - No gain: the state lists as plain fields, not `late final`.
+  - The floor is hashlib's: a SHA-256 compression takes about 305 ns, a
+    SHA-512 one 390, a Keccak permutation 470, and they are about 95% of a
+    signature. Leads, each the owner's call or hashlib's: a program that
+    links `randomBytes` compresses SHA-256 in 400-415 ns, a third slower
+    (the hedged default, so every real program); the JIT runs SHA-512
+    about 200 times slower than native code; the web Keccak takes a SHAKE
+    `s` set to 22-37 s a signature on node.

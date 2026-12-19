@@ -36,6 +36,7 @@ export 'hybrid.dart' show MLKEM1024P384, XWing;
 export 'mldsa.dart' show HashMLDSA, MLDSA;
 export 'mlkem.dart' show MLKEM;
 export 'salsa20.dart' show Salsa20, XSalsa20, XSalsa20Poly1305;
+export 'slhdsa.dart' show SLHDSA;
 export 'twofish.dart' show Twofish, TwofishCBC, TwofishCTR, TwofishECB;
 export 'utils/nonce.dart' show Nonce, Nonce128, Nonce64;
 export 'x25519.dart' show X25519;

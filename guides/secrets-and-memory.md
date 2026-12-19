@@ -191,11 +191,14 @@ check failed, and no byte of the message, the tag or the key.
 
 How long an operation takes can leak a secret too:
 
-- Every AEAD reads the whole tag before it decides, and does not stop at
-  the first byte that differs.
-- Compare shared secrets with `isEqual`, which takes the same time wherever
-  the inputs differ. ML-KEM's decapsulation compares without branches, and
-  on a mismatch returns an unrelated secret instead of failing.
+- Every AEAD compares every byte of a correctly sized tag, even when the
+  first byte differs. An incorrectly sized tag can be rejected immediately.
+- Compare shared secrets with `isEqual`. It can return immediately for
+  identical objects or different byte lengths. For distinct digests of
+  equal length it scans both byte arrays in full. Decode text first.
+  Parsing, list access and runtime optimizations can all affect timing.
+- ML-KEM's decapsulation compares every byte and on a mismatch returns an
+  unrelated secret instead of failing.
 - X25519 runs the same 255 ladder steps for every private key, and swaps
   with a mask instead of a branch. On the VM, the base point takes 64 table
   additions instead: each reads every entry of its table row and keeps one
@@ -216,8 +219,8 @@ How long an operation takes can leak a secret too:
 - ChaCha20 and Salsa20 use only additions, rotations and XORs, with no
   table to look up. Where an attacker can time many operations closely,
   prefer `XChaCha20Poly1305`.
-- `AES.xts` compares the two halves of its key in full, so the time it
-  takes says nothing about where they differ.
+- `AES.xts` compares the two halves of its key in full, even after a
+  mismatch.
 - Pure Dart makes no promise of constant time: the compilers and the CPU
   decide. Weigh that where side channels matter, for ML-KEM, X-Wing,
   MLKEM1024-P384, X25519, ECDH and ECDSA too.

@@ -1191,9 +1191,61 @@
     <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>174 ops/s ±0.3% &#128315;17.21x</small></td>
     <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>286 ops/s ±0.3% &#128315;16.36x</small></td>
   </tr>
+  <tr>
+    <td rowspan="2">SLH-DSA-SHA2-128s</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>10.6 ops/s</b> ±0.7% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>1.38 ops/s</b> ±0.6% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>1.44 kops/s</b> ±0.9% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>pqcrypto</td>
+    <td><code>███░░░░░░░░░░░░░</code> <br> <small>1.76 ops/s ±1.8% &#128315;6.02x</small></td>
+    <td><code>███░░░░░░░░░░░░░</code> <br> <small>0.232 ops/s ±1.7% &#128315;5.94x</small></td>
+    <td><code>███░░░░░░░░░░░░░</code> <br> <small>247 ops/s ±2% &#128315;5.81x</small></td>
+  </tr>
+  <tr>
+    <td rowspan="2">SLH-DSA-SHA2-128f</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>675 ops/s</b> ±1% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>28.8 ops/s</b> ±1.1% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>456 ops/s</b> ±1.7% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>pqcrypto</td>
+    <td><code>███░░░░░░░░░░░░░</code> <br> <small>114 ops/s ±1.6% &#128315;5.89x</small></td>
+    <td><code>███░░░░░░░░░░░░░</code> <br> <small>4.82 ops/s ±1.4% &#128315;5.97x</small></td>
+    <td><code>███░░░░░░░░░░░░░</code> <br> <small>77.8 ops/s ±1.8% &#128315;5.86x</small></td>
+  </tr>
+  <tr>
+    <td rowspan="2">SLH-DSA-SHAKE-128s</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>7.11 ops/s</b> ±0.8% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>0.937 ops/s</b> ±0.4% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>965 ops/s</b> ±0.3% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>pqcrypto</td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>0.381 ops/s ±1.1% &#128315;18.65x</small></td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>0.0506 ops/s ±0.8% &#128315;18.53x</small></td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>53 ops/s ±0.5% &#128315;18.23x</small></td>
+  </tr>
+  <tr>
+    <td rowspan="2">SLH-DSA-SHAKE-128f</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>457 ops/s</b> ±1% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>19.6 ops/s</b> ±0.9% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>329 ops/s</b> ±0.3% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>pqcrypto</td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>24.8 ops/s ±1.6% &#128315;18.38x</small></td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>1.05 ops/s ±1.9% &#128315;18.63x</small></td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>17.9 ops/s ±1.5% &#128315;18.38x</small></td>
+  </tr>
 </tbody>
 </table>
 
-> **Geomean vs baseline:** pqcrypto 16.63x slower (18 cells)
+> **Geomean vs baseline:** pqcrypto 13.81x slower (30 cells)
 
-> Measured on 16 logical processors; windows "Windows 10 Pro for Workstations" 10.0 (Build 19045); Dart 3.14.3 (stable) (Tue Dec 8 00:01:08 2026 -0800) on "windows_x64", AOT; peak memory 64.5 MiB
+> Measured on 16 logical processors; windows "Windows 10 Pro for Workstations" 10.0 (Build 19045); Dart 3.14.3 (stable) (Tue Dec 8 00:01:08 2026 -0800) on "windows_x64", AOT; peak memory 65.4 MiB

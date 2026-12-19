@@ -48,8 +48,9 @@ secret.isEqual(bob.sharedSecret); // true
   different secrets.
 - `decaps` returns the secret as a `HashDigest`.
 
-The secret never crosses the channel. Compare two secrets with `isEqual`,
-which takes the same time wherever they differ, not with `==`.
+The secret never crosses the channel. Compare shared secrets with
+`isEqual`. Distinct digests of equal length are compared in full. Dart
+does not guarantee [constant execution time](secrets-and-memory.md#timing).
 
 `MLKEM` extends `KEMBase`, which declares `keygen`, `encaps`, `decaps`
 and the size getters, so code that takes a `KEMBase` works with every

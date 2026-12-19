@@ -32,7 +32,7 @@ void mlkemExample() {
 
   print('   Bob: ${bob.sharedSecret.hex()}');
   print(' Alice: ${shared.hex()}');
-  // Compare shared secrets in constant time, not with `==`.
+  // isEqual scans equal-length byte lists without stopping at a mismatch.
   print(' Match: ${shared.isEqual(bob.sharedSecret)}');
   print('');
 }

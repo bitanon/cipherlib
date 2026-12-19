@@ -24,13 +24,28 @@ await File('backup.tar.enc')
     .pipe(File('backup-copy.tar').openWrite());
 ```
 
+If a read, write or authentication check fails, close the output file and
+discard the partial copy. Only use the result after the stream succeeds.
+
 For data in memory, `convert` does the same: `aead.sealer().convert(bytes)`.
 
 The sealed data is a random 16-byte salt, then the data in chunks of 64
 KiB, each with its own 16-byte tag. A file of 204,800 bytes (200 KiB) seals
 to 204,880: the salt and four tags. Empty data seals to 32 bytes, the salt
-and the tag of one empty chunk. The opener holds back at most one chunk, so
-a stream needs about 64 KiB of memory whatever its size.
+and the tag of one empty chunk.
+
+## Memory use
+
+Between input events, the sealer holds up to 64 KiB of pending data and
+the opener holds up to 64 KiB plus a 16-byte tag. Each input event can
+complete several chunks. The converter allocates one output list for
+all of them. For example, feeding the sealed form of a 1 MiB file to the
+opener in one event produces 960 KiB at once, then 64 KiB at close.
+
+To limit peak memory, read incrementally, bound the size of each input
+event and consume output as it arrives.
+Calling `convert` on a whole file or collecting all output in a list
+requires memory proportional to the file size.
 
 ## Each chunk is checked before it comes out
 
