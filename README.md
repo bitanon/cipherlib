@@ -22,7 +22,7 @@
 </p>
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/bitanon/cipherlib/main/screenshots/showcase.png" alt="The output of example/showcase_example.dart in a terminal: a message encrypted and decrypted with XChaCha20-Poly1305, and a changed copy rejected; the same message with AES-GCM, AES-GCM-SIV and AES-CBC; 200 KiB sealed and opened in chunks; and a key agreed with ML-KEM-768" width="560">
+  <img src="https://raw.githubusercontent.com/bitanon/cipherlib/main/screenshots/showcase.png" alt="The output of example/showcase_example.dart in a terminal: a message encrypted and decrypted with XChaCha20-Poly1305, and a changed copy rejected; the same message with AES-GCM, AES-GCM-SIV and AES-CBC; 200 KiB sealed and opened in chunks; a key agreed with ML-KEM-768; and a message signed with Ed25519" width="560">
   <br>
   <sub>The output of <a href="https://github.com/bitanon/cipherlib/blob/main/example/showcase_example.dart"><code>example/showcase_example.dart</code></a>, as printed.</sub>
 </p>
@@ -49,15 +49,17 @@ dependency.
 
 ## ✨ Highlights
 
-|     | Feature                         | What you get                                                                                                                                                                                                                   |
-| :-: | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| ⚡  | **Fast**                        | Outperforms `PointyCastle`, `cryptography` and `pqcrypto` in nearly every benchmark. See the [benchmark results](#-benchmarks) for comparisons by algorithm.                                                                   |
-| 🛡️  | **Authenticated encryption**    | AES-GCM, AES-CCM, AES-GCM-SIV, AES-SIV, AES-EAX, AES-OCB, and the Poly1305 AEADs of ChaCha20, XChaCha20, and XSalsa20 reject tampered messages with constant-time checks.                                                      |
-| 🌍  | **Runs on every Dart platform** | Pure Dart runs on the VM, on Flutter mobile and desktop, and on the web via dart2js or dart2wasm.                                                                                                                              |
-| 🔑  | **Keys and signatures**         | Agree on keys with X25519 or ECDH on P-384, and sign with Ed25519 or ECDSA on P-384, each tested against the Wycheproof vectors.                                                                                               |
-| ⚛️  | **Post-quantum security**       | Establish a shared secret with ML-KEM-512, ML-KEM-768, or ML-KEM-1024 (Kyber) of FIPS 203, or with the hybrids X-Wing and MLKEM1024-P384, and sign with ML-DSA-44, ML-DSA-65, or ML-DSA-87 (Dilithium) of FIPS 204.            |
-| 🧱  | **Broad AES coverage**          | Choose from seventeen AES modes, including GCM, CCM, GCM-SIV, SIV, EAX, and OCB for authenticated encryption, KW and KWP to wrap keys, XTS for storage, FF1 for format-preserving encryption, and CBC and ECB, plus CMAC tags. |
-| 🌊  | **One-shot or streaming**       | Encrypt a buffer in one call or pipe a `Stream<List<int>>` through any cipher; `sealer` and `opener` check large data chunk by chunk.                                                                                          |
+|     | Feature                         | What you get                                                                                                                                                 |
+| :-: | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 🛡️  | **Authenticated encryption**    | AES-GCM, CCM, GCM-SIV, SIV, EAX, and OCB, and ChaCha20, XChaCha20, and XSalsa20 with Poly1305, reject tampering with constant-time checks.                   |
+| 🔑  | **Keys and signatures**         | Agree on keys with X25519 or ECDH on P-384, and sign with Ed25519 or ECDSA on P-384, each tested against the Wycheproof vectors.                             |
+| ⚛️  | **Post-quantum security**       | Share a secret with ML-KEM (Kyber) of FIPS 203 or the hybrids X-Wing and MLKEM1024-P384, and sign with ML-DSA (Dilithium) of FIPS 204.                       |
+| 🧪  | **Tested against standards**    | Known answers from the RFCs, NIST, and Wycheproof pass on the VM, node, and wasm, and the tests cover every line of the library.                             |
+| ⚡  | **Fast**                        | Outperforms `PointyCastle`, `cryptography` and `pqcrypto` in nearly every benchmark. See the [benchmark results](#-benchmarks) for comparisons by algorithm. |
+| 🌍  | **Runs on every Dart platform** | Pure Dart with no native code or FFI: runs on the VM, on Flutter mobile and desktop, and on the web via dart2js or dart2wasm.                                |
+| 🔒  | **Secrets handled with care**   | `dispose()` zeroes a cipher's key, each call zeroes the secrets it made, and no error message quotes a key, nonce, or message.                               |
+| 🌊  | **One-shot or streaming**       | Encrypt a buffer in one call or pipe a `Stream<List<int>>` through any cipher; `sealer` and `opener` check large data chunk by chunk.                        |
+| 🧱  | **Broad AES coverage**          | Choose from seventeen AES modes, including KW and KWP to wrap keys, XTS for storage, and FF1 for format-preserving encryption, plus CMAC tags.               |
 
 ## 📦 Install
 

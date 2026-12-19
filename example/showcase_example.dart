@@ -59,6 +59,16 @@ Future<void> main() async {
   print('  public key ${alice.encapsulationKey.length} bytes');
   print('  ciphertext ${bob.cipherText.length} bytes');
   print('  same key   ${secret.isEqual(bob.sharedSecret)}');
+  print('');
+
+  print('A message signed with Ed25519');
+  const ed = Ed25519();
+  final signer = ed.keygen(seed: List.generate(32, (i) => 0xA0 + i));
+  final signature = ed.sign(signer.privateKey, message);
+  final changed = [...message]..[0] ^= 1;
+  print('  signature  ${signature.length} bytes');
+  print('  verified   ${ed.verify(signer.publicKey, message, signature)}');
+  print('  changed    ${ed.verify(signer.publicKey, changed, signature)}');
 }
 
 /// The [bytes] in hex, 16 bytes a line, each line after the first lined up

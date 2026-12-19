@@ -1,24 +1,25 @@
 name: cipherlib
-description: Pure-Dart symmetric ciphers (AES modes, ChaCha20, XChaCha20,
-  Salsa20, XSalsa20), their Poly1305 AEADs, X25519 key agreement, and ML-KEM
-  and X-Wing post-quantum key encapsulation.
+description: Pure-Dart ciphers and AEADs (AES, ChaCha20, Salsa20), key
+  agreement (X25519, ECDH), signatures (Ed25519, ECDSA, ML-DSA) and
+  post-quantum key encapsulation (ML-KEM, X-Wing).
 homepage: https://bitanon.dev/cipherlib/
 repository: https://github.com/bitanon/cipherlib
-version: 0.10.0
+version: 0.11.0
 
 topics:
-  - aes
   - cryptography
+  - encryption
   - security
   - post-quantum
-  - chacha20-poly1305
+  - aes
 
 screenshots:
-  - description: Encryption speed against other Dart packages, as GitHub
-      shows BENCHMARK.md.
+  - description: Speed against other Dart packages, from BENCHMARK.md, of
+      AES-GCM, XChaCha20-Poly1305, Ed25519, ML-DSA-65, X25519 and ML-KEM-768.
     path: screenshots/benchmark.png
   - description: A tour of cipherlib in a terminal, with XChaCha20-Poly1305,
-      AES-GCM, AES-GCM-SIV and AES-CBC, a sealed stream and ML-KEM-768.
+      AES-GCM, AES-GCM-SIV and AES-CBC, a sealed stream, ML-KEM-768 and
+      Ed25519.
     path: screenshots/showcase.png
 
 environment:
@@ -33,7 +34,7 @@ platforms:
   windows:
 
 dependencies:
-  hashlib: ^4.2.3
+  hashlib: ^4.2.4
 
 # Ranges span the newest release usable on the 3.0 SDK floor up to the
 # current major, so CI on 3.0 still resolves and a new major can't land

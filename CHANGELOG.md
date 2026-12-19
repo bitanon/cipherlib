@@ -1,155 +1,98 @@
-# _next_
+# 0.11.0
 
-X25519 key agreement (RFC 7748), ECDH and ECDSA on P-384, Ed25519
-signatures (RFC 8032), ML-DSA and HashML-DSA post-quantum signatures (FIPS
-204), the hybrid post-quantum KEMs X-Wing and MLKEM1024-P384, AES key wrap,
-AES-CMAC, AES-SIV, AES-EAX, AES-OCB and AES-FF1 format-preserving
-encryption.
+Key agreement and signatures, post-quantum included: X25519, ECDH and ECDSA
+on P-384, Ed25519, ML-DSA, the hybrid KEMs X-Wing and MLKEM1024-P384, and
+six more AES modes.
 
 - ✨ **New**
-  - `AES.cmac()`: AES-CMAC (RFC 4493), as NIST SP 800-38B defines it, a
-    message authentication code that encrypts nothing. `AESCMAC` is a MAC
-    of `hashlib`, with `sign`, `verify`, `createSink` and `bind`, and a tag
-    of 16 bytes or `tagSize` 4 to 16; `cmac(tagSize: 12)` is AES-CMAC-96
-    (RFC 4494). It passes the RFC examples and every Wycheproof case.
-  - `AES.eax()`: AES-EAX, the authenticated mode of Bellare, Rogaway and
-    Wagner ([#3](https://github.com/bitanon/cipherlib/issues/3)), which
-    encrypts in counter mode and makes its tag with CMAC. `AESEAX` is an
-    `AEAD` with a nonce of 16 bytes, or `nonceSize` 1 or more, and a tag of
-    16 bytes, or `tagSize` 4 to 16. Its tag covers the cipher text, so it
-    also has `encryptor` and `unverifiedDecryptor`, and the stream format
-    names it `AES-EAX`. It passes the paper's examples and every Wycheproof
-    case.
-  - `AES.ff1()`: AES-FF1 format-preserving encryption (NIST SP 800-38G)
-    ([#13](https://github.com/bitanon/cipherlib/issues/13)), which encrypts
-    numerals into numerals of the same length, such as a card number into
-    another. `AESFF1` takes a `radix` of 2 to 256, with numerals as bytes,
-    or an `alphabet` of 2 to 256 characters for `encryptString`, and a
-    tweak in each call. A message is at most 4096 numerals, and at least
-    enough for one million possible values (6 decimal digits), the floor of
-    the draft of SP 800-38G Rev. 1. It passes NIST's samples, NIST's ACVP
-    vectors and every Wycheproof case up to radix 256.
-  - `AES.kw()` and `AES.kwp()`: AES Key Wrap (RFC 3394) and Key Wrap with
-    Padding (RFC 5649), as NIST SP 800-38F defines them
-    ([#14](https://github.com/bitanon/cipherlib/issues/14)). `AESKW` wraps
-    key data of a multiple of 8 bytes, at least 16, and `AESKWP` any length
-    from 1 byte; `unwrap` throws an `AuthenticationException` for a changed
-    byte, a wrong key or a length `wrap` never gives. They pass the RFC
-    examples and every Wycheproof case.
-  - `AES.ocb()`: AES-OCB (RFC 7253), the one-pass authenticated mode that
-    OpenPGP (RFC 9580) requires
-    ([#5](https://github.com/bitanon/cipherlib/issues/5)). `AESOCB` is an
-    `AEAD` with a nonce of 15 bytes, or `nonceSize` 1 to 15, and a tag of
-    16 bytes, or `tagSize` 8 to 16. Its tag covers the message, so it has
-    `sealer` and `opener` but no single-tag stream, and the stream format
-    names it `AES-OCB`. It passes the RFC's samples and its iterated test
-    for every key size and tag length, and gives the output of
-    PyCryptodome and `cryptography`.
-  - `AES.siv()`: AES-SIV (RFC 5297), for a key whose nonces might repeat,
-    or that has none ([#2](https://github.com/bitanon/cipherlib/issues/2)).
-    A repeated nonce reveals only whether two messages, with their
-    additional data, are the same. `AESSIV` is an `AEAD` with a key of 32,
-    48 or 64 bytes, its CMAC half first, and the 16-byte tag in front of
-    the cipher text. `nonceSize: 0` makes it deterministic, with an empty
-    nonce in each call. It takes one `aad`, not RFC 5297's list. `seal` and
-    `open` need a nonce of 12 bytes or more; `sealer` and `opener` work with
-    any, and the stream format names it `AES-SIV`. It passes the RFC
-    examples and every Wycheproof case.
-  - `ECDH.p384()`: elliptic-curve Diffie-Hellman on the NIST curve P-384
-    (NIST SP 800-56A), the key agreement half of
-    [#37](https://github.com/bitanon/cipherlib/issues/37). `keygen()` makes
-    a `KeyPair`, at random or from a 56-byte seed as FIPS 186-5, appendix
-    A.2.1, describes; `publicKey` gives the public key of a private one,
-    and `sharedSecret` the 48-byte x-coordinate both sides agree on. Public
-    keys are SEC 1 points, 97 bytes uncompressed or 49 compressed, and
-    `sharedSecret` throws an `ArgumentError` for one that is not on the
-    curve. It passes every Wycheproof case and gives the output of
-    pyca/cryptography and PointyCastle.
-  - `ECDSA.p384()`: ECDSA on P-384 with SHA-384 (FIPS 186-5), the
-    signature half of [#37](https://github.com/bitanon/cipherlib/issues/37).
-    It makes the key pairs of `ECDH.p384()`, and `publicKey` gives the
-    public key of a private one. `sign` returns r then s, 96 bytes, or with
-    `der: true` the DER encoding of X.509 and TLS. `verify` returns `false` for any signature that does
-    not verify, or is not in the strict encoding of its form, and throws an
-    `ArgumentError` for a public key that is not on the curve. Each nonce
-    comes from the HMAC-DRBG of RFC 6979 with 48 random bytes added
-    (section 3.6), so that neither a weak random generator nor a fault
-    while signing gives the key away; `deterministic: true` is plain RFC
-    6979. It passes the RFC 6979 examples and every Wycheproof case, in
-    DER and in r-then-s form, and gives the signatures of pyca/cryptography
-    and PointyCastle.
-  - `Ed25519` and `Ed25519ph`: EdDSA on edwards25519 (RFC 8032, FIPS
-    186-5) ([#43](https://github.com/bitanon/cipherlib/issues/43)), with
-    Ed25519ctx for a `context` of 1 to 255 bytes. Keys are 32 bytes and
-    signatures 64; `sign` and `publicKey` also take the 64-byte private key
-    of libsodium, Go and OpenSSH, and check its public half. Signing is
-    deterministic, as RFC 8032 defines it; `deterministic: false` adds 32
-    random bytes to the nonce. `Ed25519ph` signs the SHA-512 digest, with
-    `signDigest` and `verifyDigest` for a digest made elsewhere. `verify`
-    takes libsodium's rules: canonical encodings, no point of small order
-    and the cofactored check. It returns `false` for any signature that
-    does not verify, and throws an `ArgumentError` for a public key it
-    refuses. It passes the RFC examples, every Wycheproof case, NIST's ACVP
-    vectors and libsodium's row of the ed25519-speccheck table, and gives
-    the signatures of OpenSSL 3.5 and `cryptography`. On the VM it runs at
-    24-36x the speed of `cryptography`.
-  - `HashMLDSA`: HashML-DSA, the pre-hash form of ML-DSA (FIPS 204,
-    section 5.4), as `HashMLDSA.dsa44(sha512)`, `dsa65` and `dsa87`
-    ([#26](https://github.com/bitanon/cipherlib/issues/26)). It takes any of
-    the twelve hashes NIST tests it with: SHA-224, SHA-256, SHA-384,
-    SHA-512, SHA-512/224, SHA-512/256, the four SHA-3, SHAKE128 and
-    SHAKE256. It extends `MLDSA`, with the same keys: `sign` and `verify`
-    hash the message, and `signDigest` and `verifyDigest` take a digest made
-    elsewhere. Another hash throws an `ArgumentError` when it signs,
-    verifies or gives its name. It passes NIST's ACVP vectors for every set
-    and hash, and gives the signatures of `pqcrypto`.
-  - `KeyPair` and `SignatureBase`: `KeyPair` holds the private and public
-    key that `X25519`, `ECDH`, `ECDSA`, `Ed25519` and `MLDSA` make.
-    `SignatureBase`, which `ECDSA`, `Ed25519` and `MLDSA` extend, declares
+  - **X25519** (RFC 7748): `const X25519()`, key agreement on Curve25519
+    ([#19](https://github.com/bitanon/cipherlib/issues/19)).
+    `sharedSecret` throws an `ArgumentError` for a public key of small
+    order, which would make the secret all zero. On the VM, `keygen` runs
+    at about 18x the speed of `cryptography`, and `sharedSecret` at about
+    7x.
+  - **ECDH and ECDSA on P-384** (NIST SP 800-56A, FIPS 186-5):
+    `ECDH.p384()` and `ECDSA.p384()`
+    ([#37](https://github.com/bitanon/cipherlib/issues/37)). Public keys
+    are SEC 1 points of 97 bytes, or 49 compressed, and a 56-byte seed
+    makes a key as FIPS 186-5, appendix A.2.1, does. ECDSA signs with
+    SHA-384 and returns r then s, 96 bytes, or DER with `der: true`. Its
+    nonces are RFC 6979's with 48 random bytes added, so that neither a
+    weak random generator nor a fault gives the key away;
+    `deterministic: true` is plain RFC 6979.
+  - **Ed25519** (RFC 8032): `const Ed25519()` and `const Ed25519ph()`
+    ([#43](https://github.com/bitanon/cipherlib/issues/43)), with
+    Ed25519ctx for a `context` of 1 to 255 bytes. Signing is deterministic,
+    as RFC 8032 defines it; `deterministic: false` adds 32 random bytes to
+    the nonce. `sign` and `publicKey` also take the 64-byte private key of
+    libsodium, Go and OpenSSH, and check its public half. `verify` takes
+    libsodium's rules: canonical encodings, no point of small order, and
+    the cofactored check. `Ed25519ph` signs the SHA-512 digest, with
+    `signDigest` and `verifyDigest` for one made elsewhere. On the VM it
+    runs at 24-36x the speed of `cryptography`.
+  - **ML-DSA** (FIPS 204), the post-quantum signature NIST made of
+    CRYSTALS-Dilithium: `MLDSA.dsa44()`, `dsa65()` and `dsa87()`
+    ([#26](https://github.com/bitanon/cipherlib/issues/26)), with a
+    `context` of up to 255 bytes. Each signature mixes in 32 random bytes,
+    the hedged form of FIPS 204; `deterministic: true` leaves them out. The
+    private key is the expanded form of FIPS 204, and `keygen(seed:)` takes
+    the 32-byte seed to store instead. `HashMLDSA.dsa65(sha512)`, `dsa44`
+    and `dsa87` are HashML-DSA, the pre-hash form, with any of the twelve
+    hashes NIST tests it with, and `signDigest` and `verifyDigest`; another
+    hash throws an `ArgumentError` at first use. On the VM it runs at about
+    15-20x the speed of `pqcrypto`.
+  - `SignatureBase`, which `ECDSA`, `Ed25519` and `MLDSA` extend, declares
     `keygen`, `publicKey`, `sign`, `verify` and the sizes, so code that
-    takes one works with any signature scheme.
-  - `MLDSA`: ML-DSA (FIPS 204), the post-quantum signature that NIST made
-    of CRYSTALS-Dilithium, in its three sets `MLDSA.dsa44()`, `dsa65()` and
-    `dsa87()` ([#26](https://github.com/bitanon/cipherlib/issues/26)).
-    `keygen` makes a `KeyPair`, at random or from a 32-byte seed, whose
-    private key is the expanded form of FIPS 204, and `sign` and `verify`
-    take a `context` of up to 255 bytes. Each signature mixes in 32 random
-    bytes, the hedged form of FIPS 204; `deterministic: true` leaves them
-    out. `verify` returns `false` for any signature that does not verify,
-    and throws an `ArgumentError` for a public key of the wrong length. It
-    passes NIST's ACVP vectors and every Wycheproof case that signs a
-    message, and gives the keys and signatures of OpenSSL 3.5 and
-    `pqcrypto`. On the VM it runs at about 15-20x the speed of `pqcrypto`.
-  - `MLKEM1024P384`: the MLKEM1024-P384 hybrid KEM of
-    draft-irtf-cfrg-concrete-hybrid-kems-04
-    ([#38](https://github.com/bitanon/cipherlib/issues/38)), which joins
-    ML-KEM-1024 and ECDH on P-384 as X-Wing joins ML-KEM-768 and X25519. It
-    extends `KEMBase` like `MLKEM`, with a 32-byte seed as its decapsulation
-    key. As the draft requires, `encaps` and `decaps` throw an
-    `ArgumentError` for a P-384 half that is not a point on the curve. It
-    passes the draft's test vectors and gives the output of the draft's
-    reference implementation.
-  - `XWing`: the X-Wing hybrid KEM of draft-connolly-cfrg-xwing-kem-11,
-    which joins ML-KEM-768 and X25519 so that the shared secret stays safe
-    while either holds. It extends `KEMBase` like `MLKEM`, with a 32-byte
-    seed as its decapsulation key. It passes the draft's test vectors and
-    those of the CFRG's MLKEM768-X25519, the same KEM. As in the draft, it
-    does not refuse an X25519 point of small order, and `decaps` never
-    throws for a cipher text of the right length.
-  - `X25519`: Diffie-Hellman key agreement on Curve25519 (RFC 7748), the
-    X25519 half of [#19](https://github.com/bitanon/cipherlib/issues/19).
-    `keygen()` makes a `KeyPair`, `publicKey` gives the public key of a
-    private one, and
-    `sharedSecret` gives the 32 bytes both sides agree on. It throws an
-    `ArgumentError` for a public key of small order, which would make the
-    secret all zero. On the VM, `keygen` and `publicKey` run at about 18x
-    the speed of the `cryptography` package's pure-Dart X25519, and
-    `sharedSecret` at about 7x.
+    takes one works with any. Each `verify` returns `false` for a signature
+    that does not verify, and throws an `ArgumentError` for a public key it
+    refuses. `KeyPair` holds the keys that `X25519`, `ECDH` and every
+    signature scheme make.
+  - **X-Wing** (draft-connolly-cfrg-xwing-kem-11): `const XWing()`, a
+    hybrid post-quantum KEM of ML-KEM-768 and X25519, whose shared secret
+    stays safe while either holds. As the draft says, it does not refuse an
+    X25519 point of small order, and `decaps` never throws for a cipher
+    text of the right length.
+  - **MLKEM1024-P384** (draft-irtf-cfrg-concrete-hybrid-kems-04):
+    `const MLKEM1024P384()`
+    ([#38](https://github.com/bitanon/cipherlib/issues/38)), ML-KEM-1024
+    with ECDH on P-384. `encaps` and `decaps` throw an `ArgumentError` for
+    a P-384 half that is not on the curve. Both hybrids extend `KEMBase`
+    like `MLKEM`, with a 32-byte seed as the decapsulation key.
+  - **AES-SIV** (RFC 5297): `AES.siv(key)`
+    ([#2](https://github.com/bitanon/cipherlib/issues/2)), for a key whose
+    nonces might repeat, or that has none: `nonceSize: 0` makes it
+    deterministic. The key is 32, 48 or 64 bytes, its CMAC half first, and
+    the 16-byte tag goes in front. It takes one `aad`, not RFC 5297's list;
+    `seal` and `open` need a nonce of 12 bytes or more.
+  - **AES-EAX**: `AES(key).eax()`
+    ([#3](https://github.com/bitanon/cipherlib/issues/3)), counter mode
+    with a CMAC tag, a nonce of 16 bytes (`nonceSize` 1 or more) and a tag
+    of 4 to 16 bytes. It has `encryptor` and `unverifiedDecryptor`.
+  - **AES-OCB** (RFC 7253): `AES(key).ocb()`
+    ([#5](https://github.com/bitanon/cipherlib/issues/5)), the one-pass
+    mode that OpenPGP requires, with a nonce of 15 bytes (`nonceSize` 1 to
+    15) and a tag of 8 to 16 bytes. SIV, EAX and OCB have `sealer` and
+    `opener`, which the stream format names `AES-SIV`, `AES-EAX` and
+    `AES-OCB`.
+  - **AES-CMAC** (RFC 4493): `AES(key).cmac()`, a `hashlib` MAC with
+    `sign`, `verify`, `createSink` and `bind`, and a tag of 4 to 16 bytes;
+    `cmac(tagSize: 12)` is AES-CMAC-96 (RFC 4494).
+  - **AES key wrap** (RFC 3394, RFC 5649): `AES(key).kw()` and `kwp()`
+    ([#14](https://github.com/bitanon/cipherlib/issues/14)). `AESKW` wraps
+    a multiple of 8 bytes, at least 16, and `AESKWP` any length from 1
+    byte; `unwrap` throws an `AuthenticationException` for a changed byte
+    or a wrong key.
+  - **AES-FF1** (NIST SP 800-38G): `AES(key).ff1()`
+    ([#13](https://github.com/bitanon/cipherlib/issues/13)),
+    format-preserving encryption of numerals into numerals of the same
+    length, such as a card number into another. It takes a `radix` of 2 to
+    256, with numerals as bytes, or an `alphabet` for `encryptString`, and
+    a tweak in each call. A message is at most 4096 numerals, and at least
+    enough for a million values.
 - ⚡ **Performance** (on the VM, against 0.10.0 on the same machine)
-  - `MLKEM`: key generation, encapsulation and decapsulation are 1.28-1.43x
-    faster at every size; ML-KEM-768 takes 37, 42 and 55 µs where it took
-    49, 59 and 76. The output is the same: it passes every Wycheproof case
-    of ML-KEM and the accumulated test of Go's crypto/mlkem.
+  - `MLKEM`: 1.28-1.43x faster at every set; ML-KEM-768 key generation,
+    encapsulation and decapsulation take 37, 42 and 55 µs, where they took
+    49, 59 and 76. The output is the same.
 
 # 0.10.0
 
