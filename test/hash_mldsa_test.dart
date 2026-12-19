@@ -59,7 +59,9 @@ const hashes = <BlockHashBase, (int, String, String, int)>{
 BlockHashBase byAcvpName(String name) =>
     hashes.entries.firstWhere((e) => e.value.$2 == name).key;
 
-/// HashML-DSA of each set, with its hash
+/// HashML-DSA of each set, with its hash, as tear-offs: Dart 3.0's dart2js
+/// gave a constructor tear-off null for the default that
+/// `super.deterministic` inherits, so these threw
 const sets = <String, HashMLDSA Function(BlockHashBase, {bool deterministic})>{
   '44': HashMLDSA.dsa44,
   '65': HashMLDSA.dsa65,

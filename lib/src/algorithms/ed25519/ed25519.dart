@@ -54,6 +54,9 @@ final class Ed25519 extends SignatureBase {
   /// Ed25519, and Ed25519ctx with a context, of RFC 8032.
   const Ed25519({this.deterministic = true});
 
+  /// For [Ed25519ph]
+  const Ed25519._(this.deterministic);
+
   /// Whether a nonce comes from the key and the message alone, so that the
   /// same key and message always give the same signature
   final bool deterministic;
@@ -168,8 +171,12 @@ final class Ed25519 extends SignatureBase {
 ///
 /// {@category Signatures}
 final class Ed25519ph extends Ed25519 {
+  // A plain parameter, not `super.deterministic`: Dart 3.0's dart2js gives a
+  // tear-off of a constructor, such as `Ed25519ph.new` passed as a function,
+  // null for a super parameter, even one with a default.
+
   /// Ed25519ph of RFC 8032.
-  const Ed25519ph({super.deterministic});
+  const Ed25519ph({bool deterministic = true}) : super._(deterministic);
 
   @override
   bool get _ph => true;

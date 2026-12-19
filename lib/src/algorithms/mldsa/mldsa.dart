@@ -46,6 +46,9 @@ final class MLDSA extends SignatureBase {
   /// 4896-byte private keys and 4627-byte signatures.
   const MLDSA.dsa87({this.deterministic = false}) : _p = _mldsa87;
 
+  /// The set [_p], for [HashMLDSA]
+  const MLDSA._(this._p, this.deterministic);
+
   final _Params _p;
 
   /// Whether a signature takes no random bytes, so that the same key and
@@ -175,17 +178,30 @@ final class MLDSA extends SignatureBase {
 ///
 /// {@category Signatures}
 final class HashMLDSA extends MLDSA {
+  // Plain parameters, not `super.deterministic`: Dart 3.0's dart2js gives a
+  // tear-off of a constructor, such as `HashMLDSA.dsa44` passed as a
+  // function, null for a super parameter, even one with a default.
+
   /// HashML-DSA on ML-DSA-44 (FIPS 204, security category 2), with the
   /// [preHash] of a message.
-  const HashMLDSA.dsa44(this.preHash, {super.deterministic}) : super.dsa44();
+  const HashMLDSA.dsa44(
+    this.preHash, {
+    bool deterministic = false,
+  }) : super._(_mldsa44, deterministic);
 
   /// HashML-DSA on ML-DSA-65 (FIPS 204, security category 3), with the
   /// [preHash] of a message.
-  const HashMLDSA.dsa65(this.preHash, {super.deterministic}) : super.dsa65();
+  const HashMLDSA.dsa65(
+    this.preHash, {
+    bool deterministic = false,
+  }) : super._(_mldsa65, deterministic);
 
   /// HashML-DSA on ML-DSA-87 (FIPS 204, security category 5), with the
   /// [preHash] of a message.
-  const HashMLDSA.dsa87(this.preHash, {super.deterministic}) : super.dsa87();
+  const HashMLDSA.dsa87(
+    this.preHash, {
+    bool deterministic = false,
+  }) : super._(_mldsa87, deterministic);
 
   /// The hash a message goes through before it is signed. With any but the
   /// twelve [HashMLDSA] lists, [name], signing and verifying throw

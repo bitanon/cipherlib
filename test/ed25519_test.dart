@@ -438,6 +438,19 @@ void main() {
       }
       expect(ed25519RfcVectors, hasLength(10));
     });
+
+    // Dart 3.0's dart2js gave a constructor tear-off null for the default
+    // that `super.deterministic` inherits, so `Ed25519ph.new` threw
+    test('a tear-off of Ed25519ph signs as RFC 8032', () {
+      final make = Ed25519ph.new;
+      final v = ed25519RfcVectors.firstWhere(
+          (v) => v['algorithm'] == 'Ed25519ph',
+          orElse: () => throw StateError('no Ed25519ph vector'));
+      final sig = make().sign(fromHex(v['secret']!), fromHex(v['message']!),
+          context: fromHex(v['context']!));
+      expect(toHex(sig), v['signature']);
+      expect(make().deterministic, isTrue);
+    });
   });
 
   // https://github.com/C2SP/wycheproof/blob/a3d5d1423f2592d6646836a45a21a1b209da9f4d/testvectors_v1/ed25519_test.json
