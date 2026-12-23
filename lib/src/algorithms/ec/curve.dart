@@ -31,6 +31,7 @@ const int _slots = 131;
 final class _Curve {
   const _Curve(
     this.name,
+    this.bits,
     this.size,
     this.fp,
     this.fn, {
@@ -46,6 +47,9 @@ final class _Curve {
 
   /// The name of the curve, such as P-384
   final String name;
+
+  /// The bits of p and of n
+  final int bits;
 
   /// The bytes of a field element or a scalar
   final int size;
@@ -112,15 +116,18 @@ final class _Curve {
   /// Sets [_sK1] to (c mod (n - 1)) + 1 for the [seed] c, as FIPS 186-5,
   /// appendix A.2.1, makes a private key from N + 64 random bits.
   ///
-  /// It reduces one bit at a time: shift the bit in, then subtract n - 1
-  /// under a mask, so no branch depends on the seed.
+  /// It takes the first [size] - 1 bytes whole, a value below n - 1, then
+  /// reduces one bit at a time: shift the bit in, then subtract n - 1 under
+  /// a mask, so no branch depends on the seed.
   void reduce(Uint32List s, List<int> seed) {
     final l = fn.m.length;
     final k = at(_sK1), m1 = at(_sE0);
     // n - 1: n is odd, so only its lowest limb changes
     load(s, m1, fn.m);
     s[m1] -= 1;
-    for (int i = 0; i < seed.length; ++i) {
+    // below 2^(8 size - 8), which is below n - 1 on every curve
+    $fromBytes(s, k, l, seed, 0, size - 1);
+    for (int i = size - 1; i < seed.length; ++i) {
       final byte = seed[i] & 0xFF;
       for (int b = 7; b >= 0; --b) {
         // k = 2k + the bit, with c the bit shifted out at the top
@@ -374,9 +381,9 @@ final class _Curve {
   /// [_sTA]: four doublings and one addition for each 4 bits of k, from the
   /// top. Every window reads the whole table.
   void mulSecret(Uint32List s) {
-    final l = fp.m.length;
     final a = at(_sAcc), sel = at(_sSel), k = at(_sK1), t = at(_sTA);
-    int bit = l * $w - 4;
+    // the top window of 4 bits that a scalar reaches
+    int bit = ((bits + 3) & -4) - 4;
     select(s, a, t, (s[k + (bit >>> $wb)] >>> (bit & ($w - 1))) & 15);
     for (bit -= 4; bit >= 0; bit -= 4) {
       dbl(s, a, a);
@@ -389,15 +396,16 @@ final class _Curve {
   }
 
   /// Returns the table of [mulBase]: for each row i from 0 to B / 4, for B
-  /// the bits of a scalar, j 16^i G for j from 1 to 8, as affine x then y
-  /// in Montgomery form. No entry is the point at infinity: n is prime.
+  /// the bits of a scalar rounded up to 4, j 16^i G for j from 1 to 8, as
+  /// affine x then y in Montgomery form. No entry is the point at infinity:
+  /// n is prime.
   ///
   /// It makes the points projective, then takes them all to affine with one
   /// inversion: the products of their Z, then back from the last.
   Uint32List baseTable() {
     final f = fp;
     final l = f.m.length, l3 = 3 * l;
-    final count = 8 * (l * $w ~/ 4 + 1);
+    final count = 8 * (((bits + 3) >>> 2) + 1);
     // a work list, then the points, then the products of their Z
     final s = Uint32List(l + 2 + (_slots + 4 * count) * l);
     load(s, at(_sB), b);
@@ -445,12 +453,16 @@ final class _Curve {
   /// Every digit reads its whole row, negates y under a mask, and adds,
   /// keeping the sum by a mask for a digit other than 0: no branch or
   /// index depends on k. It uses the slots of [_sTA].
+  @pragma('vm:unsafe:no-bounds-checks')
   void mulBase(Uint32List s, Uint32List t) {
     final f = fp;
     final l = f.m.length, l2 = 2 * l;
-    final rows = l * $w ~/ 4 + 1;
+    final rows = ((bits + 3) >>> 2) + 1;
     final a = at(_sAcc), k = at(_sK1);
     final q = at(_sTA), ny = q + l2, zero = ny + l;
+    // In range: every caller passes a list of [work], so each index into s,
+    // a slot plus less than 4 L, is inside; and t is the table of
+    // [baseTable], 8 points of 2 L limbs for each of the rows.
     // the point at infinity, (0, 1, 0)
     for (int j = 0; j < 3 * l; ++j) {
       s[a + j] = 0;
@@ -503,7 +515,7 @@ final class _Curve {
     final l3 = 3 * l;
     final a = at(_sAcc), k1 = at(_sK1), k2 = at(_sK2);
     final ta = at(_sTA), tb = at(_sTB);
-    int bit = l * $w - 4;
+    int bit = ((bits + 3) & -4) - 4;
     int i = bit >>> $wb, sh = bit & ($w - 1);
     int w1 = (s[k1 + i] >>> sh) & 15, w2 = (s[k2 + i] >>> sh) & 15;
     s.setRange(a, a + l3, s, ta + w1 * l3);
@@ -524,8 +536,11 @@ final class _Curve {
 
   /// Copies entry [w] of the table at [t] to [d]. It reads every entry and
   /// keeps one by a mask, so no branch or index depends on [w].
+  @pragma('vm:unsafe:no-bounds-checks')
   void select(Uint32List s, int d, int t, int w) {
     final l3 = 3 * fp.m.length;
+    // In range: [mulSecret] is the only caller, with a list of [work], the
+    // point at d in [_sAcc] or [_sSel], and the 16 points at t in [_sTA].
     for (int j = 0; j < l3; ++j) {
       s[d + j] = 0;
     }

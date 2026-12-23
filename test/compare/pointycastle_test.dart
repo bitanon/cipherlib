@@ -620,83 +620,110 @@ void main() {
     });
   });
 
-  group('ECDH/P-384', () {
-    test('pointycastle: public keys and shared secrets of random keys', () {
-      const ecdh = my.ECDH.p384();
-      final params = pc.ECDomainParameters('secp384r1');
-      for (int i = 0; i < 20; ++i) {
-        final a = ecdh.keygen();
-        final b = ecdh.keygen();
-        final d = _number(a.privateKey);
-        expect(toHex(a.publicKey), toHex((params.G * d)!.getEncoded(false)),
-            reason: '[pair: $i]');
-        final agreement = ECDHBasicAgreement()
-          ..init(pc.ECPrivateKey(d, params));
-        final z = agreement.calculateAgreement(
-            pc.ECPublicKey(params.curve.decodePoint(b.publicKey), params));
-        expect(ecdh.sharedSecret(a.privateKey, b.publicKey).hex(),
-            toHex(_bytes(z, 48)),
-            reason: '[pair: $i]');
-      }
+  for (final (name, sec, sha, size, ecdh, det, ecdsa) in const [
+    (
+      'P-256',
+      'secp256r1',
+      'SHA-256',
+      32,
+      my.ECDH.p256(),
+      my.ECDSA.p256(deterministic: true),
+      my.ECDSA.p256()
+    ),
+    (
+      'P-384',
+      'secp384r1',
+      'SHA-384',
+      48,
+      my.ECDH.p384(),
+      my.ECDSA.p384(deterministic: true),
+      my.ECDSA.p384()
+    ),
+    (
+      'P-521',
+      'secp521r1',
+      'SHA-512',
+      66,
+      my.ECDH.p521(),
+      my.ECDSA.p521(deterministic: true),
+      my.ECDSA.p521()
+    ),
+  ]) {
+    group('ECDH/$name', () {
+      test('pointycastle: public keys and shared secrets of random keys', () {
+        final params = pc.ECDomainParameters(sec);
+        for (int i = 0; i < 20; ++i) {
+          final a = ecdh.keygen();
+          final b = ecdh.keygen();
+          final d = _number(a.privateKey);
+          expect(toHex(a.publicKey), toHex((params.G * d)!.getEncoded(false)),
+              reason: '[pair: $i]');
+          final agreement = ECDHBasicAgreement()
+            ..init(pc.ECPrivateKey(d, params));
+          final z = agreement.calculateAgreement(
+              pc.ECPublicKey(params.curve.decodePoint(b.publicKey), params));
+          expect(ecdh.sharedSecret(a.privateKey, b.publicKey).hex(),
+              toHex(_bytes(z, size)),
+              reason: '[pair: $i]');
+        }
+      });
     });
-  });
 
-  group('ECDSA/P-384', () {
-    final params = pc.ECDomainParameters('secp384r1');
+    group('ECDSA/$name', () {
+      final params = pc.ECDomainParameters(sec);
 
-    test('pointycastle: deterministic signatures, lengths to 300', () {
-      const ecdsa = my.ECDSA.p384(deterministic: true);
-      for (int n = 0; n <= 300; n += n < 40 ? 1 : 13) {
-        final keys = ecdsa.keygen();
-        final message = randomBytes(n);
-        final signer = pc.Signer('SHA-384/DET-ECDSA')
-          ..init(
-              true,
-              pc.PrivateKeyParameter(
-                  pc.ECPrivateKey(_number(keys.privateKey), params)));
-        final rs = signer.generateSignature(message) as pc.ECSignature;
-        expect(toHex(ecdsa.sign(keys.privateKey, message)),
-            toHex([..._bytes(rs.r, 48), ..._bytes(rs.s, 48)]),
-            reason: '[message: $n]');
-      }
+      test('pointycastle: deterministic signatures, lengths to 300', () {
+        for (int n = 0; n <= 300; n += n < 40 ? 1 : 13) {
+          final keys = det.keygen();
+          final message = randomBytes(n);
+          final signer = pc.Signer('$sha/DET-ECDSA')
+            ..init(
+                true,
+                pc.PrivateKeyParameter(
+                    pc.ECPrivateKey(_number(keys.privateKey), params)));
+          final rs = signer.generateSignature(message) as pc.ECSignature;
+          expect(toHex(det.sign(keys.privateKey, message)),
+              toHex([..._bytes(rs.r, size), ..._bytes(rs.s, size)]),
+              reason: '[message: $n]');
+        }
+      });
+
+      test('pointycastle: each verifies the signatures of the other', () {
+        final random = pc.SecureRandom('Fortuna')
+          ..seed(pc.KeyParameter(randomBytes(32)));
+        for (int n = 0; n <= 300; n += n < 40 ? 3 : 37) {
+          final keys = ecdsa.keygen();
+          final message = randomBytes(n);
+          final q = params.curve.decodePoint(keys.publicKey);
+          // signed with a hedged nonce here, verified there
+          final mine = ecdsa.sign(keys.privateKey, message);
+          final verifier = pc.Signer('$sha/ECDSA')
+            ..init(false, pc.PublicKeyParameter(pc.ECPublicKey(q, params)));
+          expect(
+              verifier.verifySignature(
+                  message,
+                  pc.ECSignature(_number(mine.sublist(0, size)),
+                      _number(mine.sublist(size)))),
+              isTrue,
+              reason: '[message: $n]');
+          // signed there with a random nonce, verified here
+          final signer = pc.Signer('$sha/ECDSA')
+            ..init(
+                true,
+                pc.ParametersWithRandom(
+                    pc.PrivateKeyParameter(
+                        pc.ECPrivateKey(_number(keys.privateKey), params)),
+                    random));
+          final rs = signer.generateSignature(message) as pc.ECSignature;
+          expect(
+              ecdsa.verify(keys.publicKey, message,
+                  [..._bytes(rs.r, size), ..._bytes(rs.s, size)]),
+              isTrue,
+              reason: '[message: $n]');
+        }
+      });
     });
-
-    test('pointycastle: each verifies the signatures of the other', () {
-      const ecdsa = my.ECDSA.p384();
-      final random = pc.SecureRandom('Fortuna')
-        ..seed(pc.KeyParameter(randomBytes(32)));
-      for (int n = 0; n <= 300; n += n < 40 ? 3 : 37) {
-        final keys = ecdsa.keygen();
-        final message = randomBytes(n);
-        final q = params.curve.decodePoint(keys.publicKey);
-        // signed with a hedged nonce here, verified there
-        final mine = ecdsa.sign(keys.privateKey, message);
-        final verifier = pc.Signer('SHA-384/ECDSA')
-          ..init(false, pc.PublicKeyParameter(pc.ECPublicKey(q, params)));
-        expect(
-            verifier.verifySignature(
-                message,
-                pc.ECSignature(
-                    _number(mine.sublist(0, 48)), _number(mine.sublist(48)))),
-            isTrue,
-            reason: '[message: $n]');
-        // signed there with a random nonce, verified here
-        final signer = pc.Signer('SHA-384/ECDSA')
-          ..init(
-              true,
-              pc.ParametersWithRandom(
-                  pc.PrivateKeyParameter(
-                      pc.ECPrivateKey(_number(keys.privateKey), params)),
-                  random));
-        final rs = signer.generateSignature(message) as pc.ECSignature;
-        expect(
-            ecdsa.verify(keys.publicKey, message,
-                [..._bytes(rs.r, 48), ..._bytes(rs.s, 48)]),
-            isTrue,
-            reason: '[message: $n]');
-      }
-    });
-  });
+  }
 }
 
 /// The unsigned big-endian number of [bytes].

@@ -9,22 +9,45 @@ import 'package:pointycastle/export.dart' as pc;
 
 import '_common.dart';
 
-/// The seed of the key pair, the same for every library: 56 bytes, as
-/// FIPS 186-5, appendix A.2.1, takes for P-384.
-final Uint8List _seed = Uint8List.fromList(List.filled(56, 0x9f));
-
-/// The private key, the same for every library.
-final Uint8List _privateKey = Uint8List.fromList(List.filled(48, 0x9f));
-
 /// The message, the same for every library.
 final Uint8List _message = Uint8List.fromList(List.filled(64, 0x3f));
 
-/// Deterministic nonces (RFC 6979) in both libraries, so that --verify can
-/// compare the signatures. The default hedged nonce adds 48 random bytes
-/// and two blocks of HMAC.
-const _ecdsa = ECDSA.p384(deterministic: true);
+/// One curve, with the same keys for every library.
+class Curve {
+  Curve(this.size, this.ecdsa, this.ecdh, this.params, this.digest, this.block)
+      : seed = Uint8List.fromList(List.filled(size + 8, 0x9f)),
+        privateKey = Uint8List.fromList([0, ...List.filled(size - 1, 0x9f)]);
 
-final _params = pc.ECCurve_secp384r1();
+  /// The bytes of a private key
+  final int size;
+
+  /// Deterministic nonces (RFC 6979) in both libraries, so that --verify can
+  /// compare the signatures. The default hedged nonce adds random bytes and
+  /// two blocks of HMAC.
+  final ECDSA ecdsa;
+  final ECDH ecdh;
+  final pc.ECDomainParameters params;
+
+  /// The hash of the signatures, and the bytes of its block
+  final pc.Digest Function() digest;
+  final int block;
+
+  /// The seed of the key pair: 8 bytes more than a private key, as FIPS
+  /// 186-5, appendix A.2.1, takes.
+  final Uint8List seed;
+
+  /// The private key: below n on every curve, as its first byte is 0.
+  final Uint8List privateKey;
+}
+
+final _p256 = Curve(32, const ECDSA.p256(deterministic: true),
+    const ECDH.p256(), pc.ECCurve_secp256r1(), pc.SHA256Digest.new, 64);
+
+final _p384 = Curve(48, const ECDSA.p384(deterministic: true),
+    const ECDH.p384(), pc.ECCurve_secp384r1(), pc.SHA384Digest.new, 128);
+
+final _p521 = Curve(66, const ECDSA.p521(deterministic: true),
+    const ECDH.p521(), pc.ECCurve_secp521r1(), pc.SHA512Digest.new, 128);
 
 BigInt _number(List<int> bytes) {
   var v = BigInt.zero;
@@ -44,84 +67,94 @@ Uint8List _bytes(BigInt v, int size) {
 }
 
 class CipherlibKeygenBenchmark extends SyncBenchmark {
-  CipherlibKeygenBenchmark() : super('cipherlib');
+  final Curve c;
+
+  CipherlibKeygenBenchmark(this.c) : super('cipherlib');
 
   @override
-  Object? run() => _ecdsa.keygen(seed: _seed).publicKey;
+  Object? run() => c.ecdsa.keygen(seed: c.seed).publicKey;
 }
 
 class PointyCastleKeygenBenchmark extends SyncBenchmark {
-  PointyCastleKeygenBenchmark() : super('PointyCastle');
+  final Curve c;
+
+  PointyCastleKeygenBenchmark(this.c) : super('PointyCastle');
 
   /// d = (c mod (n - 1)) + 1 of the same seed, then d G
   @override
   Object? run() {
-    final d = _number(_seed) % (_params.n - BigInt.one) + BigInt.one;
-    return (_params.G * d)!.getEncoded(false);
+    final d = _number(c.seed) % (c.params.n - BigInt.one) + BigInt.one;
+    return (c.params.G * d)!.getEncoded(false);
   }
 }
 
 class CipherlibSignBenchmark extends SyncBenchmark {
-  CipherlibSignBenchmark() : super('cipherlib');
+  final Curve c;
+
+  CipherlibSignBenchmark(this.c) : super('cipherlib');
 
   @override
-  Object? run() => _ecdsa.sign(_privateKey, _message);
+  Object? run() => c.ecdsa.sign(c.privateKey, _message);
 }
 
 class PointyCastleSignBenchmark extends SyncBenchmark {
-  PointyCastleSignBenchmark() : super('PointyCastle');
+  final Curve c;
+
+  PointyCastleSignBenchmark(this.c) : super('PointyCastle');
 
   @override
   Object? run() {
-    final signer =
-        pc.ECDSASigner(pc.SHA384Digest(), pc.HMac(pc.SHA384Digest(), 128))
-          ..init(
-              true,
-              pc.PrivateKeyParameter(
-                  pc.ECPrivateKey(_number(_privateKey), _params)));
+    final signer = pc.ECDSASigner(c.digest(), pc.HMac(c.digest(), c.block))
+      ..init(
+          true,
+          pc.PrivateKeyParameter(
+              pc.ECPrivateKey(_number(c.privateKey), c.params)));
     final sig = signer.generateSignature(_message) as pc.ECSignature;
-    return Uint8List.fromList([..._bytes(sig.r, 48), ..._bytes(sig.s, 48)]);
+    return Uint8List.fromList(
+        [..._bytes(sig.r, c.size), ..._bytes(sig.s, c.size)]);
   }
 }
 
 class CipherlibVerifyBenchmark extends SyncBenchmark {
+  final Curve c;
   late Uint8List publicKey, signature;
 
-  CipherlibVerifyBenchmark() : super('cipherlib');
+  CipherlibVerifyBenchmark(this.c) : super('cipherlib');
 
   @override
   void setup() {
-    publicKey = const ECDH.p384().publicKey(_privateKey);
-    signature = _ecdsa.sign(_privateKey, _message);
+    publicKey = c.ecdh.publicKey(c.privateKey);
+    signature = c.ecdsa.sign(c.privateKey, _message);
   }
 
   @override
-  Object? run() => _ecdsa.verify(publicKey, _message, signature);
+  Object? run() => c.ecdsa.verify(publicKey, _message, signature);
 }
 
 class PointyCastleVerifyBenchmark extends SyncBenchmark {
+  final Curve c;
   late Uint8List publicKey, signature;
 
-  PointyCastleVerifyBenchmark() : super('PointyCastle');
+  PointyCastleVerifyBenchmark(this.c) : super('PointyCastle');
 
   @override
   void setup() {
-    publicKey = const ECDH.p384().publicKey(_privateKey);
-    signature = _ecdsa.sign(_privateKey, _message);
+    publicKey = c.ecdh.publicKey(c.privateKey);
+    signature = c.ecdsa.sign(c.privateKey, _message);
   }
 
   /// The public key is decoded and checked on the curve in each run, as
   /// cipherlib's is.
   @override
   Object? run() {
-    final q = _params.curve.decodePoint(publicKey);
-    final verifier = pc.ECDSASigner(pc.SHA384Digest())
-      ..init(false, pc.PublicKeyParameter(pc.ECPublicKey(q, _params)));
+    final q = c.params.curve.decodePoint(publicKey);
+    final verifier = pc.ECDSASigner(c.digest())
+      ..init(false, pc.PublicKeyParameter(pc.ECPublicKey(q, c.params)));
     return verifier.verifySignature(
       _message,
       pc.ECSignature(
-        _number(signature.sublist(0, 48)),
-        _number(signature.sublist(48)),
+        _number(signature.sublist(0, c.size)),
+        _number(signature.sublist(c.size)),
       ),
     );
   }
@@ -130,14 +163,19 @@ class PointyCastleVerifyBenchmark extends SyncBenchmark {
 /// The table columns, one per operation.
 const operations = ['Key Generation', 'Sign', 'Verify'];
 
-/// The ECDSA suite, with its rows for one operation (an index into
-/// [operations]). cipherlib comes first, the baseline.
+/// The rows of one curve for one operation (an index into [operations]).
+/// cipherlib comes first, the baseline.
+List<Benchmark> _rows(Curve c, int op) => switch (op) {
+      0 => [CipherlibKeygenBenchmark(c), PointyCastleKeygenBenchmark(c)],
+      1 => [CipherlibSignBenchmark(c), PointyCastleSignBenchmark(c)],
+      _ => [CipherlibVerifyBenchmark(c), PointyCastleVerifyBenchmark(c)],
+    };
+
+/// The ECDSA suites, one per curve.
 final Map<String, List<Benchmark> Function(int op)> signatureSuites = {
-  'ECDSA P-384': (op) => switch (op) {
-        0 => [CipherlibKeygenBenchmark(), PointyCastleKeygenBenchmark()],
-        1 => [CipherlibSignBenchmark(), PointyCastleSignBenchmark()],
-        _ => [CipherlibVerifyBenchmark(), PointyCastleVerifyBenchmark()],
-      },
+  'ECDSA P-256': (op) => _rows(_p256, op),
+  'ECDSA P-384': (op) => _rows(_p384, op),
+  'ECDSA P-521': (op) => _rows(_p521, op),
 };
 
 Future<void> main(List<String> args) => microbench(args, () async {

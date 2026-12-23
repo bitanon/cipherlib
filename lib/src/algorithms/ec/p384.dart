@@ -7,6 +7,7 @@ part of '../../ec.dart';
 /// Its limbs come from the twin of the platform.
 const _p384 = _Curve(
   'P-384',
+  384,
   48,
   $Mont($p384p, $p384p0, $p384pR2),
   $Mont($p384n, $p384n0, $p384nR2),

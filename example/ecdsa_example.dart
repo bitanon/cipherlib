@@ -34,4 +34,14 @@ void main() {
   print('DER, a ${encoded.length}-byte signature');
   final okDer = der.verify(keys.publicKey, message, encoded);
   print('  the message verifies: $okDer'); // true
+
+  // 6. P-256 with SHA-256 (ES256 in JOSE and WebAuthn) and P-521 with
+  //    SHA-512 take the same calls, each with keys of its own curve
+  for (final curve in const [ECDSA.p256(), ECDSA.p521()]) {
+    final pair = curve.keygen();
+    final sig = curve.sign(pair.privateKey, message);
+    final good = curve.verify(pair.publicKey, message, sig);
+    print('${curve.name}, a ${sig.length}-byte signature');
+    print('  the message verifies: $good'); // true
+  }
 }

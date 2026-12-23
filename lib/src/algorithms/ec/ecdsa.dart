@@ -14,11 +14,12 @@ part of '../../ec.dart';
 ///
 /// Each signature takes a new nonce k, and two signatures with one k give
 /// away the private key. k comes from RFC 6979's HMAC-DRBG over the private
-/// key and the message hash, which also takes 48 fresh random bytes, as
-/// RFC 6979, section 3.6, allows: k is unique even if the random generator
-/// fails, and unpredictable even if a fault or side channel lets an
-/// attacker see how it was made. With [deterministic], it is plain RFC
-/// 6979: the same key and message always give the same signature.
+/// key and the message hash, which also takes fresh random bytes, as many
+/// as a private key has, as RFC 6979, section 3.6, allows: k is unique even
+/// if the random generator fails, and unpredictable even if a fault or side
+/// channel lets an attacker see how it was made. With [deterministic], it
+/// is plain RFC 6979: the same key and message always give the same
+/// signature.
 ///
 /// A public key is a SEC 1 point: uncompressed (04, x, y) or compressed
 /// (02 or 03, x). A private key is a scalar from 1 to n - 1, big-endian.
@@ -39,11 +40,24 @@ part of '../../ec.dart';
 ///
 /// {@category Signatures}
 final class ECDSA extends SignatureBase {
+  /// ECDSA on P-256 (secp256r1) with SHA-256: 32-byte private keys, 65-byte
+  /// public keys, and signatures of 64 bytes, or up to 72 with [der].
+  const ECDSA.p256({this.der = false, this.deterministic = false})
+      : _c = _p256,
+        _mac = const HMAC(sha256);
+
   /// ECDSA on P-384 (secp384r1) with SHA-384: 48-byte private keys, 97-byte
   /// public keys, and signatures of 96 bytes, or up to 104 with [der].
   const ECDSA.p384({this.der = false, this.deterministic = false})
       : _c = _p384,
         _mac = const HMAC(sha384);
+
+  /// ECDSA on P-521 (secp521r1) with SHA-512: 66-byte private keys,
+  /// 133-byte public keys, and signatures of 132 bytes, or up to 139 with
+  /// [der].
+  const ECDSA.p521({this.der = false, this.deterministic = false})
+      : _c = _p521,
+        _mac = const HMAC(sha512);
 
   final _Curve _c;
 
@@ -66,10 +80,17 @@ final class ECDSA extends SignatureBase {
   @override
   int get publicKeySize => 1 + 2 * _c.size;
 
-  /// Byte length of the longest signature: two scalars, plus 8 bytes with
-  /// [der], whose signatures are shorter when r or s has leading zeros
+  /// Byte length of the longest signature: two scalars, plus up to 8 bytes
+  /// with [der], whose signatures are shorter when r or s has leading zeros
   @override
-  int get signatureSize => der ? 2 * _c.size + 8 : 2 * _c.size;
+  int get signatureSize {
+    final n = 2 * _c.size;
+    if (!der) return n;
+    // two INTEGERs, each a byte longer where the top bit of a scalar may be
+    // set, in a SEQUENCE whose length takes two bytes from 128 on
+    final m = n + ((_c.bits & 7) == 0 ? 6 : 4);
+    return m < 128 ? m + 2 : m + 3;
+  }
 
   /// Byte length of the seed accepted by [keygen]: 8 more than a private
   /// key
@@ -107,10 +128,16 @@ final class ECDSA extends SignatureBase {
     final size = c.size;
     final l = f.m.length;
     final s = c.work();
-    var k = Uint8List(size);
-    var v = Uint8List(size);
+    // the hash, whose length is that of K and V of the HMAC-DRBG
+    final h = _mac.algo.convert(message).bytes;
+    final hl = h.length;
+    var k = Uint8List(hl);
+    var v = Uint8List(hl);
     final x = Uint8List(size);
     final h1 = Uint8List(size);
+    final kb = Uint8List(size);
+    // the bits past the top of n in a value of [size] bytes
+    final cut = 8 * size - c.bits;
     Uint8List? e;
     try {
       c.scalar(s, privateKey);
@@ -118,9 +145,9 @@ final class ECDSA extends SignatureBase {
       final d = c.at(_sE0), z = d + l, ax = z + l, ay = ax + l, az = ay + l;
       final r = az + l, rm = r + l, t = rm + l;
       s.setRange(d, d + l, s, k1);
-      // z is the hash as a number: it has as many bits as n, so bits2int
-      // takes it whole. Below 2^384, it is below 2n.
-      $fromBytes(s, z, l, _mac.algo.convert(message).bytes, 0, size);
+      // z is the hash as a number: it has no more bits than n, so bits2int
+      // takes it whole, and it is below 2n.
+      $fromBytes(s, z, l, h, 0, hl);
       // int2octets(d), and bits2octets(h) = z mod n
       $toBytes(x, 0, size, s, d, l);
       s.setRange(0, l, s, z);
@@ -132,7 +159,7 @@ final class ECDSA extends SignatureBase {
       f.mul(s, z, z, r2);
       final g = c.base();
       // RFC 6979, section 3.2, steps b to g, with k' of section 3.6
-      for (int i = 0; i < size; ++i) {
+      for (int i = 0; i < hl; ++i) {
         v[i] = 1;
       }
       if (!deterministic) e = randomBytes(size);
@@ -161,11 +188,21 @@ final class ECDSA extends SignatureBase {
       wipe(v);
       v = u;
       for (;;) {
-        // step h: one block of HMAC_K(V) is as long as n
-        u = _hmac(k, [v]);
-        wipe(v);
-        v = u;
-        $fromBytes(s, k1, l, v, 0, size);
+        // step h: blocks of HMAC_K(V) until they are as long as n, then
+        // bits2int of them: as many of their top bits as n has
+        for (int i = 0; i < size; i += hl) {
+          u = _hmac(k, [v]);
+          wipe(v);
+          v = u;
+          kb.setRange(i, i + hl < size ? i + hl : size, v);
+        }
+        if (cut != 0) {
+          for (int i = size - 1; i > 0; --i) {
+            kb[i] = (kb[i] >>> cut) | (kb[i - 1] << (8 - cut));
+          }
+          kb[0] >>>= cut;
+        }
+        $fromBytes(s, k1, l, kb, 0, size);
         if (c.inRange(s, k1)) {
           c.mulBase(s, g);
           c.affine(s, ax, ay, az);
@@ -188,9 +225,9 @@ final class ECDSA extends SignatureBase {
             return der ? _toDer(out, size) : out;
           }
         }
-        // A k of n or more, or an r or s of 0: each about 2^-190, more
-        // than a test can reach. Step h then goes on with a new K and V.
-        // coverage:ignore-start
+        // A k of n or more, which P-256 meets once in 2^32 signatures and
+        // the other curves never in practice, or an r or s of 0. Step h
+        // then goes on with a new K and V.
         u = _hmac(k, [
           v,
           const [0]
@@ -200,7 +237,6 @@ final class ECDSA extends SignatureBase {
         u = _hmac(k, [v]);
         wipe(v);
         v = u;
-        // coverage:ignore-end
       }
     } finally {
       wipe(s);
@@ -208,6 +244,7 @@ final class ECDSA extends SignatureBase {
       wipe(v);
       wipe(x);
       wipe(h1);
+      wipe(kb);
       if (e != null) wipe(e);
     }
   }
@@ -239,7 +276,8 @@ final class ECDSA extends SignatureBase {
     $fromBytes(s, r, l, rs, 0, size);
     $fromBytes(s, sv, l, rs, size, size);
     if (!c.inRange(s, r) || !c.inRange(s, sv)) return false;
-    $fromBytes(s, z, l, _mac.algo.convert(message).bytes, 0, size);
+    final h = _mac.algo.convert(message).bytes;
+    $fromBytes(s, z, l, h, 0, h.length);
     final r2 = c.at(_sR2), one = c.at(_sOne);
     c.load(s, r2, f.r2);
     // w = 1 / s, in Montgomery form; then u1 = z w and u2 = r w, plain
@@ -279,8 +317,8 @@ final class ECDSA extends SignatureBase {
 }
 
 /// The DER encoding SEQUENCE { INTEGER r, INTEGER s } of the signature
-/// [rs], r then s of [size] bytes each. Every length fits in one byte for a
-/// [size] up to 60.
+/// [rs], r then s of [size] bytes each. The length of an INTEGER fits in
+/// one byte, and that of the SEQUENCE in two, for a [size] up to 125.
 Uint8List _toDer(Uint8List rs, int size) {
   // skip leading zeros: r and s are not 0
   int i = 0, j = size;
@@ -288,31 +326,36 @@ Uint8List _toDer(Uint8List rs, int size) {
   for (; rs[j] == 0; ++j) {}
   // an INTEGER whose top bit is set takes a 0 in front, to stay positive
   final lr = size - i + (rs[i] >>> 7), ls = 2 * size - j + (rs[j] >>> 7);
-  final out = Uint8List(6 + lr + ls);
+  // a length of 128 or more is 0x81, then the length
+  final n = 4 + lr + ls, p = n < 128 ? 2 : 3;
+  final out = Uint8List(p + n);
   out[0] = 0x30;
-  out[1] = 4 + lr + ls;
-  out[2] = 2;
-  out[3] = lr;
-  out.setRange(4 + lr - (size - i), 4 + lr, rs, i);
-  out[4 + lr] = 2;
-  out[5 + lr] = ls;
-  out.setRange(6 + lr + ls - (2 * size - j), 6 + lr + ls, rs, j);
+  // written over by the length when that takes one byte
+  out[1] = 0x81;
+  out[p - 1] = n;
+  out[p] = 2;
+  out[p + 1] = lr;
+  out.setRange(p + 2 + lr - (size - i), p + 2 + lr, rs, i);
+  out[p + 2 + lr] = 2;
+  out[p + 3 + lr] = ls;
+  out.setRange(p + n - (2 * size - j), p + n, rs, j);
   return out;
 }
 
 /// The signature r then s, [size] bytes each, of the DER encoding [sig], or
-/// `null` for anything else: a long length form, a negative INTEGER, a
-/// zero in front that is not needed, a value longer than [size] bytes, or
-/// bytes after the end. Each element is read as its low 8 bits.
+/// `null` for anything else: a length in a longer form than it needs, a
+/// negative INTEGER, a zero in front that is not needed, a value longer
+/// than [size] bytes, or bytes after the end. Each element is read as its
+/// low 8 bits.
 Uint8List? _fromDer(List<int> sig, int size) {
   final b = toUint8List(sig);
   final n = b.length;
-  // the longest has two INTEGERs of 1 + size bytes: lengths below 128
-  if (n < 8 || n > 2 * size + 8 || b[0] != 0x30 || b[1] != n - 2) {
-    return null;
-  }
+  // the longest has two INTEGERs of 1 + size bytes
+  if (n < 8 || n > 2 * size + 9 || b[0] != 0x30) return null;
+  // the length of the SEQUENCE: one byte below 128, or 0x81 and one byte
+  int p = n < 130 ? 2 : 3;
+  if (b[p - 1] != n - p || (p == 3 && (b[1] != 0x81 || n < 131))) return null;
   final out = Uint8List(2 * size);
-  int p = 2;
   for (int end = size; end <= 2 * size; end += size) {
     if (p + 2 > n || b[p] != 2) return null;
     int len = b[p + 1];

@@ -9,19 +9,34 @@ import 'package:pointycastle/export.dart' as pc;
 
 import '_common.dart';
 
-/// The seed of the key pair, the same for every library: 56 bytes, as
-/// FIPS 186-5, appendix A.2.1, takes for P-384.
-final Uint8List _seed = Uint8List.fromList(List.filled(56, 0x9f));
+/// One curve, with the same keys for every library.
+class Curve {
+  Curve(this.size, this.ecdh, this.params)
+      : seed = Uint8List.fromList(List.filled(size + 8, 0x9f)),
+        privateKey = Uint8List.fromList([0, ...List.filled(size - 1, 0x9f)]),
+        otherKey = Uint8List.fromList([0, ...List.filled(size - 1, 0x2f)]);
 
-/// The private key, the same for every library.
-final Uint8List _privateKey = Uint8List.fromList(List.filled(48, 0x9f));
+  /// The bytes of a private key
+  final int size;
+  final ECDH ecdh;
+  final pc.ECDomainParameters params;
 
-/// The other party's private key, whose public key each run takes.
-final Uint8List _otherKey = Uint8List.fromList(List.filled(48, 0x2f));
+  /// The seed of the key pair: 8 bytes more than a private key, as FIPS
+  /// 186-5, appendix A.2.1, takes.
+  final Uint8List seed;
 
-const _ecdh = ECDH.p384();
+  /// The private key: below n on every curve, as its first byte is 0.
+  final Uint8List privateKey;
 
-final _params = pc.ECCurve_secp384r1();
+  /// The other party's private key, whose public key each run takes.
+  final Uint8List otherKey;
+}
+
+final _p256 = Curve(32, const ECDH.p256(), pc.ECCurve_secp256r1());
+
+final _p384 = Curve(48, const ECDH.p384(), pc.ECCurve_secp384r1());
+
+final _p521 = Curve(66, const ECDH.p521(), pc.ECCurve_secp521r1());
 
 BigInt _number(List<int> bytes) {
   var v = BigInt.zero;
@@ -41,71 +56,82 @@ Uint8List _bytes(BigInt v, int size) {
 }
 
 class CipherlibKeygenBenchmark extends SyncBenchmark {
-  CipherlibKeygenBenchmark() : super('cipherlib');
+  final Curve c;
+
+  CipherlibKeygenBenchmark(this.c) : super('cipherlib');
 
   @override
-  Object? run() => _ecdh.keygen(seed: _seed).publicKey;
+  Object? run() => c.ecdh.keygen(seed: c.seed).publicKey;
 }
 
 class PointyCastleKeygenBenchmark extends SyncBenchmark {
-  PointyCastleKeygenBenchmark() : super('PointyCastle');
+  final Curve c;
+
+  PointyCastleKeygenBenchmark(this.c) : super('PointyCastle');
 
   /// d = (c mod (n - 1)) + 1 of the same seed, then d G
   @override
   Object? run() {
-    final d = _number(_seed) % (_params.n - BigInt.one) + BigInt.one;
-    return (_params.G * d)!.getEncoded(false);
+    final d = _number(c.seed) % (c.params.n - BigInt.one) + BigInt.one;
+    return (c.params.G * d)!.getEncoded(false);
   }
 }
 
 class CipherlibSharedSecretBenchmark extends SyncBenchmark {
+  final Curve c;
   late Uint8List publicKey;
 
-  CipherlibSharedSecretBenchmark() : super('cipherlib');
+  CipherlibSharedSecretBenchmark(this.c) : super('cipherlib');
 
   @override
   void setup() {
-    publicKey = _ecdh.publicKey(_otherKey);
+    publicKey = c.ecdh.publicKey(c.otherKey);
   }
 
   @override
-  Object? run() => _ecdh.sharedSecret(_privateKey, publicKey).bytes;
+  Object? run() => c.ecdh.sharedSecret(c.privateKey, publicKey).bytes;
 }
 
 class PointyCastleSharedSecretBenchmark extends SyncBenchmark {
+  final Curve c;
   late Uint8List publicKey;
 
-  PointyCastleSharedSecretBenchmark() : super('PointyCastle');
+  PointyCastleSharedSecretBenchmark(this.c) : super('PointyCastle');
 
   @override
   void setup() {
-    publicKey = _ecdh.publicKey(_otherKey);
+    publicKey = c.ecdh.publicKey(c.otherKey);
   }
 
   /// The public key is decoded and checked on the curve in each run, as
   /// cipherlib's is.
   @override
   Object? run() {
-    final q = _params.curve.decodePoint(publicKey);
+    final q = c.params.curve.decodePoint(publicKey);
     final agreement = pc.ECDHBasicAgreement()
-      ..init(pc.ECPrivateKey(_number(_privateKey), _params));
-    final z = agreement.calculateAgreement(pc.ECPublicKey(q, _params));
-    return _bytes(z, 48);
+      ..init(pc.ECPrivateKey(_number(c.privateKey), c.params));
+    final z = agreement.calculateAgreement(pc.ECPublicKey(q, c.params));
+    return _bytes(z, c.size);
   }
 }
 
 /// The table columns, one per operation.
 const operations = ['Key Generation', 'Shared Secret'];
 
-/// The ECDH suite, with its rows for one operation (an index into
-/// [operations]). cipherlib comes first, the baseline.
+/// The rows of one curve for one operation (an index into [operations]).
+/// cipherlib comes first, the baseline.
+List<Benchmark> _rows(Curve c, int op) => op == 0
+    ? [CipherlibKeygenBenchmark(c), PointyCastleKeygenBenchmark(c)]
+    : [
+        CipherlibSharedSecretBenchmark(c),
+        PointyCastleSharedSecretBenchmark(c),
+      ];
+
+/// The ECDH suites, one per curve.
 final Map<String, List<Benchmark> Function(int op)> agreementSuites = {
-  'ECDH P-384': (op) => op == 0
-      ? [CipherlibKeygenBenchmark(), PointyCastleKeygenBenchmark()]
-      : [
-          CipherlibSharedSecretBenchmark(),
-          PointyCastleSharedSecretBenchmark(),
-        ],
+  'ECDH P-256': (op) => _rows(_p256, op),
+  'ECDH P-384': (op) => _rows(_p384, op),
+  'ECDH P-521': (op) => _rows(_p521, op),
 };
 
 Future<void> main(List<String> args) => microbench(args, () async {

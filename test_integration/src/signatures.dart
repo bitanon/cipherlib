@@ -20,37 +20,55 @@ import 'package:cipherlib/hashlib.dart'
 
 import 'harness.dart';
 
-/// ECDSA on P-384 in every form, through the `SignatureBase` interface:
-/// sizes, key pairs (random and from a seed), signing and verifying, and
-/// the refusal of a changed message, another key, a key off the curve and a
-/// private key out of range. Then ML-DSA the same way, HashML-DSA, SLH-DSA
-/// and Ed25519.
+/// ECDSA on P-256, P-384 and P-521 in every form, through the
+/// `SignatureBase` interface: sizes, key pairs (random and from a seed),
+/// signing and verifying, and the refusal of a changed message, another
+/// key, a key off the curve and a private key out of range. Then ML-DSA the
+/// same way, HashML-DSA, SLH-DSA and Ed25519.
 void signaturesApi() {
   section('Signatures');
   const forms = {
+    'ECDSA.p256()': ECDSA.p256(),
+    'ECDSA.p256(der: true)': ECDSA.p256(der: true),
+    'ECDSA.p256(deterministic: true)': ECDSA.p256(deterministic: true),
+    'ECDSA.p256(der, deterministic)':
+        ECDSA.p256(der: true, deterministic: true),
     'ECDSA.p384()': ECDSA.p384(),
     'ECDSA.p384(der: true)': ECDSA.p384(der: true),
     'ECDSA.p384(deterministic: true)': ECDSA.p384(deterministic: true),
     'ECDSA.p384(der, deterministic)':
         ECDSA.p384(der: true, deterministic: true),
+    'ECDSA.p521()': ECDSA.p521(),
+    'ECDSA.p521(der: true)': ECDSA.p521(der: true),
+    'ECDSA.p521(deterministic: true)': ECDSA.p521(deterministic: true),
+    'ECDSA.p521(der, deterministic)':
+        ECDSA.p521(der: true, deterministic: true),
+  };
+  // the name, the bytes of a private key and of the longest DER signature
+  const curves = {
+    'p256': ('ECDSA/P-256/SHA-256', 32, 72),
+    'p384': ('ECDSA/P-384/SHA-384', 48, 104),
+    'p521': ('ECDSA/P-521/SHA-512', 66, 139),
   };
   forms.forEach((label, ECDSA e) {
     final SignatureBase s = e;
-    check('$label.name', s.name, 'ECDSA/P-384/SHA-384');
+    final (name, size, der) = curves[label.substring(6, 10)]!;
+    check('$label.name', s.name, name);
     final keys = run('$label.keygen', () => s.keygen());
     final seeded =
         run('$label.keygen(seed:)', () => s.keygen(seed: bytes(s.seedSize, 7)));
     if (keys == null || seeded == null) return;
     check('$label.privateKeySize', keys.privateKey.length, s.privateKeySize);
+    check('$label.privateKeySize, by curve', s.privateKeySize, size);
     check('$label.publicKeySize', keys.publicKey.length, s.publicKeySize);
-    check('$label.seedSize', s.seedSize, 56);
+    check('$label.seedSize', s.seedSize, size + 8);
     check('$label.publicKey',
         _same(s.publicKey(keys.privateKey), keys.publicKey), true);
     final sig = run('$label.sign', () => s.sign(keys.privateKey, data));
     if (sig == null) return;
     check('$label.signatureSize', sig.length <= s.signatureSize, true);
-    check(
-        '$label.signatureSize, raw or DER', s.signatureSize, e.der ? 104 : 96);
+    check('$label.signatureSize, raw or DER', s.signatureSize,
+        e.der ? der : 2 * size);
     check('$label.verify', s.verify(keys.publicKey, data, sig), true);
     check('$label.verify(changed message)',
         s.verify(keys.publicKey, [...data, 0], sig), false);
@@ -61,29 +79,37 @@ void signaturesApi() {
         _same(again, sig), e.deterministic);
   });
 
-  const e = ECDSA.p384();
-  check('ECDSA.der', e.der, false);
-  check('ECDSA.deterministic', e.deterministic, false);
-  final keys = e.keygen();
-  final sig = e.sign(keys.privateKey, data);
-  // 02 or 03 by the parity of y, then x
-  final pk = keys.publicKey;
-  final compressed = [2 + (pk[96] & 1), ...pk.sublist(1, 49)];
-  check('ECDSA.verify(compressed key)', e.verify(compressed, data, sig), true);
-  check('ECDSA.verify(cut signature)', e.verify(pk, data, sig.sublist(0, 95)),
-      false);
-  check('ECDSA.verify(the DER form)',
-      const ECDSA.p384(der: true).verify(pk, data, sig), false);
-  final offCurve = Uint8List.fromList(pk)..[96] ^= 1;
-  checkThrows<ArgumentError>(
-      'ECDSA.verify(off the curve)', () => e.verify(offCurve, data, sig));
-  checkThrows<ArgumentError>(
-      'ECDSA.sign(zero key)', () => e.sign(Uint8List(48), data));
-  checkThrows<ArgumentError>(
-      'ECDSA.publicKey(zero key)', () => e.publicKey(Uint8List(48)));
-  checkThrows<ArgumentError>(
-      'ECDSA.keygen(short seed)', () => e.keygen(seed: bytes(32)));
-
+  const each = {
+    'ECDSA.p256()': (ECDSA.p256(), ECDSA.p256(der: true), 32),
+    'ECDSA.p384()': (ECDSA.p384(), ECDSA.p384(der: true), 48),
+    'ECDSA.p521()': (ECDSA.p521(), ECDSA.p521(der: true), 66),
+  };
+  each.forEach((label, curve) {
+    final (e, inDer, size) = curve;
+    check('$label.der', e.der, false);
+    check('$label.deterministic', e.deterministic, false);
+    final keys = e.keygen();
+    final sig = e.sign(keys.privateKey, data);
+    // 02 or 03 by the parity of y, then x
+    final pk = keys.publicKey;
+    final compressed = [2 + (pk[2 * size] & 1), ...pk.sublist(1, 1 + size)];
+    check(
+        '$label.verify(compressed key)', e.verify(compressed, data, sig), true);
+    check('$label.verify(cut signature)',
+        e.verify(pk, data, sig.sublist(0, 2 * size - 1)), false);
+    check('$label.verify(the DER form)', inDer.verify(pk, data, sig), false);
+    final offCurve = Uint8List.fromList(pk)..[2 * size] ^= 1;
+    checkThrows<ArgumentError>(
+        '$label.verify(off the curve)', () => e.verify(offCurve, data, sig));
+    checkThrows<ArgumentError>('$label.verify(a key of another curve)',
+        () => e.verify(Uint8List(2 * size + 9), data, sig));
+    checkThrows<ArgumentError>(
+        '$label.sign(zero key)', () => e.sign(Uint8List(size), data));
+    checkThrows<ArgumentError>(
+        '$label.publicKey(zero key)', () => e.publicKey(Uint8List(size)));
+    checkThrows<ArgumentError>(
+        '$label.keygen(short seed)', () => e.keygen(seed: bytes(size)));
+  });
   _mldsa();
   _slhdsa();
   _ed25519();

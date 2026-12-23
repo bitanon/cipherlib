@@ -1,6 +1,7 @@
 # _next_
 
-SLH-DSA post-quantum signatures (FIPS 205).
+SLH-DSA post-quantum signatures (FIPS 205), and ECDH and ECDSA on P-256
+and P-521.
 
 - ✨ **New**
   - **SLH-DSA** (FIPS 205): `SLHDSA.sha2_128s()` to `SLHDSA.shake_256f()`,
@@ -16,6 +17,14 @@ SLH-DSA post-quantum signatures (FIPS 205).
     pre-hash form, HashSLH-DSA, is not included. On the VM it runs at about
     5.5x the speed of `pqcrypto` in the SHA-2 sets and 18x in the SHAKE
     sets.
+  - **P-256 and P-521**: `ECDH.p256()` and `ECDH.p521()`, and
+    `ECDSA.p256()` with SHA-256 and `ECDSA.p521()` with SHA-512
+    ([#42](https://github.com/bitanon/cipherlib/issues/42)), with the
+    calls and options of the P-384 forms. Keys are 32 and 66 bytes, and a
+    DER signature on P-521 takes the two-byte length form. On the VM,
+    P-256 makes a shared secret in about 0.29 ms and a signature in 0.10,
+    and P-521 in 2.0 ms and 0.63, 10 to 49 times the speed of
+    `pointycastle`.
 - 📝 **Documentation**
   - Explain how input event sizes affect streaming memory use, what a
     full byte comparison guarantees, and which versions receive security

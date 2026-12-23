@@ -19,7 +19,7 @@ test/
                        stream
   compare/             against pointycastle (pointycastle_test.dart, with
                        cryptography for the ChaCha20 AEADs, and ECDH and
-                       ECDSA on P-384;
+                       ECDSA on the three curves;
                        pointycastle_v4_test.dart is stable-only),
                        cryptography for X25519 and Ed25519
                        (cryptography_test.dart), and pqcrypto for ML-KEM,
@@ -72,10 +72,14 @@ test/
   15-byte nonces, 16-byte tags only).
 - **An equivalent mutant:** 0x87 to 0x86 in OCB's halving of K1 into L_*
   changes nothing, as the shift drops bit 0; mutate another bit.
-- **ECDSA paths no test reaches:** a hash of n or more (bits2octets'
-  reduction), a candidate k of n or more and an r or s of 0 each happen
-  about 2^-190 of the time on P-384, so no vector reaches the reduction,
-  and the retry sits between coverage markers: check them by reading. The
+- **ECDSA's rare paths:** a hash of n or more (bits2octets' reduction)
+  and a candidate k of n or more (RFC 6979's retry) happen about 2^-190 of
+  the time on P-384 and less on P-521, but once in 2^32 on P-256, whose n
+  is 2^256 - 2^224 + ...: `ecdsaP256EdgeVectors` holds a Wycheproof
+  message with such a hash and a message with such a first candidate,
+  found by a search of 2^32.4 messages, both signed by pyca/cryptography.
+  They are the only cover of those two paths, for every curve. An r or s
+  of 0 stays out of reach: check it by reading. The
   hedged nonce's k' shows only in that two signatures of one message
   differ, so no test can tell whether both HMAC updates take it.
 - **Equivalent ECDSA mutants:** dropping verify's range check of r (an r
@@ -120,9 +124,14 @@ test/
   with S = 0, a hash preimage; a third doubling before the x check changes
   nothing (4Q and 8Q have x = 0 for the same Q). The 64-byte key check is
   tested at every byte: a step of 3 missed a loop that stopped at byte 31.
-- **ECDH and ECDSA references:** Wycheproof's `ecdh_secp384r1` (private
-  keys padded to 48 bytes), `ecdsa_secp384r1_sha384` and its `_p1363`
-  form, RFC 6979 A.2.6, and pyca/cryptography for seeds, secrets and
-  deterministic signatures (`test/fixtures/ecdh_p384_vectors.dart`,
-  `ecdsa_p384_vectors.dart`). `ec_arith_test.dart` checks both arithmetic
+- **ECDH and ECDSA references:** for each curve, Wycheproof's
+  `ecdh_secp256r1`, `ecdh_secp384r1` and `ecdh_secp521r1` with their
+  `_ecpoint` forms (private keys padded to the key size),
+  `ecdsa_secp256r1_sha256`, `ecdsa_secp384r1_sha384` and
+  `ecdsa_secp521r1_sha512` with their `_p1363` forms, RFC 6979 A.2.5 to
+  A.2.7, and pyca/cryptography for seeds, secrets and deterministic
+  signatures (`test/fixtures/ecdh_<curve>_vectors.dart`,
+  `ecdsa_<curve>_vectors.dart`). `test/ec_curves.dart` lists the curves
+  with their sizes and vectors, and `ecdh_test.dart`, `ecdsa_test.dart`
+  and `ec_arith_test.dart` loop over it; the last checks both arithmetic
   twins against `BigInt` on the VM.

@@ -301,15 +301,19 @@ unchecked `$x25519` hook make the other half. So both twins of each run
 under it, as the platform picks. The two KEMs share the seed expansion and
 the combiner, which differ only in a length and a label.
 
-`src/ec.dart` holds the curves of the form y^2 = x^3 - 3x + b, P-384 first,
-with `ECDH` and `ECDSA` on them, as parts in `algorithms/ec/`. The points,
-the scalar multiplications and both algorithms are shared code, written
-once for any such curve; a curve is its constants and sizes, in `p384.dart`.
+`src/ec.dart` holds the curves of the form y^2 = x^3 - 3x + b, P-256,
+P-384 and P-521, with `ECDH` and `ECDSA` on them, as parts in
+`algorithms/ec/`. The points, the scalar multiplications and both
+algorithms are shared code, written once for any such curve; a curve is
+its constants and sizes, in `p256.dart`, `p384.dart` and `p521.dart`.
 Under them, the twins in `algorithms/ec/` hold Montgomery multiplication
-modulo any odd number of up to 384 bits, the same names in each, with
-P-384's constants as limbs: `arith_64bit.dart` in 32-bit limbs, whose
-products fit in 64 bits, and `arith_32bit.dart` in 16-bit limbs, whose
-products stay below 2^53. A VM test checks both against `BigInt`. The twins
+modulo any odd number, the same names in each, with the constants of the
+curves as limbs: `arith_64bit.dart` in 32-bit limbs, whose products fit
+in 64 bits, and `arith_32bit.dart` in 16-bit limbs, whose products stay
+below 2^53. The VM twin also has the products, squares, sums and
+differences of each curve written out, in its parts `p256_64bit.dart`,
+`p384_64bit.dart` and `p521_64bit.dart`. A VM test checks both twins
+against `BigInt`. The twins
 of ML-KEM, X25519 and the curves are the only code tuned for the web.
 
 `src/hybrid.dart` builds `MLKEM1024P384` as it builds `XWing`, with no

@@ -9,8 +9,8 @@ against an attacker with a quantum computer: its three parameter sets, the
 exchange, the checks it makes, and turning the secret into an AEAD key. It
 also covers the hybrids X-Wing, which pairs ML-KEM-768 with X25519, and
 MLKEM1024-P384, which pairs ML-KEM-1024 with P-384, and the older way to
-agree on a secret, by key agreement: X25519, and ECDH on the NIST curve
-P-384.
+agree on a secret, by key agreement: X25519, and ECDH on the NIST curves
+P-256, P-384 and P-521.
 
 ## The parameter sets
 
@@ -247,11 +247,13 @@ final key = hkdf(
 Bob derives the same key from `atBob`, with the public keys in the same
 order.
 
-## Key agreement with ECDH on P-384
+## Key agreement with ECDH on the NIST curves
 
-`ECDH.p384()` agrees on a secret the same way, on the NIST curve P-384, for
-where a standard or the other side names that curve. Its calls are those of
-X25519:
+`ECDH.p256()`, `ECDH.p384()` and `ECDH.p521()` agree on a secret the same
+way, on the NIST curves P-256, P-384 and P-521, for where a standard or
+the other side names one of them. P-256 is the most used, in TLS and
+WebAuthn, and P-384 and P-521 give higher security levels. The calls are
+those of X25519, and the same on each curve:
 
 ```dart
 const ecdh = ECDH.p384();
@@ -263,18 +265,20 @@ final atBob = ecdh.sharedSecret(bob.privateKey, alice.publicKey);
 atAlice.isEqual(atBob); // true
 ```
 
-| `name`       | Private key | Public key | Shared secret | Seed     |
-| ------------ | ----------- | ---------- | ------------- | -------- |
-| `ECDH/P-384` | 48 bytes    | 97 bytes   | 48 bytes      | 56 bytes |
+| Made by       | `name`       | Private key | Public key | Shared secret | Seed     |
+| ------------- | ------------ | ----------- | ---------- | ------------- | -------- |
+| `ECDH.p256()` | `ECDH/P-256` | 32 bytes    | 65 bytes   | 32 bytes      | 40 bytes |
+| `ECDH.p384()` | `ECDH/P-384` | 48 bytes    | 97 bytes   | 48 bytes      | 56 bytes |
+| `ECDH.p521()` | `ECDH/P-521` | 66 bytes    | 133 bytes  | 66 bytes      | 74 bytes |
 
 - A private key is a big-endian number from 1 to n - 1, where n is the
   order of the curve, and any other value throws. `keygen(seed: seed)` maps
-  56 bytes to one, as FIPS 186-5, appendix A.2.1, does, and gives the same
-  pair every time. `publicKey(privateKey)` gives the public key of a
-  private key.
+  a seed of 8 bytes more than a private key to one, as FIPS 186-5, appendix
+  A.2.1, does, and gives the same pair every time. `publicKey(privateKey)`
+  gives the public key of a private key.
 - A public key from `keygen` and `publicKey` is an uncompressed SEC 1
-  point: `04`, then x and y. `sharedSecret` also takes the compressed point
-  of 49 bytes: `02` or `03`, then x.
+  point: `04`, then x and y. `sharedSecret` also takes the compressed
+  point, `02` or `03`, then x: 33, 49 or 67 bytes.
 - `sharedSecret` checks that the public key is a point on the curve, as
   SP 800-56A requires of a key from another party. Without that check, a
   crafted point could give away the private key. A key that fails throws an
@@ -288,12 +292,14 @@ atAlice.isEqual(atBob); // true
 - The secret is the x-coordinate of the shared point, as SP 800-56A
   computes it. Like X25519's, it is not a uniformly random key: derive keys
   from it with HKDF, over both public keys.
-- The same seed gives the same key pair for `ECDSA.p384()`. Use one key
-  pair for one purpose: to agree on keys, or to sign.
+- The same seed gives the same key pair for `ECDSA` on the same curve. Use
+  one key pair for one purpose: to agree on keys, or to sign.
+- A key of one curve is not a key of another: a public key of another
+  length throws.
 
 The public keys must reach each side intact and from the right party, as
-with X25519, and ECDH on P-384 is not safe against an attacker with a
-quantum computer either.
+with X25519, and ECDH on these curves is not safe against an attacker with
+a quantum computer either.
 
 ## A key for an AEAD
 

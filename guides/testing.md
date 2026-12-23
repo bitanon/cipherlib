@@ -57,8 +57,8 @@ then Go's `x/crypto` vectors.
 | X25519                      | RFC 7748, and Project Wycheproof                    |
 | X-Wing                      | its draft, and the CFRG's MLKEM768-X25519 vectors   |
 | MLKEM1024-P384              | its draft, and its Rust reference implementation    |
-| ECDH P-384                  | Project Wycheproof, and pyca/cryptography           |
-| ECDSA P-384                 | RFC 6979, Project Wycheproof, and pyca/cryptography |
+| ECDH P-256, P-384, P-521    | Project Wycheproof, and pyca/cryptography           |
+| ECDSA P-256, P-384, P-521   | RFC 6979, Project Wycheproof, and pyca/cryptography |
 
 Some checks need more than a list of vectors:
 
@@ -111,8 +111,9 @@ implementations over random inputs of many lengths:
   AES-128 CMAC and EAX at every tag size, ChaCha20, Salsa20, and through
   `cryptography` the ChaCha20 AEADs. pointycastle 4.0.0's CMAC, on which
   its EAX runs, refuses 24- and 32-byte keys, so those rest on the
-  vectors. On P-384: ECDH's public keys and secrets, ECDSA's deterministic
-  signatures, and each library verifying the other's signatures.
+  vectors. On P-256, P-384 and P-521: ECDH's public keys and secrets,
+  ECDSA's deterministic signatures, and each library verifying the
+  other's signatures.
 - `pointycastle_v4_test.dart`: Blowfish and Twofish, which only
   pointycastle 4 has.
 - `pqcrypto_test.dart`: ML-KEM.
@@ -183,8 +184,8 @@ The VM runs `arith_64bit.dart` of ML-KEM and the web runs
 platform. X25519 has twins of the same names, and the `X25519 twins` group
 of `x25519_test.dart` runs both on the VM, against every Wycheproof case
 and against each other. The curves of ECDH and ECDSA have twins too, and
-`ec_arith_test.dart` checks both on the VM against `BigInt`: the
-constants, products, sums, powers and conversions.
+`ec_arith_test.dart` checks both on the VM against `BigInt`, for each
+curve: the constants, products, sums, powers and conversions.
 
 ## Coverage
 

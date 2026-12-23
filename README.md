@@ -8,7 +8,7 @@
 </p>
 
 <p align="center">
-  AES (17 modes) &middot; Blowfish &middot; Twofish &middot; ChaCha20 &middot; XChaCha20 &middot; Salsa20 &middot; XSalsa20 &middot; XOR &middot; Poly1305-AEAD &middot; AES-GCM &middot; AES-CCM &middot; AES-GCM-SIV &middot; AES-SIV &middot; AES-EAX &middot; AES-OCB &middot; AES-KW &middot; AES-FF1 &middot; AES-CMAC &middot; X25519 &middot; ECDH (P-384) &middot; ML-KEM (Kyber) &middot; X-Wing &middot; MLKEM1024-P384 &middot; Ed25519 &middot; ECDSA (P-384) &middot; ML-DSA (Dilithium) &middot; HashML-DSA &middot; SLH-DSA (SPHINCS+)
+  AES (17 modes) &middot; Blowfish &middot; Twofish &middot; ChaCha20 &middot; XChaCha20 &middot; Salsa20 &middot; XSalsa20 &middot; XOR &middot; Poly1305-AEAD &middot; AES-GCM &middot; AES-CCM &middot; AES-GCM-SIV &middot; AES-SIV &middot; AES-EAX &middot; AES-OCB &middot; AES-KW &middot; AES-FF1 &middot; AES-CMAC &middot; X25519 &middot; ECDH (P-256, P-384, P-521) &middot; ML-KEM (Kyber) &middot; X-Wing &middot; MLKEM1024-P384 &middot; Ed25519 &middot; ECDSA (P-256, P-384, P-521) &middot; ML-DSA (Dilithium) &middot; HashML-DSA &middot; SLH-DSA (SPHINCS+)
 </p>
 
 <p align="center">
@@ -37,8 +37,9 @@
 </p>
 
 A pure-Dart cryptography library: modern stream ciphers, authenticated
-encryption, a full AES mode set, X25519 and P-384 key agreement, ECDSA and
-Ed25519 signatures, post-quantum key exchange with ML-KEM and the hybrids
+encryption, a full AES mode set, key agreement with X25519 and the NIST
+curves P-256, P-384 and P-521, ECDSA and Ed25519 signatures, post-quantum
+key exchange with ML-KEM and the hybrids
 X-Wing and MLKEM1024-P384, and post-quantum signatures with ML-DSA and
 SLH-DSA, with no native bindings and a single dependency.
 
@@ -61,7 +62,7 @@ dependency.
 |     | Feature                         | What you get                                                                                                                                                 |
 | :-: | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | 🛡️  | **Authenticated encryption**    | AES-GCM, CCM, GCM-SIV, SIV, EAX, and OCB, and ChaCha20, XChaCha20, and XSalsa20 with Poly1305                                                                |
-| 🔑  | **Keys and signatures**         | Agree on keys with X25519 or ECDH on P-384, and sign with Ed25519 or ECDSA on P-384, each tested against the Wycheproof vectors.                             |
+| 🔑  | **Keys and signatures**         | Agree on keys with X25519 or ECDH, and sign with Ed25519 or ECDSA, on P-256, P-384 and P-521, each tested against the Wycheproof vectors.                    |
 | ⚛️  | **Post-quantum security**       | Share a secret with ML-KEM (Kyber) of FIPS 203 or the hybrids X-Wing and MLKEM1024-P384, and sign with ML-DSA of FIPS 204 or SLH-DSA of FIPS 205.            |
 | 🧪  | **Tested against standards**    | Known answers from the RFCs, NIST, and Wycheproof pass on the VM, node, and wasm, and the tests cover every line of the library.                             |
 | ⚡  | **Fast**                        | Outperforms `PointyCastle`, `cryptography` and `pqcrypto` in nearly every benchmark. See the [benchmark results](#-benchmarks) for comparisons by algorithm. |
@@ -302,30 +303,35 @@ the subkeys from which any tag follows.
 
 ### 🤝 Key agreement
 
-| Algorithm | Also known as         | Public class and methods |             Source             |
-| --------- | --------------------- | ------------------------ | :----------------------------: |
-| X25519    | Curve25519            | `X25519`                 |      [RFC-7748][rfc7748]       |
-| ECDH      | ECDH P-384, secp384r1 | `ECDH.p384()`            | [NIST.SP.800-56Ar3][sp800-56a] |
+| Algorithm  | Also known as         | Public class and methods |             Source             |
+| ---------- | --------------------- | ------------------------ | :----------------------------: |
+| X25519     | Curve25519            | `X25519`                 |      [RFC-7748][rfc7748]       |
+| ECDH P-256 | secp256r1, prime256v1 | `ECDH.p256()`            | [NIST.SP.800-56Ar3][sp800-56a] |
+| ECDH P-384 | secp384r1             | `ECDH.p384()`            | [NIST.SP.800-56Ar3][sp800-56a] |
+| ECDH P-521 | secp521r1             | `ECDH.p521()`            | [NIST.SP.800-56Ar3][sp800-56a] |
 
 - `X25519` makes key pairs of 32-byte keys, the public key of a private key,
   and the shared secret of a private key and the other side's public key. It
   refuses a public key of small order, whose shared secret is all zero.
-- `ECDH.p384()` does the same on the NIST curve P-384 ([FIPS 186-5][fips186-5]),
-  with 48-byte private keys and secrets, and public keys as SEC 1 points
-  ([SEC 1 v2][sec1]): 97 bytes uncompressed, or 49 compressed. It refuses a
-  public key that is not a point on the curve. A seed of 56 bytes gives a
-  key pair, as FIPS 186-5, appendix A.2.1, describes.
+- `ECDH.p256()`, `ECDH.p384()` and `ECDH.p521()` do the same on the NIST
+  curves ([FIPS 186-5][fips186-5]), with private keys and secrets of 32, 48
+  and 66 bytes, and public keys as SEC 1 points ([SEC 1 v2][sec1]): 65, 97
+  and 133 bytes uncompressed, or 33, 49 and 67 compressed. Each refuses a
+  public key that is not a point on its curve. A seed of 8 bytes more than a
+  private key gives a key pair, as FIPS 186-5, appendix A.2.1, describes.
 
 ### ✍️ Signatures
 
-| Algorithm  | Also known as                   | Public class and methods |            Source            |
-| ---------- | ------------------------------- | ------------------------ | :--------------------------: |
-| ECDSA      | ECDSA P-384 with SHA-384, ES384 | `ECDSA.p384()`           | [NIST.FIPS.186-5][fips186-5] |
-| Ed25519    | EdDSA, Ed25519ctx               | `Ed25519`                |     [RFC-8032][rfc8032]      |
-| Ed25519ph  | Pre-hash Ed25519                | `Ed25519ph`              |     [RFC-8032][rfc8032]      |
-| ML-DSA     | Dilithium, CRYSTALS-Dilithium   | `MLDSA`                  |   [NIST.FIPS.204][fips204]   |
-| HashML-DSA | Pre-hash ML-DSA                 | `HashMLDSA`              |   [NIST.FIPS.204][fips204]   |
-| SLH-DSA    | SPHINCS+                        | `SLHDSA`                 |   [NIST.FIPS.205][fips205]   |
+| Algorithm   | Also known as                 | Public class and methods |            Source            |
+| ----------- | ----------------------------- | ------------------------ | :--------------------------: |
+| ECDSA P-256 | ES256, with SHA-256           | `ECDSA.p256()`           | [NIST.FIPS.186-5][fips186-5] |
+| ECDSA P-384 | ES384, with SHA-384           | `ECDSA.p384()`           | [NIST.FIPS.186-5][fips186-5] |
+| ECDSA P-521 | ES512, with SHA-512           | `ECDSA.p521()`           | [NIST.FIPS.186-5][fips186-5] |
+| Ed25519     | EdDSA, Ed25519ctx             | `Ed25519`                |     [RFC-8032][rfc8032]      |
+| Ed25519ph   | Pre-hash Ed25519              | `Ed25519ph`              |     [RFC-8032][rfc8032]      |
+| ML-DSA      | Dilithium, CRYSTALS-Dilithium | `MLDSA`                  |   [NIST.FIPS.204][fips204]   |
+| HashML-DSA  | Pre-hash ML-DSA               | `HashMLDSA`              |   [NIST.FIPS.204][fips204]   |
+| SLH-DSA     | SPHINCS+                      | `SLHDSA`                 |   [NIST.FIPS.205][fips205]   |
 
 - `Ed25519()` is EdDSA on edwards25519, the curve of X25519, as RFC 8032 and
   FIPS 186-5 define it: 32-byte keys and 64-byte signatures. A private key is
@@ -339,11 +345,12 @@ the subkeys from which any tag follows.
   of small order, and checks with the cofactor, so a signature from any
   signer that follows RFC 8032 verifies. It throws for a public key it
   refuses.
-- `ECDSA.p384()` signs a message with a private key, and checks the
-  signature with the public key, on the same keys as `ECDH.p384()`. A
-  signature is 96 bytes, r then s, or with `der: true` the DER encoding that
+- `ECDSA.p256()`, `ECDSA.p384()` and `ECDSA.p521()` sign a message with a
+  private key, and check the signature with the public key, on the same keys
+  as `ECDH` on that curve, with SHA-256, SHA-384 and SHA-512. A signature is
+  64, 96 or 132 bytes, r then s, or with `der: true` the DER encoding that
   X.509 and TLS use. Each signature takes a new nonce from the HMAC-DRBG of
-  [RFC-6979][rfc6979], with 48 random bytes added, so that neither a weak
+  [RFC-6979][rfc6979], with random bytes added, so that neither a weak
   random generator nor a fault while signing gives the key away;
   `deterministic: true` leaves the random bytes out. `verify` returns `false`
   for any signature that does not verify, and throws for a public key that
@@ -568,9 +575,10 @@ void main() {
 
 Each side must get the other's public key intact and from the right
 party, such as signed or pinned: an attacker who swaps them in transit
-reads every message. Where a standard names the NIST curve P-384,
-`ECDH.p384()` takes the same calls ([example][ecdh-example]). Neither is
-safe against a quantum computer; the next recipe is.
+reads every message. Where a standard names a NIST curve, `ECDH.p256()`,
+`ECDH.p384()` and `ECDH.p521()` take the same calls
+([example][ecdh-example]). None of them is safe against a quantum computer;
+the next recipe is.
 
 ### Agree on a key that resists quantum computers (X-Wing)
 
@@ -661,6 +669,16 @@ void main() {
   print('DER, a ${encoded.length}-byte signature');
   final okDer = der.verify(keys.publicKey, message, encoded);
   print('  the message verifies: $okDer'); // true
+
+  // 6. P-256 with SHA-256 (ES256 in JOSE and WebAuthn) and P-521 with
+  //    SHA-512 take the same calls, each with keys of its own curve
+  for (final curve in const [ECDSA.p256(), ECDSA.p521()]) {
+    final pair = curve.keygen();
+    final sig = curve.sign(pair.privateKey, message);
+    final good = curve.verify(pair.publicKey, message, sig);
+    print('${curve.name}, a ${sig.length}-byte signature');
+    print('  the message verifies: $good'); // true
+  }
 }
 ```
 
@@ -709,7 +727,7 @@ at the top.
 - **Key exchange and signatures are not guaranteed constant-time either.**
   ML-KEM, ML-DSA, SLH-DSA, X-Wing, X25519 and Ed25519 signing follow the
   constant-time structure of their reference implementations, and the
-  P-384 code of ECDH, ECDSA and MLKEM1024-P384 makes no branch or memory
+  curve code of ECDH, ECDSA and MLKEM1024-P384 makes no branch or memory
   access that depends on a secret, but Dart runtimes (JIT, AOT, dart2js)
   cannot guarantee constant-time execution. Consider the deployment
   environment before using them in side-channel-sensitive settings.
@@ -1786,18 +1804,42 @@ at the top.
     <td><code>██░░░░░░░░░░░░░░</code> <br> <small>2.14 kops/s ±2.1% &#128315;6.97x</small></td>
   </tr>
   <tr>
-    <td rowspan="2">ECDH P-384</td>
+    <td rowspan="2">ECDH P-256</td>
     <td>cipherlib</td>
-    <td><code>████████████████</code> <br> <small><b>4.61 kops/s</b> ±2.1% &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>1.28 kops/s</b> ±2.2% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>13.8 kops/s</b> ±0.4% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>3.45 kops/s</b> ±9% &#127775;</small></td>
   </tr>
   <tr>
     <td>PointyCastle</td>
-    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>110 ops/s ±2.1% &#128315;41.81x</small></td>
-    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>107 ops/s ±1.4% &#128315;12.04x</small></td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>293 ops/s ±1.3% &#128315;47.23x</small></td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>297 ops/s ±5.3% &#128315;11.63x</small></td>
+  </tr>
+  <tr>
+    <td rowspan="2">ECDH P-384</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>5.14 kops/s</b> ±0.8% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>1.34 kops/s</b> ±1.5% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>PointyCastle</td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>114 ops/s ±1% &#128315;45.16x</small></td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>114 ops/s ±1.1% &#128315;11.75x</small></td>
+  </tr>
+  <tr>
+    <td rowspan="2">ECDH P-521</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>2.04 kops/s</b> ±1.5% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>526 ops/s</b> ±1% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>PointyCastle</td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>55.8 ops/s ±0.6% &#128315;36.59x</small></td>
+    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>54.8 ops/s ±0.6% &#128315;9.58x</small></td>
   </tr>
 </tbody>
 </table>
+
+> **Geomean vs baseline:** PointyCastle 21.62x slower (6 cells)
 
 ### Signatures
 
@@ -1813,17 +1855,43 @@ at the top.
 </thead>
 <tbody>
   <tr>
-    <td rowspan="2">ECDSA P-384</td>
+    <td rowspan="2">ECDSA P-256</td>
     <td>cipherlib</td>
-    <td><code>████████████████</code> <br> <small><b>4.54 kops/s</b> ±1.9% &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>3.82 kops/s</b> ±1.9% &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>1.07 kops/s</b> ±1.6% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>13.9 kops/s</b> ±0.7% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>10.4 kops/s</b> ±0.7% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>2.97 kops/s</b> ±0.7% &#127775;</small></td>
   </tr>
   <tr>
     <td>PointyCastle</td>
-    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>109 ops/s ±0.5% &#128315;41.63x</small></td>
-    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>102 ops/s ±2% &#128315;37.48x</small></td>
-    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>71.1 ops/s ±2.2% &#128315;15.06x</small></td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>294 ops/s ±0.7% &#128315;47.39x</small></td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>288 ops/s ±1.1% &#128315;36.13x</small></td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>193 ops/s ±1.1% &#128315;15.37x</small></td>
+  </tr>
+  <tr>
+    <td rowspan="2">ECDSA P-384</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>5.07 kops/s</b> ±3.6% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>3.96 kops/s</b> ±0.5% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>1.11 kops/s</b> ±1.7% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>PointyCastle</td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>113 ops/s ±3.1% &#128315;44.99x</small></td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>106 ops/s ±1.5% &#128315;37.45x</small></td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>73.9 ops/s ±1.6% &#128315;14.95x</small></td>
+  </tr>
+  <tr>
+    <td rowspan="2">ECDSA P-521</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>2.03 kops/s</b> ±1.7% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>1.56 kops/s</b> ±2.7% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>430 ops/s</b> ±1.7% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>PointyCastle</td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>55.7 ops/s ±1% &#128315;36.38x</small></td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>52.1 ops/s ±5.4% &#128315;30.01x</small></td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>36.7 ops/s ±1.7% &#128315;11.71x</small></td>
   </tr>
   <tr>
     <td rowspan="2">Ed25519</td>
@@ -1971,9 +2039,9 @@ at the top.
 </tbody>
 </table>
 
-> **Geomean vs baseline:** pqcrypto 13.81x slower (30 cells)
+> **Geomean vs baseline:** PointyCastle 27.32x slower (9 cells) · pqcrypto 13.81x slower (30 cells)
 
-> Measured on 16 logical processors; windows "Windows 10 Pro for Workstations" 10.0 (Build 19045); Dart 3.14.3 (stable) (Tue Dec 8 00:01:08 2026 -0800) on "windows_x64", AOT; peak memory 65.4 MiB
+> Measured on 16 logical processors; windows "Windows 10 Pro for Workstations" 10.0 (Build 19045); Dart 3.14.3 (stable) (Tue Dec 8 00:01:08 2026 -0800) on "windows_x64", AOT; peak memory 66.5 MiB
 <!-- end BENCHMARK.md -->
 
 ## 📄 License

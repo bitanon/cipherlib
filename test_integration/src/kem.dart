@@ -102,39 +102,52 @@ void x25519Api() {
       'X25519.keygen(short seed)', () => x.keygen(seed: bytes(31)));
 }
 
-/// ECDH on P-384: sizes, key pairs (random and from a seed), the public key
-/// of a private key, one shared secret from either side, a compressed
-/// public key, and the refusal of a point off the curve.
+/// ECDH on P-256, P-384 and P-521: sizes, key pairs (random and from a
+/// seed), the public key of a private key, one shared secret from either
+/// side, a compressed public key, and the refusal of a point off the curve.
 void ecdhApi() {
   section('ECDH');
-  const e = ECDH.p384();
-  check('ECDH.name', e.name, 'ECDH/P-384');
-  final alice = run('ECDH.keygen', () => e.keygen());
-  final bob = run('ECDH.keygen(seed:)', () => e.keygen(seed: bytes(56, 3)));
-  if (alice == null || bob == null) return;
-  check('ECDH.privateKeySize', alice.privateKey.length, e.privateKeySize);
-  check('ECDH.publicKeySize', alice.publicKey.length, e.publicKeySize);
-  check('ECDH.seedSize', e.seedSize, 56);
-  check('ECDH.keygen(seed:) again', e.keygen(seed: bytes(56, 3)).privateKey,
-      bob.privateKey);
-  check('ECDH.publicKey', e.publicKey(bob.privateKey), bob.publicKey);
+  const curves = {
+    'ECDH.p256()': (ECDH.p256(), 'ECDH/P-256', 32),
+    'ECDH.p384()': (ECDH.p384(), 'ECDH/P-384', 48),
+    'ECDH.p521()': (ECDH.p521(), 'ECDH/P-521', 66),
+  };
+  curves.forEach((label, curve) {
+    final (e, name, size) = curve;
+    check('$label.name', e.name, name);
+    final alice = run('$label.keygen', () => e.keygen());
+    final bob =
+        run('$label.keygen(seed:)', () => e.keygen(seed: bytes(size + 8, 3)));
+    if (alice == null || bob == null) return;
+    check('$label.privateKeySize', alice.privateKey.length, e.privateKeySize);
+    check('$label.privateKeySize, by curve', e.privateKeySize, size);
+    check('$label.publicKeySize', alice.publicKey.length, e.publicKeySize);
+    check('$label.publicKeySize, by curve', e.publicKeySize, 1 + 2 * size);
+    check('$label.seedSize', e.seedSize, size + 8);
+    check('$label.keygen(seed:) again',
+        e.keygen(seed: bytes(size + 8, 3)).privateKey, bob.privateKey);
+    check('$label.publicKey', e.publicKey(bob.privateKey), bob.publicKey);
 
-  final ab = e.sharedSecret(alice.privateKey, bob.publicKey);
-  final ba = e.sharedSecret(bob.privateKey, alice.publicKey);
-  check('ECDH.sharedSecretSize', ab.length, e.sharedSecretSize);
-  check('ECDH.sharedSecret from either side', ab.bytes, ba.bytes);
+    final ab = e.sharedSecret(alice.privateKey, bob.publicKey);
+    final ba = e.sharedSecret(bob.privateKey, alice.publicKey);
+    check('$label.sharedSecretSize', ab.length, e.sharedSecretSize);
+    check('$label.sharedSecretSize, by curve', e.sharedSecretSize, size);
+    check('$label.sharedSecret from either side', ab.bytes, ba.bytes);
 
-  // 02 or 03 by the parity of y, then x
-  final pk = bob.publicKey;
-  final compressed = [2 + (pk[96] & 1), ...pk.sublist(1, 49)];
-  check('ECDH.sharedSecret(compressed)',
-      e.sharedSecret(alice.privateKey, compressed).bytes, ab.bytes);
+    // 02 or 03 by the parity of y, then x
+    final pk = bob.publicKey;
+    final compressed = [2 + (pk[2 * size] & 1), ...pk.sublist(1, 1 + size)];
+    check('$label.sharedSecret(compressed)',
+        e.sharedSecret(alice.privateKey, compressed).bytes, ab.bytes);
 
-  final offCurve = Uint8List.fromList(pk)..[96] ^= 1;
-  checkThrows<ArgumentError>('ECDH.sharedSecret(off the curve)',
-      () => e.sharedSecret(alice.privateKey, offCurve));
-  checkThrows<ArgumentError>(
-      'ECDH.publicKey(zero)', () => e.publicKey(Uint8List(48)));
-  checkThrows<ArgumentError>(
-      'ECDH.keygen(short seed)', () => e.keygen(seed: bytes(48)));
+    final offCurve = Uint8List.fromList(pk)..[2 * size] ^= 1;
+    checkThrows<ArgumentError>('$label.sharedSecret(off the curve)',
+        () => e.sharedSecret(alice.privateKey, offCurve));
+    checkThrows<ArgumentError>('$label.sharedSecret(a key of another curve)',
+        () => e.sharedSecret(alice.privateKey, Uint8List(2 * size + 9)));
+    checkThrows<ArgumentError>(
+        '$label.publicKey(zero)', () => e.publicKey(Uint8List(size)));
+    checkThrows<ArgumentError>(
+        '$label.keygen(short seed)', () => e.keygen(seed: bytes(size)));
+  });
 }

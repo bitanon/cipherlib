@@ -22,4 +22,15 @@ void main() {
   // 4. Now only Bob can read what Alice sends him
   final box = AES(aliceKey).gcm().sealString('hello Bob');
   print(AES(bobKey).gcm().openString(box)); // hello Bob
+
+  // 5. P-256 and P-521 take the same calls, each with keys of its own curve
+  for (final curve in const [ECDH.p256(), ECDH.p521()]) {
+    final carol = curve.keygen();
+    final dave = curve.keygen();
+    final atCarol = curve.sharedSecret(carol.privateKey, dave.publicKey);
+    final atDave = curve.sharedSecret(dave.privateKey, carol.publicKey);
+    final same = atCarol.isEqual(atDave);
+    print('${curve.name}, a ${atCarol.length}-byte secret');
+    print('  both sides agree: $same'); // true
+  }
 }

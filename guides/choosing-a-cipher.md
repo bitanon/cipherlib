@@ -27,8 +27,8 @@ what you want to do:
 | Agree on a key with another party                    | `MLKEM.kem768()`                      | [Key encapsulation](key-encapsulation.md)               |
 | Agree on a key that holds if ML-KEM or X25519 breaks | `XWing()`                             | [Key encapsulation](key-encapsulation.md)               |
 | Agree on a key where a protocol names X25519         | `X25519()`                            | [Key encapsulation](key-encapsulation.md)               |
-| Agree on a key where a standard names P-384          | `ECDH.p384()`                         | [Key encapsulation](key-encapsulation.md)               |
-| Sign a message that anyone can check                 | `ECDSA.p384()`                        | [Signatures](signatures.md)                             |
+| Agree on a key where a standard names a NIST curve   | `ECDH.p256()`, `.p384()` or `.p521()` | [Key encapsulation](key-encapsulation.md)               |
+| Sign a message that anyone can check                 | `ECDSA.p256()`, `.p384()`, `.p521()`  | [Signatures](signatures.md)                             |
 
 The table splits on one question first: **does it matter if someone changes
 the data?** It nearly always does. An authenticated cipher (AEAD) encrypts
@@ -182,13 +182,13 @@ with P-384 the same way, at a higher security level.
 [Key encapsulation](key-encapsulation.md)
 covers the rest, and X25519 (RFC 7748), the key agreement that protocols
 such as TLS 1.3 and Signal use: it is faster and its keys are 32 bytes,
-but it is not safe against a quantum computer. `ECDH.p384()` is the same
-kind of key agreement on the NIST curve P-384, for where a standard names
-that curve.
+but it is not safe against a quantum computer. `ECDH.p256()`,
+`ECDH.p384()` and `ECDH.p521()` are the same kind of key agreement on the
+NIST curves, for where a standard names one of them.
 
-None of these shows who sent a message. A signature does: `ECDSA.p384()`
-signs with a private key, and anyone with the public key checks that a
-message comes from its holder, unchanged.
+None of these shows who sent a message. A signature does: `ECDSA.p256()`,
+or the same on P-384 or P-521, signs with a private key, and anyone with
+the public key checks that a message comes from its holder, unchanged.
 [Signatures](signatures.md) covers it.
 
 ## Next

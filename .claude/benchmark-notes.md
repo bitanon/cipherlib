@@ -82,7 +82,10 @@ Traps found in review:
   `'Key Encapsulation'` table.
 - Key agreements: `x25519.agreementSuites` and `ecdh.agreementSuites`,
   joined into the `'Key Agreement'` table.
-- Signatures: `ecdsa.signatureSuites`, `"ECDSA P-384"`, then
+- Key agreement and ECDSA suites are one per curve: `"ECDH P-256"`,
+  `"ECDH P-384"`, `"ECDH P-521"` and the same for `"ECDSA"`, from the
+  `curves` list of each file.
+- Signatures: `ecdsa.signatureSuites`, then
   `ed25519.signatureSuites`, `"Ed25519"`, with `cryptography` beside
   cipherlib, then `mldsa.signatureSuites`, `"ML-DSA-44"`, `"ML-DSA-65"` and `"ML-DSA-87"`,
   then `"HashML-DSA-44-with-SHA-256"`, `"HashML-DSA-65-with-SHA-384"` and

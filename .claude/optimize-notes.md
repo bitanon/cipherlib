@@ -133,7 +133,7 @@ where the two disagree.
     halved by lattice reduction (Pornin, 2020), about 20-30% estimated. A
     wider table of -A is a loss by count: it costs more additions to build
     than it saves in one double multiply.
-- **P-384** (`ec/arith_64bit.dart` and `ec/curve.dart`, sections 9, 11
+- **P-384** (`ec/p384_64bit.dart` and `ec/curve.dart`, sections 9, 11
   and 12). Aligned A/B of the pass: ECDH keygen 3.93 ms to 207 µs, shared
   secret 3.91 ms to 732 µs; ECDSA keygen 3.89 ms to 212 µs, sign 4.22 ms
   to 262 µs, verify 4.81 ms to 907 µs.
@@ -145,7 +145,8 @@ where the two disagree.
     low word, and q p adds +-q at five columns with no multiply; n's top
     six limbs are all ones. Product mod p 451 to 73-92 ns, square 49-52,
     product mod n 431 to 118, add 44.8 to 17.6, sub 32.7 to 13.8. Other
-    moduli keep the loops, which a test runs with P-256's p.
+    moduli keep the loops, which a test runs with a copy of each
+    modulus.
   - `vm:unsafe:no-bounds-checks` on the written-out functions, after one
     check of o, a and b against `s.length - L` that throws a `RangeError`
     from a `vm:never-inline` function: add 20.9 to 16.5 ns, sub 17.4 to
@@ -159,11 +160,37 @@ where the two disagree.
     0.25 ms, sign 0.93 to 0.32.
   - `pow` slides a window of up to 4 bits over 8 odd powers in the work
     list: sign 0.32 to 0.26 ms, verify 1.01 to 0.94.
+  - `vm:unsafe:no-bounds-checks` on `mulBase` and `select`, whose
+    indexes follow from the sizes of the work list and the tables (the
+    proof is a comment, with no check to run): shared secret 826 to
+    790 µs, public key and sign 2 to 3%.
+  - The seed's reduction loads all but its last byte whole, then takes
+    the bits of that byte: keygen 227 to 209 µs.
   - The floor of shared secret and verify is now 384 doublings, about
     0.5 ms. Leads: Jacobian coordinates (cheaper doubling, but incomplete
     formulas: the maintainer's call); signed windows with 8-entry tables
     in `mulSecret` (about 4%, estimated); verify adding u1 G from the comb
     table (about 4%, estimated).
+- **P-256 and P-521** (`ec/p256_64bit.dart`, `ec/p521_64bit.dart`, the
+  parts of `arith_64bit.dart` the same script writes). The curve code is
+  P-384's, so the pass is the written-out kernels alone. Aligned A/B,
+  operations a second: P-256 keygen 3.01k to 11.6k, shared secret 737 to
+  3.26k, sign 2.49k to 9.36k, verify 570 to 2.86k; P-521 keygen 409 to
+  1.82k, shared secret 101 to 498, sign 331 to 1.37k, verify 75.9 to
+  416. P-384 the same before and after.
+  - Kernels, in ns: P-256 product 40, square 30, add 14, sub 12, product
+    mod n 52, square mod n 45; P-521 product 152, square 87, add 27, sub
+    22, product mod n 247, square mod n 183.
+  - P-256's p has -p^-1 mod 2^32 = 1 and limbs of 0, 1 and all ones, so
+    its reduction is additions of +-q, as P-384's. P-521's p is
+    2^521 - 1 in 17 limbs with R = 2^544: -p^-1 mod 2^32 = 1 too, and
+    q p adds q 2^9 at the top limb and takes q at the column. Each n
+    multiplies q by its low limbs only: P-256's by 4 of 8 (32 products in
+    the reduction instead of 64), and P-521's, which is 2^521 - 6 2^256
+    plus 8 limbs, by those 8 of 17 (136 instead of 289).
+  - Leads, as for P-384: Jacobian coordinates, signed windows, verify
+    by the comb, and a Solinas reduction in place of Montgomery's for
+    P-521, whose p needs no multiply at all.
 - **ML-KEM** (`mlkem/arith_64bit.dart`, sections 9 and 11). Aligned A/B
   of the pass: 1.28-1.43x at every size and operation (ML-KEM-1024
   encapsulation 87.5 to 61.5 µs); node within its noise. Steps at k = 4,

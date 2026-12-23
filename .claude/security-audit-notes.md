@@ -85,15 +85,19 @@ unzeroed rates Medium. Scope: SECURITY.md.
   `encaps` and `decaps`, made before the scalar is read, and the range
   check of RandomScalar in `$p384Group` (`_Curve.nominal` in
   `algorithms/ec/curve.dart`).
-- ECDH and ECDSA on P-384 (`ec.dart`, `algorithms/ec/`): SEC 1 decoding
+- ECDH and ECDSA on P-256, P-384 and P-521 (`ec.dart`,
+  `algorithms/ec/`), one code for the three: SEC 1 decoding
   (x and y below p, the curve equation, the root of a compressed point);
   the private key's range check; the seed's masked reduction mod n - 1;
   the secret scalar's masked 16-entry select and complete additions;
   verify's range checks of r and s, its point-at-infinity check, strict
-  DER and its OR-diff compare; RFC 6979's HMAC-DRBG with the hedged k';
+  DER (with the two-byte length of P-521) and its OR-diff compare; RFC
+  6979's HMAC-DRBG with the hedged k', its K and V as long as the hash
+  and P-521's bits2int, which drops 7 bits;
   the wipes of the work list, K, V, int2octets(d), bits2octets(h), k' and
   keygen's random seed; and both arithmetic twins
-  (`ec/arith_64bit.dart`, `ec/arith_32bit.dart`).
+  (`ec/arith_64bit.dart` with its written-out parts, whose index proofs
+  stand in for bounds checks, and `ec/arith_32bit.dart`).
 - AES key wrap (`aes_modes/kw.dart`, `kwp.dart`): `unwrap`'s one
   accumulator over the check value, KWP's length and its zero pad, with no
   early exit; the wipes of the block and of a failed unwrap; the 64-bit
@@ -177,7 +181,8 @@ The guides state each one (`guides/nonces-and-limits.md`,
 - **ECDSA branches on rejected nonces.** `sign` tests each candidate k
   for k < n and k != 0, and each signature for r != 0 and s != 0, with
   branches; only a rejected candidate takes the other path, about 2^-190
-  per signature on P-384, as in RFC 6979 itself. `verify` and the
+  per signature on P-384 and 2^-32 on P-256, as in RFC 6979 itself: it
+  shows that one candidate was n or more, not the key. `verify` and the
   decoding of a public key branch freely: their inputs are public.
 - **ML-DSA's signing loop.** As in the reference implementation, the
   number of tries shows in the time a signature takes, and a rejected try

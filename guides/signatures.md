@@ -5,11 +5,27 @@ private key and has not changed since it was signed. The signer keeps the
 private key and publishes the public key, and anyone with the public key
 can check a signature, but cannot make one. A MAC, such as CMAC, also
 detects a change, but whoever checks its tag holds the key and could have
-made it. This guide covers ECDSA on the NIST curve P-384 with SHA-384, of
-FIPS 186-5: its forms, the exchange, keys, nonces and the checks it makes.
+made it. This guide covers ECDSA on the NIST curves P-256, P-384 and
+P-521, of FIPS 186-5: its curves and forms, the exchange, keys, nonces
+and the checks it makes.
 Then [Ed25519](#ed25519), of RFC 8032 and FIPS 186-5, and the two a
 quantum computer cannot forge, [ML-DSA](#ml-dsa), of FIPS 204, and
 [SLH-DSA](#slh-dsa), of FIPS 205, in the same calls.
+
+## The curves
+
+| Made by        | `name`                | In JOSE | Private key | Public key | Signature | Seed     |
+| -------------- | --------------------- | ------- | ----------- | ---------- | --------- | -------- |
+| `ECDSA.p256()` | `ECDSA/P-256/SHA-256` | `ES256` | 32 bytes    | 65 bytes   | 64 bytes  | 40 bytes |
+| `ECDSA.p384()` | `ECDSA/P-384/SHA-384` | `ES384` | 48 bytes    | 97 bytes   | 96 bytes  | 56 bytes |
+| `ECDSA.p521()` | `ECDSA/P-521/SHA-512` | `ES512` | 66 bytes    | 133 bytes  | 132 bytes | 74 bytes |
+
+Each curve signs with one hash, the pair that JOSE, WebAuthn, TLS 1.3 and
+X.509 use. P-256 is the most used: TLS certificates, passkeys and JWTs.
+P-384 and P-521 give higher security levels, with larger keys and slower
+calls. The three take the same calls and options, and a key or a
+signature of one curve is not one of another. The examples below use
+P-384.
 
 ## The forms
 
@@ -19,10 +35,9 @@ quantum computer cannot forge, [ML-DSA](#ml-dsa), of FIPS 204, and
 | `ECDSA.p384(der: true)`           | DER, at most 104 bytes | hedged              |
 | `ECDSA.p384(deterministic: true)` | 96 bytes, r then s     | RFC 6979, no random |
 
-Both options can be set together. Every form has the `name`
-`ECDSA/P-384/SHA-384`, 48-byte private keys, 97-byte public keys and a
-56-byte seed. The getters `privateKeySize`, `publicKeySize`,
-`signatureSize` (the longest signature) and `seedSize` give these numbers.
+Both options can be set together, on every curve. The getters
+`privateKeySize`, `publicKeySize`, `signatureSize` (the longest
+signature) and `seedSize` give the numbers of a form.
 
 ## The exchange
 
@@ -43,8 +58,8 @@ ecdsa.verify(keys.publicKey, message, signature); // true
 - `keygen()` returns a `KeyPair`. The signer keeps its `privateKey` and
   publishes its `publicKey`. `publicKey(privateKey)` gives the public key
   again from the private key alone.
-- `sign` hashes the message with SHA-384 itself: pass the message, not its
-  hash.
+- `sign` hashes the message itself, with the hash of its curve: pass the
+  message, not its hash.
 - `verify` returns `false` for a changed message, a changed signature, or
   a signature made with another key.
 
@@ -58,16 +73,18 @@ signature proves only that the holder of the matching private key signed.
 
 ## Raw or DER
 
-By default a signature is r then s, each as 48 big-endian bytes: the form
-of IEEE P1363, which JOSE (`ES384`), WebAuthn and Web Crypto use. With
-`der: true` it is the DER encoding `SEQUENCE { INTEGER r, INTEGER s }`,
-which X.509 certificates, TLS and OpenSSL use. A DER signature is 102 to
-104 bytes, and shorter when r or s starts with zero bytes. Both sides must
-use the same form.
+By default a signature is r then s, each as big-endian bytes as long as a
+private key: the form of IEEE P1363, which JOSE, WebAuthn and Web Crypto
+use. With `der: true` it is the DER encoding
+`SEQUENCE { INTEGER r, INTEGER s }`, which X.509 certificates, TLS and
+OpenSSL use. A DER signature is at most 72 bytes on P-256, 104 on P-384
+and 139 on P-521, and shorter when r or s starts with zero bytes. Both
+sides must use the same form.
 
 `verify` takes only the form it is set to, and only its strict encoding.
-A raw signature of another length, or a DER one with a long length form,
-an unneeded leading zero, a negative number or bytes after its end,
+A raw signature of another length, or a DER one with a length in a longer
+form than it needs, an unneeded leading zero, a negative number or bytes
+after its end,
 returns `false`, so no signature has two encodings that both verify.
 
 ## Nonces
@@ -77,8 +94,9 @@ same k give away the private key, and so does a k of which an attacker
 learns a few bits over many signatures.
 
 By default k comes from the HMAC-DRBG of RFC 6979, over the private key and
-the hash of the message, which also takes 48 fresh random bytes, as RFC
-6979, section 3.6, allows. So k is unique even if the random generator
+the hash of the message, which also takes fresh random bytes, as many as
+a private key has, as RFC 6979, section 3.6, allows. So k is unique even
+if the random generator
 fails, and stays unpredictable even if a fault or side channel shows an
 attacker how it was made. Two signatures of the same message differ, and
 both verify.
@@ -92,17 +110,18 @@ which the default resists.
 ## Keys
 
 - A private key is a big-endian number from 1 to n - 1, where n is the
-  order of the curve: 48 bytes. Any other value throws.
-- A public key from `keygen` is an uncompressed SEC 1 point, 97 bytes:
-  `04`, then x and y. `verify` also takes the compressed point of 49 bytes:
-  `02` or `03`, then x.
-- `keygen(seed: seed)` takes 56 bytes and gives the same pair every time.
+  order of the curve: 32, 48 or 66 bytes. Any other value throws.
+- A public key from `keygen` is an uncompressed SEC 1 point: `04`, then x
+  and y, 65, 97 or 133 bytes. `verify` also takes the compressed point,
+  `02` or `03`, then x: 33, 49 or 67 bytes.
+- `keygen(seed: seed)` takes 8 bytes more than a private key, 56 on P-384,
+  and gives the same pair every time.
   The private key is (c mod (n - 1)) + 1 of the seed as a number c, the
   method of FIPS 186-5, appendix A.2.1. Store the seed or the private key,
   and keep the seed as secret as the private key. Without a seed, `keygen`
   draws one from a secure random generator.
-- `ECDSA.p384()` and `ECDH.p384()` make the same pair from the same seed.
-  Use one key pair for one purpose: to sign, or to agree on keys.
+- `ECDSA` and `ECDH` on the same curve make the same pair from the same
+  seed. Use one key pair for one purpose: to sign, or to agree on keys.
 - cipherlib reads and writes these raw bytes only, not key files such as
   PEM, SPKI or PKCS#8.
 
@@ -118,8 +137,9 @@ ecdsa.keygen(seed: Uint8List(48));
 // ArgumentError: Invalid argument (seed): length must be 56 bytes: 48
 ```
 
-`verify` throws an `ArgumentError` for a public key that is not 49 or 97
-bytes, not a SEC 1 point, or not on the curve, and returns `false` for any
+`verify` throws an `ArgumentError` for a public key of another length
+than its curve has (49 or 97 bytes on P-384), not a SEC 1 point, or not on
+the curve, and returns `false` for any
 signature that does not verify. A broken public key is a mistake in how
 it was stored or sent, to fix where it came from; a bad signature is the
 answer for a forged or changed message.

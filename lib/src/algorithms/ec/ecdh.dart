@@ -38,13 +38,21 @@ part of '../../ec.dart';
 ///
 /// {@category Key encapsulation}
 final class ECDH {
+  /// ECDH on P-256 (secp256r1): 32-byte private keys and shared secrets,
+  /// and 65-byte public keys.
+  const ECDH.p256() : _c = _p256;
+
   /// ECDH on P-384 (secp384r1): 48-byte private keys and shared secrets,
   /// and 97-byte public keys.
   const ECDH.p384() : _c = _p384;
 
+  /// ECDH on P-521 (secp521r1): 66-byte private keys and shared secrets,
+  /// and 133-byte public keys.
+  const ECDH.p521() : _c = _p521;
+
   final _Curve _c;
 
-  /// The name of the algorithm, such as ECDH/P-384
+  /// The name of the algorithm: ECDH/P-256, ECDH/P-384 or ECDH/P-521
   String get name => 'ECDH/${_c.name}';
 
   /// Byte length of a private key
