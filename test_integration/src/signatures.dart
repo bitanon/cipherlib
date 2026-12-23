@@ -113,6 +113,7 @@ void signaturesApi() {
   _mldsa();
   _slhdsa();
   _ed25519();
+  _rsaKeys();
 }
 
 /// ML-DSA in every set and form, through the `SignatureBase` interface,
@@ -501,6 +502,100 @@ void _ed25519() {
       () => ph.signDigest(keys.privateKey, bytes(63)));
   checkThrows<ArgumentError>(
       'Ed25519.keygen(short seed)', () => ed.keygen(seed: bytes(31)));
+}
+
+/// RSA keys: a pair in each size, the numbers of a public key, every form
+/// in DER and PEM read back to the same bytes, and what each refuses.
+void _rsaKeys() {
+  for (final bits in const [2048, 3072, 4096]) {
+    final pair = run('RSA.keygen(bits: $bits)', () => RSA.keygen(bits: bits));
+    if (pair == null) continue;
+    final RSAKeyPair(:privateKey, :publicKey) = pair;
+    check('RSA.keygen($bits).publicKey.bits', publicKey.bits, bits);
+    check('RSA.keygen($bits).publicKey.size', publicKey.size, bits ~/ 8);
+    check('RSA.keygen($bits).privateKey.bits', privateKey.bits, bits);
+    check('RSA.keygen($bits).privateKey.publicKey',
+        privateKey.publicKey.toSpki(), publicKey.toSpki());
+    check('RSAPublicKey.modulus.length', publicKey.modulus.length, bits ~/ 8);
+    check('RSAPublicKey.exponent', publicKey.exponent, [1, 0, 1]);
+    privateKey.dispose();
+  }
+  final pair = run('RSA.keygen()', () => RSA.keygen());
+  if (pair == null) return;
+  final private = pair.privateKey, public = pair.publicKey;
+  check('RSA.keygen().publicKey.bits', public.bits, 3072);
+
+  // the public key, from its numbers and in its two forms
+  final spki = public.toSpki(), pkcs1 = public.toPkcs1();
+  check('RSAPublicKey(modulus, exponent)',
+      RSAPublicKey(public.modulus, public.exponent).toSpki(), spki);
+  check('RSAPublicKey.fromDer(toSpki)', RSAPublicKey.fromDer(spki).toSpki(),
+      spki);
+  check('RSAPublicKey.fromDer(toPkcs1)', RSAPublicKey.fromDer(pkcs1).toPkcs1(),
+      pkcs1);
+  final pem = public.toPem();
+  check('RSAPublicKey.toPem', pem.startsWith('-----BEGIN PUBLIC KEY-----\n'),
+      true);
+  check(
+      'RSAPublicKey.fromPem(toPem)', RSAPublicKey.fromPem(pem).toSpki(), spki);
+  final pemPkcs1 = public.toPem(pkcs1: true);
+  check('RSAPublicKey.toPem(pkcs1: true)',
+      pemPkcs1.startsWith('-----BEGIN RSA PUBLIC KEY-----\n'), true);
+  check('RSAPublicKey.fromPem(toPem(pkcs1: true))',
+      RSAPublicKey.fromPem(pemPkcs1).toPkcs1(), pkcs1);
+
+  // the private key, in its two forms
+  final pkcs8 = private.toPkcs8(), privatePkcs1 = private.toPkcs1();
+  final fromPkcs8 = RSAPrivateKey.fromDer(pkcs8);
+  check('RSAPrivateKey.fromDer(toPkcs8)', fromPkcs8.toPkcs8(), pkcs8);
+  check('RSAPrivateKey.fromDer(toPkcs8).publicKey',
+      fromPkcs8.publicKey.toSpki(), spki);
+  check('RSAPrivateKey.fromDer(toPkcs1)',
+      RSAPrivateKey.fromDer(privatePkcs1).toPkcs1(), privatePkcs1);
+  final privatePem = private.toPem();
+  check('RSAPrivateKey.toPem',
+      privatePem.startsWith('-----BEGIN PRIVATE KEY-----\n'), true);
+  check('RSAPrivateKey.fromPem(toPem)',
+      RSAPrivateKey.fromPem(privatePem).toPkcs8(), pkcs8);
+  final privatePemPkcs1 = private.toPem(pkcs1: true);
+  check('RSAPrivateKey.toPem(pkcs1: true)',
+      privatePemPkcs1.startsWith('-----BEGIN RSA PRIVATE KEY-----\n'), true);
+  check('RSAPrivateKey.fromPem(toPem(pkcs1: true))',
+      RSAPrivateKey.fromPem(privatePemPkcs1).toPkcs1(), privatePkcs1);
+  final made = RSAKeyPair(fromPkcs8, fromPkcs8.publicKey);
+  check('RSAKeyPair(privateKey, publicKey)', made.publicKey.toSpki(), spki);
+
+  // what each refuses
+  checkThrows<ArgumentError>(
+      'RSA.keygen(bits: 1024)', () => RSA.keygen(bits: 1024));
+  checkThrows<ArgumentError>('RSAPublicKey(a modulus of 1016 bits)',
+      () => RSAPublicKey(bytes(127, 3)..[126] |= 1, [1, 0, 1]));
+  checkThrows<ArgumentError>('RSAPublicKey(an even modulus)',
+      () => RSAPublicKey(public.modulus..[public.size - 1] &= 0xFE, [3]));
+  checkThrows<ArgumentError>('RSAPublicKey(an even exponent)',
+      () => RSAPublicKey(public.modulus, [1, 0, 0]));
+  checkThrows<ArgumentError>('RSAPublicKey.fromDer(a cut key)',
+      () => RSAPublicKey.fromDer(spki.sublist(0, spki.length - 1)));
+  checkThrows<ArgumentError>(
+      'RSAPublicKey.fromDer(a private key)', () => RSAPublicKey.fromDer(pkcs8));
+  checkThrows<ArgumentError>('RSAPublicKey.fromPem(a private key)',
+      () => RSAPublicKey.fromPem(privatePem));
+  checkThrows<ArgumentError>(
+      'RSAPrivateKey.fromPem(a public key)', () => RSAPrivateKey.fromPem(pem));
+  checkThrows<ArgumentError>(
+      'RSAPrivateKey.fromDer(a changed prime)',
+      () => RSAPrivateKey.fromDer(
+          Uint8List.fromList(pkcs8)..[pkcs8.length - 700] ^= 2));
+
+  // a disposed key is not used again
+  private.dispose();
+  private.dispose();
+  checkThrows<StateError>(
+      'RSAPrivateKey.toPkcs8 after dispose', () => private.toPkcs8());
+  checkThrows<StateError>(
+      'RSAPrivateKey.toPem after dispose', () => private.toPem());
+  check('RSAPrivateKey.publicKey after dispose', private.publicKey.toSpki(),
+      spki);
 }
 
 bool _same(List<int> a, List<int> b) {

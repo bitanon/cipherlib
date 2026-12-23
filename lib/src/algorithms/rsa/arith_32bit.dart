@@ -1,0 +1,209 @@
+// Copyright (c) 2026, Sudipto Chandra
+// All rights reserved. Check LICENSE file for details.
+
+// The Montgomery product of RSA, for the web: limbs of 20 bits, as an int
+// there is a double, exact below 2^53, whose bit operators see 32 bits. The
+// VM takes arith_64bit.dart. The two twins export the same names; the code
+// in rsa.dart reads only these, so each twin can change without the other.
+
+import 'dart:typed_data';
+
+/// Bits in a limb. A product of two limbs is below 2^40, so a sum of 2^13
+/// of them is exact.
+const int $w = 20;
+
+/// The mask of a limb
+const int $lm = 0xFFFFF;
+
+/// 2^w, and 2^-w: a product with it is exact
+const double _up = 1048576;
+const double _down = 1 / 1048576;
+
+/// The Montgomery product modulo an odd [m] of [n] limbs, least significant
+/// first: [mul] gives a b / R mod m, for R = 2^(w n).
+///
+/// No branch or index depends on a value, only on [n]. The products run on
+/// copies of the limbs as doubles: a list of doubles is read with no
+/// conversion, which halves the time of a product. The scratch holds those
+/// copies and what the last product left: [wipe] zeroes it.
+final class $Mod {
+  $Mod._(this.m, this.n, this.m0, this._t, this._a, this._b, this._m);
+
+  /// Takes the odd modulus [m], which it keeps and does not copy.
+  factory $Mod(Uint32List m) {
+    // -m^-1 mod 2^w by Newton's iteration: each step doubles the bits that
+    // are right, from the 3 that x = m has for any odd m. The products stay
+    // below 2^32 on 16 bits, which the last step widens to 20.
+    final m0 = m[0];
+    final low = m0 & 0xFFFF;
+    int x = low;
+    for (int i = 0; i < 3; ++i) {
+      x = (x * ((2 - low * x) & 0xFFFF)) & 0xFFFF;
+    }
+    // x (2 - m0 x) mod 2^20, by the halves of 10 bits of each factor
+    final y = (2 - _low(m0, x)) & $lm;
+    x = _low(x, y);
+    final n = m.length;
+    return $Mod._(
+      m,
+      n,
+      -x & $lm,
+      Float64List(2 * n),
+      Float64List(n),
+      Float64List(n),
+      Float64List(n),
+    );
+  }
+
+  /// The modulus
+  final Uint32List m;
+
+  /// The number of limbs
+  final int n;
+
+  /// -m^-1 mod 2^w
+  final int m0;
+
+  /// The q of each column, then the limbs of the result before the last
+  /// subtraction
+  final Float64List _t;
+
+  /// The limbs of the two factors and of the modulus, as doubles
+  final Float64List _a, _b, _m;
+
+  /// Returns a b mod 2^20, for [a] and [b] below 2^20.
+  static int _low(int a, int b) {
+    final al = a & 0x3FF, ah = a >>> 10;
+    final bl = b & 0x3FF, bh = b >>> 10;
+    return (al * bl + (((al * bh + ah * bl) & 0x3FF) << 10)) & $lm;
+  }
+
+  /// o = a * b / R mod m, for a below R and b below m; [o] may be [a] or
+  /// [b]. Each list holds at least [n] limbs.
+  ///
+  /// Column k sums the products of limb i of a and limb k - i of b, and of
+  /// the q of column i and limb k - i of m, where its own q makes the sum a
+  /// multiple of 2^w, and its carry goes to column k + 1. A
+  /// column has at most 2 n products below 2^40, so its sum is exact.
+  void mul(Uint32List o, Uint32List a, Uint32List b) {
+    final n = this.n;
+    final im = this.m;
+    final t = _t, fa = _a, fb = _b, m = _m;
+    for (int j = 0; j < n; ++j) {
+      fa[j] = a[j].toDouble();
+      fb[j] = b[j].toDouble();
+      m[j] = im[j].toDouble();
+    }
+    final m0 = this.m0.toDouble();
+    final mm0 = m[0];
+    final b0 = fb[0];
+    double acc = 0;
+    for (int k = 0; k < n; ++k) {
+      int j = k;
+      for (int i = 0; i < k; ++i, --j) {
+        acc += fa[i] * fb[j] + t[i] * m[j];
+      }
+      acc += fa[k] * b0;
+      // the low limb of the sum, then the low limb of its product by m0
+      final x = (acc - (acc * _down).floorToDouble() * _up) * m0;
+      final q = x - (x * _down).floorToDouble() * _up;
+      t[k] = q;
+      acc = ((acc + q * mm0) * _down).floorToDouble();
+    }
+    for (int k = n; k < 2 * n; ++k) {
+      int j = n - 1;
+      for (int i = k - n + 1; i < n; ++i, --j) {
+        acc += fa[i] * fb[j] + t[i] * m[j];
+      }
+      final high = (acc * _down).floorToDouble();
+      t[k] = acc - high * _up;
+      acc = high;
+    }
+    _last(o, acc.toInt());
+  }
+
+  /// o = a * a / R mod m, for a below m: [mul] of a by itself, with each
+  /// product of two different limbs made once and counted twice. [o] may
+  /// be [a].
+  void sqr(Uint32List o, Uint32List a) {
+    final n = this.n;
+    final im = this.m;
+    final t = _t, fa = _a, m = _m;
+    for (int j = 0; j < n; ++j) {
+      fa[j] = a[j].toDouble();
+      m[j] = im[j].toDouble();
+    }
+    final m0 = this.m0.toDouble();
+    final mm0 = m[0];
+    double acc = 0;
+    for (int k = 0; k < n; ++k) {
+      // the limbs i below j = k - i, then the rest of the q
+      final mid = (k + 1) >> 1;
+      int i = 0, j = k;
+      for (; i < mid; ++i, --j) {
+        acc += 2 * fa[i] * fa[j] + t[i] * m[j];
+      }
+      for (; i < k; ++i, --j) {
+        acc += t[i] * m[j];
+      }
+      if (k & 1 == 0) {
+        final v = fa[k >> 1];
+        acc += v * v;
+      }
+      final x = (acc - (acc * _down).floorToDouble() * _up) * m0;
+      final q = x - (x * _down).floorToDouble() * _up;
+      t[k] = q;
+      acc = ((acc + q * mm0) * _down).floorToDouble();
+    }
+    for (int k = n; k < 2 * n; ++k) {
+      final mid = (k + 1) >> 1;
+      int i = k - n + 1, j = n - 1;
+      for (; i < mid; ++i, --j) {
+        acc += 2 * fa[i] * fa[j] + t[i] * m[j];
+      }
+      for (; i < n; ++i, --j) {
+        acc += t[i] * m[j];
+      }
+      if (k & 1 == 0) {
+        final v = fa[k >> 1];
+        acc += v * v;
+      }
+      final high = (acc * _down).floorToDouble();
+      t[k] = acc - high * _up;
+      acc = high;
+    }
+    _last(o, acc.toInt());
+  }
+
+  /// o = the value in the scratch from n on, with [top] above it, less m
+  /// unless that borrows.
+  void _last(Uint32List o, int top) {
+    final n = this.n;
+    final m = this.m;
+    final t = _t;
+    int borrow = 0;
+    for (int j = 0; j < n; ++j) {
+      final x = t[n + j].toInt() - m[j] - borrow;
+      o[j] = x & $lm;
+      borrow = (x >> $w) & 1;
+    }
+    final keep = -(borrow & (top ^ 1)) & $lm;
+    for (int j = 0; j < n; ++j) {
+      final v = o[j];
+      o[j] = v ^ ((t[n + j].toInt() ^ v) & keep);
+    }
+  }
+
+  /// Zeroes the scratch.
+  void wipe() {
+    final n = this.n;
+    final t = _t, a = _a, b = _b, m = _m;
+    for (int j = 0; j < n; ++j) {
+      t[j] = 0;
+      t[n + j] = 0;
+      a[j] = 0;
+      b[j] = 0;
+      m[j] = 0;
+    }
+  }
+}

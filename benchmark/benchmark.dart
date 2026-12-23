@@ -32,6 +32,7 @@ import 'ed25519.dart' as ed25519;
 import 'mldsa.dart' as mldsa;
 import 'mlkem.dart' as mlkem;
 import 'mlkem1024p384.dart' as mlkem1024p384;
+import 'rsa.dart' as rsa;
 import 'salsa20.dart' as salsa20;
 import 'slhdsa.dart' as slhdsa;
 import 'twofish_ecb.dart' as twofish_ecb;
@@ -382,6 +383,13 @@ Future<void> main(List<String> args) => microbench(args, () async {
           ...mldsa.signatureSuites,
           ...slhdsa.signatureSuites,
         },
+        metric: Metric.rate,
+      );
+      await measureTable<int>(
+        'RSA',
+        [0, 1],
+        (op) => rsa.operations[op],
+        rsa.rsaSuites,
         metric: Metric.rate,
       );
     });

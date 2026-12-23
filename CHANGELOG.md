@@ -1,7 +1,7 @@
 # _next_
 
-SLH-DSA post-quantum signatures (FIPS 205), and ECDH and ECDSA on P-256
-and P-521.
+SLH-DSA post-quantum signatures (FIPS 205), ECDH and ECDSA on P-256 and
+P-521, and RSA keys.
 
 - ✨ **New**
   - **SLH-DSA** (FIPS 205): `SLHDSA.sha2_128s()` to `SLHDSA.shake_256f()`,
@@ -25,6 +25,19 @@ and P-521.
     P-256 makes a shared secret in about 0.29 ms and a signature in 0.10,
     and P-521 in 2.0 ms and 0.63, 10 to 49 times the speed of
     `pointycastle`.
+  - **RSA keys** (RFC 8017, FIPS 186-5): `RSA.keygen()`, `RSAPrivateKey`
+    and `RSAPublicKey`
+    ([#49](https://github.com/bitanon/cipherlib/issues/49)), the keys of
+    the RSA signatures and RSA encryption to come. `keygen` makes a pair of
+    2048, 3072 (the default) or 4096 bits with the exponent 65537, as FIPS
+    186-5, appendix A.1.3, does: in about 0.15, 0.45 and 1.5 seconds on the
+    VM, and six to eight times that on the web. Keys are read and written
+    in DER and PEM, as PKCS #8, SubjectPublicKeyInfo and PKCS #1, from 1024
+    to 8192 bits; a private key whose numbers do not fit together is
+    refused, and `dispose()` zeroes it. The arithmetic is cipherlib's own
+    and runs in a time that depends on the size of a key, not on its
+    value: Montgomery products, a fixed window, a blinded input and a
+    checked result.
 - 📝 **Documentation**
   - Explain how input event sizes affect streaming memory use, what a
     full byte comparison guarantees, and which versions receive security

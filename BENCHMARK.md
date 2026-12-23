@@ -1298,4 +1298,54 @@
 
 > **Geomean vs baseline:** PointyCastle 27.32x slower (9 cells) · pqcrypto 13.81x slower (30 cells)
 
+### RSA
+
+<table>
+<thead>
+  <tr>
+    <th>Algorithm</th>
+    <th>Library</th>
+    <th>Private Key</th>
+    <th>Public Key</th>
+  </tr>
+</thead>
+<tbody>
+  <tr>
+    <td rowspan="2">RSA-2048</td>
+    <td>cipherlib</td>
+    <td><code>██████████░░░░░░</code> <br> <small>417 ops/s ±0.4%</small></td>
+    <td><code>████████████████</code> <br> <small><b>17.2 kops/s</b> ±0.3% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>PointyCastle</td>
+    <td><code>████████████████</code> <br> <small><b>700 ops/s</b> ±0.3% &#128314;1.68x</small></td>
+    <td><code>██████████████░░</code> <br> <small>14.7 kops/s ±1.3% &#128315;1.17x</small></td>
+  </tr>
+  <tr>
+    <td rowspan="2">RSA-3072</td>
+    <td>cipherlib</td>
+    <td><code>█████████░░░░░░░</code> <br> <small>139 ops/s ±0.9%</small></td>
+    <td><code>████████████████</code> <br> <small><b>7.99 kops/s</b> ±0.4% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>PointyCastle</td>
+    <td><code>████████████████</code> <br> <small><b>238 ops/s</b> ±0.4% &#128314;1.71x</small></td>
+    <td><code>███████████████░</code> <br> <small>7.35 kops/s ±0.9% &#128315;1.09x</small></td>
+  </tr>
+  <tr>
+    <td rowspan="2">RSA-4096</td>
+    <td>cipherlib</td>
+    <td><code>█████████░░░░░░░</code> <br> <small>60.3 ops/s ±0.6%</small></td>
+    <td><code>████████████████</code> <br> <small><b>4.55 kops/s</b> ±0.1% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>PointyCastle</td>
+    <td><code>████████████████</code> <br> <small><b>107 ops/s</b> ±0.2% &#128314;1.77x</small></td>
+    <td><code>████████████████</code> <br> <small>4.53 kops/s ±1.1% &#128315;1x</small></td>
+  </tr>
+</tbody>
+</table>
+
+> **Geomean vs baseline:** PointyCastle 1.26x faster (6 cells)
+
 > Measured on 16 logical processors; windows "Windows 10 Pro for Workstations" 10.0 (Build 19045); Dart 3.14.3 (stable) (Tue Dec 8 00:01:08 2026 -0800) on "windows_x64", AOT; peak memory 66.5 MiB

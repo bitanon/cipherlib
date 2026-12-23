@@ -9,15 +9,20 @@ import 'dart:typed_data' show Uint8List;
 import 'package:cipherlib/cipherlib.dart' as my;
 import 'package:cipherlib/codecs.dart';
 import 'package:cipherlib/random.dart';
+import 'package:cipherlib/src/rsa.dart' show $rsaPrivate, $rsaPublic;
 import 'package:cryptography/cryptography.dart' as crypto;
 import 'package:pointycastle/block/aes.dart';
 import 'package:pointycastle/block/modes/ccm.dart';
 import 'package:pointycastle/ecc/ecdh.dart' show ECDHBasicAgreement;
 import 'package:pointycastle/macs/cmac.dart';
 import 'package:pointycastle/export.dart' show GCMBlockCipher;
+import 'package:pointycastle/key_generators/api.dart'
+    show RSAKeyGeneratorParameters;
 import 'package:pointycastle/pointycastle.dart' as pc;
 import 'package:pointycastle/stream/eax.dart';
 import 'package:test/test.dart';
+
+import '../rsa_utils.dart' show RsaNumbers;
 
 void main() {
   group('ChaCha20', () {
@@ -724,6 +729,55 @@ void main() {
       });
     });
   }
+
+  group('RSA', () {
+    // the two operations of a key, RSAEP and RSADP, on numbers below n
+    void same(my.RSAPrivateKey key, RsaNumbers v) {
+      final public = pc.AsymmetricBlockCipher('RSA')
+        ..init(true,
+            pc.PublicKeyParameter<pc.RSAPublicKey>(pc.RSAPublicKey(v.n, v.e)));
+      final private = pc.AsymmetricBlockCipher('RSA')
+        ..init(
+            false,
+            pc.PrivateKeyParameter<pc.RSAPrivateKey>(
+                pc.RSAPrivateKey(v.n, v.d, v.p, v.q)));
+      for (int i = 0; i < 4; ++i) {
+        final input = _bytes(_number(randomBytes(v.size)) % v.n, v.size);
+        expect(_number($rsaPublic(key.publicKey, input)!),
+            _number(public.process(input)),
+            reason: '[public: $i]');
+        expect(
+            _number($rsaPrivate(key, input)!), _number(private.process(input)),
+            reason: '[private: $i]');
+      }
+    }
+
+    test('pointycastle: its keys are read here, and give the same results', () {
+      final generator = pc.KeyGenerator('RSA')
+        ..init(pc.ParametersWithRandom(
+            RSAKeyGeneratorParameters(BigInt.from(65537), 2048, 64),
+            pc.SecureRandom('Fortuna')
+              ..seed(pc.KeyParameter(randomBytes(32)))));
+      for (int i = 0; i < 2; ++i) {
+        final theirs =
+            generator.generateKeyPair().privateKey as pc.RSAPrivateKey;
+        final v = RsaNumbers.of(theirs.p!, theirs.q!, theirs.publicExponent!,
+            theirs.privateExponent);
+        final key = my.RSAPrivateKey.fromDer(v.pkcs1);
+        expect(_number(key.publicKey.modulus), theirs.modulus);
+        same(key, v);
+        key.dispose();
+      }
+    });
+
+    test('pointycastle: the keys made here give the same results there', () {
+      for (final bits in [2048, 3072]) {
+        final key = my.RSA.keygen(bits: bits).privateKey;
+        same(key, RsaNumbers.pkcs1(key.toPkcs1()));
+        key.dispose();
+      }
+    });
+  });
 }
 
 /// The unsigned big-endian number of [bytes].

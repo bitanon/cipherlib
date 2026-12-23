@@ -322,16 +322,17 @@ the subkeys from which any tag follows.
 
 ### ✍️ Signatures
 
-| Algorithm   | Also known as                 | Public class and methods |            Source            |
-| ----------- | ----------------------------- | ------------------------ | :--------------------------: |
-| ECDSA P-256 | ES256, with SHA-256           | `ECDSA.p256()`           | [NIST.FIPS.186-5][fips186-5] |
-| ECDSA P-384 | ES384, with SHA-384           | `ECDSA.p384()`           | [NIST.FIPS.186-5][fips186-5] |
-| ECDSA P-521 | ES512, with SHA-512           | `ECDSA.p521()`           | [NIST.FIPS.186-5][fips186-5] |
-| Ed25519     | EdDSA, Ed25519ctx             | `Ed25519`                |     [RFC-8032][rfc8032]      |
-| Ed25519ph   | Pre-hash Ed25519              | `Ed25519ph`              |     [RFC-8032][rfc8032]      |
-| ML-DSA      | Dilithium, CRYSTALS-Dilithium | `MLDSA`                  |   [NIST.FIPS.204][fips204]   |
-| HashML-DSA  | Pre-hash ML-DSA               | `HashMLDSA`              |   [NIST.FIPS.204][fips204]   |
-| SLH-DSA     | SPHINCS+                      | `SLHDSA`                 |   [NIST.FIPS.205][fips205]   |
+| Algorithm   | Also known as                 | Public class and methods               |            Source            |
+| ----------- | ----------------------------- | -------------------------------------- | :--------------------------: |
+| ECDSA P-256 | ES256, with SHA-256           | `ECDSA.p256()`                         | [NIST.FIPS.186-5][fips186-5] |
+| ECDSA P-384 | ES384, with SHA-384           | `ECDSA.p384()`                         | [NIST.FIPS.186-5][fips186-5] |
+| ECDSA P-521 | ES512, with SHA-512           | `ECDSA.p521()`                         | [NIST.FIPS.186-5][fips186-5] |
+| Ed25519     | EdDSA, Ed25519ctx             | `Ed25519`                              |     [RFC-8032][rfc8032]      |
+| Ed25519ph   | Pre-hash Ed25519              | `Ed25519ph`                            |     [RFC-8032][rfc8032]      |
+| ML-DSA      | Dilithium, CRYSTALS-Dilithium | `MLDSA`                                |   [NIST.FIPS.204][fips204]   |
+| HashML-DSA  | Pre-hash ML-DSA               | `HashMLDSA`                            |   [NIST.FIPS.204][fips204]   |
+| SLH-DSA     | SPHINCS+                      | `SLHDSA`                               |   [NIST.FIPS.205][fips205]   |
+| RSA keys    | PKCS #1, PKCS #8, SPKI        | `RSA`, `RSAPrivateKey`, `RSAPublicKey` |     [RFC-8017][rfc8017]      |
 
 - `Ed25519()` is EdDSA on edwards25519, the curve of X25519, as RFC 8032 and
   FIPS 186-5 define it: 32-byte keys and 64-byte signatures. A private key is
@@ -355,6 +356,14 @@ the subkeys from which any tag follows.
   `deterministic: true` leaves the random bytes out. `verify` returns `false`
   for any signature that does not verify, and throws for a public key that
   is not a point on the curve.
+- `RSA.keygen()` makes an RSA key pair of 2048, 3072 (the default) or 4096
+  bits with the public exponent 65537, as FIPS 186-5, appendix A.1.3, does.
+  `RSAPrivateKey` and `RSAPublicKey` read and write keys in DER and PEM:
+  PKCS #8 and SubjectPublicKeyInfo, the forms OpenSSL writes, and the older
+  PKCS #1 forms. A key of 1024 to 8192 bits is checked once, when it is
+  read, and a private key whose numbers do not fit together is refused.
+  `dispose()` zeroes a private key. These are the keys of the RSA signatures
+  and RSA encryption to come; no operation uses them yet.
 - `MLDSA.dsa44()`, `MLDSA.dsa65()` and `MLDSA.dsa87()` sign and verify in the
   same calls, safe against a quantum computer, at security categories 2, 3
   and 5. Their keys and signatures are larger: ML-DSA-65 has 1952-byte public
@@ -2041,6 +2050,56 @@ at the top.
 
 > **Geomean vs baseline:** PointyCastle 27.32x slower (9 cells) · pqcrypto 13.81x slower (30 cells)
 
+### RSA
+
+<table>
+<thead>
+  <tr>
+    <th>Algorithm</th>
+    <th>Library</th>
+    <th>Private Key</th>
+    <th>Public Key</th>
+  </tr>
+</thead>
+<tbody>
+  <tr>
+    <td rowspan="2">RSA-2048</td>
+    <td>cipherlib</td>
+    <td><code>██████████░░░░░░</code> <br> <small>417 ops/s ±0.4%</small></td>
+    <td><code>████████████████</code> <br> <small><b>17.2 kops/s</b> ±0.3% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>PointyCastle</td>
+    <td><code>████████████████</code> <br> <small><b>700 ops/s</b> ±0.3% &#128314;1.68x</small></td>
+    <td><code>██████████████░░</code> <br> <small>14.7 kops/s ±1.3% &#128315;1.17x</small></td>
+  </tr>
+  <tr>
+    <td rowspan="2">RSA-3072</td>
+    <td>cipherlib</td>
+    <td><code>█████████░░░░░░░</code> <br> <small>139 ops/s ±0.9%</small></td>
+    <td><code>████████████████</code> <br> <small><b>7.99 kops/s</b> ±0.4% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>PointyCastle</td>
+    <td><code>████████████████</code> <br> <small><b>238 ops/s</b> ±0.4% &#128314;1.71x</small></td>
+    <td><code>███████████████░</code> <br> <small>7.35 kops/s ±0.9% &#128315;1.09x</small></td>
+  </tr>
+  <tr>
+    <td rowspan="2">RSA-4096</td>
+    <td>cipherlib</td>
+    <td><code>█████████░░░░░░░</code> <br> <small>60.3 ops/s ±0.6%</small></td>
+    <td><code>████████████████</code> <br> <small><b>4.55 kops/s</b> ±0.1% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>PointyCastle</td>
+    <td><code>████████████████</code> <br> <small><b>107 ops/s</b> ±0.2% &#128314;1.77x</small></td>
+    <td><code>████████████████</code> <br> <small>4.53 kops/s ±1.1% &#128315;1x</small></td>
+  </tr>
+</tbody>
+</table>
+
+> **Geomean vs baseline:** PointyCastle 1.26x faster (6 cells)
+
 > Measured on 16 logical processors; windows "Windows 10 Pro for Workstations" 10.0 (Build 19045); Dart 3.14.3 (stable) (Tue Dec 8 00:01:08 2026 -0800) on "windows_x64", AOT; peak memory 66.5 MiB
 <!-- end BENCHMARK.md -->
 
@@ -2105,6 +2164,7 @@ contributions are welcome at
 [fips205]: https://doi.org/10.6028/NIST.FIPS.205
 [sec1]: https://www.secg.org/sec1-v2.pdf
 [rfc6979]: https://www.rfc-editor.org/rfc/rfc6979
+[rfc8017]: https://www.rfc-editor.org/rfc/rfc8017
 [rfc8032]: https://www.rfc-editor.org/rfc/rfc8032
 [ieee1619]: https://standards.ieee.org/ieee/1619/11552/
 [sp800-38g]: https://doi.org/10.6028/NIST.SP.800-38G

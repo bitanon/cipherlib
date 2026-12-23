@@ -98,6 +98,24 @@ unzeroed rates Medium. Scope: SECURITY.md.
   keygen's random seed; and both arithmetic twins
   (`ec/arith_64bit.dart` with its written-out parts, whose index proofs
   stand in for bounds checks, and `ec/arith_32bit.dart`).
+- RSA keys (`rsa.dart`, `algorithms/rsa/`, `core/der.dart`,
+  `core/pem.dart`): the strict DER reader (one-byte tags, minimal lengths
+  and integers, nothing left over) and the PEM reader; the checks of a
+  private key (n = p q, both odd, the three CRT numbers and d against
+  both primes, qInv below p), which do not test the primes for primality;
+  the limits of 1024 to 8192 bits and of e; key generation by FIPS 186-5
+  A.1.3 (the top two bits, the distance of p and q, the Miller-Rabin
+  rounds of Table B.1 with bases by rejection, the counts of tries); the
+  private-key operation (range check, blinding redrawn every 32 uses, the
+  fixed window with its masked select, the CRT, the check with the public
+  key before any output); the wipes of every work list, of both twins'
+  scratch and of the key on `dispose()`; and both arithmetic twins
+  (`rsa/arith_64bit.dart`, whose index proofs stand in for bounds checks,
+  and `rsa/arith_32bit.dart`, whose sums must stay below 2^53).
+  Known and accepted: `_modSmall` and `_invertE` divide by a small public
+  number with the processor's division, in key generation only; a
+  private key's PEM passes through the base64 codec of hashlib, whose
+  buffers are not wiped.
 - AES key wrap (`aes_modes/kw.dart`, `kwp.dart`): `unwrap`'s one
   accumulator over the check value, KWP's length and its zero pad, with no
   early exit; the wipes of the block and of a failed unwrap; the 64-bit
@@ -216,7 +234,8 @@ The guides state each one (`guides/nonces-and-limits.md`,
   GHASH, the ChaCha and Salsa rounds and keystreams, XOR, the ML-KEM VM
   kernels and encodings, the ML-DSA VM kernels and the core's encodings,
   `_sign` and `_verify`, X25519's 64-bit field functions and comb, the
-  Ed25519 VM decode, slide and verify, `wipe`) corrupt
+  Ed25519 VM decode, slide and verify, RSA's VM product, square and
+  `_select`, `wipe`) corrupt
   memory on a bad index instead of throwing, and only in AOT code. Check
   each against the proof in its comment, and run its tests with
   `dart test -p vm -c exe`. The pragma also drops the checks on a caller's

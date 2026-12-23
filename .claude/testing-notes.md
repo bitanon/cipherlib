@@ -107,7 +107,8 @@ test/
 - **An SLH-DSA mutant no test reaches:** comparing all but the last byte
   of the root in `verify`. H_msg hashes the public key, so changing its
   root changes the digest and every node; reaching the compare with a
-  one-byte difference takes a hash preimage. Check it by reading.- **Ed25519 references:** RFC 8032 7.1-7.3, Wycheproof's
+  one-byte difference takes a hash preimage. Check it by reading.
+- **Ed25519 references:** RFC 8032 7.1-7.3, Wycheproof's
   `ed25519_test.json`, ed25519-speccheck's twelve cases and ACVP EDDSA
   (`test/fixtures/ed25519_vectors.dart`, each pinned to a commit); a model
   of libsodium's rule in big integers (RFC 8032's Python code with the
@@ -124,6 +125,26 @@ test/
   with S = 0, a hash preimage; a third doubling before the x check changes
   nothing (4Q and 8Q have x = 0 for the same Q). The 64-byte key check is
   tested at every byte: a step of 3 missed a loop that stopped at byte 31.
+- **RSA references:** Wycheproof's `rsa_pkcs1_*_test.json` (decryption),
+  `rsa_signature_*_test.json` (verification) and `primality_test.json`,
+  ACVP's RSA decryption and signature primitives with their CRT numbers
+  (the full runs of `rsa_test.dart`; `test/fixtures/rsa_wycheproof_vectors.dart`
+  and `rsa_acvp_vectors.dart`, each pinned to a commit), and pyca/cryptography
+  keys in all eight forms, DER and PEM
+  (`rsa_pyca_vectors.dart`). `test/rsa_utils.dart` is RSA in `BigInt`, with
+  the two paddings those vectors need until the library has them, and
+  `rsa_arith_test.dart` checks both twins against `BigInt` on the VM.
+  `pointycastle` in `compare/` makes keys that are read here and takes the
+  keys made here.
+- **RSA's primitive follows RFC 8017, not SP 800-56B:** it takes 0, 1 and
+  n - 1, which ACVP's decryption primitive marks as failures; the test
+  expects them back unchanged. The range of SP 800-56B belongs to the
+  encryption that uses the primitive.
+- **Key generation is tested with a seeded source:** `$rsaKeygen` takes the
+  random function, so a pinned key (the SHA-256 of its PKCS #1 form) is the
+  same on the VM and on node, a crafted source reaches the redraw of a q
+  too near p, and one that returns zeros reaches the `StateError` after
+  5 x 2048 candidates.
 - **ECDH and ECDSA references:** for each curve, Wycheproof's
   `ecdh_secp256r1`, `ecdh_secp384r1` and `ecdh_secp521r1` with their
   `_ecpoint` forms (private keys padded to the key size),

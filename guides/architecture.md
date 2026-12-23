@@ -16,7 +16,7 @@ lib/
   src/
     cipherlib_base.dart   exports each family library through a show list
     aes.dart, blowfish.dart, chacha20.dart, ec.dart, hybrid.dart, mlkem.dart,
-    salsa20.dart, twofish.dart, x25519.dart, xor.dart
+    rsa.dart, salsa20.dart, twofish.dart, x25519.dart, xor.dart
                           one library per family: its imports and parts
     xchacha20.dart, chacha20_poly1305.dart, xchacha20_poly1305.dart,
     xsalsa20.dart, xsalsa20_poly1305.dart
@@ -56,6 +56,7 @@ shows.
 | `kem.dart`                      | `KEMBase`, `KEMKeyPair` and `KEMSecret`                                         |
 | `key_pair.dart`                 | `KeyPair`, the private and public key of X25519, ECDH and ECDSA                 |
 | `signature.dart`                | `SignatureBase`, which `ECDSA` extends                                          |
+| `der.dart`, `pem.dart`          | the strict DER reader and writer, and the PEM text of RFC 7468, under RSA keys  |
 | `aes.dart`                      | `AESCore`, a library of its own, outside the exports                            |
 | `blowfish.dart`, `twofish.dart` | the block functions, parts of their family libraries                            |
 
@@ -323,6 +324,23 @@ arithmetic of its own: `MLKEM.kem1024()` and
 as the hybrid KEM draft's RandomScalar does, refusing 0 and n or more,
 then makes its public point and, for an uncompressed point it has checked,
 the x-coordinate of the product.
+
+`src/rsa.dart` holds the RSA keys, as parts in `algorithms/rsa/`:
+`key.dart` reads, checks and writes them, `keygen.dart` makes them, and
+`bignum.dart` holds the numbers under both, as limbs in a `Uint32List`,
+with every step that touches a secret taken in a fixed order: the masked
+sums, the division a bit at a time, the greatest common divisor in a fixed
+number of steps, and the exponentiation by a fixed window of 4 bits whose
+table is read whole. `BigInt` is not used, since its time follows its
+values. The twins hold the Montgomery product and square modulo any odd
+number: `arith_64bit.dart` in 28-bit limbs, four rows a pass, with the
+carries left in 64-bit slots for 64 rows, and `arith_32bit.dart` in 20-bit
+limbs kept as doubles, summed a column at a time below 2^53. A private-key
+operation works modulo each prime, on an input blinded by a random number
+that the key keeps and squares from one use to the next, and checks its
+result with the public key before it returns. The hooks `$rsaPrivate` and
+`$rsaPublic` are the two operations of RFC 8017 with no padding, for the
+tests and the benchmark until the signatures and the encryption use them.
 
 ## Speed
 

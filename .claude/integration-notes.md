@@ -49,7 +49,9 @@ src/signatures.dart      ECDSA, ML-DSA, HashML-DSA, SLH-DSA, Ed25519 and
                          Ed25519ph in every form through SignatureBase;
                          digests, contexts, Ed25519's 64-byte key and the
                          keys each refuses. SLH-DSA makes a key pair in
-                         all twelve sets and signs in the two 128f ones
+                         all twelve sets and signs in the two 128f ones.
+                         RSA keys: a pair in each size, every DER and PEM
+                         form read back, and what each refuses
 src/utilities.dart       Padding, Nonce / Nonce64 / Nonce128
 src/scenarios.dart       end-to-end flows: sealed envelope, data key wrapped
                          with AES-KW, password-protected file, ML-KEM key

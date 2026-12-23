@@ -133,6 +133,53 @@ where the two disagree.
     halved by lattice reduction (Pornin, 2020), about 20-30% estimated. A
     wider table of -A is a loss by count: it costs more additions to build
     than it saves in one double multiply.
+- **RSA** (`rsa/arith_64bit.dart`, `rsa/arith_32bit.dart` and
+  `rsa/bignum.dart`). Aligned standard runs of the private-key operation:
+  2048 bits 2.88 ms, 3072 bits 8.32 ms, 4096 bits 19.0 ms before the
+  last three steps below, about twice `pointycastle`, whose
+  `BigInt.modPow` multiplies 64-bit words in the runtime (0.55 µs a
+  1024-bit product against 0.97 here then, 0.85 now) and is not
+  constant-time. The public-key operation was level with it: 65, 142 and
+  250 µs. Two exponentiations are 80% of a private-key operation.
+  - Limbs of 28 bits in a `Uint32List`, and sums in `Uint64List` slots
+    that take 64 rows before their carries move: 1.11 µs a 1024-bit
+    product, against 1.8 to 2.1 for 32-bit limbs with a carry in every
+    step.
+  - Two rows a pass, which halves the writes to the slots: product 1111
+    to 973 ns, square 1045 to 878 ns; the private-key operation -11% to
+    -13% and the public one -10% to -13%.
+  - A square of its own, each product of two different limbs once and
+    doubled: private -9% to -37%, public -11% to -21% over squaring by the
+    product.
+  - `vm:align-loops` with `vm:unsafe:no-interrupts` on the product, the
+    square and their carries: product -3%, square -7% to -8% (931 and 892
+    ns to 894 and 814 at 1024 bits); each alone 0-3%.
+  - Four rows a pass: product 894 to 850 ns, square 814 to 790.
+  - `_select` a limb at a time, 16 masks in locals and one store a limb:
+    658 to 173 ns a call of 37 limbs; private -8%, -1.6% and -4.6%.
+  - After these three, aligned standard runs: private 2.42, 7.41 and 16.5
+    ms (1.65 times `pointycastle`), public 57.6, 124 and 218 µs (faster
+    than it at every size).
+  - Tried, neutral: `vm:unsafe:no-bounds-checks` on the old `_select`
+    (-0.8% by geomean).
+  - Tried and lost: 52-bit limbs with the high half from a product of
+    doubles (1285-1355 ns a product against 937; each wide product 1.5-1.7
+    ns where 1.18 broke even); the doubles kernel of the web on the VM
+    (4132 ns against 931); columns summed with no store (25-30% slower);
+    the square first and its reduction after (880 ns against 830). A 5-bit
+    window gains nothing by count, as each table read doubles.
+  - The web twin keeps its limbs as doubles in a `Float64List`: a
+    `Uint32List` read is converted to a double for each product, and
+    without that a product takes half the time. With doubles the limbs are
+    20 bits, not 16, which is a third fewer products: on node a 1024-bit
+    product went from 16.4 µs to 5.7 and a square to 4.4, and the RSA
+    tests from 116 s to 43. Two sums a column in ints (to keep them below
+    2^32) were slower than one.
+  - Key generation, median of 15 on the VM: 0.15, 0.45 and 1.5 s for 2048,
+    3072 and 4096 bits; on node 0.9, 3.6 and 7.4 s. The time of one call
+    spreads by a factor of ten with the candidates drawn.
+  - Leads: a window of 5 bits saves 51 of 256 products but doubles the
+    table that `_select` reads whole; four rows a pass.
 - **P-384** (`ec/p384_64bit.dart` and `ec/curve.dart`, sections 9, 11
   and 12). Aligned A/B of the pass: ECDH keygen 3.93 ms to 207 µs, shared
   secret 3.91 ms to 732 µs; ECDSA keygen 3.89 ms to 212 µs, sign 4.22 ms
