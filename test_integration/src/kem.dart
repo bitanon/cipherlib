@@ -151,3 +151,61 @@ void ecdhApi() {
         '$label.keygen(short seed)', () => e.keygen(seed: bytes(size)));
   });
 }
+
+/// DH in the groups of RFC 7919 and RFC 3526: sizes, key pairs (random and
+/// from a seed), the public key of a private key, one shared secret from
+/// either side, a private key as long as the prime, and the refusal of a
+/// public key outside the group.
+void dhApi() {
+  section('DH');
+  const groups = {
+    'DH.ffdhe2048()': (DH.ffdhe2048(), 'DH/ffdhe2048', 256, 29),
+    'DH.ffdhe3072()': (DH.ffdhe3072(), 'DH/ffdhe3072', 384, 35),
+    'DH.ffdhe4096()': (DH.ffdhe4096(), 'DH/ffdhe4096', 512, 41),
+    'DH.ffdhe6144()': (DH.ffdhe6144(), 'DH/ffdhe6144', 768, 47),
+    'DH.ffdhe8192()': (DH.ffdhe8192(), 'DH/ffdhe8192', 1024, 50),
+    'DH.modp2048()': (DH.modp2048(), 'DH/modp2048', 256, 29),
+    'DH.modp3072()': (DH.modp3072(), 'DH/modp3072', 384, 35),
+    'DH.modp4096()': (DH.modp4096(), 'DH/modp4096', 512, 41),
+    'DH.modp6144()': (DH.modp6144(), 'DH/modp6144', 768, 47),
+    'DH.modp8192()': (DH.modp8192(), 'DH/modp8192', 1024, 50),
+  };
+  groups.forEach((label, group) {
+    final (dh, name, size, exponent) = group;
+    check('$label.name', dh.name, name);
+    final alice = run('$label.keygen', () => dh.keygen());
+    final bob = run(
+        '$label.keygen(seed:)', () => dh.keygen(seed: bytes(exponent + 8, 3)));
+    if (alice == null || bob == null) return;
+    check('$label.privateKeySize', alice.privateKey.length, dh.privateKeySize);
+    check('$label.privateKeySize, by group', dh.privateKeySize, exponent);
+    check('$label.publicKeySize', alice.publicKey.length, dh.publicKeySize);
+    check('$label.publicKeySize, by group', dh.publicKeySize, size);
+    check('$label.seedSize', dh.seedSize, exponent + 8);
+    check('$label.keygen(seed:) again',
+        dh.keygen(seed: bytes(exponent + 8, 3)).privateKey, bob.privateKey);
+    check('$label.publicKey', dh.publicKey(bob.privateKey), bob.publicKey);
+
+    final ab = dh.sharedSecret(alice.privateKey, bob.publicKey);
+    final ba = dh.sharedSecret(bob.privateKey, alice.publicKey);
+    check('$label.sharedSecretSize', ab.length, dh.sharedSecretSize);
+    check('$label.sharedSecretSize, by group', dh.sharedSecretSize, size);
+    check('$label.sharedSecret from either side', ab.bytes, ba.bytes);
+
+    // the same private key with leading zeros, as long as the prime
+    final long = Uint8List(size)..setAll(size - exponent, alice.privateKey);
+    check('$label.sharedSecret(a long private key)',
+        dh.sharedSecret(long, bob.publicKey).bytes, ab.bytes);
+
+    // 1 and p - 1 have the orders 1 and 2
+    final one = Uint8List(size)..[size - 1] = 1;
+    checkThrows<ArgumentError>(
+        '$label.sharedSecret(1)', () => dh.sharedSecret(alice.privateKey, one));
+    checkThrows<ArgumentError>('$label.sharedSecret(a key of another group)',
+        () => dh.sharedSecret(alice.privateKey, Uint8List(size + 1)));
+    checkThrows<ArgumentError>(
+        '$label.publicKey(zero)', () => dh.publicKey(Uint8List(exponent)));
+    checkThrows<ArgumentError>(
+        '$label.keygen(short seed)', () => dh.keygen(seed: bytes(exponent)));
+  });
+}

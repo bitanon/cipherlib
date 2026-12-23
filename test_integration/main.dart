@@ -30,6 +30,7 @@ Future<void> main() async {
   kemApi();
   x25519Api();
   ecdhApi();
+  dhApi();
   signaturesApi();
   await utilitiesApi();
 

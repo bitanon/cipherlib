@@ -1093,6 +1093,24 @@
     <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>55.8 ops/s ±0.6% &#128315;36.59x</small></td>
     <td><code>██░░░░░░░░░░░░░░</code> <br> <small>54.8 ops/s ±0.6% &#128315;9.58x</small></td>
   </tr>
+  <tr>
+    <td>DH ffdhe2048</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>1.37 kops/s</b> ±0.7% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>879 ops/s</b> ±0.4% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>DH ffdhe3072</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>535 ops/s</b> ±0.6% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>351 ops/s</b> ±0.3% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>DH ffdhe4096</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>261 ops/s</b> ±0.2% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>174 ops/s</b> ±0.6% &#127775;</small></td>
+  </tr>
 </tbody>
 </table>
 

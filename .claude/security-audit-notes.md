@@ -85,6 +85,21 @@ unzeroed rates Medium. Scope: SECURITY.md.
   `encaps` and `decaps`, made before the scalar is read, and the range
   check of RandomScalar in `$p384Group` (`_Curve.nominal` in
   `algorithms/ec/curve.dart`).
+- DH (`rsa.dart`, `algorithms/dh/`): the prime built from the constant
+  and X; the public key's length, its range 2 to p - 1 and its order by
+  `_residue` (which also refuses p - 1, of order 2, and loops for ever on
+  0, so the range check comes first), variable-time on that public value;
+  it stands for
+  the q-th power only because every group here is a safe prime; the
+  private key's two lengths and its range 1 to q - 1, both flags taken
+  before the branch; the seed's reduction mod 2^N - 1 by `_divide`; the
+  exponent's windows counted from the length, never from the value;
+  `powerOfTwo`'s masked doubling, left below 2 m for the square, which
+  needs 4 m below R (4 free bits at least in every group, on both twins);
+  the wipes of the key copy, the limbs of
+  the exponent, the base and the result, the table and the scratch of the
+  products. The secret cannot be 1: the key has the order q and the
+  exponent is below q.
 - ECDH and ECDSA on P-256, P-384 and P-521 (`ec.dart`,
   `algorithms/ec/`), one code for the three: SEC 1 decoding
   (x and y below p, the curve equation, the root of a compressed point);

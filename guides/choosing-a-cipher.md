@@ -28,6 +28,7 @@ what you want to do:
 | Agree on a key that holds if ML-KEM or X25519 breaks | `XWing()`                             | [Key encapsulation](key-encapsulation.md)               |
 | Agree on a key where a protocol names X25519         | `X25519()`                            | [Key encapsulation](key-encapsulation.md)               |
 | Agree on a key where a standard names a NIST curve   | `ECDH.p256()`, `.p384()` or `.p521()` | [Key encapsulation](key-encapsulation.md)               |
+| Agree on a key in a finite-field group of TLS or SSH | `DH.ffdhe3072()`, `DH.modp2048()`     | [Key encapsulation](key-encapsulation.md)               |
 | Sign a message that anyone can check                 | `ECDSA.p256()`, `.p384()`, `.p521()`  | [Signatures](signatures.md)                             |
 
 The table splits on one question first: **does it matter if someone changes
@@ -184,7 +185,10 @@ covers the rest, and X25519 (RFC 7748), the key agreement that protocols
 such as TLS 1.3 and Signal use: it is faster and its keys are 32 bytes,
 but it is not safe against a quantum computer. `ECDH.p256()`,
 `ECDH.p384()` and `ECDH.p521()` are the same kind of key agreement on the
-NIST curves, for where a standard names one of them.
+NIST curves, for where a standard names one of them, and `DH` is the older
+one in the finite-field groups of RFC 7919 and RFC 3526, for a protocol
+that still names one: its keys are 256 bytes and more, and it is many times
+slower.
 
 None of these shows who sent a message. A signature does: `ECDSA.p256()`,
 or the same on P-384 or P-521, signs with a private key, and anyone with

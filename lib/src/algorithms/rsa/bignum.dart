@@ -314,7 +314,9 @@ final class _Ring {
 
   /// Takes the odd modulus [m], which it keeps and does not copy. Its time
   /// depends on the length of [m] in bits, and on nothing else of it.
-  factory _Ring(Uint32List m) {
+  /// Without [square] it leaves R^2 empty, for a use that only needs
+  /// [one], [leave] and [powerOfTwo].
+  factory _Ring(Uint32List m, [bool square = true]) {
     final n = m.length;
     final mod = $Mod(m);
     final bits = _bitLength(m, n);
@@ -326,12 +328,14 @@ final class _Ring {
     }
     // 2^k R squares to 2^(2k) R and doubles to 2^(k + 1) R: square and
     // double along the bits of w n, from 2 R, to reach 2^(w n) R = R^2
-    final r2 = Uint32List(n);
-    _modAdd(r2, one, one, m, n);
-    final e = $w * n;
-    for (int i = e.bitLength - 2; i >= 0; --i) {
-      mod.sqr(r2, r2);
-      if ((e >>> i) & 1 == 1) _modAdd(r2, r2, r2, m, n);
+    final r2 = Uint32List(square ? n : 0);
+    if (square) {
+      _modAdd(r2, one, one, m, n);
+      final e = $w * n;
+      for (int i = e.bitLength - 2; i >= 0; --i) {
+        mod.sqr(r2, r2);
+        if ((e >>> i) & 1 == 1) _modAdd(r2, r2, r2, m, n);
+      }
     }
     final unit = Uint32List(n);
     unit[0] = 1;
@@ -381,13 +385,13 @@ final class _Ring {
     _modAdd(o, o, t, mod.m, n);
   }
 
-  /// o = a^e in Montgomery form, for the secret exponent [e] of n limbs.
-  /// [o] is not [a].
+  /// o = a^e in Montgomery form, for the secret exponent [e] of n limbs,
+  /// or of the [bits] given, a public number. [o] is not [a].
   ///
   /// A fixed window of 4 bits: four squares, then a product by one of the
   /// 16 powers a^0 to a^15, picked by [_select], for every window, a zero
   /// one too.
-  void power(Uint32List o, Uint32List a, Uint32List e) {
+  void power(Uint32List o, Uint32List a, Uint32List e, [int? bits]) {
     final n = this.n;
     final mod = this.mod;
     final table = Uint32List(16 * n);
@@ -400,19 +404,42 @@ final class _Ring {
       table.setRange(k * n, k * n + n, t);
     }
     o.setRange(0, n, one);
-    for (int i = n - 1; i >= 0; --i) {
-      final ei = e[i];
-      for (int s = $w - 4; s >= 0; s -= 4) {
-        mod.sqr(o, o);
-        mod.sqr(o, o);
-        mod.sqr(o, o);
-        mod.sqr(o, o);
-        _select(t, table, n, (ei >>> s) & 15);
-        mod.mul(o, o, t);
-      }
+    // a limb holds whole windows, as $w is a multiple of 4
+    for (int i = (((bits ?? $w * n) + 3) & ~3) - 4; i >= 0; i -= 4) {
+      mod.sqr(o, o);
+      mod.sqr(o, o);
+      mod.sqr(o, o);
+      mod.sqr(o, o);
+      _select(t, table, n, (e[i ~/ $w] >>> (i % $w)) & 15);
+      mod.mul(o, o, t);
     }
     wipe(table);
     wipe(t);
+  }
+
+  /// o = 2^e in Montgomery form, below 2 m, for the secret exponent [e] of
+  /// [bits] bits, a public number, and a modulus below R / 4.
+  ///
+  /// A square for every bit, then o + o with its second term masked by the
+  /// bit. The sum is below 2 m and is not reduced: its square is below
+  /// 4 m^2, which the Montgomery square brings below m again, as
+  /// (4 m^2 + R m) / R is below 2 m where 4 m is below R. [leave] reduces
+  /// the last one.
+  void powerOfTwo(Uint32List o, Uint32List e, int bits) {
+    final n = this.n;
+    final mod = this.mod;
+    o.setRange(0, n, one);
+    for (int i = bits - 1; i >= 0; --i) {
+      mod.sqr(o, o);
+      final mask = -((e[i ~/ $w] >>> (i % $w)) & 1) & $lm;
+      int c = 0;
+      for (int j = 0; j < n; ++j) {
+        final v = o[j];
+        final x = v + (v & mask) + c;
+        o[j] = x & $lm;
+        c = x >>> $w;
+      }
+    }
   }
 
   /// o = a^e in Montgomery form, for the public exponent [e], big-endian

@@ -180,6 +180,34 @@ where the two disagree.
     spreads by a factor of ten with the candidates drawn.
   - Leads: a window of 5 bits saves 51 of 256 products but doubles the
     table that `_select` reads whole; four rows a pass.
+- **DH** (`dh/dh.dart`, on RSA's `_Ring`). Aligned standard runs at 2048,
+  3072 and 4096 bits: keygen 0.72, 1.83 and 3.76 ms, shared secret 1.13,
+  2.81 and 5.65 ms.
+  - The windows of an exponent counted from its bits, not its limbs (232
+    bits are 58 windows, 9 limbs 63), a square and a masked doubling a bit
+    for the base 2 in place of the table and its products, and the order
+    check below: keygen -22% to -32%, shared secret -19% to -26% together.
+  - The order of a public key by its Legendre symbol, not the q-th power:
+    about 0.1 ms at 2048 bits against 10 for the power. Written for a
+    public value: all the zero bits of the low limb in one shift, the
+    limbs both have at zero left out, a compare from the top that stops at
+    the first difference, and the subtraction and the zero test in one
+    pass; 0.47 ms a call before those.
+  - No R^2 for the base 2, which only leaves Montgomery form: keygen -4%.
+  - The doubling of the base 2 left unreduced, below 2 m: the Montgomery
+    square takes it where 4 m is below R, which holds for every group on
+    both twins. Keygen -3% to -4%. A mutation test found it: the tests
+    passed without the reduction.
+  - The constants as words of 32 bits, not hex text, packed into limbs a
+    whole word at a time on the VM (`$prime` in each twin; a byte at a time
+    on the web, whose bit operators see 32 bits): the prime of a call takes
+    0.2 µs at 2048 bits, from 0.6, and 0.76 µs at 8192, from 2.5. Too small
+    for the benchmark rows. The shared secret read 1 to 2% slower in that
+    A/B in both orders while only `prime` changed size, by 364 bytes:
+    placement, not the change.
+  - Leads: a 5-bit window gains nothing by count below 400-bit exponents;
+    m0 is 1 for these primes, whose last 64 bits are ones, which a kernel
+    of its own could use.
 - **P-384** (`ec/p384_64bit.dart` and `ec/curve.dart`, sections 9, 11
   and 12). Aligned A/B of the pass: ECDH keygen 3.93 ms to 207 µs, shared
   secret 3.91 ms to 732 µs; ECDSA keygen 3.89 ms to 212 µs, sign 4.22 ms

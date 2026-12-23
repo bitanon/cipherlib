@@ -13,6 +13,7 @@ import 'package:cipherlib/src/algorithms/rsa/arith_32bit.dart' as web;
 import 'package:cipherlib/src/algorithms/rsa/arith_64bit.dart' as vm;
 import 'package:test/test.dart';
 
+import 'fixtures/dh_vectors.dart';
 import 'rsa_utils.dart';
 
 typedef Mul = void Function(Uint32List o, Uint32List a, Uint32List b);
@@ -154,6 +155,34 @@ void main() {
       }
     });
   }
+
+  // The primes of RFC 7919 and RFC 3526 from the words between their ones,
+  // with the lowest word less by 7 and X = 8, so the sum crosses words
+  // where the word is small.
+  test('the primes of DH from words of 32 bits, on both twins', () {
+    final makers = [vm.$prime, web.$prime];
+    final word = (one << 32) - one, ones = (one << 64) - one;
+    for (int t = 0; t < 2; ++t) {
+      final twin = twins[t], make = makers[t];
+      for (final hex in dhPrimes.values) {
+        final p = bigHex(hex);
+        final count = hex.length ~/ 8;
+        final n = (4 * hex.length + twin.w - 1) ~/ twin.w;
+        final middle = (p >> 64) - BigInt.from(7);
+        final words = [
+          for (int i = count - 5; i >= 0; --i)
+            ((middle >> (32 * i)) & word).toInt()
+        ];
+        final o = Uint32List(n);
+        make(o, n, words, count, 8);
+        expect(twin.value(o, n), p, reason: twin.name);
+        // a carry through every word, which is dropped at the top
+        o.fillRange(0, n, 5);
+        make(o, n, List.filled(count - 4, 0xFFFFFFFF), count, 2);
+        expect(twin.value(o, n), (ones << (4 * hex.length - 64)) | ones);
+      }
+    }
+  });
 
   test('the VM twin refuses a list shorter than the modulus', () {
     final mod = vm.$Mod(Uint32List.fromList([5, 1, 1]));

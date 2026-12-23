@@ -26,6 +26,7 @@ import 'blowfish_cbc.dart' as blowfish_cbc;
 import 'blowfish_ctr.dart' as blowfish_ctr;
 import 'chacha20.dart' as chacha20;
 import 'chacha20_poly1305.dart' as chacha20poly1305;
+import 'dh.dart' as dh;
 import 'ecdh.dart' as ecdh;
 import 'ecdsa.dart' as ecdsa;
 import 'ed25519.dart' as ed25519;
@@ -370,7 +371,11 @@ Future<void> main(List<String> args) => microbench(args, () async {
         'Key Agreement',
         [0, 1],
         (op) => x25519.operations[op],
-        {...x25519.agreementSuites, ...ecdh.agreementSuites},
+        {
+          ...x25519.agreementSuites,
+          ...ecdh.agreementSuites,
+          ...dh.agreementSuites,
+        },
         metric: Metric.rate,
       );
       await measureTable<int>(

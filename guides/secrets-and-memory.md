@@ -66,6 +66,8 @@ worked in:
 - the copy of the private key that ECDH and ECDSA work on, and the points
   and table of their scalar multiplications, and a random seed `keygen`
   draws;
+- the copy of the private key that DH works on, the table of its powers
+  and the scratch of its products, and a random seed `keygen` draws;
 - ECDSA's nonce, the keys and state of its HMAC-DRBG, the copies of the
   private key and the hash it feeds that, and its random bytes.
 
@@ -210,6 +212,11 @@ How long an operation takes can leak a secret too:
   points, so no branch or table position depends on the private key or
   the nonce. `verify` works only on public values, and skips steps where
   they are zero.
+- DH raises a number to a private key 4 bits at a time, with the same
+  masked read of a 16-entry table, and `keygen` and `publicKey` a bit at a
+  time, with a masked doubling. The steps depend on the length of the key
+  and not on its value. The check of the other side's public key works
+  only on that key, and its time depends on it.
 - AES looks up tables at positions that depend on the key and the data, and
   so do GHASH and POLYVAL, with a table built from the hash key. Blowfish
   and Twofish look up their key-dependent S-boxes at positions given by the
@@ -223,7 +230,7 @@ How long an operation takes can leak a secret too:
   mismatch.
 - Pure Dart makes no promise of constant time: the compilers and the CPU
   decide. Weigh that where side channels matter, for ML-KEM, X-Wing,
-  MLKEM1024-P384, X25519, ECDH and ECDSA too.
+  MLKEM1024-P384, X25519, ECDH, DH and ECDSA too.
 
 [SECURITY.md](../SECURITY.md) describes the security model and how to
 report a vulnerability.
@@ -234,7 +241,7 @@ report a vulnerability.
   derives and zeroes.
 - [Nonces and limits](nonces-and-limits.md): why a nonce never repeats.
 - [Key encapsulation](key-encapsulation.md): the keys of ML-KEM, X-Wing,
-  MLKEM1024-P384, X25519 and ECDH.
+  MLKEM1024-P384, X25519, ECDH and DH.
 - [Signatures](signatures.md): the keys and nonces of ECDSA.
 
 [All guides](README.md) · Next: [The stream format](stream-format.md)

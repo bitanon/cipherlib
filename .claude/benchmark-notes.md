@@ -81,8 +81,11 @@ Traps found in review:
 - KEMs: `mlkem.kemSuites`, one entry per parameter set, then
   `xwing.kemSuites` and `mlkem1024p384.kemSuites`, joined into the same
   `'Key Encapsulation'` table.
-- Key agreements: `x25519.agreementSuites` and `ecdh.agreementSuites`,
-  joined into the `'Key Agreement'` table.
+- Key agreements: `x25519.agreementSuites`, `ecdh.agreementSuites` and
+  `dh.agreementSuites`, joined into the `'Key Agreement'` table. DH is
+  `"DH ffdhe2048"`, `"DH ffdhe3072"` and `"DH ffdhe4096"`, cipherlib alone:
+  no other package here has it, and the RFC 3526 group of a size takes the
+  time of the RFC 7919 one.
 - Key agreement and ECDSA suites are one per curve: `"ECDH P-256"`,
   `"ECDH P-384"`, `"ECDH P-521"` and the same for `"ECDSA"`, from the
   `curves` list of each file.

@@ -145,6 +145,19 @@ test/
   same on the VM and on node, a crafted source reaches the redraw of a q
   too near p, and one that returns zeros reaches the `StateError` after
   5 x 2048 candidates.
+- **DH references** (`test/dh_test.dart`, `test/fixtures/dh_vectors.dart`,
+  written by a script): the primes as RFC 7919 and RFC 3526 print them,
+  which the script also rebuilds from the formulas with e and pi; the
+  dhEphem cases of NIST ACVP's KAS-FFC-SSC sample (ffdhe2048, private keys
+  as long as p); OpenSSL's `evppkey_ffdhe.txt` (every ffdhe group, one
+  secret with leading zeros); and pairs made by pyca/cryptography in all
+  ten groups. `BigInt` gives the expected powers from the RFC's prime, and
+  Euler's criterion the order of a public key. That power takes `BigInt` up
+  to a minute on the web in the large groups, so the random rounds run in
+  the 2048- and 3072-bit groups, and the others take the vectors, 2, 4,
+  their negatives and a power of 2. The file takes about 85 s on node.
+  A mutation run needs a timeout: without the check for a public key of
+  0, the order check never returns.
 - **ECDH and ECDSA references:** for each curve, Wycheproof's
   `ecdh_secp256r1`, `ecdh_secp384r1` and `ecdh_secp521r1` with their
   `_ecpoint` forms (private keys padded to the key size),

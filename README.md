@@ -303,12 +303,14 @@ the subkeys from which any tag follows.
 
 ### 🤝 Key agreement
 
-| Algorithm  | Also known as         | Public class and methods |             Source             |
-| ---------- | --------------------- | ------------------------ | :----------------------------: |
-| X25519     | Curve25519            | `X25519`                 |      [RFC-7748][rfc7748]       |
-| ECDH P-256 | secp256r1, prime256v1 | `ECDH.p256()`            | [NIST.SP.800-56Ar3][sp800-56a] |
-| ECDH P-384 | secp384r1             | `ECDH.p384()`            | [NIST.SP.800-56Ar3][sp800-56a] |
-| ECDH P-521 | secp521r1             | `ECDH.p521()`            | [NIST.SP.800-56Ar3][sp800-56a] |
+| Algorithm                 | Also known as             | Public class and methods             |             Source             |
+| ------------------------- | ------------------------- | ------------------------------------ | :----------------------------: |
+| X25519                    | Curve25519                | `X25519`                             |      [RFC-7748][rfc7748]       |
+| ECDH P-256                | secp256r1, prime256v1     | `ECDH.p256()`                        | [NIST.SP.800-56Ar3][sp800-56a] |
+| ECDH P-384                | secp384r1                 | `ECDH.p384()`                        | [NIST.SP.800-56Ar3][sp800-56a] |
+| ECDH P-521                | secp521r1                 | `ECDH.p521()`                        | [NIST.SP.800-56Ar3][sp800-56a] |
+| DH ffdhe2048 to ffdhe8192 | TLS finite-field groups   | `DH.ffdhe2048()` to `DH.ffdhe8192()` |      [RFC-7919][rfc7919]       |
+| DH modp2048 to modp8192   | MODP groups 14 to 18      | `DH.modp2048()` to `DH.modp8192()`   |      [RFC-3526][rfc3526]       |
 
 - `X25519` makes key pairs of 32-byte keys, the public key of a private key,
   and the shared secret of a private key and the other side's public key. It
@@ -319,6 +321,13 @@ the subkeys from which any tag follows.
   and 133 bytes uncompressed, or 33, 49 and 67 compressed. Each refuses a
   public key that is not a point on its curve. A seed of 8 bytes more than a
   private key gives a key pair, as FIPS 186-5, appendix A.2.1, describes.
+- `DH.ffdhe2048()` to `DH.ffdhe8192()` and `DH.modp2048()` to
+  `DH.modp8192()` are Diffie-Hellman in the finite-field groups of 2048,
+  3072, 4096, 6144 and 8192 bits that TLS, SSH and IKE name, with the same
+  calls. A public key and a secret are as long as the prime, 256 to 1024
+  bytes, and a private key is a short exponent of 29 to 50 bytes. Each
+  refuses a public key that is not of the order of its group, as SP 800-56A
+  requires. New designs use `X25519` or `ECDH`, which are far faster.
 
 ### ✍️ Signatures
 
@@ -586,7 +595,9 @@ Each side must get the other's public key intact and from the right
 party, such as signed or pinned: an attacker who swaps them in transit
 reads every message. Where a standard names a NIST curve, `ECDH.p256()`,
 `ECDH.p384()` and `ECDH.p521()` take the same calls
-([example][ecdh-example]). None of them is safe against a quantum computer;
+([example][ecdh-example]), and where a protocol still names a finite-field
+group, so does `DH.ffdhe3072()` with its like ([example][dh-example]). None
+of them is safe against a quantum computer;
 the next recipe is.
 
 ### Agree on a key that resists quantum computers (X-Wing)
@@ -1845,6 +1856,24 @@ at the top.
     <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>55.8 ops/s ±0.6% &#128315;36.59x</small></td>
     <td><code>██░░░░░░░░░░░░░░</code> <br> <small>54.8 ops/s ±0.6% &#128315;9.58x</small></td>
   </tr>
+  <tr>
+    <td>DH ffdhe2048</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>1.37 kops/s</b> ±0.7% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>879 ops/s</b> ±0.4% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>DH ffdhe3072</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>535 ops/s</b> ±0.6% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>351 ops/s</b> ±0.3% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>DH ffdhe4096</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>261 ops/s</b> ±0.2% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>174 ops/s</b> ±0.6% &#127775;</small></td>
+  </tr>
 </tbody>
 </table>
 
@@ -2114,6 +2143,7 @@ contributions are welcome at
 [mlkem-example]: https://github.com/bitanon/cipherlib/blob/main/example/mlkem_example.dart
 [mlkem1024p384-example]: https://github.com/bitanon/cipherlib/blob/main/example/mlkem1024p384_example.dart
 [ecdh-example]: https://github.com/bitanon/cipherlib/blob/main/example/ecdh_example.dart
+[dh-example]: https://github.com/bitanon/cipherlib/blob/main/example/dh_example.dart
 [mldsa-example]: https://github.com/bitanon/cipherlib/blob/main/example/mldsa_example.dart
 [slhdsa-example]: https://github.com/bitanon/cipherlib/blob/main/example/slhdsa_example.dart
 [ed25519-example]: https://github.com/bitanon/cipherlib/blob/main/example/ed25519_example.dart
@@ -2165,6 +2195,8 @@ contributions are welcome at
 [sec1]: https://www.secg.org/sec1-v2.pdf
 [rfc6979]: https://www.rfc-editor.org/rfc/rfc6979
 [rfc8017]: https://www.rfc-editor.org/rfc/rfc8017
+[rfc7919]: https://www.rfc-editor.org/rfc/rfc7919
+[rfc3526]: https://www.rfc-editor.org/rfc/rfc3526
 [rfc8032]: https://www.rfc-editor.org/rfc/rfc8032
 [ieee1619]: https://standards.ieee.org/ieee/1619/11552/
 [sp800-38g]: https://doi.org/10.6028/NIST.SP.800-38G

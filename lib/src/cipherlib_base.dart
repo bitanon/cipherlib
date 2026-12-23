@@ -35,7 +35,7 @@ export 'ed25519.dart' show Ed25519, Ed25519ph;
 export 'hybrid.dart' show MLKEM1024P384, XWing;
 export 'mldsa.dart' show HashMLDSA, MLDSA;
 export 'mlkem.dart' show MLKEM;
-export 'rsa.dart' show RSA, RSAKeyPair, RSAPrivateKey, RSAPublicKey;
+export 'rsa.dart' show DH, RSA, RSAKeyPair, RSAPrivateKey, RSAPublicKey;
 export 'salsa20.dart' show Salsa20, XSalsa20, XSalsa20Poly1305;
 export 'slhdsa.dart' show SLHDSA;
 export 'twofish.dart' show Twofish, TwofishCBC, TwofishCTR, TwofishECB;

@@ -9,8 +9,9 @@ against an attacker with a quantum computer: its three parameter sets, the
 exchange, the checks it makes, and turning the secret into an AEAD key. It
 also covers the hybrids X-Wing, which pairs ML-KEM-768 with X25519, and
 MLKEM1024-P384, which pairs ML-KEM-1024 with P-384, and the older way to
-agree on a secret, by key agreement: X25519, and ECDH on the NIST curves
-P-256, P-384 and P-521.
+agree on a secret, by key agreement: X25519, ECDH on the NIST curves
+P-256, P-384 and P-521, and Diffie-Hellman in the finite-field groups of
+TLS and SSH.
 
 ## The parameter sets
 
@@ -301,6 +302,63 @@ The public keys must reach each side intact and from the right party, as
 with X25519, and ECDH on these curves is not safe against an attacker with
 a quantum computer either.
 
+## Key agreement in the finite-field groups
+
+`DH` is the Diffie-Hellman key agreement that came before the curves, over
+the numbers modulo a large prime. Use it where a protocol still names one
+of its groups: the `ffdhe` groups of RFC 7919 in TLS, or the MODP groups 14
+to 18 of RFC 3526 in SSH and IKE. X25519 and ECDH give the same strength
+with far smaller keys and in a fraction of the time. The calls are the
+same:
+
+```dart
+const dh = DH.ffdhe3072();
+final alice = dh.keygen();
+final bob = dh.keygen();
+
+final atAlice = dh.sharedSecret(alice.privateKey, bob.publicKey);
+final atBob = dh.sharedSecret(bob.privateKey, alice.publicKey);
+atAlice.isEqual(atBob); // true
+```
+
+| Made by                             | `name`                         | Private key | Public key | Shared secret | Seed     |
+| ----------------------------------- | ------------------------------ | ----------- | ---------- | ------------- | -------- |
+| `DH.ffdhe2048()` or `DH.modp2048()` | `DH/ffdhe2048`, `DH/modp2048`  | 29 bytes    | 256 bytes  | 256 bytes     | 37 bytes |
+| `DH.ffdhe3072()` or `DH.modp3072()` | `DH/ffdhe3072`, `DH/modp3072`  | 35 bytes    | 384 bytes  | 384 bytes     | 43 bytes |
+| `DH.ffdhe4096()` or `DH.modp4096()` | `DH/ffdhe4096`, `DH/modp4096`  | 41 bytes    | 512 bytes  | 512 bytes     | 49 bytes |
+| `DH.ffdhe6144()` or `DH.modp6144()` | `DH/ffdhe6144`, `DH/modp6144`  | 47 bytes    | 768 bytes  | 768 bytes     | 55 bytes |
+| `DH.ffdhe8192()` or `DH.modp8192()` | `DH/ffdhe8192`, `DH/modp8192`  | 50 bytes    | 1024 bytes | 1024 bytes    | 58 bytes |
+
+- Each group is a prime p with the generator 2, whose powers are the
+  q = (p - 1) / 2 members of the group. A public key is 2 to the power of
+  the private key modulo p, a big-endian number as long as p.
+- A private key from `keygen` is a short exponent: 225 to 400 bits, the
+  sizes RFC 7919 gives for each group, rounded up to bytes. That is twice
+  the strength of the group and makes a call several times faster than a
+  full-length exponent would. `keygen(seed: seed)` maps a seed of 8 bytes
+  more to one, as SP 800-56A, section 5.6.1.1.3, does. A private key made
+  elsewhere is also taken as long as p, if it is from 1 to q - 1.
+- `sharedSecret` checks that the public key is from 2 to p - 2 and one of
+  the q members of the group, the full validation of SP 800-56A. Without
+  it, a crafted key could give away a bit of the private key or force a
+  known secret. A key that fails throws an `ArgumentError`:
+
+  ```dart
+  dh.sharedSecret(alice.privateKey, Uint8List(384)..[383] = 1);
+  // ArgumentError: Invalid argument(s) (publicKey): not an element of order q
+  ```
+
+- The secret keeps its leading zeros and is always as long as p, as TLS
+  1.3 takes it. A protocol that drops them, as TLS 1.2 and SSH do, strips
+  them itself. It is not a uniformly random key: derive keys from it with
+  HKDF, over both public keys.
+- A group of RFC 3526 and the group of RFC 7919 of the same size are
+  different groups: both sides must name the same one.
+
+A 2048-bit group is about as strong as a 112-bit key, and 3072 bits about
+as strong as P-256. None of them is safe against an attacker with a quantum
+computer.
+
 ## A key for an AEAD
 
 Derive the keys you need from the shared secret with a key derivation
@@ -330,10 +388,15 @@ runtimes (JIT, AOT, dart2js) cannot guarantee constant-time execution.
 Consider where your code runs before you rely on them where side channels
 matter.
 
-`MLKEM`, `XWing`, `MLKEM1024P384`, `X25519` and `ECDH` hold no key, so
-they have no `dispose()`. `decaps` works on a copy of the decapsulation
-key, and X25519 and ECDH on a copy of the private key, and each zeroes its
-copy, as `XWing` and `MLKEM1024P384` zero the keys they derive. The key
+`DH` raises a number to a private key in a time that depends on the length
+of the key and not on its value, on the arithmetic of the RSA keys; the
+check of the other side's public key takes a time that depends on that
+key, which is public.
+
+`MLKEM`, `XWing`, `MLKEM1024P384`, `X25519`, `ECDH` and `DH` hold no key,
+so they have no `dispose()`. `decaps` works on a copy of the decapsulation
+key, and X25519, ECDH and DH on a copy of the private key, and each zeroes
+its copy, as `XWing` and `MLKEM1024P384` zero the keys they derive. The key
 pairs and the secrets they return are yours to keep or clear, as
 [Secrets in memory](secrets-and-memory.md) describes.
 
@@ -348,7 +411,8 @@ pairs and the secrets they return are yours to keep or clear, as
 - The runnable [ML-KEM example](../example/mlkem_example.dart),
   [X-Wing example](../example/xwing_example.dart),
   [MLKEM1024-P384 example](../example/mlkem1024p384_example.dart),
-  [X25519 example](../example/x25519_example.dart) and
-  [ECDH example](../example/ecdh_example.dart).
+  [X25519 example](../example/x25519_example.dart),
+  [ECDH example](../example/ecdh_example.dart) and
+  [DH example](../example/dh_example.dart).
 
 [All guides](README.md) · Next: [Signatures](signatures.md)

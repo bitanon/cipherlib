@@ -172,9 +172,9 @@ final class $Mod {
     _last(t, o, m, n);
   }
 
-  /// o = a * a / R mod m, for a below m: [mul] of a by itself, with each
-  /// product of two different limbs made once and counted twice. [o] may
-  /// be [a].
+  /// o = a * a / R mod m, for a below m, or below 2 m where 4 m is below
+  /// R: [mul] of a by itself, with each product of two different limbs
+  /// made once and counted twice. [o] may be [a].
   ///
   /// Row i adds q m to the slots from i on, and to those from 2 i + 1 on
   /// the products of limb i, doubled, by the limbs above it; its square
@@ -361,6 +361,33 @@ final class $Mod {
     for (int j = 0; j < t.length; ++j) {
       t[j] = 0;
     }
+  }
+}
+
+/// p = the prime of [count] words of 32 bits that a group of DH cuts from
+/// the [words] of its constant, most significant first: two words of ones,
+/// the first count - 4 words plus [x] - 1, and two words of ones. A word
+/// goes into the limbs whole.
+void $prime(Uint32List p, int n, List<int> words, int count, int x) {
+  int acc = 0, bits = 0, j = 0, c = x - 1;
+  for (int i = 0; i < count; ++i) {
+    int v = 0xFFFFFFFF;
+    if (i >= 2 && i < count - 2) {
+      c += words[count - 3 - i];
+      v = c & 0xFFFFFFFF;
+      c >>>= 32;
+    }
+    acc |= v << bits;
+    bits += 32;
+    while (bits >= $w) {
+      p[j++] = acc & $lm;
+      acc >>>= $w;
+      bits -= $w;
+    }
+  }
+  for (; j < n; ++j) {
+    p[j] = acc;
+    acc = 0;
   }
 }
 

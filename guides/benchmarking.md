@@ -11,7 +11,7 @@ it, how to add a benchmark, and how `BENCHMARK.md` is made.
 benchmark/
   benchmark.dart   the full suite: stream ciphers and their AEADs, AES
                    modes, CMAC, key wrap and FF1, Blowfish and Twofish,
-                   ML-KEM, X-Wing, MLKEM1024-P384, X25519, ECDH and
+                   ML-KEM, X-Wing, MLKEM1024-P384, X25519, ECDH, DH and
                    ECDSA
   <cipher>.dart    one cipher or mode's benchmarks, runnable on its own
   streams.dart     streams and chunked streams against one-shot calls
@@ -27,7 +27,7 @@ library gets one benchmark class per file, such as `CipherlibBenchmark`,
 comes first in every suite, so the other rows show their speed as a ratio
 of it. Ciphers and CMAC run on messages of 1 MiB, 1 KiB and 32 bytes.
 ML-KEM, X-Wing and MLKEM1024-P384 report how many key pairs,
-encapsulations and decapsulations they make per second, X25519 and ECDH
+encapsulations and decapsulations they make per second, X25519, ECDH and DH
 how many key pairs
 and shared secrets, ECDSA how many key pairs, signatures and checks, RSA how
 many private-key and public-key operations with a key read once, and AES

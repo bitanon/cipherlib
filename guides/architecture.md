@@ -54,7 +54,7 @@ shows.
 | `aead_core.dart`                | `AEADCore` and `AEADMessage`; its part `aead_stream.dart` is the chunked stream |
 | `poly1305_aead.dart`            | `Poly1305AEAD`, `Poly1305Layout` and `Keystream`                                |
 | `kem.dart`                      | `KEMBase`, `KEMKeyPair` and `KEMSecret`                                         |
-| `key_pair.dart`                 | `KeyPair`, the private and public key of X25519, ECDH and ECDSA                 |
+| `key_pair.dart`                 | `KeyPair`, the private and public key of X25519, ECDH, DH and ECDSA             |
 | `signature.dart`                | `SignatureBase`, which `ECDSA` extends                                          |
 | `der.dart`, `pem.dart`          | the strict DER reader and writer, and the PEM text of RFC 7468, under RSA keys  |
 | `aes.dart`                      | `AESCore`, a library of its own, outside the exports                            |
@@ -341,6 +341,17 @@ that the key keeps and squares from one use to the next, and checks its
 result with the public key before it returns. The hooks `$rsaPrivate` and
 `$rsaPublic` are the two operations of RFC 8017 with no padding, for the
 tests and the benchmark until the signatures and the encryption use them.
+
+`DH` is in the same library, as parts in `algorithms/dh/`, on the same
+numbers. `groups.dart` holds the ten groups as two constants, the first
+8064 bits of e and of pi in words of 32 bits: a prime of RFC 7919 or RFC 3526 is 64 bits of
+ones, a run of those bits plus a small number, and 64 bits of ones.
+`dh.dart` builds the prime of a call, raises 2 to a private key by a square
+and a masked doubling a bit, and a public key by the fixed window of RSA,
+over the bits of the key alone. It checks that a public key has the order
+q by its Legendre symbol, which for a safe prime says the same as the q-th
+power and takes a small part of its time; that check works on a public
+value, and its time follows it.
 
 ## Speed
 

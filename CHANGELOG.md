@@ -1,7 +1,7 @@
 # _next_
 
 SLH-DSA post-quantum signatures (FIPS 205), ECDH and ECDSA on P-256 and
-P-521, and RSA keys.
+P-521, RSA keys, and finite-field Diffie-Hellman.
 
 - ✨ **New**
   - **SLH-DSA** (FIPS 205): `SLHDSA.sha2_128s()` to `SLHDSA.shake_256f()`,
@@ -38,6 +38,18 @@ P-521, and RSA keys.
     and runs in a time that depends on the size of a key, not on its
     value: Montgomery products, a fixed window, a blinded input and a
     checked result.
+  - **Finite-field Diffie-Hellman** (RFC 7919, RFC 3526):
+    `DH.ffdhe2048()` to `DH.ffdhe8192()`, the groups TLS names, and
+    `DH.modp2048()` to `DH.modp8192()`, the MODP groups 14 to 18 of SSH and
+    IKE ([#48](https://github.com/bitanon/cipherlib/issues/48)), with the
+    calls of `ECDH`. Public keys and secrets are as long as the prime, and
+    a secret keeps its leading zeros, as TLS 1.3 takes it. `keygen` makes a
+    short exponent of the size RFC 7919 gives, 29 to 50 bytes, and a
+    private key as long as the prime is taken too. `sharedSecret` refuses a
+    public key outside 2 to p - 2 or not of order q, the full validation of
+    SP 800-56A. It runs on the arithmetic of the RSA keys, in a time that
+    depends on the length of a private key and not on its value: a shared
+    secret takes about 1.1 ms at 2048 bits and 2.8 ms at 3072 on the VM.
 - 📝 **Documentation**
   - Explain how input event sizes affect streaming memory use, what a
     full byte comparison guarantees, and which versions receive security
