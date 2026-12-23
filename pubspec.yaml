@@ -14,6 +14,8 @@ topics:
   - aes
 
 screenshots:
+  - description: The cipherlib logo, two violet halves closing around an amber dot.
+    path: brand/icon.png
   - description: Speed against other Dart packages, from BENCHMARK.md, of
       AES-GCM, XChaCha20-Poly1305, Ed25519, ML-DSA-65, X25519 and ML-KEM-768.
     path: screenshots/benchmark.png
