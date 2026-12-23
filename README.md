@@ -1,4 +1,7 @@
-<h1 align="center">cipherlib</h1>
+<h1 align="center">
+  <img src="https://raw.githubusercontent.com/bitanon/cipherlib/main/brand/icon.png" width="128" alt="The cipherlib logo: two violet halves closing around an amber dot"><br>
+  cipherlib
+</h1>
 
 <p align="center">
   <b>Fast, pure-Dart ciphers, authenticated encryption, key exchange and signatures, post-quantum included.</b>
@@ -18,7 +21,13 @@
 </p>
 
 <p align="center">
-  Docs, guides, benchmarks and API reference: <a href="https://bitanon.dev/cipherlib/"><b>bitanon.dev/cipherlib</b></a>
+  <b>
+    <a href="https://bitanon.dev/cipherlib/">Website</a> &nbsp;|&nbsp;
+    <a href="https://bitanon.dev/cipherlib/guides/">Guides</a> &nbsp;|&nbsp;
+    <a href="https://bitanon.dev/cipherlib/benchmarks/">Benchmarks</a> &nbsp;|&nbsp;
+    <a href="https://bitanon.dev/cipherlib/api/">API</a> &nbsp;|&nbsp;
+    <a href="https://bitanon.dev/cipherlib/changelog/">Changelog</a>
+  </b>
 </p>
 
 <p align="center">
@@ -36,11 +45,11 @@ SLH-DSA, with no native bindings and a single dependency.
 `cipherlib` is the top layer of a three-package family:
 
 <p align="center">
-  <a href="https://pub.dev/packages/convertlib"><img src="https://img.shields.io/badge/convertlib-informational?style=for-the-badge&amp;logo=dart" alt="convertlib"></a>
+  <a href="https://pub.dev/packages/convertlib"><img src="https://img.shields.io/badge/convertlib-b45309?style=for-the-badge&amp;logo=dart" alt="convertlib"></a>
   &rarr;
-  <a href="https://pub.dev/packages/hashlib"><img src="https://img.shields.io/badge/hashlib-blue?style=for-the-badge&amp;logo=dart" alt="hashlib"></a>
+  <a href="https://pub.dev/packages/hashlib"><img src="https://img.shields.io/badge/hashlib-15803d?style=for-the-badge&amp;logo=dart" alt="hashlib"></a>
   &rarr;
-  <a href="https://pub.dev/packages/cipherlib"><img src="https://img.shields.io/badge/cipherlib-success?style=for-the-badge&amp;logo=dart" alt="cipherlib"></a>
+  <a href="https://pub.dev/packages/cipherlib"><img src="https://img.shields.io/badge/cipherlib-6d5ce7?style=for-the-badge&amp;logo=dart" alt="cipherlib"></a>
 </p>
 
 It reuses `hashlib` for the hashes (SHA-2, SHA-3 and SHAKE), Poly1305 and
