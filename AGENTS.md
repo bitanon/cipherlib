@@ -259,7 +259,9 @@ AEAD whose nonce is too short to pick at random
 - `brand/`: the logo, its small and light-page versions, and `social.png`,
   the preview picture of links to the repository (uploaded by hand in the
   repository settings). `brand/README.md` says which file is for what. The
-  README shows `brand/icon.png` by its full URL, since pub.dev needs one.
+  README shows `brand/icon.png` by its full URL, since pub.dev needs one,
+  and it is the first of the pubspec's `screenshots:`, the thumbnail pub.dev
+  shows.
 
 ## 4. Traps (named; the rule follows each)
 
