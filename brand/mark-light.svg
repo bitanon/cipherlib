@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img" aria-label="cipherlib logo">
+<defs><linearGradient id="amber" x1="0" y1="0" x2="0" y2="1">
+  <stop offset="0" stop-color="#F8B648"/><stop offset="1" stop-color="#F59E0B"/>
+</linearGradient>
+<linearGradient id="ground" x1="0" y1="0" x2="0" y2="1">
+  <stop offset="0" stop-color="#17191F"/><stop offset="1" stop-color="#0A0B0E"/>
+</linearGradient><linearGradient id="ink" gradientUnits="userSpaceOnUse" x1="170" y1="170" x2="850" y2="850"><stop offset="0" stop-color="#7566FF"/><stop offset="1" stop-color="#4330C9"/></linearGradient></defs>
+<circle cx="512" cy="512" r="109.4" fill="url(#amber)"/><path d="M190 450L512 148L834 450M190 574L512 876L834 574" fill="none" stroke="url(#ink)" stroke-linecap="round" stroke-linejoin="round" stroke-width="112"/>
+</svg>
