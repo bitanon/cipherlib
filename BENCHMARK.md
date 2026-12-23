@@ -1323,47 +1323,80 @@
   <tr>
     <th>Algorithm</th>
     <th>Library</th>
-    <th>Private Key</th>
-    <th>Public Key</th>
+    <th>Sign</th>
+    <th>Verify</th>
   </tr>
 </thead>
 <tbody>
   <tr>
-    <td rowspan="2">RSA-2048</td>
+    <td rowspan="2">RSA-2048 / PSS</td>
     <td>cipherlib</td>
-    <td><code>██████████░░░░░░</code> <br> <small>417 ops/s ±0.4%</small></td>
-    <td><code>████████████████</code> <br> <small><b>17.2 kops/s</b> ±0.3% &#127775;</small></td>
+    <td><code>█████████░░░░░░░</code> <br> <small>405 ops/s ±0.6%</small></td>
+    <td><code>████████████████</code> <br> <small><b>15.4 kops/s</b> ±0.6% &#127775;</small></td>
   </tr>
   <tr>
     <td>PointyCastle</td>
-    <td><code>████████████████</code> <br> <small><b>700 ops/s</b> ±0.3% &#128314;1.68x</small></td>
-    <td><code>██████████████░░</code> <br> <small>14.7 kops/s ±1.3% &#128315;1.17x</small></td>
+    <td><code>████████████████</code> <br> <small><b>684 ops/s</b> ±0.7% &#128314;1.69x</small></td>
+    <td><code>███████████░░░░░</code> <br> <small>10.3 kops/s ±0.7% &#128315;1.49x</small></td>
   </tr>
   <tr>
-    <td rowspan="2">RSA-3072</td>
+    <td rowspan="2">RSA-2048 / PKCS1-v1_5</td>
     <td>cipherlib</td>
-    <td><code>█████████░░░░░░░</code> <br> <small>139 ops/s ±0.9%</small></td>
-    <td><code>████████████████</code> <br> <small><b>7.99 kops/s</b> ±0.4% &#127775;</small></td>
+    <td><code>█████████░░░░░░░</code> <br> <small>410 ops/s ±0.3%</small></td>
+    <td><code>████████████████</code> <br> <small><b>16.6 kops/s</b> ±0.5% &#127775;</small></td>
   </tr>
   <tr>
     <td>PointyCastle</td>
-    <td><code>████████████████</code> <br> <small><b>238 ops/s</b> ±0.4% &#128314;1.71x</small></td>
-    <td><code>███████████████░</code> <br> <small>7.35 kops/s ±0.9% &#128315;1.09x</small></td>
+    <td><code>████████████████</code> <br> <small><b>697 ops/s</b> ±0.4% &#128314;1.7x</small></td>
+    <td><code>█████████████░░░</code> <br> <small>13.4 kops/s ±0.7% &#128315;1.24x</small></td>
   </tr>
   <tr>
-    <td rowspan="2">RSA-4096</td>
+    <td rowspan="2">RSA-3072 / PSS</td>
     <td>cipherlib</td>
-    <td><code>█████████░░░░░░░</code> <br> <small>60.3 ops/s ±0.6%</small></td>
-    <td><code>████████████████</code> <br> <small><b>4.55 kops/s</b> ±0.1% &#127775;</small></td>
+    <td><code>█████████░░░░░░░</code> <br> <small>137 ops/s ±0.8%</small></td>
+    <td><code>████████████████</code> <br> <small><b>7.38 kops/s</b> ±0.4% &#127775;</small></td>
   </tr>
   <tr>
     <td>PointyCastle</td>
-    <td><code>████████████████</code> <br> <small><b>107 ops/s</b> ±0.2% &#128314;1.77x</small></td>
-    <td><code>████████████████</code> <br> <small>4.53 kops/s ±1.1% &#128315;1x</small></td>
+    <td><code>████████████████</code> <br> <small><b>237 ops/s</b> ±0.2% &#128314;1.73x</small></td>
+    <td><code>█████████████░░░</code> <br> <small>5.78 kops/s ±0.5% &#128315;1.28x</small></td>
+  </tr>
+  <tr>
+    <td rowspan="2">RSA-3072 / PKCS1-v1_5</td>
+    <td>cipherlib</td>
+    <td><code>█████████░░░░░░░</code> <br> <small>136 ops/s ±0.7%</small></td>
+    <td><code>████████████████</code> <br> <small><b>7.76 kops/s</b> ±0.4% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>PointyCastle</td>
+    <td><code>████████████████</code> <br> <small><b>238 ops/s</b> ±0.5% &#128314;1.75x</small></td>
+    <td><code>██████████████░░</code> <br> <small>6.98 kops/s ±1% &#128315;1.11x</small></td>
+  </tr>
+  <tr>
+    <td rowspan="2">RSA-4096 / PSS</td>
+    <td>cipherlib</td>
+    <td><code>█████████░░░░░░░</code> <br> <small>59.5 ops/s ±0.5%</small></td>
+    <td><code>████████████████</code> <br> <small><b>4.26 kops/s</b> ±0.3% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>PointyCastle</td>
+    <td><code>████████████████</code> <br> <small><b>107 ops/s</b> ±0.6% &#128314;1.8x</small></td>
+    <td><code>██████████████░░</code> <br> <small>3.66 kops/s ±0.4% &#128315;1.16x</small></td>
+  </tr>
+  <tr>
+    <td rowspan="2">RSA-4096 / PKCS1-v1_5</td>
+    <td>cipherlib</td>
+    <td><code>█████████░░░░░░░</code> <br> <small>59.1 ops/s ±1.3%</small></td>
+    <td><code>████████████████</code> <br> <small><b>4.42 kops/s</b> ±0.5% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>PointyCastle</td>
+    <td><code>████████████████</code> <br> <small><b>107 ops/s</b> ±0.5% &#128314;1.81x</small></td>
+    <td><code>████████████████</code> <br> <small>4.37 kops/s ±0.4% &#128315;1.01x</small></td>
   </tr>
 </tbody>
 </table>
 
-> **Geomean vs baseline:** PointyCastle 1.26x faster (6 cells)
+> **Geomean vs baseline:** PointyCastle 1.2x faster (12 cells)
 
-> Measured on 16 logical processors; windows "Windows 10 Pro for Workstations" 10.0 (Build 19045); Dart 3.14.3 (stable) (Tue Dec 8 00:01:08 2026 -0800) on "windows_x64", AOT; peak memory 66.5 MiB
+> Measured on 16 logical processors; windows "Windows 10 Pro for Workstations" 10.0 (Build 19045); Dart 3.14.3 (stable) (Tue Dec 8 00:01:08 2026 -0800) on "windows_x64", AOT; peak memory 65.9 MiB

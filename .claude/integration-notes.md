@@ -51,7 +51,9 @@ src/signatures.dart      ECDSA, ML-DSA, HashML-DSA, SLH-DSA, Ed25519 and
                          keys each refuses. SLH-DSA makes a key pair in
                          all twelve sets and signs in the two 128f ones.
                          RSA keys: a pair in each size, every DER and PEM
-                         form read back, and what each refuses
+                         form read back, and what each refuses. RSAPSS and
+                         RSAPKCS1 with each hash: messages, digests, salt
+                         lengths, SHA-1 and a disposed key
 src/utilities.dart       Padding, Nonce / Nonce64 / Nonce128
 src/scenarios.dart       end-to-end flows: sealed envelope, data key wrapped
                          with AES-KW, password-protected file, ML-KEM key

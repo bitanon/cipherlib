@@ -338,9 +338,12 @@ carries left in 64-bit slots for 64 rows, and `arith_32bit.dart` in 20-bit
 limbs kept as doubles, summed a column at a time below 2^53. A private-key
 operation works modulo each prime, on an input blinded by a random number
 that the key keeps and squares from one use to the next, and checks its
-result with the public key before it returns. The hooks `$rsaPrivate` and
-`$rsaPublic` are the two operations of RFC 8017 with no padding, for the
-tests and the benchmark until the signatures and the encryption use them.
+result with the public key before it returns. `signature.dart` holds
+`RSAPSS` and `RSAPKCS1`: each encodes a digest as RFC 8017 does and runs one
+operation of a key, and a verification builds or opens the encoding from
+public values only. The hooks `$rsaPrivate` and `$rsaPublic` are the two
+operations of RFC 8017 with no padding, and `$rsaPssSign` signs with a salt
+given, for the tests and the benchmark.
 
 `DH` is in the same library, as parts in `algorithms/dh/`, on the same
 numbers. `groups.dart` holds the ten groups as two constants, the first

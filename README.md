@@ -331,17 +331,19 @@ the subkeys from which any tag follows.
 
 ### ✍️ Signatures
 
-| Algorithm   | Also known as                 | Public class and methods               |            Source            |
-| ----------- | ----------------------------- | -------------------------------------- | :--------------------------: |
-| ECDSA P-256 | ES256, with SHA-256           | `ECDSA.p256()`                         | [NIST.FIPS.186-5][fips186-5] |
-| ECDSA P-384 | ES384, with SHA-384           | `ECDSA.p384()`                         | [NIST.FIPS.186-5][fips186-5] |
-| ECDSA P-521 | ES512, with SHA-512           | `ECDSA.p521()`                         | [NIST.FIPS.186-5][fips186-5] |
-| Ed25519     | EdDSA, Ed25519ctx             | `Ed25519`                              |     [RFC-8032][rfc8032]      |
-| Ed25519ph   | Pre-hash Ed25519              | `Ed25519ph`                            |     [RFC-8032][rfc8032]      |
-| ML-DSA      | Dilithium, CRYSTALS-Dilithium | `MLDSA`                                |   [NIST.FIPS.204][fips204]   |
-| HashML-DSA  | Pre-hash ML-DSA               | `HashMLDSA`                            |   [NIST.FIPS.204][fips204]   |
-| SLH-DSA     | SPHINCS+                      | `SLHDSA`                               |   [NIST.FIPS.205][fips205]   |
-| RSA keys    | PKCS #1, PKCS #8, SPKI        | `RSA`, `RSAPrivateKey`, `RSAPublicKey` |     [RFC-8017][rfc8017]      |
+| Algorithm         | Also known as                 | Public class and methods               |            Source            |
+| ----------------- | ----------------------------- | -------------------------------------- | :--------------------------: |
+| ECDSA P-256       | ES256, with SHA-256           | `ECDSA.p256()`                         | [NIST.FIPS.186-5][fips186-5] |
+| ECDSA P-384       | ES384, with SHA-384           | `ECDSA.p384()`                         | [NIST.FIPS.186-5][fips186-5] |
+| ECDSA P-521       | ES512, with SHA-512           | `ECDSA.p521()`                         | [NIST.FIPS.186-5][fips186-5] |
+| Ed25519           | EdDSA, Ed25519ctx             | `Ed25519`                              |     [RFC-8032][rfc8032]      |
+| Ed25519ph         | Pre-hash Ed25519              | `Ed25519ph`                            |     [RFC-8032][rfc8032]      |
+| ML-DSA            | Dilithium, CRYSTALS-Dilithium | `MLDSA`                                |   [NIST.FIPS.204][fips204]   |
+| HashML-DSA        | Pre-hash ML-DSA               | `HashMLDSA`                            |   [NIST.FIPS.204][fips204]   |
+| SLH-DSA           | SPHINCS+                      | `SLHDSA`                               |   [NIST.FIPS.205][fips205]   |
+| RSASSA-PSS        | PS256, PS384, PS512           | `RSAPSS`                               |     [RFC-8017][rfc8017]      |
+| RSASSA-PKCS1-v1_5 | RS256, RS384, RS512           | `RSAPKCS1`                             |     [RFC-8017][rfc8017]      |
+| RSA keys          | PKCS #1, PKCS #8, SPKI        | `RSA`, `RSAPrivateKey`, `RSAPublicKey` |     [RFC-8017][rfc8017]      |
 
 - `Ed25519()` is EdDSA on edwards25519, the curve of X25519, as RFC 8032 and
   FIPS 186-5 define it: 32-byte keys and 64-byte signatures. A private key is
@@ -371,8 +373,16 @@ the subkeys from which any tag follows.
   PKCS #8 and SubjectPublicKeyInfo, the forms OpenSSL writes, and the older
   PKCS #1 forms. A key of 1024 to 8192 bits is checked once, when it is
   read, and a private key whose numbers do not fit together is refused.
-  `dispose()` zeroes a private key. These are the keys of the RSA signatures
-  and RSA encryption to come; no operation uses them yet.
+  `dispose()` zeroes a private key.
+- `RSAPSS(sha256)` and `RSAPKCS1(sha256)` sign and verify with those keys,
+  with SHA-256, SHA-384 or SHA-512; a signature is as long as the modulus.
+  RSASSA-PSS is the scheme for anything new: it takes a random salt as long
+  as the digest, or of `saltLength` bytes, and MGF1 over the same hash.
+  RSASSA-PKCS1-v1_5 is what most certificates and `RS256` still use;
+  `verify` builds the one encoding a message has and compares the whole of
+  it, and never reads the encoding inside a signature. `signDigest` and
+  `verifyDigest` take a digest made elsewhere. SHA-1 verifies old signatures
+  and does not sign.
 - `MLDSA.dsa44()`, `MLDSA.dsa65()` and `MLDSA.dsa87()` sign and verify in the
   same calls, safe against a quantum computer, at security categories 2, 3
   and 5. Their keys and signatures are larger: ML-DSA-65 has 1952-byte public
@@ -708,7 +718,9 @@ and 64-byte signatures ([example][ed25519-example]). For a signature that a
 quantum computer cannot forge, `MLDSA.dsa65()` takes them too, with a
 context to bind it to one use ([example][mldsa-example]), and so does
 `SLHDSA.sha2_128f()`, which rests on SHA-256 alone
-([example][slhdsa-example]). The
+([example][slhdsa-example]). Where a protocol asks for RSA, `RSAPSS(sha256)`
+signs with an `RSAPrivateKey` and verifies with its `RSAPublicKey`
+([example][rsa-signature-example]). The
 [Signatures][signatures] guide covers the forms, keys and nonces.
 
 ### More examples
@@ -2086,50 +2098,83 @@ at the top.
   <tr>
     <th>Algorithm</th>
     <th>Library</th>
-    <th>Private Key</th>
-    <th>Public Key</th>
+    <th>Sign</th>
+    <th>Verify</th>
   </tr>
 </thead>
 <tbody>
   <tr>
-    <td rowspan="2">RSA-2048</td>
+    <td rowspan="2">RSA-2048 / PSS</td>
     <td>cipherlib</td>
-    <td><code>██████████░░░░░░</code> <br> <small>417 ops/s ±0.4%</small></td>
-    <td><code>████████████████</code> <br> <small><b>17.2 kops/s</b> ±0.3% &#127775;</small></td>
+    <td><code>█████████░░░░░░░</code> <br> <small>405 ops/s ±0.6%</small></td>
+    <td><code>████████████████</code> <br> <small><b>15.4 kops/s</b> ±0.6% &#127775;</small></td>
   </tr>
   <tr>
     <td>PointyCastle</td>
-    <td><code>████████████████</code> <br> <small><b>700 ops/s</b> ±0.3% &#128314;1.68x</small></td>
-    <td><code>██████████████░░</code> <br> <small>14.7 kops/s ±1.3% &#128315;1.17x</small></td>
+    <td><code>████████████████</code> <br> <small><b>684 ops/s</b> ±0.7% &#128314;1.69x</small></td>
+    <td><code>███████████░░░░░</code> <br> <small>10.3 kops/s ±0.7% &#128315;1.49x</small></td>
   </tr>
   <tr>
-    <td rowspan="2">RSA-3072</td>
+    <td rowspan="2">RSA-2048 / PKCS1-v1_5</td>
     <td>cipherlib</td>
-    <td><code>█████████░░░░░░░</code> <br> <small>139 ops/s ±0.9%</small></td>
-    <td><code>████████████████</code> <br> <small><b>7.99 kops/s</b> ±0.4% &#127775;</small></td>
+    <td><code>█████████░░░░░░░</code> <br> <small>410 ops/s ±0.3%</small></td>
+    <td><code>████████████████</code> <br> <small><b>16.6 kops/s</b> ±0.5% &#127775;</small></td>
   </tr>
   <tr>
     <td>PointyCastle</td>
-    <td><code>████████████████</code> <br> <small><b>238 ops/s</b> ±0.4% &#128314;1.71x</small></td>
-    <td><code>███████████████░</code> <br> <small>7.35 kops/s ±0.9% &#128315;1.09x</small></td>
+    <td><code>████████████████</code> <br> <small><b>697 ops/s</b> ±0.4% &#128314;1.7x</small></td>
+    <td><code>█████████████░░░</code> <br> <small>13.4 kops/s ±0.7% &#128315;1.24x</small></td>
   </tr>
   <tr>
-    <td rowspan="2">RSA-4096</td>
+    <td rowspan="2">RSA-3072 / PSS</td>
     <td>cipherlib</td>
-    <td><code>█████████░░░░░░░</code> <br> <small>60.3 ops/s ±0.6%</small></td>
-    <td><code>████████████████</code> <br> <small><b>4.55 kops/s</b> ±0.1% &#127775;</small></td>
+    <td><code>█████████░░░░░░░</code> <br> <small>137 ops/s ±0.8%</small></td>
+    <td><code>████████████████</code> <br> <small><b>7.38 kops/s</b> ±0.4% &#127775;</small></td>
   </tr>
   <tr>
     <td>PointyCastle</td>
-    <td><code>████████████████</code> <br> <small><b>107 ops/s</b> ±0.2% &#128314;1.77x</small></td>
-    <td><code>████████████████</code> <br> <small>4.53 kops/s ±1.1% &#128315;1x</small></td>
+    <td><code>████████████████</code> <br> <small><b>237 ops/s</b> ±0.2% &#128314;1.73x</small></td>
+    <td><code>█████████████░░░</code> <br> <small>5.78 kops/s ±0.5% &#128315;1.28x</small></td>
+  </tr>
+  <tr>
+    <td rowspan="2">RSA-3072 / PKCS1-v1_5</td>
+    <td>cipherlib</td>
+    <td><code>█████████░░░░░░░</code> <br> <small>136 ops/s ±0.7%</small></td>
+    <td><code>████████████████</code> <br> <small><b>7.76 kops/s</b> ±0.4% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>PointyCastle</td>
+    <td><code>████████████████</code> <br> <small><b>238 ops/s</b> ±0.5% &#128314;1.75x</small></td>
+    <td><code>██████████████░░</code> <br> <small>6.98 kops/s ±1% &#128315;1.11x</small></td>
+  </tr>
+  <tr>
+    <td rowspan="2">RSA-4096 / PSS</td>
+    <td>cipherlib</td>
+    <td><code>█████████░░░░░░░</code> <br> <small>59.5 ops/s ±0.5%</small></td>
+    <td><code>████████████████</code> <br> <small><b>4.26 kops/s</b> ±0.3% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>PointyCastle</td>
+    <td><code>████████████████</code> <br> <small><b>107 ops/s</b> ±0.6% &#128314;1.8x</small></td>
+    <td><code>██████████████░░</code> <br> <small>3.66 kops/s ±0.4% &#128315;1.16x</small></td>
+  </tr>
+  <tr>
+    <td rowspan="2">RSA-4096 / PKCS1-v1_5</td>
+    <td>cipherlib</td>
+    <td><code>█████████░░░░░░░</code> <br> <small>59.1 ops/s ±1.3%</small></td>
+    <td><code>████████████████</code> <br> <small><b>4.42 kops/s</b> ±0.5% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>PointyCastle</td>
+    <td><code>████████████████</code> <br> <small><b>107 ops/s</b> ±0.5% &#128314;1.81x</small></td>
+    <td><code>████████████████</code> <br> <small>4.37 kops/s ±0.4% &#128315;1.01x</small></td>
   </tr>
 </tbody>
 </table>
 
-> **Geomean vs baseline:** PointyCastle 1.26x faster (6 cells)
+> **Geomean vs baseline:** PointyCastle 1.2x faster (12 cells)
 
-> Measured on 16 logical processors; windows "Windows 10 Pro for Workstations" 10.0 (Build 19045); Dart 3.14.3 (stable) (Tue Dec 8 00:01:08 2026 -0800) on "windows_x64", AOT; peak memory 66.5 MiB
+> Measured on 16 logical processors; windows "Windows 10 Pro for Workstations" 10.0 (Build 19045); Dart 3.14.3 (stable) (Tue Dec 8 00:01:08 2026 -0800) on "windows_x64", AOT; peak memory 65.9 MiB
 <!-- end BENCHMARK.md -->
 
 ## 📄 License
@@ -2147,6 +2192,7 @@ contributions are welcome at
 [mldsa-example]: https://github.com/bitanon/cipherlib/blob/main/example/mldsa_example.dart
 [slhdsa-example]: https://github.com/bitanon/cipherlib/blob/main/example/slhdsa_example.dart
 [ed25519-example]: https://github.com/bitanon/cipherlib/blob/main/example/ed25519_example.dart
+[rsa-signature-example]: https://github.com/bitanon/cipherlib/blob/main/example/rsa_signature_example.dart
 [guide-index]: https://github.com/bitanon/cipherlib/blob/main/guides/README.md
 [getting-started]: https://github.com/bitanon/cipherlib/blob/main/guides/getting-started.md
 [choosing-a-cipher]: https://github.com/bitanon/cipherlib/blob/main/guides/choosing-a-cipher.md

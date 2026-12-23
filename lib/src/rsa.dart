@@ -12,12 +12,13 @@
 import 'dart:typed_data';
 
 import 'package:hashlib/codecs.dart' show toUint8List;
-import 'package:hashlib/hashlib.dart' show HashDigest;
+import 'package:hashlib/hashlib.dart'
+    show BlockHashBase, HashDigest, sha1, sha256, sha384, sha512;
 import 'package:hashlib/random.dart' show randomBytes;
 
 import 'algorithms/rsa/arith_64bit.dart'
     if (dart.library.js_interop) 'algorithms/rsa/arith_32bit.dart';
-import 'core/checks.dart' show lengthError;
+import 'core/checks.dart' show lengthError, validateLength;
 import 'core/der.dart';
 import 'core/key_pair.dart';
 import 'core/pem.dart';
@@ -28,3 +29,4 @@ part 'algorithms/dh/groups.dart';
 part 'algorithms/rsa/bignum.dart';
 part 'algorithms/rsa/key.dart';
 part 'algorithms/rsa/keygen.dart';
+part 'algorithms/rsa/signature.dart';

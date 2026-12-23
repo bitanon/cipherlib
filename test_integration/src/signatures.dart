@@ -5,6 +5,7 @@ import 'package:cipherlib/hashlib.dart'
     show
         Shake128,
         md5,
+        sha1,
         sha224,
         sha256,
         sha384,
@@ -114,6 +115,7 @@ void signaturesApi() {
   _slhdsa();
   _ed25519();
   _rsaKeys();
+  _rsaSignatures();
 }
 
 /// ML-DSA in every set and form, through the `SignatureBase` interface,
@@ -604,4 +606,115 @@ bool _same(List<int> a, List<int> b) {
     if (a[i] != b[i]) return false;
   }
   return true;
+}
+
+/// RSA signatures: both schemes with each hash, through messages and
+/// digests, the salt lengths of RSASSA-PSS, and what each refuses.
+void _rsaSignatures() {
+  final pair = run('RSA.keygen(bits: 2048)', () => RSA.keygen(bits: 2048));
+  if (pair == null) return;
+  final private = pair.privateKey, public = pair.publicKey;
+  final message = bytes(100, 7);
+  final hashes = {'sha256': sha256, 'sha384': sha384, 'sha512': sha512};
+  for (final MapEntry(key: name, value: hash) in hashes.entries) {
+    final digest = hash.convert(message).bytes;
+
+    final pss = RSAPSS(hash);
+    check('RSAPSS($name).hash', identical(pss.hash, hash), true);
+    check('RSAPSS($name).saltLength', pss.saltLength, null);
+    check('RSAPSS($name).name', pss.name, 'RSASSA-PSS-with-${hash.name}');
+    final sig = run('RSAPSS($name).sign', () => pss.sign(private, message));
+    if (sig != null) {
+      check('RSAPSS($name).sign length', sig.length, public.size);
+      check('RSAPSS($name).verify', pss.verify(public, message, sig), true);
+      check('RSAPSS($name).verifyDigest', pss.verifyDigest(public, digest, sig),
+          true);
+      check('RSAPSS($name).verify(another message)',
+          pss.verify(public, bytes(100, 8), sig), false);
+      check(
+          'RSAPSS($name).verify(a changed signature)',
+          pss.verify(public, message, Uint8List.fromList(sig)..[9] ^= 1),
+          false);
+      check('RSAPSS($name).verify(a short signature)',
+          pss.verify(public, message, sig.sublist(1)), false);
+      check('RSAPSS($name).sign is randomized',
+          '${pss.sign(private, message)}' == '$sig', false);
+    }
+    final fromDigest =
+        run('RSAPSS($name).signDigest', () => pss.signDigest(private, digest));
+    if (fromDigest != null) {
+      check('RSAPSS($name).signDigest verifies',
+          pss.verify(public, message, fromDigest), true);
+    }
+    final short = RSAPSS(hash, saltLength: 0);
+    check('RSAPSS($name, saltLength: 0).saltLength', short.saltLength, 0);
+    final fixed = run('RSAPSS($name, saltLength: 0).sign',
+        () => short.sign(private, message));
+    if (fixed != null) {
+      check('RSAPSS($name, saltLength: 0).sign repeats',
+          short.sign(private, message), fixed);
+      check('RSAPSS($name, saltLength: 0).verify',
+          short.verify(public, message, fixed), true);
+      check('RSAPSS($name).verify(a salt of 0 bytes)',
+          pss.verify(public, message, fixed), false);
+    }
+    checkThrows<ArgumentError>('RSAPSS($name, saltLength: -1).sign',
+        () => RSAPSS(hash, saltLength: -1).sign(private, message));
+    checkThrows<ArgumentError>('RSAPSS($name, saltLength: 65).verify',
+        () => RSAPSS(hash, saltLength: 65).verify(public, message, bytes(256)));
+    checkThrows<ArgumentError>('RSAPSS($name).signDigest(a short digest)',
+        () => pss.signDigest(private, digest.sublist(1)));
+    checkThrows<ArgumentError>('RSAPSS($name).verifyDigest(a short digest)',
+        () => pss.verifyDigest(public, digest.sublist(1), bytes(256)));
+
+    final old = RSAPKCS1(hash);
+    check('RSAPKCS1($name).hash', identical(old.hash, hash), true);
+    check('RSAPKCS1($name).name', old.name,
+        'RSASSA-PKCS1-v1_5-with-${hash.name}');
+    final oldSig =
+        run('RSAPKCS1($name).sign', () => old.sign(private, message));
+    if (oldSig != null) {
+      check('RSAPKCS1($name).sign length', oldSig.length, public.size);
+      check('RSAPKCS1($name).sign repeats', old.sign(private, message), oldSig);
+      check('RSAPKCS1($name).signDigest', old.signDigest(private, digest),
+          oldSig);
+      check(
+          'RSAPKCS1($name).verify', old.verify(public, message, oldSig), true);
+      check('RSAPKCS1($name).verifyDigest',
+          old.verifyDigest(public, digest, oldSig), true);
+      check('RSAPKCS1($name).verify(another message)',
+          old.verify(public, bytes(100, 8), oldSig), false);
+      check(
+          'RSAPKCS1($name).verify(a changed signature)',
+          old.verify(public, message, Uint8List.fromList(oldSig)..[9] ^= 1),
+          false);
+      check('RSAPSS($name).verify(a signature of the other scheme)',
+          pss.verify(public, message, oldSig), false);
+    }
+    checkThrows<ArgumentError>('RSAPKCS1($name).signDigest(a short digest)',
+        () => old.signDigest(private, digest.sublist(1)));
+    checkThrows<ArgumentError>('RSAPKCS1($name).verifyDigest(a short digest)',
+        () => old.verifyDigest(public, digest.sublist(1), bytes(256)));
+  }
+
+  // SHA-1 verifies old signatures and does not sign; other hashes throw
+  check('RSAPSS(sha1).name', const RSAPSS(sha1).name, 'RSASSA-PSS-with-SHA1');
+  check('RSAPSS(sha1).verify(zeros)',
+      const RSAPSS(sha1).verify(public, message, bytes(256)), false);
+  check('RSAPKCS1(sha1).verify(zeros)',
+      const RSAPKCS1(sha1).verify(public, message, bytes(256)), false);
+  checkThrows<ArgumentError>(
+      'RSAPSS(sha1).sign', () => const RSAPSS(sha1).sign(private, message));
+  checkThrows<ArgumentError>(
+      'RSAPKCS1(sha1).sign', () => const RSAPKCS1(sha1).sign(private, message));
+  checkThrows<ArgumentError>('RSAPSS(md5).name', () => const RSAPSS(md5).name);
+  checkThrows<ArgumentError>(
+      'RSAPKCS1(md5).sign', () => const RSAPKCS1(md5).sign(private, message));
+
+  // a disposed key does not sign
+  private.dispose();
+  checkThrows<StateError>('RSAPSS.sign after dispose',
+      () => const RSAPSS(sha256).sign(private, message));
+  checkThrows<StateError>('RSAPKCS1.sign after dispose',
+      () => const RSAPKCS1(sha256).sign(private, message));
 }

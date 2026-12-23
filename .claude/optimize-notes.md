@@ -208,6 +208,13 @@ where the two disagree.
   - Leads: a 5-bit window gains nothing by count below 400-bit exponents;
     m0 is 1 for these primes, whose last 64 bits are ones, which a kernel
     of its own could use.
+- **RSA signatures** (`rsa/signature.dart`). By phase on an aligned build,
+  the schemes add only their hashes to the key operations: signing costs
+  what the private-key operation does (2.47 ms against 2.50 at 2048 bits,
+  7.45 against 7.46 at 3072), a PKCS1 verify the public operation and one
+  hash (61.2 µs against 60.3), a PSS verify that and one hash a block of
+  MGF1, 0.78 µs each (66.2 µs at 2048 bits, 137 against 129 at 3072).
+  Nothing to gain in the file; speed here is the arithmetic above.
 - **P-384** (`ec/p384_64bit.dart` and `ec/curve.dart`, sections 9, 11
   and 12). Aligned A/B of the pass: ECDH keygen 3.93 ms to 207 µs, shared
   secret 3.91 ms to 732 µs; ECDSA keygen 3.89 ms to 212 µs, sign 4.22 ms

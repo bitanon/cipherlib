@@ -10,11 +10,11 @@ void main() {
   // 2. Publish the public key as PEM: a SubjectPublicKeyInfo, which
   //    OpenSSL and every other library read
   final publicPem = publicKey.toPem();
-  print(publicPem.split('\n').first); // -----BEGIN PUBLIC KEY-----
+  print(publicPem); // -----BEGIN PUBLIC KEY-----
 
   // 3. Keep the private key as PKCS #8, in a place only its owner reads
   final privatePem = keys.privateKey.toPem();
-  print(privatePem.split('\n').first); // -----BEGIN PRIVATE KEY-----
+  print(privatePem); // -----BEGIN PRIVATE KEY-----
 
   // 4. Read them back later. A key is checked once, when it is read: one
   //    whose numbers do not fit together is refused

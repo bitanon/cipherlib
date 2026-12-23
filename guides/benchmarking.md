@@ -30,7 +30,7 @@ ML-KEM, X-Wing and MLKEM1024-P384 report how many key pairs,
 encapsulations and decapsulations they make per second, X25519, ECDH and DH
 how many key pairs
 and shared secrets, ECDSA how many key pairs, signatures and checks, RSA how
-many private-key and public-key operations with a key read once, and AES
+many signatures and checks of each scheme with a key read once, and AES
 key wrap how many 32-byte keys it wraps and unwraps.
 
 ## Measure a change

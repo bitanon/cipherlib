@@ -136,6 +136,29 @@ test/
   `rsa_arith_test.dart` checks both twins against `BigInt` on the VM.
   `pointycastle` in `compare/` makes keys that are read here and takes the
   keys made here.
+- **RSA signature references** (`test/rsa_signature_test.dart`; the
+  fixtures `rsa_sig_wycheproof_vectors.dart`, `rsa_sig_nist_vectors.dart`
+  and `rsa_sig_pyca_vectors.dart`, written by a script): Wycheproof's
+  `rsa_pss_*` files and `rsa_pss_misc_test.json`, and its
+  `rsa_signature_*` files with SHA-384 and SHA-512 beside the SHA-256 ones
+  of the key tests; NIST CAVP's FIPS 186-3 files, whose SigGenPSS gives the
+  salt of each signature, so `$rsaPssSign` reproduces them, and whose
+  SigVer files hold SHA-1 and 1024-bit keys; ACVP's FIPS 186-5 sample; and
+  signatures made by pyca/cryptography under keys of 1024 to 3072 bits,
+  two of them a bit past a byte (1025 and 2049), where the encoding of
+  RSASSA-PSS is a byte shorter than the modulus. `pointycastle` in
+  `compare/` gives the same bytes for RSASSA-PKCS1-v1_5 and for RSASSA-PSS
+  with the same salt. The other way was run once by hand: pyca verified
+  468 signatures made here.
+  - CAVP gives n, e and d only: the script finds the primes from the two
+    exponents and writes the PKCS #1 key.
+  - Wycheproof's acceptable cases (a DigestInfo without its NULL) are
+    expected to fail, and so are valid signatures whose MGF1 hash differs
+    from the message's; a salt longer than the digest is expected to throw.
+  - Wycheproof's files of one scheme hold a signature of the other
+    ("RSASSA-PSS signature"), which does verify as that other scheme.
+  - OpenSSL makes 2048 bits when asked for 2049: the script multiplies
+    primes of 1024 and 1025 bits until the product has 2049.
 - **RSA's primitive follows RFC 8017, not SP 800-56B:** it takes 0, 1 and
   n - 1, which ACVP's decryption primitive marks as failures; the test
   expects them back unchanged. The range of SP 800-56B belongs to the

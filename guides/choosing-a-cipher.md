@@ -193,6 +193,9 @@ slower.
 None of these shows who sent a message. A signature does: `ECDSA.p256()`,
 or the same on P-384 or P-521, signs with a private key, and anyone with
 the public key checks that a message comes from its holder, unchanged.
+`RSAPSS(sha256)` does the same with an RSA key, for a protocol or a
+certificate that asks for one: its signatures are 256 bytes and more, and
+signing is tens of times slower.
 [Signatures](signatures.md) covers it.
 
 ## Next

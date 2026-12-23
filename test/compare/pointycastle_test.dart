@@ -8,8 +8,10 @@ import 'dart:typed_data' show Uint8List;
 
 import 'package:cipherlib/cipherlib.dart' as my;
 import 'package:cipherlib/codecs.dart';
+import 'package:cipherlib/hashlib.dart' show sha256, sha384, sha512;
 import 'package:cipherlib/random.dart';
-import 'package:cipherlib/src/rsa.dart' show $rsaPrivate, $rsaPublic;
+import 'package:cipherlib/src/rsa.dart'
+    show $rsaPrivate, $rsaPssSign, $rsaPublic;
 import 'package:cryptography/cryptography.dart' as crypto;
 import 'package:pointycastle/block/aes.dart';
 import 'package:pointycastle/block/modes/ccm.dart';
@@ -776,6 +778,55 @@ void main() {
         same(key, RsaNumbers.pkcs1(key.toPkcs1()));
         key.dispose();
       }
+    });
+
+    test('pointycastle: the signatures of each verify with the other', () {
+      final key = my.RSA.keygen(bits: 2048).privateKey;
+      final v = RsaNumbers.pkcs1(key.toPkcs1());
+      final private = pc.PrivateKeyParameter<pc.RSAPrivateKey>(
+          pc.RSAPrivateKey(v.n, v.d, v.p, v.q));
+      final public =
+          pc.PublicKeyParameter<pc.RSAPublicKey>(pc.RSAPublicKey(v.n, v.e));
+      final random = pc.SecureRandom('Fortuna')
+        ..seed(pc.KeyParameter(randomBytes(32)));
+      final hashes = {'SHA-256': sha256, 'SHA-384': sha384, 'SHA-512': sha512};
+      hashes.forEach((name, hash) {
+        final h = hash.convert(const []).bytes.length;
+        for (int i = 0; i < 3; ++i) {
+          final m = randomBytes(i * 70);
+          // RSASSA-PKCS1-v1_5: one signature a message, the same bytes
+          final old = my.RSAPKCS1(hash);
+          final mine = old.sign(key, m);
+          final theirs = (pc.Signer('$name/RSA')..init(true, private))
+              .generateSignature(m) as pc.RSASignature;
+          expect(mine, theirs.bytes, reason: '[$name pkcs1: $i]');
+          expect(old.verify(key.publicKey, m, theirs.bytes), isTrue);
+          expect(
+              (pc.Signer('$name/RSA')..init(false, public))
+                  .verifySignature(m, pc.RSASignature(mine)),
+              isTrue);
+          // RSASSA-PSS: the same bytes with the same salt, and a random
+          // salt of each verifies with the other
+          for (final s in [0, 20, h]) {
+            final pss = my.RSAPSS(hash, saltLength: s);
+            final salt = randomBytes(s);
+            final sig = (pc.Signer('$name/PSS')
+                  ..init(true, pc.ParametersWithSalt(private, salt)))
+                .generateSignature(m) as pc.PSSSignature;
+            expect(
+                $rsaPssSign(pss, key, hash.convert(m).bytes, salt), sig.bytes,
+                reason: '[$name pss $s: $i]');
+            expect(pss.verify(key.publicKey, m, sig.bytes), isTrue);
+            final signer = pc.Signer('$name/PSS')
+              ..init(
+                  false, pc.ParametersWithSaltConfiguration(public, random, s));
+            expect(signer.verifySignature(m, pc.PSSSignature(pss.sign(key, m))),
+                isTrue,
+                reason: '[$name pss $s: $i]');
+          }
+        }
+      });
+      key.dispose();
     });
   });
 }

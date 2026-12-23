@@ -10,7 +10,8 @@ P-521, of FIPS 186-5: its curves and forms, the exchange, keys, nonces
 and the checks it makes.
 Then [Ed25519](#ed25519), of RFC 8032 and FIPS 186-5, and the two a
 quantum computer cannot forge, [ML-DSA](#ml-dsa), of FIPS 204, and
-[SLH-DSA](#slh-dsa), of FIPS 205, in the same calls.
+[SLH-DSA](#slh-dsa), of FIPS 205, in the same calls. Last come the two
+[RSA](#rsa) schemes of RFC 8017, whose keys are objects.
 
 ## The curves
 
@@ -492,6 +493,108 @@ the private key, and zeroes it when done, with the secret seed, every
 secret value made from it, the hash states and the random bytes. `keygen`
 zeroes the seed's copy and the same working values.
 
+## RSA
+
+RSA signatures are the ones most certificates, TLS servers and JWTs still
+carry. cipherlib has the two schemes of [RFC 8017][rfc8017], on the keys
+that `RSA.keygen()` makes and `RSAPrivateKey` and `RSAPublicKey` read.
+
+| Made by            | `name`                           | In JOSE | Signature       |
+| ------------------ | -------------------------------- | ------- | --------------- |
+| `RSAPSS(sha256)`   | `RSASSA-PSS-with-SHA-256`        | `PS256` | random salt     |
+| `RSAPSS(sha384)`   | `RSASSA-PSS-with-SHA-384`        | `PS384` | random salt     |
+| `RSAPSS(sha512)`   | `RSASSA-PSS-with-SHA-512`        | `PS512` | random salt     |
+| `RSAPKCS1(sha256)` | `RSASSA-PKCS1-v1_5-with-SHA-256` | `RS256` | one per message |
+| `RSAPKCS1(sha384)` | `RSASSA-PKCS1-v1_5-with-SHA-384` | `RS384` | one per message |
+| `RSAPKCS1(sha512)` | `RSASSA-PKCS1-v1_5-with-SHA-512` | `RS512` | one per message |
+
+```dart
+const pss = RSAPSS(sha256);
+final keys = RSA.keygen();
+final signature = pss.sign(keys.privateKey, message);
+final good = pss.verify(keys.publicKey, message, signature);
+```
+
+These two classes are not a `SignatureBase`: a key is an object, read and
+checked once, of any size from 1024 to 8192 bits, and a signature is as
+long as its modulus, 256 bytes at 2048 bits and 384 at 3072. The hashes come
+from `package:cipherlib/hashlib.dart`.
+
+### Which scheme
+
+Use RSASSA-PSS for anything new: it has a proof of security, and TLS 1.3
+takes no other RSA signature. RSASSA-PKCS1-v1_5 has none, though no attack
+on it is known; use it where the other side asks for it, as `RS256` and
+most X.509 certificates do. A signature of one scheme never verifies as
+the other.
+
+Where RSA is not required, `Ed25519()` or `ECDSA.p256()` sign tens of
+times faster, with keys and signatures of 32 to 65 bytes.
+
+### The salt of RSASSA-PSS
+
+Each signature takes a new random salt as long as a digest of the hash, so
+two signatures of one message differ. `saltLength` sets another length,
+from 0 to the digest's, the range of FIPS 186-5; with 0 the signature is
+the same every time. `verify` takes only signatures whose salt has the
+length it was made for, so both sides must agree on it, as they agree on
+the hash: JOSE, TLS 1.3 and X.509 by default all use the digest's length.
+
+The mask generation function is MGF1 over the hash of the message. A
+signature made with MGF1 over another hash, or with a salt longer than the
+digest, does not verify here.
+
+A modulus must hold the digest, the salt and two bytes more: 1024 bits are
+too few for SHA-512 with its 64-byte salt, and signing throws.
+
+### Digests
+
+`sign` and `verify` hash the whole message. `signDigest` and `verifyDigest`
+take a digest made elsewhere with the same hash, such as of a file hashed
+as it streams:
+
+```dart
+final sink = sha256.createSink();
+await for (final chunk in file.openRead()) {
+  sink.add(chunk);
+}
+final signature = pss.signDigest(privateKey, sink.digest().bytes);
+```
+
+The signature is the one of the message, and `verify` takes it.
+
+### SHA-1
+
+`RSAPSS(sha1)` and `RSAPKCS1(sha1)` verify, for old certificates and
+archives, and throw when asked to sign: collisions of SHA-1 are known, and
+[SP 800-131A][sp800-131a] no longer allows it for signing. Any other hash
+throws an `ArgumentError`.
+
+### Checks
+
+`verify` returns `false` for any signature that does not verify: one of
+another length than the modulus, a number not below it, or a wrong
+encoding. For RSASSA-PKCS1-v1_5 it builds the one encoding the message has
+and compares the whole of it. It never reads the encoding inside a
+signature, which is where the forgeries against keys with the public
+exponent 3 came from; a signature whose encoding leaves out the NULL
+parameters of the hash, which some old signers wrote, does not verify.
+
+A digest of the wrong length throws, and so does a salt length out of
+range. A key is checked when it is read, not at each call.
+
+### Timing and memory
+
+Signing runs the private-key operation of the key, which takes a time that
+depends on the size of the key and not on its value, blinds its input, and
+checks its result with the public key before it returns, so that a fault
+cannot give away a prime. What is signed, the encoding of a digest, is not
+secret, and neither is the salt, which a signature shows. The Dart runtimes
+(JIT, AOT, dart2js) cannot guarantee constant-time execution.
+
+A private key holds its secrets until `dispose()` zeroes them; signing with
+it after that throws a `StateError`.
+
 ## Next
 
 - [Key encapsulation](key-encapsulation.md): agree on a key with ECDH on
@@ -500,10 +603,13 @@ zeroes the seed's copy and the same working values.
   what it cannot.
 - The runnable [ECDSA example](../example/ecdsa_example.dart),
   [Ed25519 example](../example/ed25519_example.dart),
-  [ML-DSA example](../example/mldsa_example.dart) and
-  [SLH-DSA example](../example/slhdsa_example.dart).
+  [ML-DSA example](../example/mldsa_example.dart),
+  [SLH-DSA example](../example/slhdsa_example.dart) and
+  [RSA signature example](../example/rsa_signature_example.dart).
 
 [All guides](README.md) · Next: [Migrating to 0.10](migrating-to-0.10.md)
 
 [noise]: https://datatracker.ietf.org/doc/html/draft-irtf-cfrg-det-sigs-with-noise-05
 [speccheck]: https://github.com/novifinancial/ed25519-speccheck
+[rfc8017]: https://www.rfc-editor.org/rfc/rfc8017
+[sp800-131a]: https://csrc.nist.gov/pubs/sp/800/131/a/r2/final

@@ -17,7 +17,7 @@ where the two disagree.
 | Key agreement | `benchmark/x25519.dart` | one class per operation (keygen, shared secret); `benchmark/ecdh.dart` the same, synchronous, keygen from a 56-byte seed |
 | Signature | `benchmark/ecdsa.dart` | one class per operation (keygen, sign, verify); deterministic nonces, so `--verify` compares the signatures; verify decodes the public key in each run |
 | Signature with an async peer | `benchmark/ed25519.dart` | as `ecdsa.dart`, every class an `AsyncBenchmark`; cipherlib signs with the 32-byte seed, so each run derives the public key, while `cryptography` signs with a key pair made in `setup()` that holds it, as each library's users keep their keys |
-| RSA | `benchmark/rsa.dart` | one class per operation (private key, public key) on one number below n, through the `$rsaPrivate` and `$rsaPublic` hooks until the signatures and the encryption replace them; the keys are three fixed PEM texts in `_rsa_keys.dart`, read once, as a server keeps its key; PointyCastle's result is padded to the modulus, so `--verify` compares them |
+| RSA | `benchmark/rsa.dart` | one class per operation (sign, verify) and scheme, RSASSA-PSS and RSASSA-PKCS1-v1_5 with SHA-256, on a 64-byte message; the keys are three fixed PEM texts in `_rsa_keys.dart`, read once, as a server keeps its key, and PointyCastle's signers are made once too; RSASSA-PSS signs through the `$rsaPssSign` hook with one fixed 32-byte salt in both libraries, so `--verify` compares the signatures (`RSAPSS.sign` adds only the draw of the salt) |
 | Key wrap | `benchmark/aes_kw.dart` | one class per operation (wrap, unwrap) on a 32-byte key, KW and KWP per key size; each run makes the `AES` too |
 | Format-preserving | `benchmark/aes_ff1.dart` | one class, encrypt or decrypt, per key size and input (6 and 16 digits, 256 numerals of radix 256); the `AESFF1` is made once, as a tokenizing service keeps its key |
 | MAC | `benchmark/aes_cmac.dart` | size + key size arguments; the tag of the whole message, one direction; each run makes the `AES` too |
@@ -103,9 +103,11 @@ Traps found in review:
   other eight sets run the same code on longer values and other tree
   shapes, and a signature of an `s` set takes a second or more, so they
   stay out of the table.
-- RSA: `rsa.rsaSuites`, `"RSA-2048"`, `"RSA-3072"` and `"RSA-4096"`, with
-  `pointycastle`, in a table of its own, `'RSA'`, after `'Signatures'`: its
-  columns are the two operations, not keygen, sign and verify.
+- RSA: `rsa.rsaSuites`, `"RSA-<bits> / PSS"` and `"RSA-<bits> /
+  PKCS1-v1_5"` for 2048, 3072 and 4096 bits, with `pointycastle`, in a
+  table of its own, `'RSA'`, after `'Signatures'`: its columns are sign and
+  verify, with no key generation, which takes from a tenth of a second to
+  seconds.
 - Key wrap: `aes_kw.wrapSuites`, `"AES-<bits> / KW"` and `"AES-<bits> /
   KWP"` for 128 and 256 bits, in the `'Key Wrap'` table after `'AES'`.
 - FF1: `aes_ff1.ff1Suites`, `"AES-<bits> / FF1 / <input>"` for 128 and

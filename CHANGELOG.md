@@ -1,7 +1,7 @@
 # _next_
 
 SLH-DSA post-quantum signatures (FIPS 205), ECDH and ECDSA on P-256 and
-P-521, RSA keys, and finite-field Diffie-Hellman.
+P-521, RSA keys and signatures, and finite-field Diffie-Hellman.
 
 - ✨ **New**
   - **SLH-DSA** (FIPS 205): `SLHDSA.sha2_128s()` to `SLHDSA.shake_256f()`,
@@ -38,6 +38,17 @@ P-521, RSA keys, and finite-field Diffie-Hellman.
     and runs in a time that depends on the size of a key, not on its
     value: Montgomery products, a fixed window, a blinded input and a
     checked result.
+  - **RSA signatures** (RFC 8017): `RSAPSS(sha256)`, which is RSASSA-PSS,
+    and `RSAPKCS1(sha256)`, which is RSASSA-PKCS1-v1_5
+    ([#50](https://github.com/bitanon/cipherlib/issues/50)), the `PS256`
+    and `RS256` families of JWT, with SHA-256, SHA-384 or SHA-512. SHA-1
+    verifies old signatures and does not sign. A PSS salt is as long as
+    the digest, or `saltLength` bytes from 0 to that, and MGF1 uses the
+    hash of the message. `signDigest` and `verifyDigest` take a digest
+    made elsewhere. PKCS1 verifies by building the one encoding a message
+    has and comparing all of it, so a signature with a loose encoding is
+    refused. On the VM a signature takes about 2.4 ms at 2048 bits and 7.3
+    ms at 3072, and verifying one about 0.06 and 0.13 ms.
   - **Finite-field Diffie-Hellman** (RFC 7919, RFC 3526):
     `DH.ffdhe2048()` to `DH.ffdhe8192()`, the groups TLS names, and
     `DH.modp2048()` to `DH.modp8192()`, the MODP groups 14 to 18 of SSH and

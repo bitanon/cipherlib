@@ -131,6 +131,16 @@ unzeroed rates Medium. Scope: SECURITY.md.
   number with the processor's division, in key generation only; a
   private key's PEM passes through the base64 codec of hashlib, whose
   buffers are not wiped.
+- RSA signatures (`algorithms/rsa/signature.dart`): the four hashes and
+  their DigestInfo bytes; SHA-1 refused for signing; EMSA-PKCS1-v1_5 built
+  and compared whole, never parsed; EMSA-PSS (the bits of the encoding, one
+  fewer than the modulus, and the byte it drops at 8 k + 1 bits; the top
+  bits cleared and checked; the zeros, the 1 and the salt length exact;
+  MGF1 over the message's hash only); the salt from the secure random
+  generator and its range of 0 to the digest's length; a modulus too short
+  for the digest and the salt. Nothing in an encoding is secret, so the
+  compares stop early and nothing there is wiped; the private-key operation
+  under them is the one of the keys.
 - AES key wrap (`aes_modes/kw.dart`, `kwp.dart`): `unwrap`'s one
   accumulator over the check value, KWP's length and its zero pad, with no
   early exit; the wipes of the block and of a failed unwrap; the 64-bit
