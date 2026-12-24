@@ -331,15 +331,18 @@ final class _Ring {
   /// o = a^e in Montgomery form, for the secret exponent [e] of n limbs,
   /// or of the [bits] given, a public number. [o] is not [a].
   ///
-  /// A fixed window of 4 bits: four squares, then a product by one of the
-  /// 16 powers a^0 to a^15, picked by [$select], for every window, a zero
-  /// one too.
+  /// A fixed window: a square for each of its bits, then a product by one
+  /// of the powers of [a] from a^0 up, picked by [$select] or [$select32],
+  /// for every window, a zero one too. The window has 4 bits, or [$window]
+  /// for an exponent of 512 bits or more, where the longer table pays.
   void power(Uint32List o, Uint32List a, Uint32List e, [int? bits]) {
     final n = this.n;
     final mod = this.mod;
     // an entry takes an even number of limbs, which $select reads as words
     final step = (n + 1) & ~1;
-    final table = Uint32List(16 * step);
+    final count = bits ?? $w * n;
+    final window = count >= 512 ? $window : 4;
+    final table = Uint32List((1 << window) * step);
     final t = Uint32List(step);
     final entries = $words(table), entry = $words(t);
     final words = entry.length;
@@ -347,19 +350,31 @@ final class _Ring {
     mod.lazy = this.bits + 2 <= $w * n;
     table.setRange(0, n, one);
     table.setRange(step, step + n, a);
-    for (int k = 2; k < 16; ++k) {
+    for (int k = 2; k < 1 << window; ++k) {
       t.setRange(0, n, table, (k - 1) * step);
       mod.mul(t, t, a);
       table.setRange(k * step, k * step + n, t);
     }
     o.setRange(0, n, one);
-    // a limb holds whole windows, as $w is a multiple of 4
-    for (int i = (((bits ?? $w * n) + 3) & ~3) - 4; i >= 0; i -= 4) {
+    // the windows from the top one, which the bits may not fill
+    final top = count - 1;
+    for (int i = top - top % window; i >= 0; i -= window) {
       mod.sqr(o, o);
       mod.sqr(o, o);
       mod.sqr(o, o);
       mod.sqr(o, o);
-      $select(entry, entries, words, (e[i ~/ $w] >>> (i % $w)) & 15);
+      if (window == 5) mod.sqr(o, o);
+      // a window may lie over two limbs; where it is, is not secret
+      final at = i ~/ $w, shift = i % $w;
+      int v = e[at] >>> shift;
+      if (shift + window > $w && at + 1 < e.length) {
+        v |= e[at + 1] << ($w - shift);
+      }
+      if (window == 5) {
+        $select32(entry, entries, words, v & 31);
+      } else {
+        $select(entry, entries, words, v & 15);
+      }
       mod.mul(o, o, t);
     }
     mod.lazy = false;

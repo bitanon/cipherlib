@@ -48,7 +48,7 @@ Diffie-Hellman.
     hash of the message. `signDigest` and `verifyDigest` take a digest
     made elsewhere. PKCS1 verifies by building the one encoding a message
     has and comparing all of it, so a signature with a loose encoding is
-    refused. On the VM a signature takes about 2.3 ms at 2048 bits and 7.0
+    refused. On the VM a signature takes about 2.2 ms at 2048 bits and 6.8
     ms at 3072, and verifying one about 0.06 and 0.13 ms.
   - **RSA encryption** (RFC 8017, RFC 9690): `RSAOAEP(sha256)`, which is
     RSAES-OAEP, and `RSAKEM(sha256)`, which is RSA-KEM
@@ -62,7 +62,7 @@ Diffie-Hellman.
     it takes key objects, so it is not a `KEMBase`. RSAES-PKCS1-v1_5
     encryption is left out, as its decryption is a padding oracle. On the
     VM, encrypting or encapsulating takes about 0.07 ms at 2048 bits and
-    0.14 ms at 3072, and decrypting or decapsulating 2.3 and 7.0 ms.
+    0.14 ms at 3072, and decrypting or decapsulating 2.2 and 6.8 ms.
   - **Finite-field Diffie-Hellman** (RFC 7919, RFC 3526):
     `DH.ffdhe2048()` to `DH.ffdhe8192()`, the groups TLS names, and
     `DH.modp2048()` to `DH.modp8192()`, the MODP groups 14 to 18 of SSH and

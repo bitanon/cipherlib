@@ -215,8 +215,15 @@ where the two disagree.
     multiplies help. Karatsuba on the product saves 9% of them (6% for a
     square) but needs the product apart from its reduction, which cost 6%
     when tried.
-  - Leads: a window of 5 bits saves 51 of 256 products but doubles the
-    table that `$select` reads whole.
+  - A window of 5 bits on the VM (`$window`): 205 windows and a table of
+    32 in place of 256 and 16. `$select` reads the table as 16 pairs, the
+    top bit of the index masking one of each pair, so it costs twice per
+    window and not four times. Aligned, three runs: the private operation
+    2254 to 2214 us at 2048 bits, 6874 to 6725 at 3072, 16040 to 15513 at
+    4096. Only for an exponent of 512 bits or more: below that the 16 more
+    table products cost more than the windows save, and a DH shared
+    secret at 2048 bits was 2% slower with 5 bits (887 to 869 ops/s). The
+    web twin keeps 4 bits.
 - **DH** (`dh/dh.dart`, on RSA's `_Ring`). Aligned standard runs at 2048,
   3072 and 4096 bits: keygen 0.72, 1.83 and 3.76 ms, shared secret 1.13,
   2.81 and 5.65 ms.

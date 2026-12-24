@@ -219,6 +219,23 @@ typedef $Words = Uint32List;
 /// The words of [limbs]: the limbs themselves.
 $Words $words(Uint32List limbs) => limbs;
 
+/// The bits of a window of the power of any exponent: 16 entries, which
+/// [$select] reads. [$select32] is for the VM twin's window of 5.
+const int $window = 4;
+
+/// o = entry [index] of the 32 entries of [n] words in [table]: every
+/// entry is read, and a mask keeps the one.
+void $select32($Words o, $Words table, int n, int index) {
+  for (int j = 0; j < n; ++j) {
+    int v = 0;
+    for (int k = 0; k < 32; ++k) {
+      // -1 where k is the index, 0 elsewhere: k ^ index is below 2^16
+      v |= table[k * n + j] & (((k ^ index) - 1) >> 16);
+    }
+    o[j] = v;
+  }
+}
+
 /// o = entry [index] of the 16 entries of [n] words in [table]: every
 /// entry is read, and a mask keeps the one.
 ///

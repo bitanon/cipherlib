@@ -259,14 +259,18 @@ void main() {
     expect(mod.lazy, isTrue);
   });
 
-  test('an entry of a table of 16, read a word at a time', () {
+  test('an entry of a table of 32 or 16, read a word at a time', () {
+    expect(vm.$window, 5);
+    expect(web.$window, 4);
     for (final n in [1, 2, 3, 37, 74]) {
       final step = (n + 1) & ~1;
       final random = seeded(2000 + n);
-      for (int t = 0; t < 2; ++t) {
-        final mask = t == 0 ? vm.$lm : web.$lm;
-        final bytes = random(4 * 16 * step);
-        final table = Uint32List(16 * step);
+      // each twin, with 16 entries and then 32
+      for (int t = 0; t < 4; ++t) {
+        final mask = t.isEven ? vm.$lm : web.$lm;
+        final count = t < 2 ? 16 : 32;
+        final bytes = random(4 * count * step);
+        final table = Uint32List(count * step);
         for (int i = 0; i < table.length; ++i) {
           table[i] = (bytes[4 * i] |
                   (bytes[4 * i + 1] << 8) |
@@ -275,19 +279,21 @@ void main() {
               mask;
         }
         final copy = Uint32List.fromList(table);
-        for (int index = 0; index < 16; ++index) {
+        for (int index = 0; index < count; ++index) {
           final o = Uint32List(step)..fillRange(0, step, 9);
-          if (t == 0) {
+          if (t.isEven) {
             final words = vm.$words(o);
             expect(words.length, step >> 1);
-            vm.$select(words, vm.$words(table), words.length, index);
+            (t < 2 ? vm.$select : vm.$select32)(
+                words, vm.$words(table), words.length, index);
           } else {
             final words = web.$words(o);
             expect(words, same(o));
-            web.$select(words, web.$words(table), words.length, index);
+            (t < 2 ? web.$select : web.$select32)(
+                words, web.$words(table), words.length, index);
           }
           expect(o, table.sublist(index * step, index * step + step),
-              reason: '${twins[t].name}, $n limbs, entry $index');
+              reason: '${twins[t & 1].name}, $n limbs, entry $index of $count');
         }
         expect(table, copy);
       }

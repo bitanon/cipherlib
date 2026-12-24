@@ -335,6 +335,13 @@ void writeHeaders(StringSink out) {
   out.writeln("- **Cryptography** : https://pub.dev/packages/cryptography");
   out.writeln("- **PQCrypto** : https://pub.dev/packages/pqcrypto");
   out.writeln();
+  out.writeln(
+      "> RSA signing, decryption and decapsulation in cipherlib run in a "
+      "time that does not depend on the key, with blinding and a check of "
+      "the result against the public key. PointyCastle calls "
+      "`BigInt.modPow`, whose time depends on the key and the input, and "
+      "does neither.");
+  out.writeln();
 }
 
 /// Writes every table. `scripts/benchmark.sh` runs it compiled, as

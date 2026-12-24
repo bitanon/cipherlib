@@ -400,6 +400,10 @@ typedef $Words = Uint64List;
 $Words $words(Uint32List limbs) =>
     limbs.buffer.asUint64List(limbs.offsetInBytes, limbs.length >> 1);
 
+/// The bits of a window of the power of a long exponent: 32 entries,
+/// which [$select32] reads. A short one keeps 4 bits and [$select].
+const int $window = 5;
+
 /// o = entry [index] of the 16 entries of [n] words in [table]: every
 /// entry is read, and a mask keeps the one.
 ///
@@ -453,6 +457,67 @@ void $select($Words o, $Words table, int n, int index) {
     v |= table[at] & m14;
     at += n;
     v |= table[at] & m15;
+    o[j] = v;
+  }
+}
+
+/// o = entry [index] of the 32 entries of [n] words in [table]: every
+/// entry is read, and masks keep the one.
+///
+/// A word at a time, with one write for the 32 reads: the low 4 bits of
+/// the index mask 16 pairs of entries, and its top bit one of each pair.
+@pragma('vm:align-loops')
+@pragma('vm:unsafe:no-interrupts')
+@pragma('vm:unsafe:no-bounds-checks')
+void $select32($Words o, $Words table, int n, int index) {
+  // In range: the table holds 32 n words and o holds n, and the last index
+  // read is 31 n + n - 1.
+  final half = 16 * n;
+  // -1 for the half the index is in, 0 for the other
+  final h0 = ((index >> 4) - 1) >> 16, h1 = ~h0;
+  index &= 15;
+  // -1 where k is the index, 0 elsewhere: k ^ index is below 2^16
+  final m0 = (index - 1) >> 16, m1 = ((1 ^ index) - 1) >> 16;
+  final m2 = ((2 ^ index) - 1) >> 16, m3 = ((3 ^ index) - 1) >> 16;
+  final m4 = ((4 ^ index) - 1) >> 16, m5 = ((5 ^ index) - 1) >> 16;
+  final m6 = ((6 ^ index) - 1) >> 16, m7 = ((7 ^ index) - 1) >> 16;
+  final m8 = ((8 ^ index) - 1) >> 16, m9 = ((9 ^ index) - 1) >> 16;
+  final m10 = ((10 ^ index) - 1) >> 16, m11 = ((11 ^ index) - 1) >> 16;
+  final m12 = ((12 ^ index) - 1) >> 16, m13 = ((13 ^ index) - 1) >> 16;
+  final m14 = ((14 ^ index) - 1) >> 16, m15 = ((15 ^ index) - 1) >> 16;
+  for (int j = 0; j < n; ++j) {
+    int at = j;
+    int v = (table[at] & h0 | table[at + half] & h1) & m0;
+    at += n;
+    v |= (table[at] & h0 | table[at + half] & h1) & m1;
+    at += n;
+    v |= (table[at] & h0 | table[at + half] & h1) & m2;
+    at += n;
+    v |= (table[at] & h0 | table[at + half] & h1) & m3;
+    at += n;
+    v |= (table[at] & h0 | table[at + half] & h1) & m4;
+    at += n;
+    v |= (table[at] & h0 | table[at + half] & h1) & m5;
+    at += n;
+    v |= (table[at] & h0 | table[at + half] & h1) & m6;
+    at += n;
+    v |= (table[at] & h0 | table[at + half] & h1) & m7;
+    at += n;
+    v |= (table[at] & h0 | table[at + half] & h1) & m8;
+    at += n;
+    v |= (table[at] & h0 | table[at + half] & h1) & m9;
+    at += n;
+    v |= (table[at] & h0 | table[at + half] & h1) & m10;
+    at += n;
+    v |= (table[at] & h0 | table[at + half] & h1) & m11;
+    at += n;
+    v |= (table[at] & h0 | table[at + half] & h1) & m12;
+    at += n;
+    v |= (table[at] & h0 | table[at + half] & h1) & m13;
+    at += n;
+    v |= (table[at] & h0 | table[at + half] & h1) & m14;
+    at += n;
+    v |= (table[at] & h0 | table[at + half] & h1) & m15;
     o[j] = v;
   }
 }
