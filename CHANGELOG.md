@@ -79,6 +79,9 @@ Diffie-Hellman.
   - Explain how input event sizes affect streaming memory use, what a
     full byte comparison guarantees, and which versions receive security
     fixes.
+- 📦 **Dependencies**
+  - Bump `hashlib` to `^4.2.5`. RSA keys read and write PEM with the
+    codec of convertlib.
 
 # 0.11.0
 

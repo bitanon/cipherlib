@@ -36,7 +36,7 @@ platforms:
   windows:
 
 dependencies:
-  hashlib: ^4.2.4
+  hashlib: ^4.2.5
 
 # Ranges span the newest release usable on the 3.0 SDK floor up to the
 # current major, so CI on 3.0 still resolves and a new major can't land
