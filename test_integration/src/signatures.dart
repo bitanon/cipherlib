@@ -21,11 +21,12 @@ import 'package:cipherlib/hashlib.dart'
 
 import 'harness.dart';
 
-/// ECDSA on P-256, P-384 and P-521 in every form, through the
+/// ECDSA on P-256, P-384, P-521 and secp256k1 in every form, through the
 /// `SignatureBase` interface: sizes, key pairs (random and from a seed),
 /// signing and verifying, and the refusal of a changed message, another
-/// key, a key off the curve and a private key out of range. Then ML-DSA the
-/// same way, HashML-DSA, SLH-DSA and Ed25519.
+/// key, a key off the curve and a private key out of range; then digests,
+/// recovery ids and low-S. Then Schnorr, ML-DSA the same way, HashML-DSA,
+/// SLH-DSA and Ed25519.
 void signaturesApi() {
   section('Signatures');
   const forms = {
@@ -44,12 +45,20 @@ void signaturesApi() {
     'ECDSA.p521(deterministic: true)': ECDSA.p521(deterministic: true),
     'ECDSA.p521(der, deterministic)':
         ECDSA.p521(der: true, deterministic: true),
+    'ECDSA.secp256k1()': ECDSA.secp256k1(),
+    'ECDSA.secp256k1(der: true)': ECDSA.secp256k1(der: true),
+    'ECDSA.secp256k1(deterministic: true)':
+        ECDSA.secp256k1(deterministic: true),
+    'ECDSA.secp256k1(der, deterministic)':
+        ECDSA.secp256k1(der: true, deterministic: true),
+    'ECDSA.secp256k1(lowS: true)': ECDSA.secp256k1(lowS: true),
   };
   // the name, the bytes of a private key and of the longest DER signature
   const curves = {
     'p256': ('ECDSA/P-256/SHA-256', 32, 72),
     'p384': ('ECDSA/P-384/SHA-384', 48, 104),
     'p521': ('ECDSA/P-521/SHA-512', 66, 139),
+    'secp': ('ECDSA/secp256k1/SHA-256', 32, 72),
   };
   forms.forEach((label, ECDSA e) {
     final SignatureBase s = e;
@@ -84,6 +93,7 @@ void signaturesApi() {
     'ECDSA.p256()': (ECDSA.p256(), ECDSA.p256(der: true), 32),
     'ECDSA.p384()': (ECDSA.p384(), ECDSA.p384(der: true), 48),
     'ECDSA.p521()': (ECDSA.p521(), ECDSA.p521(der: true), 66),
+    'ECDSA.secp256k1()': (ECDSA.secp256k1(), ECDSA.secp256k1(der: true), 32),
   };
   each.forEach((label, curve) {
     final (e, inDer, size) = curve;
@@ -151,11 +161,194 @@ void signaturesApi() {
     checkThrows<ArgumentError>('$label.privateKeyToDer(zero key)',
         () => e.privateKeyToDer(Uint8List(size)));
   });
+  _ecdsaDigests();
+  _schnorr();
   _mldsa();
   _slhdsa();
   _ed25519();
   _rsaKeys();
   _rsaSignatures();
+}
+
+/// ECDSA over a digest the caller made, the recovery id and the public key
+/// it gives back, on each curve; then low-S on secp256k1.
+void _ecdsaDigests() {
+  final curves = {
+    'ECDSA.p256': (
+      const ECDSA.p256(),
+      const ECDSA.p256(recoverable: true),
+      const ECDSA.p256(der: true, recoverable: true),
+      sha256.convert(data).bytes,
+    ),
+    'ECDSA.p384': (
+      const ECDSA.p384(),
+      const ECDSA.p384(recoverable: true),
+      const ECDSA.p384(der: true, recoverable: true),
+      sha384.convert(data).bytes,
+    ),
+    'ECDSA.p521': (
+      const ECDSA.p521(),
+      const ECDSA.p521(recoverable: true),
+      const ECDSA.p521(der: true, recoverable: true),
+      sha512.convert(data).bytes,
+    ),
+    'ECDSA.secp256k1': (
+      const ECDSA.secp256k1(),
+      const ECDSA.secp256k1(recoverable: true),
+      const ECDSA.secp256k1(der: true, recoverable: true),
+      sha256.convert(data).bytes,
+    ),
+  };
+  curves.forEach((label, curve) {
+    final (e, r, derR, digest) = curve;
+    final size = e.privateKeySize;
+    final keys = e.keygen();
+    final pk = keys.publicKey;
+    check('$label().recoverable', e.recoverable, false);
+    check('$label(recoverable: true).recoverable', r.recoverable, true);
+
+    // a digest the caller made is the message hashed here
+    final sig =
+        run('$label().signDigest', () => e.signDigest(keys.privateKey, digest));
+    if (sig == null) return;
+    check('$label().verifyDigest', e.verifyDigest(pk, digest, sig), true);
+    check('$label().verify(a signature of the digest)', e.verify(pk, data, sig),
+        true);
+    check('$label().verifyDigest(a signature of the message)',
+        e.verifyDigest(pk, digest, e.sign(keys.privateKey, data)), true);
+    checkThrows<ArgumentError>('$label().signDigest(short digest)',
+        () => e.signDigest(keys.privateKey, digest.sublist(1)));
+    checkThrows<ArgumentError>('$label().verifyDigest(long digest)',
+        () => e.verifyDigest(pk, [...digest, 0], sig));
+
+    // r, s, then the recovery id: one more byte
+    final withId = run(
+        '$label(recoverable: true).sign', () => r.sign(keys.privateKey, data));
+    if (withId == null) return;
+    check('$label(recoverable: true).signatureSize', r.signatureSize,
+        2 * size + 1);
+    check('$label(recoverable: true), its length', withId.length,
+        r.signatureSize);
+    check('$label(recoverable: true), its id', withId.last < 4, true);
+    check('$label(recoverable: true).verify', r.verify(pk, data, withId), true);
+    check('$label().verify(without the id)',
+        e.verify(pk, data, withId.sublist(0, 2 * size)), true);
+    check('$label(recoverable: true).verify(without the id)',
+        r.verify(pk, data, withId.sublist(0, 2 * size)), false);
+    final otherId = Uint8List.fromList(withId)..[2 * size] ^= 1;
+    check('$label(recoverable: true).verify(another id)',
+        r.verify(pk, data, otherId), false);
+    check('$label().recoverPublicKey', e.recoverPublicKey(data, withId), pk);
+    check('$label().recoverPublicKeyFromDigest',
+        e.recoverPublicKeyFromDigest(digest, withId), pk);
+    final other = e.recoverPublicKey(data, otherId);
+    check('$label().recoverPublicKey(another id), another key',
+        other == null || !_same(other, pk), true);
+    check(
+        '$label().recoverPublicKey(id of 4)',
+        e.recoverPublicKey(data, Uint8List.fromList(withId)..[2 * size] = 4),
+        null);
+    check('$label().recoverPublicKey(without the id)',
+        e.recoverPublicKey(data, withId.sublist(0, 2 * size)), null);
+    final digestId = r.signDigest(keys.privateKey, digest);
+    check('$label(recoverable: true).signDigest',
+        e.recoverPublicKeyFromDigest(digest, digestId), pk);
+    check('$label(recoverable: true).verifyDigest',
+        r.verifyDigest(pk, digest, digestId), true);
+    checkThrows<StateError>('$label(der, recoverable).sign',
+        () => derR.sign(keys.privateKey, data));
+    checkThrows<StateError>(
+        '$label(der, recoverable).verify', () => derR.verify(pk, data, withId));
+  });
+
+  // low-S: sign keeps s at most half the order, and with lowS verify
+  // refuses the rest, so no one can make a second signature from the first
+  const low = ECDSA.secp256k1(deterministic: true, lowS: true);
+  const any = ECDSA.secp256k1(deterministic: true);
+  check('ECDSA.secp256k1(lowS: true).lowS', low.lowS, true);
+  check('ECDSA.secp256k1().lowS', any.lowS, false);
+  check('ECDSA.p256().lowS', const ECDSA.p256().lowS, false);
+  // n - s for a signature r, s
+  final n = BigInt.parse(
+      'fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141',
+      radix: 16);
+  final keys = low.keygen(seed: bytes(40, 9));
+  final sig = low.sign(keys.privateKey, data);
+  final s = BigInt.parse(
+      sig.sublist(32).map((b) => b.toRadixString(16).padLeft(2, '0')).join(),
+      radix: 16);
+  check('ECDSA.secp256k1().sign, a low s', s <= n >> 1, true);
+  check('ECDSA.secp256k1(lowS: true).verify',
+      low.verify(keys.publicKey, data, sig), true);
+  final flipped = (n - s).toRadixString(16).padLeft(64, '0');
+  final high = Uint8List.fromList([
+    ...sig.sublist(0, 32),
+    for (int i = 0; i < 64; i += 2)
+      int.parse(flipped.substring(i, i + 2), radix: 16),
+  ]);
+  check('ECDSA.secp256k1(lowS: true).verify(a high s)',
+      low.verify(keys.publicKey, data, high), false);
+  check('ECDSA.secp256k1().verify(a high s)',
+      any.verify(keys.publicKey, data, high), true);
+  check('ECDSA.secp256k1().sign, the same with or without lowS',
+      _same(any.sign(keys.privateKey, data), sig), true);
+}
+
+/// Schnorr signatures of BIP 340, hedged and deterministic, through the
+/// `SignatureBase` interface: x-only public keys, 64-byte signatures, and
+/// the refusal of a changed message, another key and a key off the curve.
+void _schnorr() {
+  const forms = {
+    'Schnorr()': Schnorr(),
+    'Schnorr(deterministic: true)': Schnorr(deterministic: true),
+  };
+  forms.forEach((label, Schnorr e) {
+    final SignatureBase s = e;
+    check('$label.name', s.name, 'Schnorr/secp256k1/SHA-256');
+    final keys = run('$label.keygen', () => s.keygen());
+    final seeded =
+        run('$label.keygen(seed:)', () => s.keygen(seed: bytes(s.seedSize, 7)));
+    if (keys == null || seeded == null) return;
+    check('$label.privateKeySize', keys.privateKey.length, s.privateKeySize);
+    check('$label.privateKeySize, 32 bytes', s.privateKeySize, 32);
+    check('$label.publicKeySize', keys.publicKey.length, s.publicKeySize);
+    check('$label.publicKeySize, 32 bytes', s.publicKeySize, 32);
+    check('$label.seedSize', s.seedSize, 40);
+    check('$label.publicKey',
+        _same(s.publicKey(keys.privateKey), keys.publicKey), true);
+    // the x of the public key that ECDSA makes of the private key
+    check(
+        '$label.publicKey, the x of the ECDSA key',
+        _same(const ECDSA.secp256k1().publicKey(keys.privateKey).sublist(1, 33),
+            keys.publicKey),
+        true);
+    final sig = run('$label.sign', () => s.sign(keys.privateKey, data));
+    if (sig == null) return;
+    check('$label.signatureSize', sig.length, s.signatureSize);
+    check('$label.signatureSize, 64 bytes', s.signatureSize, 64);
+    check('$label.verify', s.verify(keys.publicKey, data, sig), true);
+    check('$label.verify(changed message)',
+        s.verify(keys.publicKey, [...data, 0], sig), false);
+    check('$label.verify(another key)', s.verify(seeded.publicKey, data, sig),
+        false);
+    check('$label.verify(cut signature)',
+        s.verify(keys.publicKey, data, sig.sublist(1)), false);
+    check('$label.deterministic', e.deterministic,
+        label.contains('deterministic'));
+    check('$label.sign twice, the same only when deterministic',
+        _same(s.sign(keys.privateKey, data), sig), e.deterministic);
+    checkThrows<ArgumentError>('$label.verify(a 33-byte key)',
+        () => s.verify([2, ...keys.publicKey], data, sig));
+    // x = 5 is on no point of the curve
+    checkThrows<ArgumentError>('$label.verify(off the curve)',
+        () => s.verify(Uint8List(32)..[31] = 5, data, sig));
+    checkThrows<ArgumentError>(
+        '$label.sign(zero key)', () => s.sign(Uint8List(32), data));
+    checkThrows<ArgumentError>(
+        '$label.publicKey(zero key)', () => s.publicKey(Uint8List(32)));
+    checkThrows<ArgumentError>(
+        '$label.keygen(short seed)', () => s.keygen(seed: bytes(32)));
+  });
 }
 
 /// ML-DSA in every set and form, through the `SignatureBase` interface,

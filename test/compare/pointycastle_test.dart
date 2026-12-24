@@ -656,6 +656,15 @@ void main() {
       my.ECDSA.p521(deterministic: true),
       my.ECDSA.p521()
     ),
+    (
+      'secp256k1',
+      'secp256k1',
+      'SHA-256',
+      32,
+      my.ECDH.secp256k1(),
+      my.ECDSA.secp256k1(deterministic: true),
+      my.ECDSA.secp256k1()
+    ),
   ]) {
     group('ECDH/$name', () {
       test('pointycastle: public keys and shared secrets of random keys', () {
@@ -690,8 +699,11 @@ void main() {
                 pc.PrivateKeyParameter(
                     pc.ECPrivateKey(_number(keys.privateKey), params)));
           final rs = signer.generateSignature(message) as pc.ECSignature;
+          // on secp256k1 the signature here has the lower of s and n - s
+          final other = params.n - rs.s;
+          final s = name == 'secp256k1' && other < rs.s ? other : rs.s;
           expect(toHex(det.sign(keys.privateKey, message)),
-              toHex([..._bytes(rs.r, size), ..._bytes(rs.s, size)]),
+              toHex([..._bytes(rs.r, size), ..._bytes(s, size)]),
               reason: '[message: $n]');
         }
       });

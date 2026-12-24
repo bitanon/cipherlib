@@ -3,9 +3,9 @@
 
 part of '../../ec.dart';
 
-/// The Elliptic Curve Digital Signature Algorithm (ECDSA) on a NIST curve:
-/// the owner of a private key signs a message, and anyone with the public
-/// key verifies it.
+/// The Elliptic Curve Digital Signature Algorithm (ECDSA) on a NIST curve
+/// or on secp256k1, the curve of Bitcoin and Ethereum: the owner of a
+/// private key signs a message, and anyone with the public key verifies it.
 ///
 /// A signature is r then s, each as big-endian bytes as long as a private
 /// key (IEEE P1363, as in JOSE and WebAuthn), or with [der] the DER
@@ -24,9 +24,25 @@ part of '../../ec.dart';
 /// A public key is a SEC 1 point: uncompressed (04, x, y) or compressed
 /// (02 or 03, x). A private key is a scalar from 1 to n - 1, big-endian.
 ///
-/// This implementation is based on [FIPS 186-5][fips], [RFC 6979][rfc]
-/// and [SEC 1 v2][sec1], with the complete addition formulas of [Renes,
-/// Costello and Batina][rcb].
+/// Every signature (r, s) has a twin (r, n - s) that verifies too. On
+/// secp256k1, [sign] returns the one with the lower s, the only one that
+/// Bitcoin (BIP 146) and Ethereum (EIP-2) take, and with [lowS], [verify]
+/// refuses the other, so that nobody can change a signature into its twin.
+///
+/// With [recoverable], a signature is r, s, then the recovery id of SEC 1,
+/// section 4.1.6, a byte from 0 to 3: its low bit is the low bit of the y
+/// of the nonce point, and the next bit says that its x was n or more.
+/// From such a signature and the message, [recoverPublicKey] returns the
+/// public key, as Ethereum does in place of sending the key. It is not a
+/// form of [der].
+///
+/// [signDigest], [verifyDigest] and [recoverPublicKeyFromDigest] take the
+/// digest of a message in place of the message, for a digest made
+/// elsewhere, such as Bitcoin's double SHA-256 or Ethereum's Keccak-256.
+///
+/// This implementation is based on [FIPS 186-5][fips], [RFC 6979][rfc],
+/// [SEC 1 v2][sec1] and, for secp256k1, [SEC 2 v2][sec2], with the complete
+/// addition formulas of [Renes, Costello and Batina][rcb].
 ///
 /// **Note:** No branch or memory index depends on a secret, but Dart
 /// runtimes (JIT, AOT, dart2js) cannot guarantee constant-time execution.
@@ -36,39 +52,76 @@ part of '../../ec.dart';
 /// [fips]: https://doi.org/10.6028/NIST.FIPS.186-5
 /// [rfc]: https://www.rfc-editor.org/rfc/rfc6979
 /// [sec1]: https://www.secg.org/sec1-v2.pdf
+/// [sec2]: https://www.secg.org/sec2-v2.pdf
 /// [rcb]: https://eprint.iacr.org/2015/1060
 ///
 /// {@category Signatures}
 final class ECDSA extends SignatureBase {
   /// ECDSA on P-256 (secp256r1) with SHA-256: 32-byte private keys, 65-byte
   /// public keys, and signatures of 64 bytes, or up to 72 with [der].
-  const ECDSA.p256({this.der = false, this.deterministic = false})
-      : _c = _p256,
-        _mac = const HMAC(sha256);
+  const ECDSA.p256({
+    this.der = false,
+    this.deterministic = false,
+    this.recoverable = false,
+  })  : _c = _p256,
+        _mac = const HMAC(sha256),
+        _hashSize = 32,
+        lowS = false;
 
   /// ECDSA on P-384 (secp384r1) with SHA-384: 48-byte private keys, 97-byte
   /// public keys, and signatures of 96 bytes, or up to 104 with [der].
-  const ECDSA.p384({this.der = false, this.deterministic = false})
-      : _c = _p384,
-        _mac = const HMAC(sha384);
+  const ECDSA.p384({
+    this.der = false,
+    this.deterministic = false,
+    this.recoverable = false,
+  })  : _c = _p384,
+        _mac = const HMAC(sha384),
+        _hashSize = 48,
+        lowS = false;
 
   /// ECDSA on P-521 (secp521r1) with SHA-512: 66-byte private keys,
   /// 133-byte public keys, and signatures of 132 bytes, or up to 139 with
   /// [der].
-  const ECDSA.p521({this.der = false, this.deterministic = false})
-      : _c = _p521,
-        _mac = const HMAC(sha512);
+  const ECDSA.p521({
+    this.der = false,
+    this.deterministic = false,
+    this.recoverable = false,
+  })  : _c = _p521,
+        _mac = const HMAC(sha512),
+        _hashSize = 64,
+        lowS = false;
+
+  /// ECDSA on secp256k1 with SHA-256: 32-byte private keys, 65-byte public
+  /// keys, and signatures of 64 bytes, or up to 72 with [der], whose s is
+  /// never above n / 2.
+  const ECDSA.secp256k1({
+    this.der = false,
+    this.deterministic = false,
+    this.lowS = false,
+    this.recoverable = false,
+  })  : _c = _k256,
+        _mac = const HMAC(sha256),
+        _hashSize = 32;
 
   final _Curve _c;
 
   /// HMAC over the hash of the signatures
   final HMAC _mac;
 
+  /// The bytes of a digest of that hash
+  final int _hashSize;
+
   /// Whether a signature is DER-encoded, rather than r then s
   final bool der;
 
   /// Whether the nonce is plain RFC 6979, with no random bytes
   final bool deterministic;
+
+  /// Whether a signature whose s is above n / 2 is refused, on secp256k1
+  final bool lowS;
+
+  /// Whether a signature ends in its recovery id, a byte from 0 to 3
+  final bool recoverable;
 
   @override
   String get name => 'ECDSA/${_c.name}/${_mac.algo.name}';
@@ -80,12 +133,13 @@ final class ECDSA extends SignatureBase {
   @override
   int get publicKeySize => 1 + 2 * _c.size;
 
-  /// Byte length of the longest signature: two scalars, plus up to 8 bytes
-  /// with [der], whose signatures are shorter when r or s has leading zeros
+  /// Byte length of the longest signature: two scalars, and with
+  /// [recoverable] one more byte; or with [der], up to 8 bytes more than
+  /// two scalars, and fewer when r or s has leading zeros
   @override
   int get signatureSize {
     final n = 2 * _c.size;
-    if (!der) return n;
+    if (!der) return recoverable ? n + 1 : n;
     // two INTEGERs, each a byte longer where the top bit of a scalar may be
     // set, in a SEQUENCE whose length takes two bytes from 128 on
     final m = n + ((_c.bits & 7) == 0 ? 6 : 4);
@@ -202,16 +256,32 @@ final class ECDSA extends SignatureBase {
   /// Signs the [message] with the [privateKey].
   ///
   /// Throws [ArgumentError] if [privateKey] is not [privateKeySize] bytes,
-  /// or not from 1 to n - 1.
+  /// or not from 1 to n - 1, and [StateError] with both [der] and
+  /// [recoverable].
   @override
-  Uint8List sign(List<int> privateKey, List<int> message) {
+  Uint8List sign(List<int> privateKey, List<int> message) =>
+      _sign(privateKey, _mac.algo.convert(message).bytes);
+
+  /// Signs the [digest] of a message, made elsewhere: the signature is the
+  /// one [sign] gives for a message with that hash. The digest is as long
+  /// as one of the hash in [name], whatever made it, and it must be the
+  /// output of a hash: a signature over any other value proves nothing.
+  ///
+  /// Throws [ArgumentError] if [digest] is not that long, or if
+  /// [privateKey] is not [privateKeySize] bytes, or not from 1 to n - 1,
+  /// and [StateError] with both [der] and [recoverable].
+  Uint8List signDigest(List<int> privateKey, List<int> digest) =>
+      _sign(privateKey, validateLength('digest', digest, _hashSize));
+
+  /// Signs the hash [h] of a message.
+  Uint8List _sign(List<int> privateKey, Uint8List h) {
+    if (der && recoverable) _noRecoveryId();
     final c = _c;
     final f = c.fn;
     final size = c.size;
     final l = f.m.length;
     final s = c.work();
-    // the hash, whose length is that of K and V of the HMAC-DRBG
-    final h = _mac.algo.convert(message).bytes;
+    // the length of the hash is that of K and V of the HMAC-DRBG
     final hl = h.length;
     var k = Uint8List(hl);
     var v = Uint8List(hl);
@@ -288,6 +358,8 @@ final class ECDSA extends SignatureBase {
         if (c.inRange(s, k1)) {
           c.mulBase(s, g);
           c.affine(s, ax, ay, az);
+          // the recovery id: the low bit of y, then whether x is n or more
+          int id = (s[ay] & 1) | (($Mont.less(s, ax, f.m) ^ 1) << 1);
           // r = x mod n, with x below p, below 2n
           s.setRange(0, l, s, ax);
           $Mont.csub(s, r, 0, f.m);
@@ -301,9 +373,25 @@ final class ECDSA extends SignatureBase {
           f.mul(s, t, ay, t);
           f.mul(s, t, t, one);
           if ($Mont.any(s, r, l) != 0 && $Mont.any(s, t, l) != 0) {
-            final out = Uint8List(2 * size);
+            if (identical(c, _k256)) {
+              // the lower of s and n - s; the other is that of the point
+              // with the other y
+              final high = c.high(s, t);
+              final keep = -high & $lm;
+              for (int j = 0; j < l; ++j) {
+                s[az + j] = 0;
+              }
+              f.sub(s, az, az, t);
+              for (int j = 0; j < l; ++j) {
+                final v = s[t + j];
+                s[t + j] = v ^ ((s[az + j] ^ v) & keep);
+              }
+              id ^= high;
+            }
+            final out = Uint8List(recoverable ? 2 * size + 1 : 2 * size);
             $toBytes(out, 0, size, s, r, l);
             $toBytes(out, size, size, s, t, l);
+            if (recoverable) out[2 * size] = id;
             return der ? _toDer(out, size) : out;
           }
         }
@@ -335,12 +423,121 @@ final class ECDSA extends SignatureBase {
   /// [publicKey].
   ///
   /// Returns `false` for any signature that is not valid, in the form of
-  /// [der] and strictly so, with r and s from 1 to n - 1.
+  /// [der] or [recoverable] and strictly so, with r and s from 1 to n - 1:
+  /// with [lowS], also for an s above n / 2, and with [recoverable], for a
+  /// recovery id that is not the one of the signature.
   ///
   /// Throws [ArgumentError] if [publicKey] is not a SEC 1 point on the
-  /// curve.
+  /// curve, and [StateError] with both [der] and [recoverable].
   @override
-  bool verify(List<int> publicKey, List<int> message, List<int> signature) {
+  bool verify(List<int> publicKey, List<int> message, List<int> signature) =>
+      _verify(publicKey, _mac.algo.convert(message).bytes, signature);
+
+  /// Returns whether the [signature] verifies under the [publicKey] for
+  /// the [digest] of a message, made elsewhere, as [verify] does for the
+  /// message.
+  ///
+  /// Throws [ArgumentError] if [digest] is not as long as one of the hash
+  /// in [name], or if [publicKey] is not a SEC 1 point on the curve, and
+  /// [StateError] with both [der] and [recoverable].
+  bool verifyDigest(
+    List<int> publicKey,
+    List<int> digest,
+    List<int> signature,
+  ) =>
+      _verify(
+        publicKey,
+        validateLength('digest', digest, _hashSize),
+        signature,
+      );
+
+  /// Returns the public key that the [signature] of the [message] verifies
+  /// under, as an uncompressed point, or `null` if there is none: for a
+  /// signature that is not r, s and a recovery id from 0 to 3, with r and
+  /// s from 1 to n - 1, and with [lowS], s not above n / 2; or one whose
+  /// recovery id leads to no point.
+  ///
+  /// It takes the signatures that [sign] makes with [recoverable], whether
+  /// or not this object is set so. A key comes out for nearly any
+  /// signature: one is valid only if the key is the one expected, or its
+  /// hash is, as Ethereum compares the address.
+  Uint8List? recoverPublicKey(List<int> message, List<int> signature) =>
+      _recover(_mac.algo.convert(message).bytes, signature);
+
+  /// Returns the public key that the [signature] verifies under for the
+  /// [digest] of a message, made elsewhere, as [recoverPublicKey] does for
+  /// the message.
+  ///
+  /// Throws [ArgumentError] if [digest] is not as long as one of the hash
+  /// in [name].
+  Uint8List? recoverPublicKeyFromDigest(
+    List<int> digest,
+    List<int> signature,
+  ) =>
+      _recover(
+        validateLength('digest', digest, _hashSize),
+        signature,
+      );
+
+  /// The public key of the [signature] over the hash [h]: Q = (s R - z G)
+  /// / r, for the point R of r and the recovery id (SEC 1, section 4.1.6).
+  Uint8List? _recover(Uint8List h, List<int> signature) {
+    final c = _c;
+    final f = c.fn;
+    final size = c.size;
+    final l = f.m.length;
+    if (signature.length != 2 * size + 1) return null;
+    final id = signature[2 * size] & 0xFF;
+    if (id > 3) return null;
+    final s = c.work();
+    final ta = c.at(_sTA), tb = c.at(_sTB), q = tb + 3 * l;
+    final e = c.at(_sE0);
+    final r = e + 2 * l, sv = r + l, z = sv + l, w = z + l, x = w + l;
+    $fromBytes(s, r, l, signature, 0, size);
+    $fromBytes(s, sv, l, signature, size, size);
+    if (!c.inRange(s, r) || !c.inRange(s, sv)) return null;
+    if (lowS && c.high(s, sv) != 0) return null;
+    // x of R: r, or r + n with the second bit of the id, below p
+    s.setRange(q, q + l, s, r);
+    if (id > 1) {
+      final m = f.m;
+      int carry = 0;
+      for (int j = 0; j < l; ++j) {
+        final v = s[q + j] + m[j] + carry;
+        s[q + j] = v & $lm;
+        carry = v >>> $w;
+      }
+      if (carry != 0) return null;
+    }
+    if ($Mont.less(s, q, c.fp.m) == 0) return null;
+    // R, with the y whose low bit is the first bit of the id
+    if (!c.lift(s, q, 2 | (id & 1))) return null;
+    $fromBytes(s, z, l, h, 0, h.length);
+    final r2 = c.at(_sR2), one = c.at(_sOne);
+    final k1 = c.at(_sK1), k2 = c.at(_sK2);
+    c.load(s, r2, f.r2);
+    // w = 1 / r, in Montgomery form; then u1 = -z w and u2 = s w, plain
+    f.mul(s, x, r, r2);
+    f.mul(s, w, r2, one);
+    f.pow(s, w, x, c.nInv, c.at(_sPow));
+    f.mul(s, k1, z, w);
+    for (int j = 0; j < l; ++j) {
+      s[x + j] = 0;
+    }
+    f.sub(s, k1, x, k1);
+    f.mul(s, k2, sv, w);
+    c.loadG(s, ta + 3 * l);
+    c.table(s, ta);
+    c.table(s, tb);
+    c.mulPublic(s);
+    if (c.affine(s, e, e + l, e + 2 * l) == 0) return null;
+    return c.encode(s, e, e + l);
+  }
+
+  /// Whether the [signature] verifies under the [publicKey] for the hash
+  /// [h] of a message.
+  bool _verify(List<int> publicKey, Uint8List h, List<int> signature) {
+    if (der && recoverable) _noRecoveryId();
     final c = _c;
     final f = c.fn;
     final size = c.size;
@@ -350,15 +547,17 @@ final class ECDSA extends SignatureBase {
     c.decode(s, tb + 3 * l, publicKey, 'publicKey');
     final rs = der
         ? _fromDer(signature, size)
-        : signature.length == 2 * size
+        : signature.length == (recoverable ? 2 * size + 1 : 2 * size)
             ? signature
             : null;
     if (rs == null) return false;
+    final id = recoverable ? rs[2 * size] & 0xFF : 0;
+    if (id > 3) return false;
     final r = c.at(_sE0), sv = r + l, z = sv + l, w = z + l, x = w + l;
     $fromBytes(s, r, l, rs, 0, size);
     $fromBytes(s, sv, l, rs, size, size);
     if (!c.inRange(s, r) || !c.inRange(s, sv)) return false;
-    final h = _mac.algo.convert(message).bytes;
+    if (lowS && c.high(s, sv) != 0) return false;
     $fromBytes(s, z, l, h, 0, h.length);
     final r2 = c.at(_sR2), one = c.at(_sOne);
     c.load(s, r2, f.r2);
@@ -373,6 +572,12 @@ final class ECDSA extends SignatureBase {
     c.table(s, tb);
     c.mulPublic(s);
     if (c.affine(s, x, x + l, x + 2 * l) == 0) return false;
+    if (recoverable) {
+      // the recovery id of the point: the low bit of y, then whether x is n
+      // or more
+      final at = (s[x + l] & 1) | (($Mont.less(s, x, f.m) ^ 1) << 1);
+      if (at != id) return false;
+    }
     // x mod n, with x below p, below 2n, against r
     s.setRange(0, l, s, x);
     $Mont.csub(s, x, 0, f.m);
@@ -397,6 +602,12 @@ final class ECDSA extends SignatureBase {
     return out;
   }
 }
+
+/// Throws the [StateError] of a signature asked for as DER with a
+/// recovery id.
+@pragma('vm:never-inline')
+Never _noRecoveryId() =>
+    throw StateError('A DER signature holds no recovery id');
 
 /// The DER encoding SEQUENCE { INTEGER r, INTEGER s } of the signature
 /// [rs], r then s of [size] bytes each. The length of an INTEGER fits in

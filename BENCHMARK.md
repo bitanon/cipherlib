@@ -1096,6 +1096,17 @@
     <td><code>██░░░░░░░░░░░░░░</code> <br> <small>54.8 ops/s ±0.6% &#128315;9.58x</small></td>
   </tr>
   <tr>
+    <td rowspan="2">ECDH secp256k1</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>14.5 kops/s</b> ±0.2% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>4.79 kops/s</b> ±0.7% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>PointyCastle</td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>275 ops/s ±0.4% &#128315;52.59x</small></td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>284 ops/s ±0.2% &#128315;16.86x</small></td>
+  </tr>
+  <tr>
     <td>DH ffdhe2048</td>
     <td>cipherlib</td>
     <td><code>████████████████</code> <br> <small><b>1.42 kops/s</b> ±0.2% &#127775;</small></td>
@@ -1116,7 +1127,7 @@
 </tbody>
 </table>
 
-> **Geomean vs baseline:** PointyCastle 21.62x slower (6 cells)
+> **Geomean vs baseline:** PointyCastle 23.43x slower (8 cells)
 
 ### Signatures
 
@@ -1169,6 +1180,26 @@
     <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>55.7 ops/s ±1% &#128315;36.38x</small></td>
     <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>52.1 ops/s ±5.4% &#128315;30.01x</small></td>
     <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>36.7 ops/s ±1.7% &#128315;11.71x</small></td>
+  </tr>
+  <tr>
+    <td rowspan="2">ECDSA secp256k1</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>14.5 kops/s</b> ±0.1% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>10.8 kops/s</b> ±0.2% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>3.92 kops/s</b> ±0.7% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>PointyCastle</td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>277 ops/s ±0.2% &#128315;52.49x</small></td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>272 ops/s ±0.3% &#128315;39.67x</small></td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>181 ops/s ±2.9% &#128315;21.62x</small></td>
+  </tr>
+  <tr>
+    <td>Schnorr secp256k1</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>14.1 kops/s</b> ±6.5% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>7.1 kops/s</b> ±4.2% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>3.95 kops/s</b> ±2.7% &#127775;</small></td>
   </tr>
   <tr>
     <td rowspan="2">Ed25519</td>
@@ -1316,7 +1347,7 @@
 </tbody>
 </table>
 
-> **Geomean vs baseline:** PointyCastle 27.32x slower (9 cells) · pqcrypto 13.81x slower (30 cells)
+> **Geomean vs baseline:** PointyCastle 29.18x slower (12 cells) · pqcrypto 13.81x slower (30 cells)
 
 ### RSA
 
@@ -1469,4 +1500,4 @@
 
 > **Geomean vs baseline:** PointyCastle 1.09x faster (6 cells)
 
-> Measured on 16 logical processors; windows "Windows 10 Pro for Workstations" 10.0 (Build 19045); Dart 3.14.3 (stable) (Tue Dec 8 00:01:08 2026 -0800) on "windows_x64", AOT; peak memory 61.7 MiB
+> Measured on 16 logical processors; windows "Windows 10 Pro for Workstations" 10.0 (Build 19045); Dart 3.14.3 (stable) (Tue Dec 8 00:01:08 2026 -0800) on "windows_x64", AOT; peak memory 66.7 MiB

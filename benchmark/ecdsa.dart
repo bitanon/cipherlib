@@ -14,7 +14,8 @@ final Uint8List _message = Uint8List.fromList(List.filled(64, 0x3f));
 
 /// One curve, with the same keys for every library.
 class Curve {
-  Curve(this.size, this.ecdsa, this.ecdh, this.params, this.digest, this.block)
+  Curve(this.size, this.ecdsa, this.ecdh, this.params, this.digest, this.block,
+      {this.lowS = false})
       : seed = Uint8List.fromList(List.filled(size + 8, 0x9f)),
         privateKey = Uint8List.fromList([0, ...List.filled(size - 1, 0x9f)]);
 
@@ -32,6 +33,9 @@ class Curve {
   final pc.Digest Function() digest;
   final int block;
 
+  /// Whether a signature has the lower of s and n - s
+  final bool lowS;
+
   /// The seed of the key pair: 8 bytes more than a private key, as FIPS
   /// 186-5, appendix A.2.1, takes.
   final Uint8List seed;
@@ -48,6 +52,12 @@ final _p384 = Curve(48, const ECDSA.p384(deterministic: true),
 
 final _p521 = Curve(66, const ECDSA.p521(deterministic: true),
     const ECDH.p521(), pc.ECCurve_secp521r1(), pc.SHA512Digest.new, 128);
+
+/// cipherlib signs with the lower s on this curve, so PointyCastle does too,
+/// through its `NormalizedECDSASigner`.
+final _secp256k1 = Curve(32, const ECDSA.secp256k1(deterministic: true),
+    const ECDH.secp256k1(), pc.ECCurve_secp256k1(), pc.SHA256Digest.new, 64,
+    lowS: true);
 
 BigInt _number(List<int> bytes) {
   var v = BigInt.zero;
@@ -104,11 +114,12 @@ class PointyCastleSignBenchmark extends SyncBenchmark {
 
   @override
   Object? run() {
-    final signer = pc.ECDSASigner(c.digest(), pc.HMac(c.digest(), c.block))
-      ..init(
-          true,
-          pc.PrivateKeyParameter(
-              pc.ECPrivateKey(_number(c.privateKey), c.params)));
+    final plain = pc.ECDSASigner(c.digest(), pc.HMac(c.digest(), c.block));
+    final pc.Signer signer = c.lowS ? pc.NormalizedECDSASigner(plain) : plain;
+    signer.init(
+        true,
+        pc.PrivateKeyParameter(
+            pc.ECPrivateKey(_number(c.privateKey), c.params)));
     final sig = signer.generateSignature(_message) as pc.ECSignature;
     return Uint8List.fromList(
         [..._bytes(sig.r, c.size), ..._bytes(sig.s, c.size)]);
@@ -176,6 +187,7 @@ final Map<String, List<Benchmark> Function(int op)> signatureSuites = {
   'ECDSA P-256': (op) => _rows(_p256, op),
   'ECDSA P-384': (op) => _rows(_p384, op),
   'ECDSA P-521': (op) => _rows(_p521, op),
+  'ECDSA secp256k1': (op) => _rows(_secp256k1, op),
 };
 
 Future<void> main(List<String> args) => microbench(args, () async {

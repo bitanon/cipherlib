@@ -276,6 +276,10 @@ atAlice.isEqual(atBob); // true
 | `ECDH.p384()` | `ECDH/P-384` | 48 bytes    | 97 bytes   | 48 bytes      | 56 bytes |
 | `ECDH.p521()` | `ECDH/P-521` | 66 bytes    | 133 bytes  | 66 bytes      | 74 bytes |
 
+`ECDH.secp256k1()`, named `ECDH/secp256k1`, takes the same calls on the
+curve of Bitcoin and Ethereum, with the sizes of P-256. A key of one curve
+is not a key of another, though both are 32 bytes.
+
 - A private key is a big-endian number from 1 to n - 1, where n is the
   order of the curve, and any other value throws. `keygen(seed: seed)` maps
   a seed of 8 bytes more than a private key to one, as FIPS 186-5, appendix

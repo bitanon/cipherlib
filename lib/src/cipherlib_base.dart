@@ -30,7 +30,7 @@ export 'core/aead.dart' show AEAD, AuthenticationException;
 export 'core/kem.dart' show KEMBase, KEMKeyPair, KEMSecret;
 export 'core/key_pair.dart' show KeyPair;
 export 'core/signature.dart' show SignatureBase;
-export 'ec.dart' show ECDH, ECDSA;
+export 'ec.dart' show ECDH, ECDSA, Schnorr;
 export 'ed25519.dart' show Ed25519, Ed25519ph;
 export 'hybrid.dart' show MLKEM1024P384, XWing;
 export 'mldsa.dart' show HashMLDSA, MLDSA;

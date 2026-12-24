@@ -3,7 +3,8 @@
 
 part of '../../ec.dart';
 
-/// Elliptic-curve Diffie-Hellman (ECDH) on a NIST curve. Two parties, each
+/// Elliptic-curve Diffie-Hellman (ECDH) on a NIST curve or on secp256k1,
+/// the curve of Bitcoin and Ethereum. Two parties, each
 /// with a key pair, agree on a shared secret by exchanging only their
 /// public keys.
 ///
@@ -23,8 +24,9 @@ part of '../../ec.dart';
 /// from 1 to n - 1, big-endian.
 ///
 /// This implementation is based on [NIST SP 800-56A Rev. 3][sp], [FIPS
-/// 186-5][fips] and [SEC 1 v2][sec1], with the complete addition formulas
-/// of [Renes, Costello and Batina][rcb].
+/// 186-5][fips], [SEC 1 v2][sec1] and, for secp256k1, [SEC 2 v2][sec2],
+/// with the complete addition formulas of [Renes, Costello and
+/// Batina][rcb].
 ///
 /// **Note:** No branch or memory index depends on a secret, but Dart
 /// runtimes (JIT, AOT, dart2js) cannot guarantee constant-time execution.
@@ -34,6 +36,7 @@ part of '../../ec.dart';
 /// [sp]: https://doi.org/10.6028/NIST.SP.800-56Ar3
 /// [fips]: https://doi.org/10.6028/NIST.FIPS.186-5
 /// [sec1]: https://www.secg.org/sec1-v2.pdf
+/// [sec2]: https://www.secg.org/sec2-v2.pdf
 /// [rcb]: https://eprint.iacr.org/2015/1060
 ///
 /// {@category Key encapsulation}
@@ -50,9 +53,14 @@ final class ECDH {
   /// and 133-byte public keys.
   const ECDH.p521() : _c = _p521;
 
+  /// ECDH on secp256k1: 32-byte private keys and shared secrets, and
+  /// 65-byte public keys.
+  const ECDH.secp256k1() : _c = _k256;
+
   final _Curve _c;
 
-  /// The name of the algorithm: ECDH/P-256, ECDH/P-384 or ECDH/P-521
+  /// The name of the algorithm: ECDH/P-256, ECDH/P-384, ECDH/P-521 or
+  /// ECDH/secp256k1
   String get name => 'ECDH/${_c.name}';
 
   /// Byte length of a private key

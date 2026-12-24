@@ -35,6 +35,7 @@ import 'mlkem.dart' as mlkem;
 import 'mlkem1024p384.dart' as mlkem1024p384;
 import 'rsa.dart' as rsa;
 import 'salsa20.dart' as salsa20;
+import 'schnorr.dart' as schnorr;
 import 'slhdsa.dart' as slhdsa;
 import 'twofish_ecb.dart' as twofish_ecb;
 import 'twofish_cbc.dart' as twofish_cbc;
@@ -391,6 +392,7 @@ Future<void> main(List<String> args) => microbench(args, () async {
         (op) => ecdsa.operations[op],
         {
           ...ecdsa.signatureSuites,
+          ...schnorr.signatureSuites,
           ...ed25519.signatureSuites,
           ...mldsa.signatureSuites,
           ...slhdsa.signatureSuites,

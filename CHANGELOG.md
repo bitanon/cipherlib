@@ -1,8 +1,9 @@
 # _next_
 
-SLH-DSA post-quantum signatures (FIPS 205), ECDH and ECDSA on P-256 and
-P-521, RSA keys, signatures and encryption, finite-field Diffie-Hellman,
-and elliptic-curve keys in DER and PEM.
+SLH-DSA post-quantum signatures (FIPS 205), ECDH and ECDSA on P-256,
+P-521 and secp256k1, Schnorr signatures (BIP 340), RSA keys, signatures
+and encryption, finite-field Diffie-Hellman, and elliptic-curve keys in
+DER and PEM.
 
 - ✨ **New**
   - **SLH-DSA** (FIPS 205): `SLHDSA.sha2_128s()` to `SLHDSA.shake_256f()`,
@@ -26,6 +27,23 @@ and elliptic-curve keys in DER and PEM.
     P-256 makes a shared secret in about 0.29 ms and a signature in 0.10,
     and P-521 in 2.0 ms and 0.63, 10 to 49 times the speed of
     `pointycastle`.
+  - **secp256k1** (SEC 2): `ECDH.secp256k1()` and `ECDSA.secp256k1()`
+    with SHA-256, on the curve of Bitcoin and Ethereum
+    ([#46](https://github.com/bitanon/cipherlib/issues/46)), with the
+    calls, options and key encodings of the NIST curves. `sign` returns the
+    signature with the lower s (BIP 146, EIP-2), and `lowS: true` makes
+    `verify` refuse the other. On the VM a signature takes about 0.09 ms
+    and verifying one 0.26 ms, 40 and 22 times the speed of `pointycastle`.
+  - **Schnorr signatures** (BIP 340): `Schnorr()`, as in Bitcoin's
+    Taproot, with 32-byte public keys, the x of a point, and 64-byte
+    signatures. A nonce takes 32 random bytes, or none with
+    `deterministic: true`.
+  - **Digests and recovery in ECDSA**, on every curve: `signDigest` and
+    `verifyDigest` take a digest made elsewhere, such as Bitcoin's double
+    SHA-256 or Ethereum's Keccak-256. With `recoverable: true` a signature
+    ends in the recovery id of SEC 1, section 4.1.6, and
+    `recoverPublicKey` and `recoverPublicKeyFromDigest` give back the
+    public key from such a signature.
   - **RSA keys** (RFC 8017, FIPS 186-5): `RSA.keygen()`, `RSAPrivateKey`
     and `RSAPublicKey`
     ([#49](https://github.com/bitanon/cipherlib/issues/49)), the keys of

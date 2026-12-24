@@ -59,6 +59,9 @@ then Go's `x/crypto` vectors.
 | MLKEM1024-P384              | its draft, and its Rust reference implementation    |
 | ECDH P-256, P-384, P-521    | Project Wycheproof, and pyca/cryptography           |
 | ECDSA P-256, P-384, P-521   | RFC 6979, Project Wycheproof, and pyca/cryptography |
+| ECDH secp256k1              | Project Wycheproof, and pyca/cryptography           |
+| ECDSA secp256k1             | Project Wycheproof, pyca/cryptography, python-ecdsa |
+| Schnorr                     | BIP 340's vectors, and its reference implementation |
 
 Some checks need more than a list of vectors:
 

@@ -8,7 +8,7 @@ part of '../../ec.dart';
 // k L.
 const int _sT0 = 0; // T0 to T4: the temporaries of [_Curve.add]
 const int _sX3 = 5; // X3, Y3, Z3: its result, before it is copied out
-const int _sB = 8; // b, in Montgomery form
+const int _sB = 8; // b, or 3 b where a is 0, in Montgomery form
 const int _sAcc = 9; // a point of three slots: X, Y, Z
 const int _sSel = 12; // the point picked from a table
 const int _sK1 = 15; // a scalar, plain
@@ -22,7 +22,7 @@ const int _sPow = 123; // 8 values: the odd powers of [$Mont.pow]
 const int _slots = 131;
 
 /// A curve y^2 = x^3 - 3x + b over GF(p) with a prime number n of points,
-/// and its generator G.
+/// and its generator G; or, with [b3], a curve y^2 = x^3 + b, whose a is 0.
 ///
 /// Points are (X, Y, Z) in projective coordinates, x = X / Z and y = Y / Z,
 /// with the point at infinity (0, 1, 0), in Montgomery form mod p. Every
@@ -44,6 +44,7 @@ final class _Curve {
     required this.pSqrt,
     required this.base,
     required this.oid,
+    this.b3,
   });
 
   /// The name of the curve, such as P-384
@@ -76,11 +77,16 @@ final class _Curve {
   /// The content of the OBJECT IDENTIFIER of the curve (RFC 5480)
   final List<int> oid;
 
-  /// Returns a new work list, with b and the plain 1 in their slots.
+  /// 3 b in Montgomery form, on a curve whose a is 0, and `null` on one
+  /// whose a is -3: it picks the formulas of the curve
+  final List<int>? b3;
+
+  /// Returns a new work list, with b, or 3 b where a is 0, and the plain 1
+  /// in their slots.
   Uint32List work() {
     final l = fp.m.length;
     final s = Uint32List(l + 2 + _slots * l);
-    load(s, at(_sB), b);
+    load(s, at(_sB), b3 ?? b);
     s[at(_sOne)] = 1;
     return s;
   }
@@ -304,23 +310,41 @@ final class _Curve {
           'not an uncompressed or compressed SEC 1 point', name);
     }
     final x = p, y = p + l;
-    final r2 = at(_sR2), e0 = at(_sE0), e1 = e0 + l;
     $fromBytes(s, x, l, pk, 1, size);
     if ($Mont.less(s, x, f.m) == 0) _notOnCurve(name);
     if (n == full) {
       $fromBytes(s, y, l, pk, 1 + size, size);
       if ($Mont.less(s, y, f.m) == 0) _notOnCurve(name);
     }
+    if (!lift(s, p, tag)) _notOnCurve(name);
+  }
+
+  /// Makes the point (x, y, 1) at [p] of the plain x there, below p: with
+  /// a [tag] of 4, of the plain y after it, below p too, and with 2 or 3,
+  /// of the y with the low bit of the tag. Returns whether the point is on
+  /// the curve, which for 2 or 3 is whether x is that of a point.
+  ///
+  /// It writes over [_sR2] and the first two slots of [_sE0].
+  bool lift(Uint32List s, int p, int tag) {
+    final f = fp;
+    final l = f.m.length;
+    final x = p, y = p + l;
+    final r2 = at(_sR2), e0 = at(_sE0), e1 = e0 + l;
     load(s, r2, f.r2);
     f.mul(s, x, x, r2);
-    // e0 = x^3 - 3x + b
+    // e0 = x^3 - 3x + b, or x^3 + b
     f.mul(s, e0, x, x);
     f.mul(s, e0, e0, x);
-    f.sub(s, e0, e0, x);
-    f.sub(s, e0, e0, x);
-    f.sub(s, e0, e0, x);
-    f.add(s, e0, e0, at(_sB));
-    if (n == full) {
+    if (b3 == null) {
+      f.sub(s, e0, e0, x);
+      f.sub(s, e0, e0, x);
+      f.sub(s, e0, e0, x);
+      f.add(s, e0, e0, at(_sB));
+    } else {
+      load(s, e1, b);
+      f.add(s, e0, e0, e1);
+    }
+    if (tag == 4) {
       f.mul(s, y, y, r2);
     } else {
       // e0^((p + 1) / 4) is a square root of e0 if e0 has one, as p = 3 mod
@@ -338,8 +362,22 @@ final class _Curve {
     }
     f.mul(s, e1, y, y);
     f.sub(s, e1, e1, e0);
-    if ($Mont.any(s, e1, l) != 0) _notOnCurve(name);
     load(s, y + l, one);
+    return $Mont.any(s, e1, l) == 0;
+  }
+
+  /// Returns 1 if the plain value at [a], below n, is above n / 2, and 0
+  /// if not: whether twice the value, with the bit it carries out, is n or
+  /// more. It writes over the scratch.
+  int high(Uint32List s, int a) {
+    final l = fn.m.length;
+    int c = 0;
+    for (int j = 0; j < l; ++j) {
+      final x = (s[a + j] << 1) | c;
+      s[j] = x & $lm;
+      c = x >>> $w;
+    }
+    return c | ($Mont.less(s, 0, fn.m) ^ 1);
   }
 
   /// The uncompressed SEC 1 point of the plain [x] and [y]: 04, x, y.
@@ -412,7 +450,7 @@ final class _Curve {
     final count = 8 * (((bits + 3) >>> 2) + 1);
     // a work list, then the points, then the products of their Z
     final s = Uint32List(l + 2 + (_slots + 4 * count) * l);
-    load(s, at(_sB), b);
+    load(s, at(_sB), b3 ?? b);
     final pts = at(_slots), z = pts + count * l3;
     loadG(s, pts);
     for (int e = pts; e < z; e += 8 * l3) {
@@ -560,8 +598,12 @@ final class _Curve {
 
   /// Writes twice the point at [p] to [r]: Algorithm 6 of Renes, Costello
   /// and Batina, for a = -3, with no exception: it takes the point at
-  /// infinity too. [r] may be [p].
+  /// infinity too. [r] may be [p]. Where a is 0, it is [_CurveA0.dbl0].
   void dbl(Uint32List s, int r, int p) {
+    if (b3 != null) {
+      dbl0(s, r, p);
+      return;
+    }
     final f = fp;
     final l = f.m.length;
     final t0 = l + 2 + _sT0 * l, t1 = t0 + l, t2 = t1 + l, t3 = t2 + l;
@@ -609,8 +651,12 @@ final class _Curve {
   /// sum to [r] where [keep] is all ones, or leaves [r] as it is where it is
   /// 0: Algorithm 5 of Renes, Costello and Batina, for a = -3. It takes the
   /// point at infinity as [p], and both steps run whatever [keep] is. [r]
-  /// may be [p].
+  /// may be [p]. Where a is 0, it is [_CurveA0.addAffine0].
   void addAffine(Uint32List s, int r, int p, int q, int keep) {
+    if (b3 != null) {
+      addAffine0(s, r, p, q, keep);
+      return;
+    }
     final f = fp;
     final l = f.m.length;
     final t0 = l + 2 + _sT0 * l, t1 = t0 + l, t2 = t1 + l, t3 = t2 + l;
@@ -663,8 +709,13 @@ final class _Curve {
   /// Writes the sum of the points at [p] and [q] to [r]: Algorithm 4 of
   /// Renes, Costello and Batina, "Complete addition formulas for prime order
   /// elliptic curves" (2016), for a = -3. It is complete: it also doubles
-  /// (p == q) and takes the point at infinity. [r] may be [p] or [q].
+  /// (p == q) and takes the point at infinity. [r] may be [p] or [q]. Where
+  /// a is 0, it is [_CurveA0.add0].
   void add(Uint32List s, int r, int p, int q) {
+    if (b3 != null) {
+      add0(s, r, p, q);
+      return;
+    }
     final f = fp;
     final l = f.m.length;
     final t0 = l + 2 + _sT0 * l, t1 = t0 + l, t2 = t1 + l, t3 = t2 + l;

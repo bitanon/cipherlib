@@ -13,9 +13,11 @@ import 'package:cipherlib/hashlib.dart' show sha256, sha384, sha512;
 import 'fixtures/ecdh_p256_vectors.dart';
 import 'fixtures/ecdh_p384_vectors.dart';
 import 'fixtures/ecdh_p521_vectors.dart';
+import 'fixtures/ecdh_secp256k1_vectors.dart';
 import 'fixtures/ecdsa_p256_vectors.dart';
 import 'fixtures/ecdsa_p384_vectors.dart';
 import 'fixtures/ecdsa_p521_vectors.dart';
+import 'fixtures/ecdsa_secp256k1_vectors.dart';
 import 'p384_helpers.dart';
 
 typedef Vectors = List<Map<String, String>>;
@@ -46,6 +48,8 @@ class EcCurve {
     required this.ecdsaRfc6979,
     required this.ecdsaReference,
     this.ecdsaEdge = const [],
+    this.a = -3,
+    this.ecdhAsn = false,
   });
 
   /// The name of the curve, such as P-256
@@ -56,6 +60,13 @@ class EcCurve {
 
   /// The field prime and the group order, as [size] bytes
   final Uint8List p, n;
+
+  /// The a of the curve y^2 = x^3 + ax + b: -3, or 0 on secp256k1
+  final int a;
+
+  /// Whether the public keys of [ecdhWycheproof] are SubjectPublicKeyInfo,
+  /// not SEC 1 points
+  final bool ecdhAsn;
 
   /// The hash of the signatures, and its name
   final String hashName;
@@ -85,6 +96,24 @@ class EcCurve {
         'deterministic raw': det,
         'deterministic der': detDer,
       };
+
+  /// ECDSA whose signatures end in the recovery id
+  ECDSA recoverable({bool der = false, bool deterministic = false}) {
+    switch (name) {
+      case 'P-256':
+        return ECDSA.p256(
+            der: der, deterministic: deterministic, recoverable: true);
+      case 'P-384':
+        return ECDSA.p384(
+            der: der, deterministic: deterministic, recoverable: true);
+      case 'P-521':
+        return ECDSA.p521(
+            der: der, deterministic: deterministic, recoverable: true);
+      default:
+        return ECDSA.secp256k1(
+            der: der, deterministic: deterministic, recoverable: true);
+    }
+  }
 
   /// The compressed form of the uncompressed point [q]: 02 or 03 by the
   /// parity of y, then x
@@ -177,5 +206,35 @@ final curves = [
     ecdsaP1363Valid: 231,
     ecdsaRfc6979: ecdsaP521Rfc6979Vectors,
     ecdsaReference: ecdsaP521ReferenceVectors,
+  ),
+  EcCurve(
+    'secp256k1',
+    32,
+    a: 0,
+    // 2^256 - 2^32 - 977
+    p: fromHex('${'ff' * 27}fefffffc2f'),
+    // SEC 2, section 2.4.1
+    n: fromHex('fffffffffffffffffffffffffffffffebaaedce6'
+        'af48a03bbfd25e8cd0364141'),
+    hashName: 'SHA-256',
+    hash: (m) => sha256.convert(m).bytes,
+    derSize: 72,
+    ecdh: const ECDH.secp256k1(),
+    ecdsa: const ECDSA.secp256k1(),
+    ecdsaDer: const ECDSA.secp256k1(der: true),
+    det: const ECDSA.secp256k1(deterministic: true),
+    detDer: const ECDSA.secp256k1(der: true, deterministic: true),
+    ecdhWycheproof: ecdhSecp256k1WycheproofVectors,
+    ecdhAsn: true,
+    ecdhCounts: const {'valid': 473, 'acceptable': 230, 'invalid': 49},
+    keygenReference: secp256k1KeygenReferenceVectors,
+    ecdhReference: ecdhSecp256k1ReferenceVectors,
+    ecdsaWycheproof: ecdsaSecp256k1WycheproofVectors,
+    ecdsaValid: 168,
+    ecdsaP1363Wycheproof: ecdsaSecp256k1P1363WycheproofVectors,
+    ecdsaP1363Valid: 167,
+    // RFC 6979 has no vector of this curve
+    ecdsaRfc6979: const [],
+    ecdsaReference: ecdsaSecp256k1ReferenceVectors,
   ),
 ];

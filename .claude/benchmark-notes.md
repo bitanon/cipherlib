@@ -87,9 +87,12 @@ Traps found in review:
   no other package here has it, and the RFC 3526 group of a size takes the
   time of the RFC 7919 one.
 - Key agreement and ECDSA suites are one per curve: `"ECDH P-256"`,
-  `"ECDH P-384"`, `"ECDH P-521"` and the same for `"ECDSA"`, from the
-  `curves` list of each file.
-- Signatures: `ecdsa.signatureSuites`, then
+  `"ECDH P-384"`, `"ECDH P-521"`, `"ECDH secp256k1"` and the same for
+  `"ECDSA"`, from the `curves` list of each file. `"ECDSA secp256k1"`
+  runs with `lowS: true` against PointyCastle's `NormalizedECDSASigner`.
+- Signatures: `ecdsa.signatureSuites`, then `schnorr.signatureSuites`,
+  `"Schnorr secp256k1"`, cipherlib alone (no other package here has
+  BIP 340), then
   `ed25519.signatureSuites`, `"Ed25519"`, with `cryptography` beside
   cipherlib, then `mldsa.signatureSuites`, `"ML-DSA-44"`, `"ML-DSA-65"` and `"ML-DSA-87"`,
   then `"HashML-DSA-44-with-SHA-256"`, `"HashML-DSA-65-with-SHA-384"` and

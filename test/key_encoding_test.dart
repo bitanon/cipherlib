@@ -108,6 +108,10 @@ final keysOf = <String, List<Keys>>{
     Keys.ecdh(const ECDH.p521()),
     Keys.ecdsa(const ECDSA.p521(deterministic: true)),
   ],
+  'secp256k1': [
+    Keys.ecdh(const ECDH.secp256k1()),
+    Keys.ecdsa(const ECDSA.secp256k1(lowS: true)),
+  ],
   'Ed25519': [
     Keys.ed25519(const Ed25519()),
     Keys.ed25519(const Ed25519ph()),
@@ -525,7 +529,7 @@ void main() {
     });
 
     test('ECDH and ECDSA', () {
-      for (final name in ['P-256', 'P-384', 'P-521']) {
+      for (final name in ['P-256', 'P-384', 'P-521', 'secp256k1']) {
         final v = vectorOf(name);
         final other = keyEncodingVectors.lastWhere((o) => o['name'] == name);
         for (final k in keysOf[name]!) {
@@ -588,10 +592,14 @@ void main() {
               throwsEncoding('pem', pkcs8.length, message));
           final sec1 = v['sec1'];
           if (k.ec && sec1 != null) {
-            // the scalar of another curve has another length
+            // the scalar of another curve has another length, and where it
+            // has not, as on P-256 and secp256k1, the name is another
             final der = fromHex(sec1);
-            expect(() => k.privateKeyFromDer(der),
-                throwsEncoding('der', der.length, 'not a valid encoding'));
+            final sameSize = v['private']!.length == 2 * k.privateKeySize;
+            expect(
+                () => k.privateKeyFromDer(der),
+                throwsEncoding('der', der.length,
+                    sameSize ? message : 'not a valid encoding'));
           }
         }
       }
@@ -614,7 +622,7 @@ void main() {
     });
 
     test('an ECPrivateKey of another version', () {
-      for (final name in ['P-256', 'P-384', 'P-521']) {
+      for (final name in ['P-256', 'P-384', 'P-521', 'secp256k1']) {
         final v = vectorOf(name);
         for (final k in keysOf[name]!) {
           for (final form in ['sec1NoPublic', 'sec1']) {
@@ -768,7 +776,7 @@ void main() {
     });
 
     test('a point that is not on the curve, or not a point', () {
-      for (final name in ['P-256', 'P-384', 'P-521']) {
+      for (final name in ['P-256', 'P-384', 'P-521', 'secp256k1']) {
         final v = vectorOf(name);
         final point = v['public']!;
         for (final k in keysOf[name]!) {

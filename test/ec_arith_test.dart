@@ -47,7 +47,8 @@ class TwinCurve {
 
   final Field fp, fn;
 
-  /// p, n, R^2 mod p, R^2 mod n, R mod p, b, x of G, y of G
+  /// p, n, R^2 mod p, R^2 mod n, R mod p, b, x of G, y of G, and 3 b on a
+  /// curve whose a is 0
   final Map<String, List<int>> consts;
 
   /// The limbs of a value
@@ -181,6 +182,25 @@ final twins = [
           'gy': vm.$p521gy,
         },
       ),
+      TwinCurve(
+        'secp256k1',
+        vm.$w,
+        vm.$k256p0,
+        vm.$k256n0,
+        Field.vm(const vm.$Mont(vm.$k256p, vm.$k256p0, vm.$k256pR2)),
+        Field.vm(const vm.$Mont(vm.$k256n, vm.$k256n0, vm.$k256nR2)),
+        {
+          'p': vm.$k256p,
+          'n': vm.$k256n,
+          'pR2': vm.$k256pR2,
+          'nR2': vm.$k256nR2,
+          'pOne': vm.$k256pOne,
+          'b': vm.$k256b,
+          'gx': vm.$k256gx,
+          'gy': vm.$k256gy,
+          'b3': vm.$k256b3,
+        },
+      ),
     ],
     mulFor: (m, m0, r2) => vm.$Mont(m, m0, r2).mul,
     fromBytes: vm.$fromBytes,
@@ -247,6 +267,25 @@ final twins = [
           'gy': web.$p521gy,
         },
       ),
+      TwinCurve(
+        'secp256k1',
+        web.$w,
+        web.$k256p0,
+        web.$k256n0,
+        Field.web(const web.$Mont(web.$k256p, web.$k256p0, web.$k256pR2)),
+        Field.web(const web.$Mont(web.$k256n, web.$k256n0, web.$k256nR2)),
+        {
+          'p': web.$k256p,
+          'n': web.$k256n,
+          'pR2': web.$k256pR2,
+          'nR2': web.$k256nR2,
+          'pOne': web.$k256pOne,
+          'b': web.$k256b,
+          'gx': web.$k256gx,
+          'gy': web.$k256gy,
+          'b3': web.$k256b3,
+        },
+      ),
     ],
     mulFor: (m, m0, r2) => web.$Mont(m, m0, r2).mul,
     fromBytes: web.$fromBytes,
@@ -292,7 +331,7 @@ void main() {
           expect(c.w, t.w);
           expect(c.l, (curve.size * 8 + c.w - 1) ~/ c.w);
           final k = c.consts;
-          final b = (gy * gy - gx * gx * gx + BigInt.from(3) * gx) % p;
+          final b = (gy * gy - gx * gx * gx - BigInt.from(curve.a) * gx) % p;
           expect(c.value(k['p']!), p);
           expect(c.value(k['n']!), n);
           expect(c.value(k['pR2']!), r * r % p);
@@ -301,6 +340,11 @@ void main() {
           expect(c.value(k['b']!), b * r % p);
           expect(c.value(k['gx']!), gx * r % p);
           expect(c.value(k['gy']!), gy * r % p);
+          expect(k.containsKey('b3'), curve.a == 0);
+          if (curve.a == 0) {
+            expect(b, BigInt.from(7));
+            expect(c.value(k['b3']!), BigInt.from(21) * r % p);
+          }
           for (final v in k.values) {
             expect(v, hasLength(c.l));
           }

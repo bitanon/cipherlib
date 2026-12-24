@@ -6,25 +6,29 @@ private key and publishes the public key, and anyone with the public key
 can check a signature, but cannot make one. A MAC, such as CMAC, also
 detects a change, but whoever checks its tag holds the key and could have
 made it. This guide covers ECDSA on the NIST curves P-256, P-384 and
-P-521, of FIPS 186-5: its curves and forms, the exchange, keys, nonces
-and the checks it makes.
-Then [Ed25519](#ed25519), of RFC 8032 and FIPS 186-5, and the two a
+P-521, of FIPS 186-5, and on secp256k1: its curves and forms, the
+exchange, keys, nonces and the checks it makes, then
+[digests](#digests), [recovery](#recovery) and [low-S](#low-s).
+Then [Schnorr](#schnorr), of BIP 340, on secp256k1 too,
+[Ed25519](#ed25519), of RFC 8032 and FIPS 186-5, and the two a
 quantum computer cannot forge, [ML-DSA](#ml-dsa), of FIPS 204, and
 [SLH-DSA](#slh-dsa), of FIPS 205, in the same calls. Last come the two
 [RSA](#rsa) schemes of RFC 8017, whose keys are objects.
 
 ## The curves
 
-| Made by        | `name`                | In JOSE | Private key | Public key | Signature | Seed     |
-| -------------- | --------------------- | ------- | ----------- | ---------- | --------- | -------- |
-| `ECDSA.p256()` | `ECDSA/P-256/SHA-256` | `ES256` | 32 bytes    | 65 bytes   | 64 bytes  | 40 bytes |
-| `ECDSA.p384()` | `ECDSA/P-384/SHA-384` | `ES384` | 48 bytes    | 97 bytes   | 96 bytes  | 56 bytes |
-| `ECDSA.p521()` | `ECDSA/P-521/SHA-512` | `ES512` | 66 bytes    | 133 bytes  | 132 bytes | 74 bytes |
+| Made by             | `name`                    | In JOSE  | Private key | Public key | Signature | Seed     |
+| ------------------- | ------------------------- | -------- | ----------- | ---------- | --------- | -------- |
+| `ECDSA.p256()`      | `ECDSA/P-256/SHA-256`     | `ES256`  | 32 bytes    | 65 bytes   | 64 bytes  | 40 bytes |
+| `ECDSA.p384()`      | `ECDSA/P-384/SHA-384`     | `ES384`  | 48 bytes    | 97 bytes   | 96 bytes  | 56 bytes |
+| `ECDSA.p521()`      | `ECDSA/P-521/SHA-512`     | `ES512`  | 66 bytes    | 133 bytes  | 132 bytes | 74 bytes |
+| `ECDSA.secp256k1()` | `ECDSA/secp256k1/SHA-256` | `ES256K` | 32 bytes    | 65 bytes   | 64 bytes  | 40 bytes |
 
 Each curve signs with one hash, the pair that JOSE, WebAuthn, TLS 1.3 and
 X.509 use. P-256 is the most used: TLS certificates, passkeys and JWTs.
 P-384 and P-521 give higher security levels, with larger keys and slower
-calls. The three take the same calls and options, and a key or a
+calls. secp256k1 is the curve of Bitcoin and Ethereum, about as strong as
+P-256. The four take the same calls and options, and a key or a
 signature of one curve is not one of another. The examples below use
 P-384.
 
@@ -78,8 +82,8 @@ By default a signature is r then s, each as big-endian bytes as long as a
 private key: the form of IEEE P1363, which JOSE, WebAuthn and Web Crypto
 use. With `der: true` it is the DER encoding
 `SEQUENCE { INTEGER r, INTEGER s }`, which X.509 certificates, TLS and
-OpenSSL use. A DER signature is at most 72 bytes on P-256, 104 on P-384
-and 139 on P-521, and shorter when r or s starts with zero bytes. Both
+OpenSSL use. A DER signature is at most 72 bytes on P-256 and
+secp256k1, 104 on P-384 and 139 on P-521, and shorter when r or s starts with zero bytes. Both
 sides must use the same form.
 
 `verify` takes only the form it is set to, and only its strict encoding.
@@ -150,6 +154,90 @@ ecdsa.verify(Uint8List(97)..[0] = 4, message, signature);
 // ArgumentError: Invalid argument(s) (publicKey): not a point on the curve
 ```
 
+## Digests
+
+`sign` and `verify` hash the message with the hash of the curve.
+`signDigest` and `verifyDigest` take the digest in its place, for one
+made elsewhere: by a hardware token's host, over a file hashed as it was
+read, or with another hash of the same length, such as Bitcoin's double
+SHA-256 and Ethereum's Keccak-256 on secp256k1.
+
+```dart
+const ecdsa = ECDSA.p384();
+final digest = sha384.convert(message).bytes;
+
+final signature = ecdsa.signDigest(keys.privateKey, digest);
+ecdsa.verifyDigest(keys.publicKey, digest, signature); // true
+ecdsa.verify(keys.publicKey, message, signature); // true: the same hash
+```
+
+- A digest is as long as one of the curve's hash: 32, 48 or 64 bytes. Any
+  other length throws an `ArgumentError`.
+- Pass only the output of a hash. Whoever can choose the value that is
+  signed, without hashing, can make it one that a signature already
+  exists for.
+
+## Recovery
+
+From a message and its signature, anyone can work out the public keys
+that the signature verifies under: up to four. With `recoverable: true`,
+`sign` adds one byte that says which, the recovery id of SEC 1, section
+4.1.6, and `recoverPublicKey` returns that key. Ethereum sends this byte
+in place of the public key.
+
+```dart
+const ecdsa = ECDSA.secp256k1(recoverable: true);
+
+final signature = ecdsa.sign(keys.privateKey, message); // 65 bytes
+final id = signature.last; // 0 to 3
+final publicKey = ecdsa.recoverPublicKey(message, signature);
+// keys.publicKey
+```
+
+- A recoverable signature is r, s, then the id. Its low bit is the low
+  bit of the y of the nonce point, and the next bit says that the x of
+  that point was n or more, which on these curves almost never happens.
+  Ethereum's `v` is the id plus 27, or plus 35 and twice the chain id
+  (EIP-155): add and take off the offset in your code.
+- `verify` then takes that form only, and returns `false` for a signature
+  whose id is not its own. `signatureSize` is one more.
+- `recoverPublicKey` and `recoverPublicKeyFromDigest` return the
+  uncompressed public key, or `null` where the signature gives none: one
+  that is not r, s and an id from 0 to 3, or whose id leads to no point.
+  Every form of `ECDSA` has them, and they take r, s and the id whatever
+  its options.
+- A key comes out for nearly any 65 bytes. A recovered key proves
+  something only once it is compared with the key expected, or its hash
+  with the address expected.
+- A DER signature holds no id: `der: true` with `recoverable: true`
+  throws a `StateError` from `sign` and `verify`.
+
+## Low-S
+
+Every signature (r, s) has a twin, (r, n - s), that verifies for the same
+message and key. Anyone can make the twin from the first without the
+private key, which changes the bytes of a signed transaction and so its
+hash. Bitcoin (BIP 146) and Ethereum (EIP-2) take only the one whose s is
+at most n / 2.
+
+- `ECDSA.secp256k1()` always signs with the low s. Its recovery id is
+  that of the signature it returns.
+- `verify` takes both by default, as other libraries do. With
+  `lowS: true` it returns `false` for a high s, and `recoverPublicKey`
+  returns `null`.
+- The NIST curves sign either half and verify both, as FIPS 186-5
+  defines. They have no `lowS`.
+
+```dart
+const ecdsa = ECDSA.secp256k1(lowS: true, recoverable: true);
+final digest = keccak256.convert(message).bytes;
+
+final signature = ecdsa.signDigest(keys.privateKey, digest);
+final publicKey = ecdsa.recoverPublicKeyFromDigest(digest, signature)!;
+// The address is the last 20 bytes of the Keccak-256 of x and y
+final address = keccak256.convert(publicKey.sublist(1)).bytes.sublist(12);
+```
+
 ## Timing and memory
 
 ECDSA makes no branch and no memory access that depends on the private
@@ -162,6 +250,52 @@ the private key, and zeroes it when done, with the nonce, the keys and
 state of its HMAC-DRBG and the random bytes. The key pairs it returns are
 yours to keep or clear, as [Secrets in memory](secrets-and-memory.md)
 describes.
+
+## Schnorr
+
+`Schnorr()` is the Schnorr signature of [BIP 340][bip340] on secp256k1,
+which Bitcoin's Taproot uses. It takes the calls of ECDSA, with other
+keys and signatures:
+
+| Made by                        | Private key | Public key | Signature | Nonce           |
+| ------------------------------ | ----------- | ---------- | --------- | --------------- |
+| `Schnorr()`                    | 32 bytes    | 32 bytes   | 64 bytes  | hedged          |
+| `Schnorr(deterministic: true)` | 32 bytes    | 32 bytes   | 64 bytes  | no random bytes |
+
+The `name` of both is `Schnorr/secp256k1/SHA-256`.
+
+```dart
+const schnorr = Schnorr();
+final keys = schnorr.keygen();
+
+final signature = schnorr.sign(keys.privateKey, message);
+schnorr.verify(keys.publicKey, message, signature); // true
+```
+
+- A public key is the x of a point alone, 32 bytes. It stands for the
+  point with that x whose y is even, so the private keys d and n - d have
+  the same public key, and either signs for it.
+- A private key is that of `ECDSA.secp256k1()`, and `keygen(seed: seed)`
+  makes the same one from a seed of 40 bytes. The public key is bytes 1
+  to 32 of the ECDSA one. Use one key pair for one scheme.
+- A signature is the x of the nonce point, then a scalar, with no second
+  form: there is no twin and no DER. A signature of another length, or
+  with a first half of p or more or a second of n or more, returns
+  `false`.
+- The nonce is a tagged SHA-256 of the private key, the public key and
+  the message, with 32 random bytes mixed into the key first, as BIP 340
+  recommends. `deterministic: true` uses zeros for them: the same key and
+  message always give the same signature, and a fault while signing can
+  then give away the key.
+- The message is of any length. Taproot signs a 32-byte hash of the
+  transaction: pass that hash as the message.
+- `verify` throws an `ArgumentError` for a public key that is not 32
+  bytes or not the x of a point on the curve.
+- These keys have no DER or PEM form: no standard defines one.
+
+Signing makes no branch and no memory access that depends on the private
+key or the nonce, with the limits described in
+[Timing and memory](#timing-and-memory), and zeroes its copies of both.
 
 ## Ed25519
 
@@ -654,6 +788,7 @@ it after that throws a `StateError`.
 - [Secrets in memory](secrets-and-memory.md): what cipherlib zeroes and
   what it cannot.
 - The runnable [ECDSA example](../example/ecdsa_example.dart),
+  [secp256k1 example](../example/secp256k1_example.dart),
   [Ed25519 example](../example/ed25519_example.dart),
   [ML-DSA example](../example/mldsa_example.dart),
   [SLH-DSA example](../example/slhdsa_example.dart),
@@ -662,6 +797,7 @@ it after that throws a `StateError`.
 
 [All guides](README.md) · Next: [Migrating to 0.10](migrating-to-0.10.md)
 
+[bip340]: https://github.com/bitcoin/bips/blob/master/bip-0340.mediawiki
 [noise]: https://datatracker.ietf.org/doc/html/draft-irtf-cfrg-det-sigs-with-noise-05
 [speccheck]: https://github.com/novifinancial/ed25519-speccheck
 [rfc8017]: https://www.rfc-editor.org/rfc/rfc8017

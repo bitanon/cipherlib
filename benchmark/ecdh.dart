@@ -38,6 +38,8 @@ final _p384 = Curve(48, const ECDH.p384(), pc.ECCurve_secp384r1());
 
 final _p521 = Curve(66, const ECDH.p521(), pc.ECCurve_secp521r1());
 
+final _secp256k1 = Curve(32, const ECDH.secp256k1(), pc.ECCurve_secp256k1());
+
 BigInt _number(List<int> bytes) {
   var v = BigInt.zero;
   for (final b in bytes) {
@@ -132,6 +134,7 @@ final Map<String, List<Benchmark> Function(int op)> agreementSuites = {
   'ECDH P-256': (op) => _rows(_p256, op),
   'ECDH P-384': (op) => _rows(_p384, op),
   'ECDH P-521': (op) => _rows(_p521, op),
+  'ECDH secp256k1': (op) => _rows(_secp256k1, op),
 };
 
 Future<void> main(List<String> args) => microbench(args, () async {

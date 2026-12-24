@@ -16,6 +16,8 @@ void main() {
     expect(const ECDH.p256().name, 'ECDH/P-256');
     expect(const ECDH.p384().name, 'ECDH/P-384');
     expect(const ECDH.p521().name, 'ECDH/P-521');
+    expect(const ECDH.secp256k1().name, 'ECDH/secp256k1');
+    expect(const ECDH.secp256k1().privateKeySize, 32);
     expect(const ECDH.p256().privateKeySize, 32);
     expect(const ECDH.p384().privateKeySize, 48);
     expect(const ECDH.p521().privateKeySize, 66);
@@ -130,15 +132,34 @@ void main() {
     // https://github.com/C2SP/wycheproof/blob/cb2308fa39a7451e03405ef4796d62dc9924d82d/testvectors_v1/ecdh_secp256r1_ecpoint_test.json
     // https://github.com/C2SP/wycheproof/blob/cb2308fa39a7451e03405ef4796d62dc9924d82d/testvectors_v1/ecdh_secp384r1_ecpoint_test.json
     // https://github.com/C2SP/wycheproof/blob/cb2308fa39a7451e03405ef4796d62dc9924d82d/testvectors_v1/ecdh_secp521r1_ecpoint_test.json
+    // https://github.com/C2SP/wycheproof/blob/cb2308fa39a7451e03405ef4796d62dc9924d82d/testvectors_v1/ecdh_secp256k1_test.json
     group('ECDH ${c.name} known answers: Wycheproof', () {
       test('every case', () {
         final counts = <String, int>{};
+        int read = 0;
         for (final v in c.ecdhWycheproof) {
           final result = v['result']!;
           counts[result] = (counts[result] ?? 0) + 1;
           final sk = fromHex(v['private']!);
-          final pk = fromHex(v['public']!);
           final reason = 'tcId ${v['tcId']}: ${v['comment']}';
+          if (c.ecdhAsn) {
+            // The key is a SubjectPublicKeyInfo: read when it is strict DER
+            // with the curve by its name, and the point in either form.
+            final der = fromHex(v['public']!);
+            final flags = v['flags']!.split(' ');
+            if (result == 'valid' ||
+                flags.every((f) => f.startsWith('Compressed'))) {
+              final pk = ecdh.publicKeyFromDer(der);
+              expect(ecdh.sharedSecret(sk, pk).hex(), v['shared'],
+                  reason: reason);
+              read++;
+            } else {
+              expect(() => ecdh.publicKeyFromDer(der), throwsArgumentError,
+                  reason: reason);
+            }
+            continue;
+          }
+          final pk = fromHex(v['public']!);
           if (result == 'invalid') {
             expect(() => ecdh.sharedSecret(sk, pk), throwsArgumentError,
                 reason: reason);
@@ -148,6 +169,8 @@ void main() {
           }
         }
         expect(counts, c.ecdhCounts);
+        // the valid ones, and one compressed point among the acceptable
+        expect(read, c.ecdhAsn ? c.ecdhCounts['valid']! + 1 : 0);
       });
     });
 

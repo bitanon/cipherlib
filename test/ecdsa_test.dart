@@ -9,6 +9,8 @@ import 'package:cipherlib/random.dart';
 import 'package:test/test.dart';
 
 import 'ec_curves.dart';
+import 'fixtures/ecdsa_recovery_vectors.dart';
+import 'fixtures/ecdsa_secp256k1_vectors.dart';
 import 'utils.dart';
 
 /// The DER SEQUENCE of the [content]
@@ -30,6 +32,10 @@ void main() {
     expect(const ECDSA.p256(der: true).signatureSize, 72);
     expect(const ECDSA.p384(der: true).signatureSize, 104);
     expect(const ECDSA.p521(der: true).signatureSize, 139);
+    expect(const ECDSA.secp256k1().name, 'ECDSA/secp256k1/SHA-256');
+    expect(const ECDSA.secp256k1().signatureSize, 64);
+    expect(const ECDSA.secp256k1(der: true).signatureSize, 72);
+    expect(const ECDSA.secp256k1(recoverable: true).signatureSize, 65);
   });
 
   for (final c in curves) {
@@ -219,7 +225,7 @@ void main() {
     // https://www.rfc-editor.org/rfc/rfc6979#appendix-A.2.7
     group('ECDSA ${c.name} known answers: RFC 6979', () {
       test('with ${c.hashName}', () {
-        expect(c.ecdsaRfc6979, hasLength(2));
+        expect(c.ecdsaRfc6979, hasLength(c.name == 'secp256k1' ? 0 : 2));
         for (final v in c.ecdsaRfc6979) {
           final sk = fromHex(v['private']!);
           final pk = fromHex(v['public']!);
@@ -472,5 +478,446 @@ void main() {
         }
       });
     });
+
+    group('ECDSA ${c.name} digests', () {
+      final hl = c.hash(const []).length;
+
+      test('signDigest gives the signature of sign', () {
+        final keys = ecdsa.keygen();
+        for (final n in [0, 1, 100]) {
+          final message = randomBytes(n);
+          final digest = c.hash(message);
+          for (final e in [det, detDer]) {
+            final sig = e.sign(keys.privateKey, message);
+            expect(e.signDigest(keys.privateKey, digest), equals(sig));
+            expect(e.verifyDigest(keys.publicKey, digest, sig), isTrue);
+          }
+          forms.forEach((form, e) {
+            final sig = e.signDigest(keys.privateKey, digest);
+            expect(e.verify(keys.publicKey, message, sig), isTrue,
+                reason: form);
+            expect(e.verifyDigest(keys.publicKey, digest, sig), isTrue,
+                reason: form);
+            final other = Uint8List.fromList(digest)..[n % hl] ^= 1;
+            expect(e.verifyDigest(keys.publicKey, other, sig), isFalse,
+                reason: form);
+          });
+        }
+      });
+
+      test('every list type gives the same result', () {
+        final keys = ecdsa.keygen();
+        final digest = c.hash(randomBytes(20));
+        final sig = det.signDigest(keys.privateKey, digest);
+        inputTypes(digest).forEach((type, input) {
+          expect(det.signDigest(keys.privateKey, input), equals(sig),
+              reason: type);
+          expect(det.verifyDigest(keys.publicKey, input, sig), isTrue,
+              reason: type);
+        });
+        final wide = [for (final b in digest) b + 0x300];
+        expect(det.signDigest(keys.privateKey, wide), equals(sig));
+        expect(det.verifyDigest(keys.publicKey, wide, sig), isTrue);
+      });
+
+      test('a digest must be $hl bytes', () {
+        final keys = ecdsa.keygen();
+        final sig = ecdsa.sign(keys.privateKey, [1]);
+        for (final n in [0, hl - 1, hl + 1, 2 * hl]) {
+          final error = throwsWith<ArgumentError>(
+              'Invalid argument (digest): length must be $hl bytes: $n');
+          expect(() => ecdsa.signDigest(keys.privateKey, Uint8List(n)), error,
+              reason: 'signDigest, length $n');
+          expect(() => ecdsa.verifyDigest(keys.publicKey, Uint8List(n), sig),
+              error,
+              reason: 'verifyDigest, length $n');
+          expect(
+              () => ecdsa.recoverPublicKeyFromDigest(Uint8List(n), [...sig, 0]),
+              error,
+              reason: 'recoverPublicKeyFromDigest, length $n');
+        }
+      });
+    });
+
+    group('ECDSA ${c.name} recovery', () {
+      final rec = c.recoverable();
+      final recDet = c.recoverable(deterministic: true);
+      final vectors =
+          ecdsaRecoveryVectors.where((v) => v['curve'] == c.name).toList();
+
+      test('the form', () {
+        expect(ecdsa.recoverable, isFalse);
+        expect(rec.recoverable, isTrue);
+        expect(rec.der, isFalse);
+        expect(rec.signatureSize, 2 * z + 1);
+        expect(recDet.signatureSize, 2 * z + 1);
+        expect(rec.name, ecdsa.name);
+      });
+
+      // pyca/cryptography, python-ecdsa and the arithmetic of the script
+      test('known answers', () {
+        expect(vectors, hasLength(8));
+        int signed = 0, made = 0, none = 0;
+        for (final v in vectors) {
+          final message = fromHex(v['message']!);
+          final sig = fromHex(v['signature']!);
+          final reason = '${v['kind']} ${v['signature']}';
+          if (v['kind'] == 'none') {
+            expect(rec.recoverPublicKey(message, sig), isNull, reason: reason);
+            none++;
+            continue;
+          }
+          final pk = fromHex(v['public']!);
+          if (v['kind'] == 'signed') {
+            expect(toHex(recDet.sign(fromHex(v['private']!), message)),
+                v['signature'],
+                reason: reason);
+            expect(sig[2 * z], lessThan(2), reason: reason);
+            signed++;
+          } else {
+            expect(sig[2 * z], greaterThan(1), reason: reason);
+            made++;
+          }
+          expect(toHex(rec.recoverPublicKey(message, sig)!), v['public'],
+              reason: reason);
+          expect(toHex(ecdsa.recoverPublicKey(message, sig)!), v['public'],
+              reason: reason);
+          expect(toHex(rec.recoverPublicKeyFromDigest(c.hash(message), sig)!),
+              v['public'],
+              reason: reason);
+          expect(rec.verify(pk, message, sig), isTrue, reason: reason);
+          expect(rec.verifyDigest(pk, c.hash(message), sig), isTrue,
+              reason: reason);
+          expect(ecdsa.verify(pk, message, sig.sublist(0, 2 * z)), isTrue,
+              reason: reason);
+          // another id is that of another key, or of none, and the
+          // signature with it is not valid
+          for (int id = 0; id < 4; id++) {
+            if (id == sig[2 * z]) continue;
+            final bad = Uint8List.fromList(sig)..[2 * z] = id;
+            final other = rec.recoverPublicKey(message, bad);
+            expect(other == null ? null : toHex(other), isNot(v['public']),
+                reason: '$reason, id $id');
+            expect(rec.verify(pk, message, bad), isFalse,
+                reason: '$reason, id $id');
+            if (other != null) {
+              expect(rec.verify(other, message, bad), isTrue,
+                  reason: '$reason, id $id');
+            }
+          }
+        }
+        expect([signed, made, none], [4, 2, 2]);
+      });
+
+      test('a signature gives its public key back', () {
+        for (int i = 0; i < 8; i++) {
+          final keys = ecdsa.keygen();
+          final message = randomBytes(10 * i);
+          final sig = rec.sign(keys.privateKey, message);
+          expect(sig, hasLength(2 * z + 1));
+          // x of the nonce point is below n, for all but 2^-128 of them
+          expect(sig[2 * z], lessThan(2));
+          expect(rec.recoverPublicKey(message, sig), equals(keys.publicKey));
+          expect(rec.verify(keys.publicKey, message, sig), isTrue);
+          expect(ecdsa.verify(keys.publicKey, message, sig.sublist(0, 2 * z)),
+              isTrue);
+          final digest = c.hash(message);
+          final other = rec.signDigest(keys.privateKey, digest);
+          expect(rec.recoverPublicKeyFromDigest(digest, other),
+              equals(keys.publicKey));
+          // another message gives another key
+          expect(rec.recoverPublicKey([...message, 1], sig),
+              isNot(equals(keys.publicKey)));
+        }
+      });
+
+      test('a signature only verifies in its own form', () {
+        final keys = ecdsa.keygen();
+        final message = randomBytes(30);
+        final sig = rec.sign(keys.privateKey, message);
+        expect(ecdsa.verify(keys.publicKey, message, sig), isFalse);
+        expect(rec.verify(keys.publicKey, message, sig.sublist(0, 2 * z)),
+            isFalse);
+        for (final id in [4, 5, 0x80, 0xFF]) {
+          final bad = Uint8List.fromList(sig)..[2 * z] = id;
+          expect(rec.verify(keys.publicKey, message, bad), isFalse,
+              reason: 'id $id');
+          expect(rec.recoverPublicKey(message, bad), isNull, reason: 'id $id');
+        }
+      });
+
+      test('every list type gives the same result', () {
+        final keys = ecdsa.keygen();
+        final message = randomBytes(30);
+        final sig = recDet.sign(keys.privateKey, message);
+        inputTypes(sig).forEach((type, input) {
+          expect(rec.recoverPublicKey(message, input), equals(keys.publicKey),
+              reason: type);
+          expect(rec.verify(keys.publicKey, message, input), isTrue,
+              reason: type);
+        });
+        inputTypes(message).forEach((type, input) {
+          expect(rec.recoverPublicKey(input, sig), equals(keys.publicKey),
+              reason: type);
+        });
+        final wide = [for (final b in sig) b - 0x100];
+        expect(rec.recoverPublicKey(message, wide), equals(keys.publicKey));
+        expect(rec.verify(keys.publicKey, message, wide), isTrue);
+        expect(sig, equals(recDet.sign(keys.privateKey, message)));
+      });
+
+      test('a signature that is not r, s and an id gives no key', () {
+        final keys = ecdsa.keygen();
+        final message = randomBytes(30);
+        final sig = recDet.sign(keys.privateKey, message);
+        final r = sig.sublist(0, z), s = sig.sublist(z, 2 * z);
+        final id = sig[2 * z];
+        final zero = Uint8List(z);
+        for (final n in [0, 1, 2 * z - 1, 2 * z, 2 * z + 2, c.derSize]) {
+          final bad = Uint8List(n)
+            ..setRange(0, n < sig.length ? n : 2 * z, sig);
+          expect(rec.recoverPublicKey(message, bad), isNull,
+              reason: 'length $n');
+        }
+        for (final bad in [
+          [...zero, ...s, id],
+          [...r, ...zero, id],
+          [...c.n, ...s, id],
+          [...r, ...c.n, id],
+        ]) {
+          expect(rec.recoverPublicKey(message, bad), isNull,
+              reason: toHex(bad));
+          expect(rec.verify(keys.publicKey, message, bad), isFalse,
+              reason: toHex(bad));
+        }
+      });
+
+      test('an x of p or more gives no key', () {
+        final message = randomBytes(30);
+        // r + n for r = n - 1, past the limbs of a 256-bit or 384-bit
+        // curve, and for r = p - n, which is p
+        final n = big(c.n), p = big(c.p);
+        final s = bytes(BigInt.from(1234567), z);
+        for (final r in [n - BigInt.one, p - n]) {
+          for (final id in [2, 3]) {
+            final sig = [...bytes(r, z), ...s, id];
+            expect(rec.recoverPublicKey(message, sig), isNull,
+                reason: '$r, id $id');
+          }
+        }
+      });
+
+      test('a key at infinity is no key', () {
+        // With R = k G and s = z / k, s R - z G is the point at infinity.
+        final n = big(c.n);
+        final message = 'infinity'.codeUnits;
+        final h = big(c.hash(message));
+        final k = big(ecdsa.keygen().privateKey);
+        final point = c.ecdh.publicKey(bytes(k, z));
+        final x = big(point.sublist(1, 1 + z));
+        expect(x < n, isTrue);
+        final s = (h * k.modInverse(n)) % n;
+        final sig = [...bytes(x, z), ...bytes(s, z), point[2 * z] & 1];
+        expect(rec.recoverPublicKey(message, sig), isNull);
+        // one more in s, and there is a key
+        final next = [...bytes(x, z), ...bytes(s + BigInt.one, z), sig.last];
+        expect(rec.recoverPublicKey(message, next), isNotNull);
+      });
+
+      test('DER holds no recovery id', () {
+        final both = c.recoverable(der: true);
+        final keys = ecdsa.keygen();
+        final error = throwsWith<StateError>(
+            'Bad state: A DER signature holds no recovery id');
+        expect(() => both.sign(keys.privateKey, [1]), error);
+        expect(() => both.signDigest(keys.privateKey, c.hash([1])), error);
+        expect(() => both.verify(keys.publicKey, [1], Uint8List(2 * z + 1)),
+            error);
+        expect(
+            () => both.verifyDigest(
+                keys.publicKey, c.hash([1]), Uint8List(2 * z + 1)),
+            error);
+        // it still recovers, from r, s and an id
+        final sig = rec.sign(keys.privateKey, [1]);
+        expect(both.recoverPublicKey([1], sig), equals(keys.publicKey));
+      });
+    });
   }
+
+  // The lower s of BIP 146 and EIP-2, and the digests that Bitcoin and
+  // Ethereum sign
+  group('ECDSA secp256k1 low s', () {
+    const ecdsa = ECDSA.secp256k1();
+    const det = ECDSA.secp256k1(deterministic: true);
+    const strict = ECDSA.secp256k1(lowS: true);
+    const strictDer = ECDSA.secp256k1(der: true, lowS: true);
+    const rec = ECDSA.secp256k1(recoverable: true);
+    const recStrict = ECDSA.secp256k1(recoverable: true, lowS: true);
+    final c = curves.firstWhere((e) => e.name == 'secp256k1');
+    final n = big(c.n), half = n >> 1;
+
+    /// The signature with n - s, and the other id where it has one
+    Uint8List twin(List<int> sig) => Uint8List.fromList([
+          ...sig.sublist(0, 32),
+          ...bytes(n - big(sig.sublist(32, 64)), 32),
+          if (sig.length > 64) sig[64] ^ 1,
+        ]);
+
+    test('the option', () {
+      expect(ecdsa.lowS, isFalse);
+      expect(strict.lowS, isTrue);
+      expect(strictDer.lowS, isTrue);
+      expect(strict.name, ecdsa.name);
+      for (final e in [
+        const ECDSA.p256(),
+        const ECDSA.p384(),
+        const ECDSA.p521()
+      ]) {
+        expect(e.lowS, isFalse);
+      }
+    });
+
+    test('sign gives the lower s', () {
+      final keys = ecdsa.keygen();
+      int flipped = 0;
+      for (int i = 0; i < 40; i++) {
+        final message = randomBytes(i);
+        for (final e in [ecdsa, det, strict]) {
+          final sig = e.sign(keys.privateKey, message);
+          expect(big(sig.sublist(32)) <= half, isTrue);
+          expect(strict.verify(keys.publicKey, message, sig), isTrue);
+          expect(ecdsa.verify(keys.publicKey, message, sig), isTrue);
+        }
+        final sig = rec.sign(keys.privateKey, message);
+        expect(big(sig.sublist(32, 64)) <= half, isTrue);
+        expect(rec.recoverPublicKey(message, sig), equals(keys.publicKey));
+        expect(recStrict.verify(keys.publicKey, message, sig), isTrue);
+        // the y of the nonce point is odd for half of them: an s that was
+        // not changed keeps its parity as the id
+        flipped += sig[64];
+      }
+      expect(flipped, inInclusiveRange(1, 39));
+    });
+
+    test('the twin with n - s verifies only without lowS', () {
+      final keys = ecdsa.keygen();
+      final message = randomBytes(33);
+      final sig = rec.sign(keys.privateKey, message);
+      final other = twin(sig);
+      expect(big(other.sublist(32, 64)) > half, isTrue);
+      expect(rec.verify(keys.publicKey, message, other), isTrue);
+      expect(rec.recoverPublicKey(message, other), equals(keys.publicKey));
+      expect(
+          ecdsa.verify(keys.publicKey, message, other.sublist(0, 64)), isTrue);
+      expect(recStrict.verify(keys.publicKey, message, other), isFalse);
+      expect(recStrict.recoverPublicKey(message, other), isNull);
+      expect(strict.verify(keys.publicKey, message, other.sublist(0, 64)),
+          isFalse);
+      expect(
+          strict.verify(keys.publicKey, message, sig.sublist(0, 64)), isTrue);
+      // the twin with the id of the first is not valid
+      final wrong = Uint8List.fromList(other)..[64] = sig[64];
+      expect(rec.verify(keys.publicKey, message, wrong), isFalse);
+    });
+
+    test('s at the middle of the range', () {
+      // (n - 1) / 2 is the largest low s, and one more is high
+      // r is the x of a point: that of a public key
+      final r = ecdsa.keygen().publicKey.sublist(1, 33);
+      for (final (s, low) in [(half, true), (half + BigInt.one, false)]) {
+        final sig = [...r, ...bytes(s, 32), 0];
+        expect(rec.recoverPublicKey([1], sig), isNotNull, reason: '$s');
+        expect(recStrict.recoverPublicKey([1], sig), low ? isNotNull : isNull,
+            reason: '$s');
+        final pk = rec.recoverPublicKey([1], sig)!;
+        expect(rec.verify(pk, [1], sig), isTrue, reason: '$s');
+        expect(recStrict.verify(pk, [1], sig), low, reason: '$s');
+      }
+    });
+
+    // pyca/cryptography signs with either s, python-ecdsa with the lower
+    test('known answers: pyca/cryptography and python-ecdsa', () {
+      const recDet = ECDSA.secp256k1(deterministic: true, recoverable: true);
+      int high = 0;
+      for (final v in ecdsaSecp256k1ReferenceVectors) {
+        final sk = fromHex(v['private']!);
+        final pk = fromHex(v['public']!);
+        final message = fromHex(v['message']!);
+        final plain = fromHex(v['plain']!);
+        final id = int.parse(v['id']!);
+        expect(toHex(recDet.sign(sk, message)), '${v['signature']}0$id',
+            reason: v['private']);
+        expect(ecdsa.verify(pk, message, plain), isTrue, reason: v['private']);
+        final isLow = v['plain'] == v['signature'];
+        expect(strict.verify(pk, message, plain), isLow, reason: v['private']);
+        expect(strictDer.verify(pk, message, fromHex(v['der']!)), isTrue,
+            reason: v['private']);
+        if (!isLow) {
+          expect(toHex(twin(plain)), v['signature'], reason: v['private']);
+          high++;
+        }
+      }
+      expect(high, 4);
+    });
+
+    // https://github.com/C2SP/wycheproof/blob/cb2308fa39a7451e03405ef4796d62dc9924d82d/testvectors_v1/ecdsa_secp256k1_sha256_bitcoin_test.json
+    test('known answers: Wycheproof, as Bitcoin takes signatures', () {
+      const der = ECDSA.secp256k1(der: true);
+      int passed = 0;
+      final high = <String?>[];
+      for (final v in ecdsaSecp256k1BitcoinWycheproofVectors) {
+        final pk = fromHex(v['public']!);
+        final message = fromHex(v['message']!);
+        final sig = fromHex(v['signature']!);
+        final reason = 'tcId ${v['tcId']}: ${v['comment']} (${v['flags']})';
+        final ok = strictDer.verify(pk, message, sig);
+        expect(ok, v['result'] == 'valid', reason: reason);
+        if (ok) passed++;
+        // without lowS, only a signature with the higher s differs
+        if (der.verify(pk, message, sig) != ok) {
+          expect(ok, isFalse, reason: reason);
+          high.add(v['tcId']);
+        }
+      }
+      expect(passed, 162);
+      // the twin of a valid signature, and the one whose s is (n + 1) / 2
+      expect(high, ['1', '388']);
+    });
+  });
+
+  group('ECDSA secp256k1 digests', () {
+    const rec = ECDSA.secp256k1(deterministic: true, recoverable: true);
+    const strict =
+        ECDSA.secp256k1(recoverable: true, lowS: true, deterministic: true);
+
+    void check(Map<String, String> v) {
+      final sk = fromHex(v['private']!);
+      final pk = fromHex(v['public']!);
+      final digest = fromHex(v['digest']!);
+      final sig = fromHex(v['signature']!);
+      final reason = v['digest'];
+      for (final e in [rec, strict]) {
+        expect(toHex(e.signDigest(sk, digest)), v['signature'], reason: reason);
+        expect(e.verifyDigest(pk, digest, sig), isTrue, reason: reason);
+        expect(toHex(e.recoverPublicKeyFromDigest(digest, sig)!), v['public'],
+            reason: reason);
+      }
+    }
+
+    // pycryptodome's Keccak-256, python-ecdsa and pyca/cryptography
+    test('known answers: Keccak-256 and double SHA-256', () {
+      expect(ecdsaSecp256k1DigestVectors, hasLength(8));
+      expect(ecdsaSecp256k1DigestVectors.map((v) => v['hash']).toSet(),
+          {'Keccak-256', 'double SHA-256'});
+      ecdsaSecp256k1DigestVectors.forEach(check);
+    });
+
+    // https://eips.ethereum.org/EIPS/eip-155
+    test('known answers: the example of EIP-155', () {
+      expect(ecdsaSecp256k1Eip155Vectors, hasLength(1));
+      final v = ecdsaSecp256k1Eip155Vectors.single;
+      expect(v['private'], '46' * 32);
+      check(v);
+    });
+  });
 }
