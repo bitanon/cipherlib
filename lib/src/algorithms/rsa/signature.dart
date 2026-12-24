@@ -35,8 +35,13 @@ const _digestInfos = <List<int>>[
 /// The index in [_sigHashes] of the hash named as [hash] is. Signing takes
 /// none below 1.
 ///
-/// Throws [ArgumentError] if there is none.
-int _sigHashIndex(BlockHashBase hash) {
+/// Throws [ArgumentError] if there is none, naming the parameter [param]
+/// with the [reason].
+int _sigHashIndex(
+  BlockHashBase hash, [
+  String param = 'hash',
+  String reason = 'is not a hash RSA signatures take',
+]) {
   int i;
   // hashlib's constants first, by reference: no call to each one's name
   for (i = 0; i < _sigHashes.length; i++) {
@@ -46,7 +51,37 @@ int _sigHashIndex(BlockHashBase hash) {
   for (i = 0; i < _sigHashes.length; i++) {
     if (_sigHashes[i].name == name) return i;
   }
-  throw ArgumentError.value(name, 'hash', 'is not a hash RSA signatures take');
+  throw ArgumentError.value(name, param, reason);
+}
+
+/// XORs the bytes of [o] from [start] to [end] with MGF1 of the [seed]: the
+/// hash of the seed and a counter of four bytes, for each block (RFC 8017,
+/// appendix B.2.1). A modulus takes fewer than 256 blocks. The copy of the
+/// seed and each block of the mask are zeroed, as RSAES-OAEP keeps both
+/// secret.
+void _mgf1(
+  BlockHashBase hash,
+  Uint8List seed,
+  Uint8List o,
+  int start,
+  int end,
+) {
+  final s = seed.length;
+  final block = Uint8List(s + 4);
+  for (int j = 0; j < s; ++j) {
+    block[j] = seed[j];
+  }
+  final sink = hash.createSink();
+  for (int at = start; at < end; block[s + 3]++) {
+    sink.reset();
+    sink.add(block);
+    final mask = sink.digest().bytes;
+    for (int j = 0; j < mask.length && at < end; ++j, ++at) {
+      o[at] ^= mask[j];
+    }
+    wipe(mask);
+  }
+  wipe(block);
 }
 
 /// Throws the [ArgumentError] of a signature asked for with SHA-1.
@@ -402,32 +437,6 @@ final class RSAPSS {
     sink.add(digest);
     sink.add(em, one + 1, hAt);
     return _same(sink.digest().bytes, seed);
-  }
-
-  /// XORs the bytes of [o] from [start] to [end] with MGF1 of the [seed]:
-  /// the hash of the seed and a counter of four bytes, for each block (RFC
-  /// 8017, appendix B.2.1). A modulus takes fewer than 256 blocks.
-  static void _mgf1(
-    BlockHashBase hash,
-    Uint8List seed,
-    Uint8List o,
-    int start,
-    int end,
-  ) {
-    final h = seed.length;
-    final block = Uint8List(h + 4);
-    for (int j = 0; j < h; ++j) {
-      block[j] = seed[j];
-    }
-    final sink = hash.createSink();
-    for (int at = start; at < end; block[h + 3]++) {
-      sink.reset();
-      sink.add(block);
-      final mask = sink.digest().bytes;
-      for (int j = 0; j < h && at < end; ++j, ++at) {
-        o[at] ^= mask[j];
-      }
-    }
   }
 }
 

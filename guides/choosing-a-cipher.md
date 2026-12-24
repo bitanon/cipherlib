@@ -29,6 +29,7 @@ what you want to do:
 | Agree on a key where a protocol names X25519         | `X25519()`                            | [Key encapsulation](key-encapsulation.md)               |
 | Agree on a key where a standard names a NIST curve   | `ECDH.p256()`, `.p384()` or `.p521()` | [Key encapsulation](key-encapsulation.md)               |
 | Agree on a key in a finite-field group of TLS or SSH | `DH.ffdhe3072()`, `DH.modp2048()`     | [Key encapsulation](key-encapsulation.md)               |
+| Send a key under an RSA key, as JWE and CMS do       | `RSAOAEP(sha256)`, `RSAKEM(sha256)`   | [Key encapsulation](key-encapsulation.md)               |
 | Sign a message that anyone can check                 | `ECDSA.p256()`, `.p384()`, `.p521()`  | [Signatures](signatures.md)                             |
 
 The table splits on one question first: **does it matter if someone changes

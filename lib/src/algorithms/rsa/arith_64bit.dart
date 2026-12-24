@@ -47,6 +47,12 @@ final class $Mod {
   /// The slots of [mul]: the sums of the columns of a b + q m
   final Uint64List _t;
 
+  /// Whether [mul] and [sqr] leave out their last subtraction of m. Their
+  /// result is then below 2 m for a and b below 2 m, where 4 m is below R:
+  /// (4 m^2 + R m) / R is below 2 m. A power takes every step this way and
+  /// subtracts once at its end. It depends on lengths only.
+  bool lazy = false;
+
   /// o = a * b / R mod m, for a below R and b below m; [o] may be [a] or
   /// [b]. Each list holds at least [n] limbs.
   ///
@@ -169,7 +175,11 @@ final class $Mod {
         t[k] += a[j] * bi + m[j] * q;
       }
     }
-    _last(t, o, m, n);
+    if (lazy) {
+      _carries(t, o, n);
+    } else {
+      _last(t, o, m, n);
+    }
   }
 
   /// o = a * a / R mod m, for a below m, or below 2 m where 4 m is below
@@ -313,7 +323,11 @@ final class $Mod {
         t[k] += m[j] * q;
       }
     }
-    _last(t, o, m, n);
+    if (lazy) {
+      _carries(t, o, n);
+    } else {
+      _last(t, o, m, n);
+    }
   }
 
   /// Moves the carries of the slots from [from] to [to] up, the last one
@@ -330,6 +344,20 @@ final class $Mod {
       x >>>= $w;
     }
     t[to + 1] += x;
+  }
+
+  /// o = the value in the slots from n to 2 n, which is below R.
+  @pragma('vm:align-loops')
+  @pragma('vm:unsafe:no-interrupts')
+  @pragma('vm:unsafe:no-bounds-checks')
+  static void _carries(Uint64List t, Uint32List o, int n) {
+    // In range: mul and sqr checked o, and t holds 2 n + 1 slots.
+    int c = 0;
+    for (int j = 0; j < n; ++j) {
+      c += t[n + j];
+      o[j] = c & $lm;
+      c >>>= $w;
+    }
   }
 
   /// o = the value in the slots from n to 2 n, less m unless that borrows.
@@ -361,6 +389,71 @@ final class $Mod {
     for (int j = 0; j < t.length; ++j) {
       t[j] = 0;
     }
+  }
+}
+
+/// The limbs of a list as [$select] reads them: two in a word of 64 bits,
+/// which halves its reads.
+typedef $Words = Uint64List;
+
+/// The words of [limbs], an even number of them, on the same memory.
+$Words $words(Uint32List limbs) =>
+    limbs.buffer.asUint64List(limbs.offsetInBytes, limbs.length >> 1);
+
+/// o = entry [index] of the 16 entries of [n] words in [table]: every
+/// entry is read, and a mask keeps the one.
+///
+/// A word at a time, with one write for the sixteen reads: a quarter of
+/// the time of an entry at a time.
+@pragma('vm:align-loops')
+@pragma('vm:unsafe:no-interrupts')
+@pragma('vm:unsafe:no-bounds-checks')
+void $select($Words o, $Words table, int n, int index) {
+  // In range: the table holds 16 n words and o holds n, and the last index
+  // read is 15 n + n - 1.
+  // -1 where k is the index, 0 elsewhere: k ^ index is below 2^16
+  final m0 = (index - 1) >> 16, m1 = ((1 ^ index) - 1) >> 16;
+  final m2 = ((2 ^ index) - 1) >> 16, m3 = ((3 ^ index) - 1) >> 16;
+  final m4 = ((4 ^ index) - 1) >> 16, m5 = ((5 ^ index) - 1) >> 16;
+  final m6 = ((6 ^ index) - 1) >> 16, m7 = ((7 ^ index) - 1) >> 16;
+  final m8 = ((8 ^ index) - 1) >> 16, m9 = ((9 ^ index) - 1) >> 16;
+  final m10 = ((10 ^ index) - 1) >> 16, m11 = ((11 ^ index) - 1) >> 16;
+  final m12 = ((12 ^ index) - 1) >> 16, m13 = ((13 ^ index) - 1) >> 16;
+  final m14 = ((14 ^ index) - 1) >> 16, m15 = ((15 ^ index) - 1) >> 16;
+  for (int j = 0; j < n; ++j) {
+    int at = j;
+    int v = table[at] & m0;
+    at += n;
+    v |= table[at] & m1;
+    at += n;
+    v |= table[at] & m2;
+    at += n;
+    v |= table[at] & m3;
+    at += n;
+    v |= table[at] & m4;
+    at += n;
+    v |= table[at] & m5;
+    at += n;
+    v |= table[at] & m6;
+    at += n;
+    v |= table[at] & m7;
+    at += n;
+    v |= table[at] & m8;
+    at += n;
+    v |= table[at] & m9;
+    at += n;
+    v |= table[at] & m10;
+    at += n;
+    v |= table[at] & m11;
+    at += n;
+    v |= table[at] & m12;
+    at += n;
+    v |= table[at] & m13;
+    at += n;
+    v |= table[at] & m14;
+    at += n;
+    v |= table[at] & m15;
+    o[j] = v;
   }
 }
 

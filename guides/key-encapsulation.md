@@ -11,7 +11,8 @@ also covers the hybrids X-Wing, which pairs ML-KEM-768 with X25519, and
 MLKEM1024-P384, which pairs ML-KEM-1024 with P-384, and the older way to
 agree on a secret, by key agreement: X25519, ECDH on the NIST curves
 P-256, P-384 and P-521, and Diffie-Hellman in the finite-field groups of
-TLS and SSH.
+TLS and SSH. Last comes [RSA encryption](#rsa-encryption): RSAES-OAEP and
+RSA-KEM, for the protocols that carry a key under an RSA key.
 
 ## The parameter sets
 
@@ -359,6 +360,97 @@ A 2048-bit group is about as strong as a 112-bit key, and 3072 bits about
 as strong as P-256. None of them is safe against an attacker with a quantum
 computer.
 
+## RSA encryption
+
+JWE, CMS, PGP and many older protocols carry a key under an RSA public
+key. cipherlib has the two schemes that do it safely, on the key objects
+that `RSA.keygen()` makes and `RSAPublicKey` and `RSAPrivateKey` read:
+
+| Made by               | `name`                      | What it carries                     |
+| --------------------- | --------------------------- | ----------------------------------- |
+| `RSAOAEP(sha256)`     | `RSAES-OAEP-with-SHA-256`   | a message you choose, such as a key |
+| `RSAKEM(sha256)`      | `RSA-KEM-KDF3-with-SHA-256` | a secret it makes                   |
+| `RSAKEM.kdf2(sha256)` | `RSA-KEM-KDF2-with-SHA-256` | a secret it makes                   |
+
+Both give a ciphertext as long as the modulus: 256 bytes with a key of 2048
+bits. RSAES-PKCS1-v1_5, the older padding, is left out: an error that tells
+a bad padding from a good one, or the time it takes, lets an attacker
+decrypt a ciphertext with a few thousand tries (the Bleichenbacher and
+Marvin attacks), and no library has kept that from happening for long.
+
+### RSAES-OAEP
+
+```dart
+const oaep = RSAOAEP(sha256);
+final keys = RSA.keygen();
+
+// the sender encrypts a new key for an AEAD
+final dataKey = randomBytes(32);
+final wrapped = oaep.encrypt(keys.publicKey, dataKey);
+
+// the receiver opens it
+final again = oaep.decrypt(keys.privateKey, wrapped);
+```
+
+- A message is at most `maxMessageSize(key)` bytes: the bytes of the
+  modulus less two digests and two more, 190 with 2048 bits and SHA-256.
+  That is room for a key, not for data: encrypt the data with an AEAD, and
+  its key with RSA.
+- The hash is `sha256`, `sha384` or `sha512`: `RSA-OAEP-256`, `-384` and
+  `-512` in JWE. `sha1` is taken too, as the `RSA-OAEP` of JWE and the
+  default of OpenSSL use it; its known collisions do not break OAEP, but
+  new designs use SHA-256.
+- MGF1 uses the same hash. Where the other side uses another, as Java's
+  `OAEPWithSHA-256AndMGF1Padding` does with SHA-1, name it:
+  `RSAOAEP(sha256, mgf1Hash: sha1)`.
+- A `label` is data both sides know, such as the name of a protocol and
+  what the key is for. It is not secret and not sent, and a ciphertext
+  opens only with the label it was made with:
+
+  ```dart
+  final wrapped = oaep.encrypt(key, dataKey, label: toUtf8('mail/v1'));
+  ```
+
+- `decrypt` throws one `AuthenticationException` for a ciphertext that was
+  changed, cut, made for another key, hash or label, or is not a number
+  below the modulus. It does not say which, and reads every byte of the
+  padding whatever it holds: an answer that told one failure from another
+  would open the same attack as the older padding (Manger's attack).
+  Treat the exception the same way in your own code, and do not report
+  the reason to the sender.
+- Each ciphertext takes new random bytes, so two of one message differ.
+
+### RSA-KEM
+
+RSA-KEM (RFC 9690) sends a random number below the modulus, raised to the
+public exponent, and both sides derive the secret from the number. There
+is no padding, so there is nothing for a padding oracle to answer.
+
+```dart
+const kem = RSAKEM(sha256);
+final sent = kem.encaps(keys.publicKey);
+// send sent.cipherText; sent.sharedSecret is the sender's secret
+final secret = kem.decaps(keys.privateKey, sent.cipherText);
+```
+
+- The secret is `secretSize` bytes, 32 by default, from KDF3 of ANS X9.44
+  over the hash, which RFC 9690 requires; `RSAKEM.kdf2` uses KDF2, which
+  older CMS messages may name. Both sides need the same function, hash
+  and size. The hash is `sha256`, `sha384` or `sha512`.
+- `decaps` gives a secret for any ciphertext below the modulus. One that
+  was changed gives another secret and no error, as ML-KEM does, so the
+  AEAD that uses the secret is what fails. A ciphertext of another length,
+  or not below the modulus, throws an `ArgumentError`.
+- `RSAKEM` takes key objects, not bytes, so it is not a `KEMBase`: read a
+  key once with `RSAPublicKey.fromDer` or `fromPem`, and use it for many
+  calls.
+- RFC 9690 asks that a key used with RSA-KEM is used for nothing else:
+  no signatures, and no other encryption scheme.
+
+A key of 2048 bits is about as strong as a 112-bit key, and 3072 bits
+about as strong as P-256. Neither scheme is safe against an attacker with a
+quantum computer: where you choose the algorithm, use X-Wing or ML-KEM.
+
 ## A key for an AEAD
 
 Derive the keys you need from the shared secret with a key derivation
@@ -393,6 +485,12 @@ of the key and not on its value, on the arithmetic of the RSA keys; the
 check of the other side's public key takes a time that depends on that
 key, which is public.
 
+`RSAOAEP.decrypt` and `RSAKEM.decaps` run the private-key operation of an
+`RSAPrivateKey`, in a time that depends on the size of the key and not on
+its value or on the ciphertext. `decrypt` zeroes the padded message it
+read, and `encaps` and `decaps` the number they derive the secret from. The
+private key holds its numbers until its `dispose()`.
+
 `MLKEM`, `XWing`, `MLKEM1024P384`, `X25519`, `ECDH` and `DH` hold no key,
 so they have no `dispose()`. `decaps` works on a copy of the decapsulation
 key, and X25519, ECDH and DH on a copy of the private key, and each zeroes
@@ -412,7 +510,8 @@ pairs and the secrets they return are yours to keep or clear, as
   [X-Wing example](../example/xwing_example.dart),
   [MLKEM1024-P384 example](../example/mlkem1024p384_example.dart),
   [X25519 example](../example/x25519_example.dart),
-  [ECDH example](../example/ecdh_example.dart) and
-  [DH example](../example/dh_example.dart).
+  [ECDH example](../example/ecdh_example.dart),
+  [DH example](../example/dh_example.dart) and
+  [RSA encryption example](../example/rsa_encryption_example.dart).
 
 [All guides](README.md) · Next: [Signatures](signatures.md)

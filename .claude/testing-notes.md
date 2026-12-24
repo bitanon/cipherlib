@@ -159,6 +159,34 @@ test/
     ("RSASSA-PSS signature"), which does verify as that other scheme.
   - OpenSSL makes 2048 bits when asked for 2049: the script multiplies
     primes of 1024 and 1025 bits until the product has 2049.
+- **RSA encryption references** (`test/rsa_encryption_test.dart`; the
+  fixtures `rsa_oaep_wycheproof_vectors.dart`, `rsa_oaep_pyca_vectors.dart`,
+  `rsa_oaep_acvp_vectors.dart` and `rsa_kem_vectors.dart`, written by a
+  script and then formatted; the script makes new keys for the pyca and
+  OpenSSL parts each time it runs):
+  Wycheproof's fifteen `rsa_oaep_*` files of SHA-1 and SHA-2 in full, and
+  `rsa_oaep_misc_test.json` without SHA-224 and 8192 bits; the examples of
+  RSA Laboratories for PKCS #1 v2.1, whose seeds `$rsaOaepEncrypt`
+  reproduces, on keys of 1024 to 1031 bits; pyca's SHA-2 examples, checked
+  there against Bouncy Castle; ciphertexts made by pyca/cryptography with
+  labels; and the KTS-OAEP sample of NIST's ACVP server, whose label is the
+  key length in bits as four bytes, the two identifiers and the test's
+  label, and whose public exponents have 33 to 56 bits. For RSA-KEM, the
+  example of RFC 9690 and the RSASVE encapsulations of OpenSSL with the
+  KDFs of pyca/cryptography.
+  `pointycastle` in `compare/` opens RSAES-OAEP made here and the reverse.
+  The other way was run once by hand: pyca opened 1696 ciphertexts made
+  here, and OpenSSL with pyca's KDFs 288 encapsulations.
+  - KDF3 and KDF2 of ANS X9.44 count from 1 (KDF3 of ISO 18033-2 counts
+    from 0): the example of the RFC settles it. With no other information
+    they are the one-step KDF of SP 800-56A and the KDF of ANS X9.63,
+    which is where the second implementation comes from.
+  - pyca names its files `oaep-<mgf1 hash>-<hash>.txt`: read the hashes
+    from the `alg=` and `mgf1=` of each example.
+  - Wycheproof's three acceptable cases are the ciphertexts 0 and 1 of an
+    encoding made to be that number; they are expected to decrypt.
+  - A test message that starts with a 1 makes a second separator: a zero
+    in place of the first one gives a valid, shorter message.
 - **RSA's primitive follows RFC 8017, not SP 800-56B:** it takes 0, 1 and
   n - 1, which ACVP's decryption primitive marks as failures; the test
   expects them back unchanged. The range of SP 800-56B belongs to the

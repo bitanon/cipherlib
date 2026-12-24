@@ -141,6 +141,20 @@ unzeroed rates Medium. Scope: SECURITY.md.
   for the digest and the salt. Nothing in an encoding is secret, so the
   compares stop early and nothing there is wiped; the private-key operation
   under them is the one of the keys.
+- RSA encryption (`algorithms/rsa/encryption.dart`): RSAES-OAEP's decoding
+  (the first byte, the hash of the label and the search for the 1 gathered
+  into one number with no early exit, one branch at the end, one
+  `AuthenticationException` for every failure, a wrong length and a number
+  not below the modulus included); the wipes of the encoding, the seed and
+  each block of MGF1; the seed from the secure random generator; the limit
+  of a message and a modulus too short for two digests. RSA-KEM's number
+  (as many bits as the modulus, redrawn whole until below it, never
+  reduced), its wipe, KDF3 and KDF2 counting from 1, SHA-1 refused, and
+  `decaps` refusing only a wrong length or a number not below the modulus.
+  Known and accepted: the length of an OAEP message shows in the size of
+  the list returned; the ciphertexts 0 and 1 are taken, as RFC 8017 does
+  and SP 800-56B does not; `AuthenticationException` leaves at the one
+  branch, after every byte is read.
 - AES key wrap (`aes_modes/kw.dart`, `kwp.dart`): `unwrap`'s one
   accumulator over the check value, KWP's length and its zero pad, with no
   early exit; the wipes of the block and of a failed unwrap; the 64-bit

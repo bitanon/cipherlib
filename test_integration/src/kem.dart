@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:cipherlib/cipherlib.dart';
+import 'package:cipherlib/hashlib.dart' show md5, sha1, sha256, sha384, sha512;
 
 import 'harness.dart';
 
@@ -208,4 +209,135 @@ void dhApi() {
     checkThrows<ArgumentError>(
         '$label.keygen(short seed)', () => dh.keygen(seed: bytes(exponent)));
   });
+}
+
+/// RSA encryption: RSAES-OAEP with each hash, a label and another hash for
+/// MGF1, and RSA-KEM with both of its key derivation functions.
+void rsaEncryptionApi() {
+  section('RSAES-OAEP and RSA-KEM');
+  final pair = run('RSA.keygen(bits: 2048)', () => RSA.keygen(bits: 2048));
+  if (pair == null) return;
+  final private = pair.privateKey, public = pair.publicKey;
+  final message = bytes(32, 7), label = bytes(12, 9);
+  final hashes = {
+    'sha1': (sha1, 20),
+    'sha256': (sha256, 32),
+    'sha384': (sha384, 48),
+    'sha512': (sha512, 64),
+  };
+  for (final MapEntry(key: name, value: (hash, size)) in hashes.entries) {
+    final oaep = RSAOAEP(hash);
+    check('RSAOAEP($name).hash', identical(oaep.hash, hash), true);
+    check('RSAOAEP($name).mgf1Hash', oaep.mgf1Hash, null);
+    check('RSAOAEP($name).name', oaep.name, 'RSAES-OAEP-with-${hash.name}');
+    check('RSAOAEP($name).maxMessageSize', oaep.maxMessageSize(public),
+        256 - 2 * size - 2);
+    final ct =
+        run('RSAOAEP($name).encrypt', () => oaep.encrypt(public, message));
+    if (ct != null) {
+      check('RSAOAEP($name).encrypt length', ct.length, public.size);
+      check('RSAOAEP($name).decrypt', oaep.decrypt(private, ct), message);
+      check('RSAOAEP($name).encrypt is randomized',
+          _differ(oaep.encrypt(public, message), ct), true);
+      checkThrows<AuthenticationException>(
+          'RSAOAEP($name).decrypt(a changed ciphertext)',
+          () => oaep.decrypt(private, Uint8List.fromList(ct)..[40] ^= 1));
+      checkThrows<AuthenticationException>(
+          'RSAOAEP($name).decrypt(a short ciphertext)',
+          () => oaep.decrypt(private, ct.sublist(1)));
+      checkThrows<AuthenticationException>(
+          'RSAOAEP($name).decrypt(a label not given)',
+          () => oaep.decrypt(private, ct, label: label));
+    }
+    final sealed = run('RSAOAEP($name).encrypt(label:)',
+        () => oaep.encrypt(public, message, label: label));
+    if (sealed != null) {
+      check('RSAOAEP($name).decrypt(label:)',
+          oaep.decrypt(private, sealed, label: label), message);
+      checkThrows<AuthenticationException>(
+          'RSAOAEP($name).decrypt(without the label)',
+          () => oaep.decrypt(private, sealed));
+    }
+    checkThrows<ArgumentError>('RSAOAEP($name).encrypt(a long message)',
+        () => oaep.encrypt(public, bytes(256 - 2 * size - 1)));
+
+    final mixed = RSAOAEP(hash, mgf1Hash: sha1);
+    check('RSAOAEP($name, mgf1Hash: sha1).mgf1Hash',
+        identical(mixed.mgf1Hash, sha1), true);
+    final other = run('RSAOAEP($name, mgf1Hash: sha1).encrypt',
+        () => mixed.encrypt(public, message));
+    if (other != null) {
+      check('RSAOAEP($name, mgf1Hash: sha1).decrypt',
+          mixed.decrypt(private, other), message);
+      if (name != 'sha1') {
+        checkThrows<AuthenticationException>(
+            'RSAOAEP($name).decrypt(MGF1 of another hash)',
+            () => oaep.decrypt(private, other));
+      }
+    }
+
+    if (name == 'sha1') continue;
+    for (final (label, kem) in [
+      ('RSAKEM($name)', RSAKEM(hash)),
+      ('RSAKEM.kdf2($name)', RSAKEM.kdf2(hash)),
+      ('RSAKEM($name, secretSize: 16)', RSAKEM(hash, secretSize: 16)),
+      (
+        'RSAKEM.kdf2($name, secretSize: 100)',
+        RSAKEM.kdf2(hash, secretSize: 100)
+      ),
+    ]) {
+      check('$label.hash', identical(kem.hash, hash), true);
+      final sent = run('$label.encaps', () => kem.encaps(public));
+      if (sent == null) continue;
+      check('$label.encaps length', sent.cipherText.length, public.size);
+      check('$label.secretSize', sent.sharedSecret.length, kem.secretSize);
+      check('$label.decaps', kem.decaps(private, sent.cipherText).bytes,
+          sent.sharedSecret.bytes);
+      final bad = Uint8List.fromList(sent.cipherText)..[50] ^= 1;
+      check('$label.decaps(a changed ciphertext) gives another secret',
+          kem.decaps(private, bad).isEqual(sent.sharedSecret), false);
+      checkThrows<ArgumentError>('$label.decaps(a short ciphertext)',
+          () => kem.decaps(private, sent.cipherText.sublist(1)));
+    }
+  }
+  check(
+      'RSAOAEP(sha256, mgf1Hash: sha1).name',
+      const RSAOAEP(sha256, mgf1Hash: sha1).name,
+      'RSAES-OAEP-with-SHA-256-and-MGF1-SHA1');
+  check('RSAKEM(sha256).name', const RSAKEM(sha256).name,
+      'RSA-KEM-KDF3-with-SHA-256');
+  check('RSAKEM.kdf2(sha512).name', const RSAKEM.kdf2(sha512).name,
+      'RSA-KEM-KDF2-with-SHA-512');
+  check('RSAKEM(sha256).secretSize', const RSAKEM(sha256).secretSize, 32);
+  final kdf3 = const RSAKEM(sha256).encaps(public);
+  check(
+      'RSAKEM.kdf2 derives another secret than RSAKEM',
+      const RSAKEM.kdf2(sha256)
+          .decaps(private, kdf3.cipherText)
+          .isEqual(kdf3.sharedSecret),
+      false);
+  checkThrows<ArgumentError>(
+      'RSAOAEP(md5).name', () => const RSAOAEP(md5).name);
+  checkThrows<ArgumentError>('RSAOAEP(sha256, mgf1Hash: md5).encrypt',
+      () => const RSAOAEP(sha256, mgf1Hash: md5).encrypt(public, message));
+  checkThrows<ArgumentError>(
+      'RSAKEM(sha1).encaps', () => const RSAKEM(sha1).encaps(public));
+  checkThrows<ArgumentError>('RSAKEM(sha256, secretSize: 0).encaps',
+      () => const RSAKEM(sha256, secretSize: 0).encaps(public));
+
+  final ct = const RSAOAEP(sha256).encrypt(public, message);
+  private.dispose();
+  checkThrows<StateError>('RSAOAEP.decrypt after dispose',
+      () => const RSAOAEP(sha256).decrypt(private, ct));
+  checkThrows<StateError>('RSAKEM.decaps after dispose',
+      () => const RSAKEM(sha256).decaps(private, kdf3.cipherText));
+}
+
+/// Whether [a] and [b] differ
+bool _differ(List<int> a, List<int> b) {
+  if (a.length != b.length) return true;
+  for (int i = 0; i < a.length; i++) {
+    if (a[i] != b[i]) return true;
+  }
+  return false;
 }

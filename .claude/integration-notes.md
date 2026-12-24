@@ -44,7 +44,10 @@ src/aead.dart            the Poly1305 AEADs: ChaCha20Poly1305 (and
                          .original), XChaCha20Poly1305, XSalsa20Poly1305
 src/kem.dart             ML-KEM, X-Wing and MLKEM1024-P384 through KEMBase,
                          MLKEM's internals, MLKEM1024-P384's point checks;
-                         X25519 and KeyPair; ECDH; DH in its ten groups
+                         X25519 and KeyPair; ECDH; DH in its ten groups;
+                         RSAOAEP with each hash, a label and MGF1 of SHA-1,
+                         RSAKEM with both KDFs and each hash, and what
+                         each refuses
 src/signatures.dart      ECDSA, ML-DSA, HashML-DSA, SLH-DSA, Ed25519 and
                          Ed25519ph in every form through SignatureBase;
                          digests, contexts, Ed25519's 64-byte key and the

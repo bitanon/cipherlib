@@ -397,4 +397,11 @@ Future<void> main(List<String> args) => microbench(args, () async {
         rsa.rsaSuites,
         metric: Metric.rate,
       );
+      await measureTable<int>(
+        'RSA Encryption',
+        [0, 1],
+        (op) => rsa.encryptionOperations[op],
+        rsa.rsaEncryptionSuites,
+        metric: Metric.rate,
+      );
     });

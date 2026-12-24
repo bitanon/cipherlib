@@ -329,6 +329,29 @@ the subkeys from which any tag follows.
   refuses a public key that is not of the order of its group, as SP 800-56A
   requires. New designs use `X25519` or `ECDH`, which are far faster.
 
+### ✉️ RSA encryption
+
+| Algorithm  | Also known as                    | Public class and methods |       Source        |
+| ---------- | -------------------------------- | ------------------------ | :-----------------: |
+| RSAES-OAEP | RSA-OAEP, RSA-OAEP-256           | `RSAOAEP`                | [RFC-8017][rfc8017] |
+| RSA-KEM    | RSASVE with KDF3 or KDF2, in CMS | `RSAKEM`                 | [RFC-9690][rfc9690] |
+
+- `RSAOAEP(sha256)` encrypts a short message, such as the key of an AEAD, to
+  an `RSAPublicKey`, and decrypts it with the `RSAPrivateKey`: up to 190
+  bytes with a key of 2048 bits and SHA-256. The hash is SHA-256, SHA-384 or
+  SHA-512, or SHA-1 for what still uses it, such as `RSA-OAEP` in JWE;
+  `mgf1Hash` sets another hash for MGF1, and a `label` binds a ciphertext to
+  its use. `decrypt` throws one `AuthenticationException` for any ciphertext
+  it does not take, and does not say which check failed.
+- `RSAKEM(sha256)` sends a random number below the modulus and derives the
+  shared secret from it, with KDF3, or with KDF2 by `RSAKEM.kdf2`, and a
+  secret of `secretSize` bytes, 32 by default. It has no padding to check.
+  It takes key objects, so it is not a `KEMBase`.
+- RSAES-PKCS1-v1_5 encryption is left out: decrypting it safely is not
+  practical (the Bleichenbacher and Marvin attacks).
+- No RSA scheme is safe against a quantum computer. New designs use
+  `XWing` or `MLKEM`.
+
 ### ✍️ Signatures
 
 | Algorithm         | Also known as                 | Public class and methods               |            Source            |
@@ -653,6 +676,10 @@ them refuse a changed ML-KEM cipher text without an error: the two sides
 just get different secrets. Compare shared secrets with `isEqual`. For
 distinct digests of equal length, it reads every byte even after a
 mismatch. Dart runtimes do not guarantee constant execution time.
+
+Where a protocol asks for RSA, `RSAOAEP(sha256)` encrypts a key to an
+`RSAPublicKey`, and `RSAKEM(sha256)` is the KEM on RSA keys
+([example][rsa-encryption-example]).
 
 ### Sign a message (ECDSA)
 
@@ -1871,20 +1898,20 @@ at the top.
   <tr>
     <td>DH ffdhe2048</td>
     <td>cipherlib</td>
-    <td><code>████████████████</code> <br> <small><b>1.37 kops/s</b> ±0.7% &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>879 ops/s</b> ±0.4% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>1.41 kops/s</b> ±0.4% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>887 ops/s</b> ±0.5% &#127775;</small></td>
   </tr>
   <tr>
     <td>DH ffdhe3072</td>
     <td>cipherlib</td>
-    <td><code>████████████████</code> <br> <small><b>535 ops/s</b> ±0.6% &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>351 ops/s</b> ±0.3% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>542 ops/s</b> ±4.1% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>350 ops/s</b> ±0.4% &#127775;</small></td>
   </tr>
   <tr>
     <td>DH ffdhe4096</td>
     <td>cipherlib</td>
-    <td><code>████████████████</code> <br> <small><b>261 ops/s</b> ±0.2% &#127775;</small></td>
-    <td><code>████████████████</code> <br> <small><b>174 ops/s</b> ±0.6% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>264 ops/s</b> ±0.7% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>174 ops/s</b> ±0.5% &#127775;</small></td>
   </tr>
 </tbody>
 </table>
@@ -2106,75 +2133,143 @@ at the top.
   <tr>
     <td rowspan="2">RSA-2048 / PSS</td>
     <td>cipherlib</td>
-    <td><code>█████████░░░░░░░</code> <br> <small>405 ops/s ±0.6%</small></td>
-    <td><code>████████████████</code> <br> <small><b>15.4 kops/s</b> ±0.6% &#127775;</small></td>
+    <td><code>██████████░░░░░░</code> <br> <small>439 ops/s ±0.6%</small></td>
+    <td><code>████████████████</code> <br> <small><b>15.4 kops/s</b> ±3.9% &#127775;</small></td>
   </tr>
   <tr>
     <td>PointyCastle</td>
-    <td><code>████████████████</code> <br> <small><b>684 ops/s</b> ±0.7% &#128314;1.69x</small></td>
-    <td><code>███████████░░░░░</code> <br> <small>10.3 kops/s ±0.7% &#128315;1.49x</small></td>
+    <td><code>████████████████</code> <br> <small><b>676 ops/s</b> ±0.9% &#128314;1.54x</small></td>
+    <td><code>██████████░░░░░░</code> <br> <small>9.95 kops/s ±2.3% &#128315;1.55x</small></td>
   </tr>
   <tr>
     <td rowspan="2">RSA-2048 / PKCS1-v1_5</td>
     <td>cipherlib</td>
-    <td><code>█████████░░░░░░░</code> <br> <small>410 ops/s ±0.3%</small></td>
-    <td><code>████████████████</code> <br> <small><b>16.6 kops/s</b> ±0.5% &#127775;</small></td>
+    <td><code>██████████░░░░░░</code> <br> <small>438 ops/s ±0.9%</small></td>
+    <td><code>████████████████</code> <br> <small><b>16.9 kops/s</b> ±0.7% &#127775;</small></td>
   </tr>
   <tr>
     <td>PointyCastle</td>
-    <td><code>████████████████</code> <br> <small><b>697 ops/s</b> ±0.4% &#128314;1.7x</small></td>
-    <td><code>█████████████░░░</code> <br> <small>13.4 kops/s ±0.7% &#128315;1.24x</small></td>
+    <td><code>████████████████</code> <br> <small><b>689 ops/s</b> ±0.8% &#128314;1.57x</small></td>
+    <td><code>████████████░░░░</code> <br> <small>13.2 kops/s ±1.3% &#128315;1.28x</small></td>
   </tr>
   <tr>
     <td rowspan="2">RSA-3072 / PSS</td>
     <td>cipherlib</td>
-    <td><code>█████████░░░░░░░</code> <br> <small>137 ops/s ±0.8%</small></td>
-    <td><code>████████████████</code> <br> <small><b>7.38 kops/s</b> ±0.4% &#127775;</small></td>
+    <td><code>██████████░░░░░░</code> <br> <small>143 ops/s ±0.9%</small></td>
+    <td><code>████████████████</code> <br> <small><b>7.47 kops/s</b> ±0.4% &#127775;</small></td>
   </tr>
   <tr>
     <td>PointyCastle</td>
-    <td><code>████████████████</code> <br> <small><b>237 ops/s</b> ±0.2% &#128314;1.73x</small></td>
-    <td><code>█████████████░░░</code> <br> <small>5.78 kops/s ±0.5% &#128315;1.28x</small></td>
+    <td><code>████████████████</code> <br> <small><b>234 ops/s</b> ±0.6% &#128314;1.64x</small></td>
+    <td><code>████████████░░░░</code> <br> <small>5.62 kops/s ±0.4% &#128315;1.33x</small></td>
   </tr>
   <tr>
     <td rowspan="2">RSA-3072 / PKCS1-v1_5</td>
     <td>cipherlib</td>
-    <td><code>█████████░░░░░░░</code> <br> <small>136 ops/s ±0.7%</small></td>
-    <td><code>████████████████</code> <br> <small><b>7.76 kops/s</b> ±0.4% &#127775;</small></td>
+    <td><code>██████████░░░░░░</code> <br> <small>143 ops/s ±0.7%</small></td>
+    <td><code>████████████████</code> <br> <small><b>7.85 kops/s</b> ±0.6% &#127775;</small></td>
   </tr>
   <tr>
     <td>PointyCastle</td>
-    <td><code>████████████████</code> <br> <small><b>238 ops/s</b> ±0.5% &#128314;1.75x</small></td>
-    <td><code>██████████████░░</code> <br> <small>6.98 kops/s ±1% &#128315;1.11x</small></td>
+    <td><code>████████████████</code> <br> <small><b>235 ops/s</b> ±0.8% &#128314;1.64x</small></td>
+    <td><code>██████████████░░</code> <br> <small>6.88 kops/s ±1.1% &#128315;1.14x</small></td>
   </tr>
   <tr>
     <td rowspan="2">RSA-4096 / PSS</td>
     <td>cipherlib</td>
-    <td><code>█████████░░░░░░░</code> <br> <small>59.5 ops/s ±0.5%</small></td>
-    <td><code>████████████████</code> <br> <small><b>4.26 kops/s</b> ±0.3% &#127775;</small></td>
+    <td><code>█████████░░░░░░░</code> <br> <small>61.4 ops/s ±1.1%</small></td>
+    <td><code>████████████████</code> <br> <small><b>4.29 kops/s</b> ±0.5% &#127775;</small></td>
   </tr>
   <tr>
     <td>PointyCastle</td>
-    <td><code>████████████████</code> <br> <small><b>107 ops/s</b> ±0.6% &#128314;1.8x</small></td>
-    <td><code>██████████████░░</code> <br> <small>3.66 kops/s ±0.4% &#128315;1.16x</small></td>
+    <td><code>████████████████</code> <br> <small><b>106 ops/s</b> ±0.3% &#128314;1.72x</small></td>
+    <td><code>█████████████░░░</code> <br> <small>3.61 kops/s ±0.9% &#128315;1.19x</small></td>
   </tr>
   <tr>
     <td rowspan="2">RSA-4096 / PKCS1-v1_5</td>
     <td>cipherlib</td>
-    <td><code>█████████░░░░░░░</code> <br> <small>59.1 ops/s ±1.3%</small></td>
-    <td><code>████████████████</code> <br> <small><b>4.42 kops/s</b> ±0.5% &#127775;</small></td>
+    <td><code>█████████░░░░░░░</code> <br> <small>61.3 ops/s ±0.8%</small></td>
+    <td><code>████████████████</code> <br> <small><b>4.47 kops/s</b> ±0.4% &#127775;</small></td>
   </tr>
   <tr>
     <td>PointyCastle</td>
-    <td><code>████████████████</code> <br> <small><b>107 ops/s</b> ±0.5% &#128314;1.81x</small></td>
-    <td><code>████████████████</code> <br> <small>4.37 kops/s ±0.4% &#128315;1.01x</small></td>
+    <td><code>████████████████</code> <br> <small><b>106 ops/s</b> ±0.5% &#128314;1.73x</small></td>
+    <td><code>███████████████░</code> <br> <small>4.28 kops/s ±0.9% &#128315;1.04x</small></td>
   </tr>
 </tbody>
 </table>
 
-> **Geomean vs baseline:** PointyCastle 1.2x faster (12 cells)
+> **Geomean vs baseline:** PointyCastle 1.15x faster (12 cells)
 
-> Measured on 16 logical processors; windows "Windows 10 Pro for Workstations" 10.0 (Build 19045); Dart 3.14.3 (stable) (Tue Dec 8 00:01:08 2026 -0800) on "windows_x64", AOT; peak memory 65.9 MiB
+### RSA Encryption
+
+<table>
+<thead>
+  <tr>
+    <th>Algorithm</th>
+    <th>Library</th>
+    <th>Encrypt</th>
+    <th>Decrypt</th>
+  </tr>
+</thead>
+<tbody>
+  <tr>
+    <td rowspan="2">RSA-2048 / OAEP</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>15.6 kops/s</b> ±0.2% &#127775;</small></td>
+    <td><code>██████████░░░░░░</code> <br> <small>439 ops/s ±0.7%</small></td>
+  </tr>
+  <tr>
+    <td>PointyCastle</td>
+    <td><code>██████████░░░░░░</code> <br> <small>10.2 kops/s ±0.9% &#128315;1.54x</small></td>
+    <td><code>████████████████</code> <br> <small><b>682 ops/s</b> ±0.4% &#128314;1.55x</small></td>
+  </tr>
+  <tr>
+    <td>RSA-2048 / KEM</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>14.9 kops/s</b> ±0.2% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>441 ops/s</b> ±0.3% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td rowspan="2">RSA-3072 / OAEP</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>7.42 kops/s</b> ±0.1% &#127775;</small></td>
+    <td><code>██████████░░░░░░</code> <br> <small>144 ops/s ±0.3%</small></td>
+  </tr>
+  <tr>
+    <td>PointyCastle</td>
+    <td><code>████████████░░░░</code> <br> <small>5.41 kops/s ±1.1% &#128315;1.37x</small></td>
+    <td><code>████████████████</code> <br> <small><b>234 ops/s</b> ±0.5% &#128314;1.62x</small></td>
+  </tr>
+  <tr>
+    <td>RSA-3072 / KEM</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>7.24 kops/s</b> ±0.1% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>144 ops/s</b> ±1% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td rowspan="2">RSA-4096 / OAEP</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>4.27 kops/s</b> ±0.5% &#127775;</small></td>
+    <td><code>█████████░░░░░░░</code> <br> <small>61 ops/s ±1.1%</small></td>
+  </tr>
+  <tr>
+    <td>PointyCastle</td>
+    <td><code>█████████████░░░</code> <br> <small>3.48 kops/s ±1.2% &#128315;1.23x</small></td>
+    <td><code>████████████████</code> <br> <small><b>105 ops/s</b> ±0.6% &#128314;1.73x</small></td>
+  </tr>
+  <tr>
+    <td>RSA-4096 / KEM</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>4.2 kops/s</b> ±0.2% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>61.4 ops/s</b> ±0.5% &#127775;</small></td>
+  </tr>
+</tbody>
+</table>
+
+> **Geomean vs baseline:** PointyCastle 1.09x faster (6 cells)
+
+> Measured on 16 logical processors; windows "Windows 10 Pro for Workstations" 10.0 (Build 19045); Dart 3.14.3 (stable) (Tue Dec 8 00:01:08 2026 -0800) on "windows_x64", AOT; peak memory 66.7 MiB
 <!-- end BENCHMARK.md -->
 
 ## 📄 License
@@ -2193,6 +2288,7 @@ contributions are welcome at
 [slhdsa-example]: https://github.com/bitanon/cipherlib/blob/main/example/slhdsa_example.dart
 [ed25519-example]: https://github.com/bitanon/cipherlib/blob/main/example/ed25519_example.dart
 [rsa-signature-example]: https://github.com/bitanon/cipherlib/blob/main/example/rsa_signature_example.dart
+[rsa-encryption-example]: https://github.com/bitanon/cipherlib/blob/main/example/rsa_encryption_example.dart
 [guide-index]: https://github.com/bitanon/cipherlib/blob/main/guides/README.md
 [getting-started]: https://github.com/bitanon/cipherlib/blob/main/guides/getting-started.md
 [choosing-a-cipher]: https://github.com/bitanon/cipherlib/blob/main/guides/choosing-a-cipher.md
@@ -2241,6 +2337,7 @@ contributions are welcome at
 [sec1]: https://www.secg.org/sec1-v2.pdf
 [rfc6979]: https://www.rfc-editor.org/rfc/rfc6979
 [rfc8017]: https://www.rfc-editor.org/rfc/rfc8017
+[rfc9690]: https://www.rfc-editor.org/rfc/rfc9690
 [rfc7919]: https://www.rfc-editor.org/rfc/rfc7919
 [rfc3526]: https://www.rfc-editor.org/rfc/rfc3526
 [rfc8032]: https://www.rfc-editor.org/rfc/rfc8032

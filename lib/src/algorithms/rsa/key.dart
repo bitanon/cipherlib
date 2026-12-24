@@ -493,8 +493,9 @@ final class RSAPrivateKey {
     final m1 = Uint32List(l), m2 = Uint32List(l);
     rp.reduce(xp, x, m1);
     rq.reduce(xq, x, m1);
-    rp.power(m1, xp, a);
-    rq.power(m2, xq, b);
+    // an exponent is below its prime, whose length is not secret
+    rp.power(m1, xp, a, rp.bits);
+    rq.power(m2, xq, b, rq.bits);
     // h = qInv (m1 - m2) mod p, and the result is m2 + h q
     rq.leave(m2, m2);
     rp.enter(xp, m2);

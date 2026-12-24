@@ -55,6 +55,10 @@ final class $Mod {
     );
   }
 
+  /// The VM twin leaves out its last subtraction of m while this is set;
+  /// this twin always subtracts, which is within what that allows.
+  bool lazy = false;
+
   /// The modulus
   final Uint32List m;
 
@@ -205,6 +209,66 @@ final class $Mod {
       b[j] = 0;
       m[j] = 0;
     }
+  }
+}
+
+/// The limbs of a list as [$select] reads them: one in a word here, as a
+/// word of 64 bits is not an int on the web.
+typedef $Words = Uint32List;
+
+/// The words of [limbs]: the limbs themselves.
+$Words $words(Uint32List limbs) => limbs;
+
+/// o = entry [index] of the 16 entries of [n] words in [table]: every
+/// entry is read, and a mask keeps the one.
+///
+/// A word at a time, with one write for the sixteen reads.
+void $select($Words o, $Words table, int n, int index) {
+  // In range: the table holds 16 n words and o holds n, and the last index
+  // read is 15 n + n - 1.
+  // -1 where k is the index, 0 elsewhere: k ^ index is below 2^16
+  final m0 = (index - 1) >> 16, m1 = ((1 ^ index) - 1) >> 16;
+  final m2 = ((2 ^ index) - 1) >> 16, m3 = ((3 ^ index) - 1) >> 16;
+  final m4 = ((4 ^ index) - 1) >> 16, m5 = ((5 ^ index) - 1) >> 16;
+  final m6 = ((6 ^ index) - 1) >> 16, m7 = ((7 ^ index) - 1) >> 16;
+  final m8 = ((8 ^ index) - 1) >> 16, m9 = ((9 ^ index) - 1) >> 16;
+  final m10 = ((10 ^ index) - 1) >> 16, m11 = ((11 ^ index) - 1) >> 16;
+  final m12 = ((12 ^ index) - 1) >> 16, m13 = ((13 ^ index) - 1) >> 16;
+  final m14 = ((14 ^ index) - 1) >> 16, m15 = ((15 ^ index) - 1) >> 16;
+  for (int j = 0; j < n; ++j) {
+    int at = j;
+    int v = table[at] & m0;
+    at += n;
+    v |= table[at] & m1;
+    at += n;
+    v |= table[at] & m2;
+    at += n;
+    v |= table[at] & m3;
+    at += n;
+    v |= table[at] & m4;
+    at += n;
+    v |= table[at] & m5;
+    at += n;
+    v |= table[at] & m6;
+    at += n;
+    v |= table[at] & m7;
+    at += n;
+    v |= table[at] & m8;
+    at += n;
+    v |= table[at] & m9;
+    at += n;
+    v |= table[at] & m10;
+    at += n;
+    v |= table[at] & m11;
+    at += n;
+    v |= table[at] & m12;
+    at += n;
+    v |= table[at] & m13;
+    at += n;
+    v |= table[at] & m14;
+    at += n;
+    v |= table[at] & m15;
+    o[j] = v;
   }
 }
 

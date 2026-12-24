@@ -251,63 +251,6 @@ void _gcd(Uint32List g, Uint32List a, Uint32List b, int n) {
   }
 }
 
-/// o = entry [index] of the 16 entries of [n] limbs in [table]: every
-/// entry is read, and a mask keeps the one.
-///
-/// A limb at a time, with one write for the sixteen reads: a quarter of
-/// the time of an entry at a time.
-@pragma('vm:align-loops')
-@pragma('vm:unsafe:no-interrupts')
-@pragma('vm:unsafe:no-bounds-checks')
-void _select(Uint32List o, Uint32List table, int n, int index) {
-  // In range: power makes the table of 16 n limbs and o of n, and the
-  // last index read is 15 n + n - 1.
-  // -1 where k is the index, 0 elsewhere: k ^ index is below 2^16
-  final m0 = (index - 1) >> 16, m1 = ((1 ^ index) - 1) >> 16;
-  final m2 = ((2 ^ index) - 1) >> 16, m3 = ((3 ^ index) - 1) >> 16;
-  final m4 = ((4 ^ index) - 1) >> 16, m5 = ((5 ^ index) - 1) >> 16;
-  final m6 = ((6 ^ index) - 1) >> 16, m7 = ((7 ^ index) - 1) >> 16;
-  final m8 = ((8 ^ index) - 1) >> 16, m9 = ((9 ^ index) - 1) >> 16;
-  final m10 = ((10 ^ index) - 1) >> 16, m11 = ((11 ^ index) - 1) >> 16;
-  final m12 = ((12 ^ index) - 1) >> 16, m13 = ((13 ^ index) - 1) >> 16;
-  final m14 = ((14 ^ index) - 1) >> 16, m15 = ((15 ^ index) - 1) >> 16;
-  for (int j = 0; j < n; ++j) {
-    int at = j;
-    int v = table[at] & m0;
-    at += n;
-    v |= table[at] & m1;
-    at += n;
-    v |= table[at] & m2;
-    at += n;
-    v |= table[at] & m3;
-    at += n;
-    v |= table[at] & m4;
-    at += n;
-    v |= table[at] & m5;
-    at += n;
-    v |= table[at] & m6;
-    at += n;
-    v |= table[at] & m7;
-    at += n;
-    v |= table[at] & m8;
-    at += n;
-    v |= table[at] & m9;
-    at += n;
-    v |= table[at] & m10;
-    at += n;
-    v |= table[at] & m11;
-    at += n;
-    v |= table[at] & m12;
-    at += n;
-    v |= table[at] & m13;
-    at += n;
-    v |= table[at] & m14;
-    at += n;
-    v |= table[at] & m15;
-    o[j] = v;
-  }
-}
-
 /// An odd modulus with what its Montgomery form needs: 1 and R^2 in it.
 final class _Ring {
   _Ring._(this.mod, this.n, this.bits, this.one, this.r2, this._unit);
@@ -389,19 +332,25 @@ final class _Ring {
   /// or of the [bits] given, a public number. [o] is not [a].
   ///
   /// A fixed window of 4 bits: four squares, then a product by one of the
-  /// 16 powers a^0 to a^15, picked by [_select], for every window, a zero
+  /// 16 powers a^0 to a^15, picked by [$select], for every window, a zero
   /// one too.
   void power(Uint32List o, Uint32List a, Uint32List e, [int? bits]) {
     final n = this.n;
     final mod = this.mod;
-    final table = Uint32List(16 * n);
-    final t = Uint32List(n);
+    // an entry takes an even number of limbs, which $select reads as words
+    final step = (n + 1) & ~1;
+    final table = Uint32List(16 * step);
+    final t = Uint32List(step);
+    final entries = $words(table), entry = $words(t);
+    final words = entry.length;
+    // every product is left below 2 m, where 4 m is below R
+    mod.lazy = this.bits + 2 <= $w * n;
     table.setRange(0, n, one);
-    table.setRange(n, 2 * n, a);
+    table.setRange(step, step + n, a);
     for (int k = 2; k < 16; ++k) {
-      t.setRange(0, n, table, (k - 1) * n);
+      t.setRange(0, n, table, (k - 1) * step);
       mod.mul(t, t, a);
-      table.setRange(k * n, k * n + n, t);
+      table.setRange(k * step, k * step + n, t);
     }
     o.setRange(0, n, one);
     // a limb holds whole windows, as $w is a multiple of 4
@@ -410,24 +359,30 @@ final class _Ring {
       mod.sqr(o, o);
       mod.sqr(o, o);
       mod.sqr(o, o);
-      _select(t, table, n, (e[i ~/ $w] >>> (i % $w)) & 15);
+      $select(entry, entries, words, (e[i ~/ $w] >>> (i % $w)) & 15);
       mod.mul(o, o, t);
     }
+    mod.lazy = false;
+    // below 2 m: less m unless that borrows
+    _subIf(o, mod.m, n, 1 ^ _less(o, mod.m, n));
     wipe(table);
     wipe(t);
   }
 
-  /// o = 2^e in Montgomery form, below 2 m, for the secret exponent [e] of
+  /// o = 2^e in Montgomery form, below 4 m, for the secret exponent [e] of
   /// [bits] bits, a public number, and a modulus below R / 4.
   ///
   /// A square for every bit, then o + o with its second term masked by the
   /// bit. The sum is below 2 m and is not reduced: its square is below
   /// 4 m^2, which the Montgomery square brings below m again, as
-  /// (4 m^2 + R m) / R is below 2 m where 4 m is below R. [leave] reduces
-  /// the last one.
+  /// (4 m^2 + R m) / R is below 2 m where 4 m is below R. Where 16 m is
+  /// below R the square leaves out its subtraction too: it is below 2 m,
+  /// the sum below 4 m, and (16 m^2 + R m) / R is below 2 m again.
+  /// [leave] reduces the last one.
   void powerOfTwo(Uint32List o, Uint32List e, int bits) {
     final n = this.n;
     final mod = this.mod;
+    mod.lazy = this.bits + 4 <= $w * n;
     o.setRange(0, n, one);
     for (int i = bits - 1; i >= 0; --i) {
       mod.sqr(o, o);
@@ -440,17 +395,22 @@ final class _Ring {
         c = x >>> $w;
       }
     }
+    mod.lazy = false;
   }
 
   /// o = a^e in Montgomery form, for the public exponent [e], big-endian
   /// bytes that start with one that is not zero. [o] is not [a].
   void powerPublic(Uint32List o, Uint32List a, Uint8List e) {
     final mod = this.mod;
+    // every product is left below 2 m, where 4 m is below R
+    mod.lazy = bits + 2 <= $w * n;
     o.setRange(0, n, a);
     for (int i = 8 * e.length - 8 + e[0].bitLength - 2; i >= 0; --i) {
       mod.sqr(o, o);
       if ((e[e.length - 1 - (i >>> 3)] >>> (i & 7)) & 1 == 1) mod.mul(o, o, a);
     }
+    mod.lazy = false;
+    _subIf(o, mod.m, n, 1 ^ _less(o, mod.m, n));
   }
 
   /// Zeroes the modulus and all that came from it.

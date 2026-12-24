@@ -1,7 +1,8 @@
 # _next_
 
 SLH-DSA post-quantum signatures (FIPS 205), ECDH and ECDSA on P-256 and
-P-521, RSA keys and signatures, and finite-field Diffie-Hellman.
+P-521, RSA keys, signatures and encryption, and finite-field
+Diffie-Hellman.
 
 - ✨ **New**
   - **SLH-DSA** (FIPS 205): `SLHDSA.sha2_128s()` to `SLHDSA.shake_256f()`,
@@ -47,8 +48,21 @@ P-521, RSA keys and signatures, and finite-field Diffie-Hellman.
     hash of the message. `signDigest` and `verifyDigest` take a digest
     made elsewhere. PKCS1 verifies by building the one encoding a message
     has and comparing all of it, so a signature with a loose encoding is
-    refused. On the VM a signature takes about 2.4 ms at 2048 bits and 7.3
+    refused. On the VM a signature takes about 2.3 ms at 2048 bits and 7.0
     ms at 3072, and verifying one about 0.06 and 0.13 ms.
+  - **RSA encryption** (RFC 8017, RFC 9690): `RSAOAEP(sha256)`, which is
+    RSAES-OAEP, and `RSAKEM(sha256)`, which is RSA-KEM
+    ([#51](https://github.com/bitanon/cipherlib/issues/51)). RSAES-OAEP
+    encrypts a short message, such as the key of an AEAD, with SHA-256,
+    SHA-384 or SHA-512, or SHA-1 for the `RSA-OAEP` of JWE; `mgf1Hash`
+    sets another hash for MGF1, and a `label` binds a ciphertext to its
+    use. `decrypt` throws one `AuthenticationException` whatever is wrong
+    with a ciphertext, after reading all of its padding. RSA-KEM derives a
+    secret of `secretSize` bytes with KDF3, or with KDF2 by `RSAKEM.kdf2`;
+    it takes key objects, so it is not a `KEMBase`. RSAES-PKCS1-v1_5
+    encryption is left out, as its decryption is a padding oracle. On the
+    VM, encrypting or encapsulating takes about 0.07 ms at 2048 bits and
+    0.14 ms at 3072, and decrypting or decapsulating 2.3 and 7.0 ms.
   - **Finite-field Diffie-Hellman** (RFC 7919, RFC 3526):
     `DH.ffdhe2048()` to `DH.ffdhe8192()`, the groups TLS names, and
     `DH.modp2048()` to `DH.modp8192()`, the MODP groups 14 to 18 of SSH and

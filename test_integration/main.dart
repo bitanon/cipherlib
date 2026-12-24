@@ -31,6 +31,7 @@ Future<void> main() async {
   x25519Api();
   ecdhApi();
   dhApi();
+  rsaEncryptionApi();
   signaturesApi();
   await utilitiesApi();
 

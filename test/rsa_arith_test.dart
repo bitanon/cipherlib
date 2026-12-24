@@ -184,6 +184,121 @@ void main() {
     }
   });
 
+  // Walter, "Montgomery exponentiation needs no final subtractions" (1999):
+  // with 4 m below R, operands below 2 m give a result below 2 m.
+  test('the VM twin without its last subtraction stays below 2 m', () {
+    const w = vm.$w;
+    final twin = twins[0];
+    for (final n in [1, 2, 3, 5, 37, 63, 64, 65, 74, 129]) {
+      final random = seeded(1000 + n);
+      final r = one << (w * n);
+      BigInt draw() => big(random((w * n + 7) >> 3)) % r;
+      final moduli = [
+        (r >> 2) - one,
+        (one << (w * n - 3)) | one,
+        BigInt.from(3),
+        (draw() >> 2) | one,
+        (draw() >> 2) | one | (one << (w * n - 3)),
+      ];
+      for (final m in moduli) {
+        final mod = vm.$Mod(twin.limbs(m, n));
+        final inverse = r.modInverse(m);
+        final two = m + m;
+        final values = [
+          BigInt.zero,
+          one,
+          m - one,
+          m,
+          m + one,
+          two - one,
+          draw() % two,
+          draw() % two,
+        ];
+        mod.lazy = true;
+        for (final a in values) {
+          final al = twin.limbs(a, n);
+          for (final b in values) {
+            final bl = twin.limbs(b, n), o = Uint32List(n);
+            mod.mul(o, al, bl);
+            final got = twin.value(o, n);
+            expect(got < two, isTrue, reason: 'product below 2 m');
+            expect(got % m, a * b * inverse % m);
+            mod.mul(bl, al, bl);
+            expect(twin.value(bl, n), got);
+          }
+          final o = Uint32List(n);
+          mod.sqr(o, al);
+          final got = twin.value(o, n);
+          expect(got < two, isTrue, reason: 'square below 2 m');
+          expect(got % m, a * a * inverse % m);
+          mod.sqr(al, al);
+          expect(twin.value(al, n), got);
+        }
+        // and with it again
+        mod.lazy = false;
+        final a = draw() % m, b = draw() % m, o = Uint32List(n);
+        mod.mul(o, twin.limbs(a, n), twin.limbs(b, n));
+        expect(twin.value(o, n), a * b * inverse % m);
+        mod.sqr(o, twin.limbs(a, n));
+        expect(twin.value(o, n), a * a * inverse % m);
+      }
+    }
+  });
+
+  test('the web twin subtracts with or without the switch', () {
+    final twin = twins[1];
+    const n = 5;
+    final random = seeded(77);
+    final r = one << (twin.w * n);
+    final m = (big(random(13)) % (r >> 2)) | one;
+    final a = big(random(13)) % m, b = big(random(13)) % m;
+    final mod = web.$Mod(twin.limbs(m, n))..lazy = true;
+    final o = Uint32List(n);
+    mod.mul(o, twin.limbs(a, n), twin.limbs(b, n));
+    expect(twin.value(o, n), a * b * r.modInverse(m) % m);
+    expect(mod.lazy, isTrue);
+  });
+
+  test('an entry of a table of 16, read a word at a time', () {
+    for (final n in [1, 2, 3, 37, 74]) {
+      final step = (n + 1) & ~1;
+      final random = seeded(2000 + n);
+      for (int t = 0; t < 2; ++t) {
+        final mask = t == 0 ? vm.$lm : web.$lm;
+        final bytes = random(4 * 16 * step);
+        final table = Uint32List(16 * step);
+        for (int i = 0; i < table.length; ++i) {
+          table[i] = (bytes[4 * i] |
+                  (bytes[4 * i + 1] << 8) |
+                  (bytes[4 * i + 2] << 16) |
+                  (bytes[4 * i + 3] << 24)) &
+              mask;
+        }
+        final copy = Uint32List.fromList(table);
+        for (int index = 0; index < 16; ++index) {
+          final o = Uint32List(step)..fillRange(0, step, 9);
+          if (t == 0) {
+            final words = vm.$words(o);
+            expect(words.length, step >> 1);
+            vm.$select(words, vm.$words(table), words.length, index);
+          } else {
+            final words = web.$words(o);
+            expect(words, same(o));
+            web.$select(words, web.$words(table), words.length, index);
+          }
+          expect(o, table.sublist(index * step, index * step + step),
+              reason: '${twins[t].name}, $n limbs, entry $index');
+        }
+        expect(table, copy);
+      }
+    }
+    // the words of a view start where the view does
+    final whole = Uint32List(8);
+    final part = Uint32List.sublistView(whole, 2, 6);
+    vm.$words(part)[0] = 0x0000000700000005;
+    expect(whole, [0, 0, 5, 7, 0, 0, 0, 0]);
+  });
+
   test('the VM twin refuses a list shorter than the modulus', () {
     final mod = vm.$Mod(Uint32List.fromList([5, 1, 1]));
     final a = Uint32List(3), short = Uint32List(2);

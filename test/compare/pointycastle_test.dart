@@ -8,11 +8,12 @@ import 'dart:typed_data' show Uint8List;
 
 import 'package:cipherlib/cipherlib.dart' as my;
 import 'package:cipherlib/codecs.dart';
-import 'package:cipherlib/hashlib.dart' show sha256, sha384, sha512;
+import 'package:cipherlib/hashlib.dart' show sha1, sha256, sha384, sha512;
 import 'package:cipherlib/random.dart';
 import 'package:cipherlib/src/rsa.dart'
     show $rsaPrivate, $rsaPssSign, $rsaPublic;
 import 'package:cryptography/cryptography.dart' as crypto;
+import 'package:pointycastle/asymmetric/oaep.dart' show OAEPEncoding;
 import 'package:pointycastle/block/aes.dart';
 import 'package:pointycastle/block/modes/ccm.dart';
 import 'package:pointycastle/ecc/ecdh.dart' show ECDHBasicAgreement;
@@ -823,6 +824,47 @@ void main() {
             expect(signer.verifySignature(m, pc.PSSSignature(pss.sign(key, m))),
                 isTrue,
                 reason: '[$name pss $s: $i]');
+          }
+        }
+      });
+      key.dispose();
+    });
+
+    test('pointycastle: RSAES-OAEP of each is opened by the other', () {
+      final key = my.RSA.keygen(bits: 2048).privateKey;
+      final v = RsaNumbers.pkcs1(key.toPkcs1());
+      final private = pc.PrivateKeyParameter<pc.RSAPrivateKey>(
+          pc.RSAPrivateKey(v.n, v.d, v.p, v.q));
+      final public = pc.ParametersWithRandom(
+          pc.PublicKeyParameter<pc.RSAPublicKey>(pc.RSAPublicKey(v.n, v.e)),
+          pc.SecureRandom('Fortuna')..seed(pc.KeyParameter(randomBytes(32))));
+      final hashes = {'SHA-1': sha1, 'SHA-256': sha256, 'SHA-512': sha512};
+      hashes.forEach((name, hash) {
+        for (final mgf in [null, 'SHA-1', 'SHA-256']) {
+          final oaep =
+              my.RSAOAEP(hash, mgf1Hash: mgf == null ? null : hashes[mgf]);
+          final max = oaep.maxMessageSize(key.publicKey);
+          for (final n in [0, 1, 40, max]) {
+            for (final label in [null, randomBytes(21)]) {
+              pc.AsymmetricBlockCipher theirs(bool encrypt) {
+                final c = OAEPEncoding.withCustomDigest(() => pc.Digest(name),
+                    pc.AsymmetricBlockCipher('RSA'), label)
+                  ..init(encrypt, encrypt ? public : private);
+                if (mgf != null) c.mgf1Hash = pc.Digest(mgf);
+                return c;
+              }
+
+              final m = randomBytes(n);
+              final reason = '[$name, $mgf, $n, ${label?.length}]';
+              expect(
+                  oaep.decrypt(key, theirs(true).process(m), label: label), m,
+                  reason: reason);
+              expect(
+                  theirs(false)
+                      .process(oaep.encrypt(key.publicKey, m, label: label)),
+                  m,
+                  reason: reason);
+            }
           }
         }
       });

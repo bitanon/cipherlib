@@ -5,7 +5,7 @@ import 'dart:typed_data';
 
 import 'package:cipherlib/cipherlib.dart';
 import 'package:cipherlib/hashlib.dart' show sha256;
-import 'package:cipherlib/src/rsa.dart' show $rsaPssSign;
+import 'package:cipherlib/src/rsa.dart' show $rsaOaepEncrypt, $rsaPssSign;
 import 'package:microbench/microbench.dart';
 import 'package:pointycastle/asn1.dart' as asn1;
 import 'package:pointycastle/export.dart' as pc;
@@ -26,6 +26,29 @@ const _sha256Oid = '0609608648016503040201';
 
 const _pss = RSAPSS(sha256);
 const _pkcs1 = RSAPKCS1(sha256);
+const _oaep = RSAOAEP(sha256);
+const _kem = RSAKEM(sha256);
+
+/// The key that RSAES-OAEP carries, and its seed, the same for every library
+/// so that --verify can compare the ciphertexts. `RSAOAEP.encrypt` draws
+/// the seed at random, which adds only the draw.
+final Uint8List _secret = Uint8List.fromList(List.filled(32, 0x9f));
+final Uint8List _seed = Uint8List.fromList(List.filled(32, 0x5f));
+
+/// A random source that gives [_seed], for PointyCastle's OAEP
+class _FixedRandom implements pc.SecureRandom {
+  @override
+  String get algorithmName => 'fixed';
+
+  @override
+  Uint8List nextBytes(int count) => Uint8List.fromList(_seed);
+
+  @override
+  void seed(pc.CipherParameters params) {}
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
 
 /// One key, the same for every library, read once, as a server keeps its
 /// key.
@@ -55,6 +78,11 @@ class Key {
   late final Uint8List pss =
       $rsaPssSign(_pss, key, sha256.convert(_message).bytes, _salt);
   late final Uint8List pkcs1 = _pkcs1.sign(key, _message);
+
+  /// The ciphertexts every decryption reads
+  late final Uint8List oaep =
+      $rsaOaepEncrypt(_oaep, key.publicKey, _secret, _seed);
+  late final Uint8List kem = _kem.encaps(key.publicKey).cipherText;
 }
 
 final _rsa2048 = Key(rsa2048Pem);
@@ -176,8 +204,95 @@ class PointyCastlePkcs1VerifyBenchmark extends SyncBenchmark {
   Object? run() => signer.verifySignature(_message, pc.RSASignature(k.pkcs1));
 }
 
+/// RSAES-OAEP with SHA-256 and MGF1, on a key of 32 bytes.
+class CipherlibOaepEncryptBenchmark extends SyncBenchmark {
+  final Key k;
+
+  CipherlibOaepEncryptBenchmark(this.k) : super('cipherlib');
+
+  @override
+  void setup() => k.key;
+
+  @override
+  Object? run() => $rsaOaepEncrypt(_oaep, k.key.publicKey, _secret, _seed);
+}
+
+class PointyCastleOaepEncryptBenchmark extends SyncBenchmark {
+  final Key k;
+  late pc.OAEPEncoding cipher;
+
+  PointyCastleOaepEncryptBenchmark(this.k) : super('PointyCastle');
+
+  @override
+  void setup() {
+    cipher = pc.OAEPEncoding.withSHA256(pc.RSAEngine())
+      ..init(true, pc.ParametersWithRandom(k.public, _FixedRandom()));
+  }
+
+  @override
+  Object? run() => cipher.process(_secret);
+}
+
+class CipherlibOaepDecryptBenchmark extends SyncBenchmark {
+  final Key k;
+
+  CipherlibOaepDecryptBenchmark(this.k) : super('cipherlib');
+
+  @override
+  void setup() => k.oaep;
+
+  @override
+  Object? run() => _oaep.decrypt(k.key, k.oaep);
+}
+
+class PointyCastleOaepDecryptBenchmark extends SyncBenchmark {
+  final Key k;
+  late pc.OAEPEncoding cipher;
+
+  PointyCastleOaepDecryptBenchmark(this.k) : super('PointyCastle');
+
+  @override
+  void setup() {
+    k.oaep;
+    cipher = pc.OAEPEncoding.withSHA256(pc.RSAEngine())..init(false, k.private);
+  }
+
+  @override
+  Object? run() => cipher.process(k.oaep);
+}
+
+/// RSA-KEM with KDF3 over SHA-256 and a secret of 32 bytes. No other
+/// package here has it.
+class CipherlibKemEncapsBenchmark extends SyncBenchmark {
+  final Key k;
+
+  CipherlibKemEncapsBenchmark(this.k) : super('cipherlib');
+
+  @override
+  void setup() => k.key;
+
+  @override
+  Object? run() => _kem.encaps(k.key.publicKey).cipherText;
+}
+
+class CipherlibKemDecapsBenchmark extends SyncBenchmark {
+  final Key k;
+
+  CipherlibKemDecapsBenchmark(this.k) : super('cipherlib');
+
+  @override
+  void setup() => k.kem;
+
+  @override
+  Object? run() => _kem.decaps(k.key, k.kem).bytes;
+}
+
 /// The table columns, one per operation.
 const operations = ['Sign', 'Verify'];
+
+/// The columns of the encryption table. RSA-KEM encapsulates under the
+/// first and decapsulates under the second.
+const encryptionOperations = ['Encrypt', 'Decrypt'];
 
 /// The rows of one key and one scheme for one operation (an index into
 /// [operations]). cipherlib comes first, the baseline.
@@ -204,12 +319,45 @@ final Map<String, List<Benchmark> Function(int op)> rsaSuites = {
   'RSA-4096 / PKCS1-v1_5': (op) => _pkcs1Rows(_rsa4096, op),
 };
 
+List<Benchmark> _oaepRows(Key k, int op) => switch (op) {
+      0 => [
+          CipherlibOaepEncryptBenchmark(k),
+          PointyCastleOaepEncryptBenchmark(k)
+        ],
+      _ => [
+          CipherlibOaepDecryptBenchmark(k),
+          PointyCastleOaepDecryptBenchmark(k)
+        ],
+    };
+
+List<Benchmark> _kemRows(Key k, int op) => switch (op) {
+      0 => [CipherlibKemEncapsBenchmark(k)],
+      _ => [CipherlibKemDecapsBenchmark(k)],
+    };
+
+/// The RSA encryption suites, one per key size and scheme, with SHA-256.
+final Map<String, List<Benchmark> Function(int op)> rsaEncryptionSuites = {
+  'RSA-2048 / OAEP': (op) => _oaepRows(_rsa2048, op),
+  'RSA-2048 / KEM': (op) => _kemRows(_rsa2048, op),
+  'RSA-3072 / OAEP': (op) => _oaepRows(_rsa3072, op),
+  'RSA-3072 / KEM': (op) => _kemRows(_rsa3072, op),
+  'RSA-4096 / OAEP': (op) => _oaepRows(_rsa4096, op),
+  'RSA-4096 / KEM': (op) => _kemRows(_rsa4096, op),
+};
+
 Future<void> main(List<String> args) => microbench(args, () async {
       await measureTable<int>(
         'RSA',
         [0, 1],
         (op) => operations[op],
         rsaSuites,
+        metric: Metric.rate,
+      );
+      await measureTable<int>(
+        'RSA Encryption',
+        [0, 1],
+        (op) => encryptionOperations[op],
+        rsaEncryptionSuites,
         metric: Metric.rate,
       );
     });

@@ -341,9 +341,14 @@ that the key keeps and squares from one use to the next, and checks its
 result with the public key before it returns. `signature.dart` holds
 `RSAPSS` and `RSAPKCS1`: each encodes a digest as RFC 8017 does and runs one
 operation of a key, and a verification builds or opens the encoding from
-public values only. The hooks `$rsaPrivate` and `$rsaPublic` are the two
-operations of RFC 8017 with no padding, and `$rsaPssSign` signs with a salt
-given, for the tests and the benchmark.
+public values only. `encryption.dart` holds `RSAOAEP` and `RSAKEM`:
+RSAES-OAEP gathers every check of a decoded message into one number, reads
+each byte whatever it holds, and branches once at the end, and RSA-KEM
+draws numbers of as many bits as the modulus until one is below it. The
+hooks `$rsaPrivate` and `$rsaPublic` are the two operations of RFC 8017
+with no padding, and `$rsaPssSign`, `$rsaOaepEncrypt` and `$rsaKemEncaps`
+run with the salt, the seed or the number given, for the tests and the
+benchmark.
 
 `DH` is in the same library, as parts in `algorithms/dh/`, on the same
 numbers. `groups.dart` holds the ten groups as two constants, the first

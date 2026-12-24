@@ -178,8 +178,45 @@ where the two disagree.
   - Key generation, median of 15 on the VM: 0.15, 0.45 and 1.5 s for 2048,
     3072 and 4096 bits; on node 0.9, 3.6 and 7.4 s. The time of one call
     spreads by a factor of ten with the candidates drawn.
+  - The windows of a CRT exponent counted from the bits of its prime, not
+    its limbs (1024 bits are 256 windows, 37 limbs 259), and `$select` in
+    the twins, reading two limbs in a 64-bit word on the VM: together
+    private 2450 to 2402 µs at 2048 bits, 7406 to 7340 at 3072.
+  - No last subtraction inside a power (Walter 1999): where 4 m is below
+    R, operands below 2 m give a product below 2 m, so `$Mod.lazy` leaves
+    out the subtraction and its masked copy in every step, and the power
+    subtracts once at its end. Private 2397 to 2275 µs at 2048 bits and
+    7300 to 7015 at 3072; the public operation and DH 1 to 2% (the base 2
+    of DH needs 16 m below R, as its doubled value is below 4 m).
+  - Why `BigInt.modPow` is faster and what it costs: it trims leading zero
+    digits and loops over the trimmed length, subtracts the modulus only
+    when needed and slides its window along the exponent. An input just
+    above the prime q runs 2.8 µs faster than one just below it (726 µs a
+    half, 45 standard errors); the product here shows no gap within
+    0.25 µs.
+  - Lead, measured as a prototype only: the product on `Float64x2`, two
+    columns a step, limbs of 23 bits. The inner loop takes 0.11 ns a
+    product against 0.31 here, but there are 1.5 times the products and a
+    fixed cost a call: 1080 ns against 928 at 1024 bits, 3153 against 3584
+    at 2048. Of 594 ns outside the loop at 1024 bits, 142 turn ints into
+    doubles, 94 are the last carries and 266 the q of each row. An
+    `int.toDouble()` in a loop costs 2.2 ns and a `Float64x2(x, y)` 4.3;
+    the bits of 2^52 + x written as an int and read as a double cost
+    less. With more than four operand lists and eight splats in the loop
+    the registers run out: reload instead of carrying values over.
+    With the limbs kept as doubles between calls, a result left below
+    2 m, and the q of the next pass taken before the rest of this one,
+    it still lost at 1024 bits: 985 ns against 908. The rest of the
+    vector loop is 504 ns of it and the last carries 100; each pass also
+    waits about 31 ns on a chain the loop does not hide (q, to double,
+    two vector steps, back to int, the next q), where the int kernel's
+    chain is about half that. Not taken.
+  - The int product runs at one multiply a cycle, so only fewer
+    multiplies help. Karatsuba on the product saves 9% of them (6% for a
+    square) but needs the product apart from its reduction, which cost 6%
+    when tried.
   - Leads: a window of 5 bits saves 51 of 256 products but doubles the
-    table that `_select` reads whole; four rows a pass.
+    table that `$select` reads whole.
 - **DH** (`dh/dh.dart`, on RSA's `_Ring`). Aligned standard runs at 2048,
   3072 and 4096 bits: keygen 0.72, 1.83 and 3.76 ms, shared secret 1.13,
   2.81 and 5.65 ms.
@@ -215,6 +252,15 @@ where the two disagree.
   hash (61.2 µs against 60.3), a PSS verify that and one hash a block of
   MGF1, 0.78 µs each (66.2 µs at 2048 bits, 137 against 129 at 3072).
   Nothing to gain in the file; speed here is the arithmetic above.
+- **RSA encryption** (`rsa/encryption.dart`). By phase on an aligned build,
+  as the signatures: an RSAES-OAEP encryption is the public operation and
+  its hashes (65.9 µs against 59.1 at 2048 bits, 141 against 133 at 3072),
+  and a decryption or a decapsulation costs what the private-key operation
+  does (2.54 and 2.53 ms against 2.54; 7.58 against 7.61). An RSA-KEM
+  encapsulation adds the draw of its number, 4.5 µs for 256 random bytes
+  and 6.7 for 384 from hashlib's generator, drawn again when it is not
+  below the modulus, and one or two hashes (67.9 µs and 145). Nothing to
+  gain in the file.
 - **P-384** (`ec/p384_64bit.dart` and `ec/curve.dart`, sections 9, 11
   and 12). Aligned A/B of the pass: ECDH keygen 3.93 ms to 207 µs, shared
   secret 3.91 ms to 732 µs; ECDSA keygen 3.89 ms to 212 µs, sign 4.22 ms
