@@ -123,8 +123,8 @@ which the default resists.
   draws one from a secure random generator.
 - `ECDSA` and `ECDH` on the same curve make the same pair from the same
   seed. Use one key pair for one purpose: to sign, or to agree on keys.
-- cipherlib reads and writes these raw bytes only, not key files such as
-  PEM, SPKI or PKCS#8.
+- [Keys in DER and PEM](#keys-in-der-and-pem) reads and writes these raw
+  bytes as the key files of OpenSSL.
 
 ## Checks
 
@@ -211,8 +211,8 @@ random bytes that repeat or are weak give nothing away.
   the private key away.
 - `Ed25519()` and `Ed25519ph()` take the same keys. An X25519 key pair is
   not an Ed25519 one, though the curves are the same.
-- cipherlib reads and writes these raw bytes only, not key files such as
-  PEM, SPKI or PKCS#8.
+- [Keys in DER and PEM](#keys-in-der-and-pem) reads and writes these raw
+  bytes as the key files of OpenSSL.
 
 ### Verification
 
@@ -266,6 +266,58 @@ the private key, and zeroes it when done, with the hash of the key, the
 nonce and the random bytes. `keygen` and `publicKey` zero the hash of the
 key.
 
+## Keys in DER and PEM
+
+`ECDSA`, `ECDH`, `Ed25519` and `X25519` take keys as raw bytes. Each also
+reads and writes them in the encodings that OpenSSL, certificates and
+other libraries use, with eight calls that turn one into the other:
+
+```dart
+const ecdsa = ECDSA.p256();
+final keys = ecdsa.keygen();
+
+final publicPem = ecdsa.publicKeyToPem(keys.publicKey);
+// -----BEGIN PUBLIC KEY-----
+final privatePem = ecdsa.privateKeyToPem(keys.privateKey);
+// -----BEGIN PRIVATE KEY-----
+
+final publicKey = ecdsa.publicKeyFromPem(publicPem); // the raw point
+final privateKey = ecdsa.privateKeyFromPem(privatePem); // the raw scalar
+```
+
+| Call                                   | Reads or writes                                                 |
+| -------------------------------------- | --------------------------------------------------------------- |
+| `publicKeyToDer`, `publicKeyFromDer`   | SubjectPublicKeyInfo ([RFC-5480][rfc5480], [RFC-8410][rfc8410]) |
+| `publicKeyToPem`, `publicKeyFromPem`   | A `PUBLIC KEY` block of it ([RFC-7468][rfc7468])                |
+| `privateKeyToDer`, `privateKeyFromDer` | PKCS #8, not encrypted ([RFC-5958][rfc5958])                    |
+| `privateKeyToPem`, `privateKeyFromPem` | A `PRIVATE KEY` block of it                                     |
+| `privateKeyToDer(sk, sec1: true)`      | ECDSA and ECDH: the ECPrivateKey of SEC 1 ([RFC-5915][rfc5915]) |
+| `privateKeyToPem(sk, sec1: true)`      | ECDSA and ECDH: an `EC PRIVATE KEY` block of it                 |
+
+- The `From` calls return the raw key that `sign`, `verify` and
+  `sharedSecret` take, and the `To` calls take it. What they write is byte
+  for byte what `openssl pkey` and pyca/cryptography write.
+- A key is checked as it is read. Each of these throws an `ArgumentError`
+  that names the argument and its length, never its bytes:
+  - DER that is not in its one strict form, or has bytes left over;
+  - a key of another algorithm or another curve;
+  - a curve given by its parameters, not by its name, which RFC 5480
+    forbids;
+  - a point that is not on the curve, a scalar that is not from 1 to
+    n - 1, or an Ed25519 public key that `verify` refuses;
+  - a private key that holds a public key which is not its own. PKCS #8 of
+    version 2 and the ECPrivateKey may hold one, and `privateKeyFromDer`
+    derives the public key again and compares.
+- An EC public key is read with its point compressed or not, and written
+  uncompressed. `privateKeyFromDer` and `privateKeyFromPem` read PKCS #8
+  and the SEC 1 form alike.
+- An `ENCRYPTED PRIVATE KEY` block is not read: decrypt it first, or keep
+  the key under an AEAD with a key from a password.
+- The DER and the PEM text of a private key are the key itself. The calls
+  zero their own copies; the list they return is the caller's to zero, and
+  a `String` cannot be zeroed at all.
+- ML-DSA and SLH-DSA keys are raw bytes only. RSA keys are objects that
+  read and write the same forms: see [RSA](#rsa).
 ## ML-DSA
 
 ML-DSA is CRYSTALS-Dilithium as NIST standardized it in FIPS 204: a
@@ -327,8 +379,8 @@ the key, the message and the random bytes, as in every implementation.
   OpenSSL 3.5 makes the same pair from the same seed.
 - A private key whose secret vectors hold a value FIPS 204 never makes
   throws an `ArgumentError`, in `sign` and in `publicKey`.
-- cipherlib reads and writes these raw bytes only, not key files such as
-  PEM, SPKI or PKCS#8.
+- ML-DSA keys are these raw bytes only: cipherlib does not read or write
+  them as PEM, SPKI or PKCS#8.
 
 ### Checks
 
@@ -468,8 +520,8 @@ signature.
   pair from the same three values.
 - SLH-DSA is stateless: unlike LMS and XMSS, a signer keeps no counter,
   and a key may sign 2^64 messages.
-- cipherlib reads and writes these raw bytes only, not key files such as
-  PEM, SPKI or PKCS#8.
+- SLH-DSA keys are these raw bytes only: cipherlib does not read or write
+  them as PEM, SPKI or PKCS#8.
 
 ### Checks
 
@@ -604,12 +656,18 @@ it after that throws a `StateError`.
 - The runnable [ECDSA example](../example/ecdsa_example.dart),
   [Ed25519 example](../example/ed25519_example.dart),
   [ML-DSA example](../example/mldsa_example.dart),
-  [SLH-DSA example](../example/slhdsa_example.dart) and
-  [RSA signature example](../example/rsa_signature_example.dart).
+  [SLH-DSA example](../example/slhdsa_example.dart),
+  [RSA signature example](../example/rsa_signature_example.dart) and
+  [key encoding example](../example/key_encoding_example.dart).
 
 [All guides](README.md) · Next: [Migrating to 0.10](migrating-to-0.10.md)
 
 [noise]: https://datatracker.ietf.org/doc/html/draft-irtf-cfrg-det-sigs-with-noise-05
 [speccheck]: https://github.com/novifinancial/ed25519-speccheck
 [rfc8017]: https://www.rfc-editor.org/rfc/rfc8017
+[rfc5480]: https://www.rfc-editor.org/rfc/rfc5480
+[rfc5915]: https://www.rfc-editor.org/rfc/rfc5915
+[rfc5958]: https://www.rfc-editor.org/rfc/rfc5958
+[rfc7468]: https://www.rfc-editor.org/rfc/rfc7468
+[rfc8410]: https://www.rfc-editor.org/rfc/rfc8410
 [sp800-131a]: https://csrc.nist.gov/pubs/sp/800/131/a/r2/final

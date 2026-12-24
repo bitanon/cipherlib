@@ -19,6 +19,8 @@ const _p521 = _Curve(
   nInv: _p521nInv,
   pSqrt: _p521pSqrt,
   base: _p521Base,
+  // secp521r1, 1.3.132.0.35
+  oid: [0x2B, 0x81, 0x04, 0x00, 0x23],
 );
 
 /// The table of [_Curve.mulBase] for G

@@ -1,8 +1,8 @@
 # _next_
 
 SLH-DSA post-quantum signatures (FIPS 205), ECDH and ECDSA on P-256 and
-P-521, RSA keys, signatures and encryption, and finite-field
-Diffie-Hellman.
+P-521, RSA keys, signatures and encryption, finite-field Diffie-Hellman,
+and elliptic-curve keys in DER and PEM.
 
 - ✨ **New**
   - **SLH-DSA** (FIPS 205): `SLHDSA.sha2_128s()` to `SLHDSA.shake_256f()`,
@@ -39,6 +39,16 @@ Diffie-Hellman.
     and runs in a time that depends on the size of a key, not on its
     value: Montgomery products, a fixed window, a blinded input and a
     checked result.
+  - **Keys in DER and PEM** for `ECDH`, `ECDSA`, `Ed25519` and `X25519`:
+    `publicKeyToDer`, `publicKeyToPem`, `privateKeyToDer`,
+    `privateKeyToPem` and the four `From` calls that read them back to raw
+    key bytes. Public keys are SubjectPublicKeyInfo (RFC 5480, RFC 8410)
+    and private keys PKCS #8, byte for byte what OpenSSL writes; ECDH and
+    ECDSA also read the `EC PRIVATE KEY` of SEC 1, and write it with
+    `sec1: true`. A key is checked as it is read: one of another algorithm
+    or curve, a curve given by its parameters, a point off the curve, or a
+    private key that holds another key's public key throws an
+    `ArgumentError`.
   - **RSA signatures** (RFC 8017): `RSAPSS(sha256)`, which is RSASSA-PSS,
     and `RSAPKCS1(sha256)`, which is RSASSA-PKCS1-v1_5
     ([#50](https://github.com/bitanon/cipherlib/issues/50)), the `PS256`

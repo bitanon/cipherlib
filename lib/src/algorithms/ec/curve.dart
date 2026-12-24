@@ -43,6 +43,7 @@ final class _Curve {
     required this.nInv,
     required this.pSqrt,
     required this.base,
+    required this.oid,
   });
 
   /// The name of the curve, such as P-384
@@ -71,6 +72,9 @@ final class _Curve {
 
   /// The table of [mulBase] for G, made by [baseTable] on first use
   final Uint32List Function() base;
+
+  /// The content of the OBJECT IDENTIFIER of the curve (RFC 5480)
+  final List<int> oid;
 
   /// Returns a new work list, with b and the plain 1 in their slots.
   Uint32List work() {

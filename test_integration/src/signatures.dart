@@ -110,6 +110,46 @@ void signaturesApi() {
         '$label.publicKey(zero key)', () => e.publicKey(Uint8List(size)));
     checkThrows<ArgumentError>(
         '$label.keygen(short seed)', () => e.keygen(seed: bytes(size)));
+
+    // keys as DER and PEM: SubjectPublicKeyInfo and PKCS #8
+    final spki = e.publicKeyToDer(pk);
+    final publicPem = e.publicKeyToPem(pk);
+    final pkcs8 = e.privateKeyToDer(keys.privateKey);
+    final privatePem = e.privateKeyToPem(keys.privateKey);
+    check('$label.publicKeyFromDer', e.publicKeyFromDer(spki), pk);
+    check('$label.publicKeyFromPem', e.publicKeyFromPem(publicPem), pk);
+    check('$label.privateKeyFromDer', e.privateKeyFromDer(pkcs8),
+        keys.privateKey);
+    check('$label.privateKeyFromPem', e.privateKeyFromPem(privatePem),
+        keys.privateKey);
+    check('$label.publicKeyToPem',
+        publicPem.startsWith('-----BEGIN PUBLIC KEY-----\n'), true);
+    check('$label.privateKeyToPem',
+        privatePem.startsWith('-----BEGIN PRIVATE KEY-----\n'), true);
+    checkThrows<ArgumentError>('$label.publicKeyFromDer(a private key)',
+        () => e.publicKeyFromDer(pkcs8));
+    checkThrows<ArgumentError>('$label.privateKeyFromPem(a public key)',
+        () => e.privateKeyFromPem(publicPem));
+    checkThrows<ArgumentError>('$label.privateKeyFromDer(cut)',
+        () => e.privateKeyFromDer(pkcs8.sublist(1)));
+    checkThrows<ArgumentError>(
+        '$label.publicKeyFromPem(not PEM)', () => e.publicKeyFromPem('key'));
+    checkThrows<ArgumentError>(
+        '$label.publicKeyFromDer(a key of Ed25519())',
+        () => e.publicKeyFromDer(const Ed25519()
+            .publicKeyToDer(const Ed25519().keygen().publicKey)));
+    final sec1 = e.privateKeyToDer(keys.privateKey, sec1: true);
+    final sec1Pem = e.privateKeyToPem(keys.privateKey, sec1: true);
+    check('$label.privateKeyToDer(sec1: true)', e.privateKeyFromDer(sec1),
+        keys.privateKey);
+    check('$label.privateKeyToPem(sec1: true)', e.privateKeyFromPem(sec1Pem),
+        keys.privateKey);
+    check('$label.privateKeyToPem(sec1: true), its label',
+        sec1Pem.startsWith('-----BEGIN EC PRIVATE KEY-----\n'), true);
+    checkThrows<ArgumentError>('$label.publicKeyToDer(off the curve)',
+        () => e.publicKeyToDer(offCurve));
+    checkThrows<ArgumentError>('$label.privateKeyToDer(zero key)',
+        () => e.privateKeyToDer(Uint8List(size)));
   });
   _mldsa();
   _slhdsa();
@@ -504,6 +544,80 @@ void _ed25519() {
       () => ph.signDigest(keys.privateKey, bytes(63)));
   checkThrows<ArgumentError>(
       'Ed25519.keygen(short seed)', () => ed.keygen(seed: bytes(31)));
+  {
+    // keys as DER and PEM: SubjectPublicKeyInfo and PKCS #8
+    final spki = ed.publicKeyToDer(pk);
+    final publicPem = ed.publicKeyToPem(pk);
+    final pkcs8 = ed.privateKeyToDer(keys.privateKey);
+    final privatePem = ed.privateKeyToPem(keys.privateKey);
+    check('Ed25519.publicKeyFromDer', ed.publicKeyFromDer(spki), pk);
+    check('Ed25519.publicKeyFromPem', ed.publicKeyFromPem(publicPem), pk);
+    check('Ed25519.privateKeyFromDer', ed.privateKeyFromDer(pkcs8),
+        keys.privateKey);
+    check('Ed25519.privateKeyFromPem', ed.privateKeyFromPem(privatePem),
+        keys.privateKey);
+    check('Ed25519.publicKeyToPem',
+        publicPem.startsWith('-----BEGIN PUBLIC KEY-----\n'), true);
+    check('Ed25519.privateKeyToPem',
+        privatePem.startsWith('-----BEGIN PRIVATE KEY-----\n'), true);
+    checkThrows<ArgumentError>('Ed25519.publicKeyFromDer(a private key)',
+        () => ed.publicKeyFromDer(pkcs8));
+    checkThrows<ArgumentError>('Ed25519.privateKeyFromPem(a public key)',
+        () => ed.privateKeyFromPem(publicPem));
+    checkThrows<ArgumentError>('Ed25519.privateKeyFromDer(cut)',
+        () => ed.privateKeyFromDer(pkcs8.sublist(1)));
+    checkThrows<ArgumentError>(
+        'Ed25519.publicKeyFromPem(not PEM)', () => ed.publicKeyFromPem('key'));
+    checkThrows<ArgumentError>(
+        'Ed25519.publicKeyFromDer(a key of X25519())',
+        () => ed.publicKeyFromDer(
+            const X25519().publicKeyToDer(const X25519().keygen().publicKey)));
+    check('Ed25519.privateKeyToDer(64-byte key)',
+        ed.privateKeyToDer([...keys.privateKey, ...pk]), pkcs8);
+    checkThrows<ArgumentError>('Ed25519.publicKeyToDer(small-order key)',
+        () => ed.publicKeyToDer([1, ...bytes(31)]));
+    checkThrows<ArgumentError>(
+        'Ed25519.publicKeyToPem(31 bytes)', () => ed.publicKeyToPem(bytes(31)));
+    checkThrows<ArgumentError>('Ed25519.privateKeyToPem(33 bytes)',
+        () => ed.privateKeyToPem(bytes(33)));
+  }
+  {
+    // keys as DER and PEM: SubjectPublicKeyInfo and PKCS #8
+    final spki = ph.publicKeyToDer(pk);
+    final publicPem = ph.publicKeyToPem(pk);
+    final pkcs8 = ph.privateKeyToDer(keys.privateKey);
+    final privatePem = ph.privateKeyToPem(keys.privateKey);
+    check('Ed25519ph.publicKeyFromDer', ph.publicKeyFromDer(spki), pk);
+    check('Ed25519ph.publicKeyFromPem', ph.publicKeyFromPem(publicPem), pk);
+    check('Ed25519ph.privateKeyFromDer', ph.privateKeyFromDer(pkcs8),
+        keys.privateKey);
+    check('Ed25519ph.privateKeyFromPem', ph.privateKeyFromPem(privatePem),
+        keys.privateKey);
+    check('Ed25519ph.publicKeyToPem',
+        publicPem.startsWith('-----BEGIN PUBLIC KEY-----\n'), true);
+    check('Ed25519ph.privateKeyToPem',
+        privatePem.startsWith('-----BEGIN PRIVATE KEY-----\n'), true);
+    checkThrows<ArgumentError>('Ed25519ph.publicKeyFromDer(a private key)',
+        () => ph.publicKeyFromDer(pkcs8));
+    checkThrows<ArgumentError>('Ed25519ph.privateKeyFromPem(a public key)',
+        () => ph.privateKeyFromPem(publicPem));
+    checkThrows<ArgumentError>('Ed25519ph.privateKeyFromDer(cut)',
+        () => ph.privateKeyFromDer(pkcs8.sublist(1)));
+    checkThrows<ArgumentError>('Ed25519ph.publicKeyFromPem(not PEM)',
+        () => ph.publicKeyFromPem('key'));
+    checkThrows<ArgumentError>(
+        'Ed25519ph.publicKeyFromDer(a key of X25519())',
+        () => ph.publicKeyFromDer(
+            const X25519().publicKeyToDer(const X25519().keygen().publicKey)));
+    check('Ed25519ph.privateKeyToDer(64-byte key)',
+        ph.privateKeyToDer([...keys.privateKey, ...pk]), pkcs8);
+    checkThrows<ArgumentError>('Ed25519ph.publicKeyToDer(small-order key)',
+        () => ph.publicKeyToDer([1, ...bytes(31)]));
+    checkThrows<ArgumentError>('Ed25519ph.publicKeyToPem(31 bytes)',
+        () => ph.publicKeyToPem(bytes(31)));
+    checkThrows<ArgumentError>('Ed25519ph.privateKeyToPem(33 bytes)',
+        () => ph.privateKeyToPem(bytes(33)));
+  }
 }
 
 /// RSA keys: a pair in each size, the numbers of a public key, every form

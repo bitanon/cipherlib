@@ -19,6 +19,8 @@ const _p256 = _Curve(
   nInv: _p256nInv,
   pSqrt: _p256pSqrt,
   base: _p256Base,
+  // prime256v1, 1.2.840.10045.3.1.7
+  oid: [0x2A, 0x86, 0x48, 0xCE, 0x3D, 0x03, 0x01, 0x07],
 );
 
 /// The table of [_Curve.mulBase] for G

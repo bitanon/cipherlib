@@ -155,6 +155,106 @@ final class Ed25519 extends SignatureBase {
     List<int> context = const [],
   }) =>
       _verify(_dom(context, _ph), publicKey, message, signature);
+
+  /// Reads a public key from DER: a SubjectPublicKeyInfo of Ed25519 (RFC
+  /// 8410). Returns its 32 bytes.
+  ///
+  /// Throws [ArgumentError] if [der] is not such an encoding, has bytes
+  /// left over, is a key of another algorithm, or holds a key that [verify]
+  /// refuses.
+  Uint8List publicKeyFromDer(List<int> der) => _publicFromDer(
+      publicFromSpki32(toUint8List(der), 'der', 'Ed25519', oidEd25519), 'der');
+
+  /// Reads a public key from the PEM text of RFC 7468: a `PUBLIC KEY`
+  /// block, which holds what [publicKeyFromDer] reads.
+  ///
+  /// Throws [ArgumentError] if [pem] is not one such block, or holds what
+  /// [publicKeyFromDer] refuses.
+  Uint8List publicKeyFromPem(String pem) {
+    final (der, _) = pemKey(pem, 'a public key', pemPublicKey);
+    return _publicFromDer(
+        publicFromSpki32(der, 'pem', 'Ed25519', oidEd25519), 'pem');
+  }
+
+  /// Returns the [publicKey] as the DER of a SubjectPublicKeyInfo (RFC
+  /// 8410): the form of a `PUBLIC KEY` block and of an X.509 certificate.
+  ///
+  /// Throws [ArgumentError] if [publicKey] is a key that [verify] refuses.
+  Uint8List publicKeyToDer(List<int> publicKey) {
+    final pk = validateLength('publicKey', publicKey, 32);
+    _point(pk, 'publicKey');
+    return spkiEncode(oidEd25519, null, pk);
+  }
+
+  /// Returns the [publicKey] as PEM text: a `PUBLIC KEY` block of
+  /// [publicKeyToDer].
+  ///
+  /// Throws [ArgumentError] if [publicKey] is a key that [verify] refuses.
+  String publicKeyToPem(List<int> publicKey) =>
+      pemEncode(pemPublicKey, publicKeyToDer(publicKey));
+
+  /// Reads a private key from DER: a PrivateKeyInfo of PKCS #8 (RFC 5958)
+  /// of Ed25519 (RFC 8410) that is not encrypted, of version 1 or 2.
+  /// Returns its 32 bytes.
+  ///
+  /// Throws [ArgumentError] if [der] is not such an encoding, has bytes
+  /// left over, is a key of another algorithm, or holds a public key that
+  /// is not the one of the private key.
+  Uint8List privateKeyFromDer(List<int> der) {
+    final copy = toUint8List(der);
+    try {
+      return _privateFromDer(copy, 'der');
+    } finally {
+      wipe(copy);
+    }
+  }
+
+  /// Reads a private key from the PEM text of RFC 7468: a `PRIVATE KEY`
+  /// block, which holds what [privateKeyFromDer] reads.
+  ///
+  /// Throws [ArgumentError] if [pem] is not one such block, such as an
+  /// `ENCRYPTED PRIVATE KEY`, or holds what [privateKeyFromDer] refuses.
+  Uint8List privateKeyFromPem(String pem) {
+    final (der, _) = pemKey(pem, 'a private key', pemPrivateKey);
+    try {
+      return _privateFromDer(der, 'pem');
+    } finally {
+      wipe(der);
+    }
+  }
+
+  /// Returns the [privateKey] as the DER of a PrivateKeyInfo of PKCS #8
+  /// (RFC 5958) of version 1, not encrypted, as RFC 8410 and OpenSSL write
+  /// it: the 32-byte key alone. A 64-byte [privateKey] is the seed, then
+  /// its public key.
+  ///
+  /// The bytes are the key itself: keep them as carefully as the key.
+  ///
+  /// Throws [ArgumentError] if [privateKey] is not 32 or 64 bytes, or if
+  /// its last 32 bytes of 64 are not the public key of its seed.
+  Uint8List privateKeyToDer(List<int> privateKey) {
+    final sk = _privateKey(privateKey);
+    try {
+      if (sk.length == 64) wipe(_expand(sk, Uint8List(32)));
+      return privateToPkcs832(oidEd25519, Uint8List.sublistView(sk, 0, 32));
+    } finally {
+      wipe(sk);
+    }
+  }
+
+  /// Returns the [privateKey] as PEM text: a `PRIVATE KEY` block of
+  /// [privateKeyToDer].
+  ///
+  /// The text is the key itself: keep it as carefully as the key.
+  ///
+  /// Throws [ArgumentError] if [privateKey] is not 32 or 64 bytes, or if
+  /// its last 32 bytes of 64 are not the public key of its seed.
+  String privateKeyToPem(List<int> privateKey) {
+    final der = privateKeyToDer(privateKey);
+    final text = pemEncode(pemPrivateKey, der);
+    wipe(der);
+    return text;
+  }
 }
 
 /// Ed25519ph is the pre-hash form of [Ed25519] (RFC 8032, section 5.1): a
@@ -381,8 +481,58 @@ Uint8List _sign(Uint8List sk, Uint8List dom, List<int> m, Uint8List? z) {
   }
 }
 
-/// Whether the [signature] of `dom || M`, M being the message [m] or its
-/// digest, verifies under the [publicKey], by the rules of libsodium.
+/// Returns the public key [pk] of the encoding in the argument [name],
+/// after the checks of [_point].
+Uint8List _publicFromDer(Uint8List pk, String name) {
+  _point(pk, name);
+  return pk;
+}
+
+/// Reads the PrivateKeyInfo [der] and returns its private key, 32 bytes.
+///
+/// Throws [ArgumentError], naming [name], if it is not one of Ed25519, or
+/// holds a public key that is not the one of the private key.
+Uint8List _privateFromDer(Uint8List der, String name) {
+  final (sk, public) = privateFromPkcs832(der, name, 'Ed25519', oidEd25519);
+  if (public != null) {
+    final pk = Uint8List(32);
+    wipe(_expand(sk, pk));
+    int diff = 0;
+    for (int i = 0; i < 32; i++) {
+      diff |= pk[i] ^ public[i];
+    }
+    if (diff != 0) {
+      wipe(sk);
+      notOnePair(name, der.length);
+    }
+  }
+  return sk;
+}
+
+/// Throws [ArgumentError], naming [name], if the public key [pk], 32 bytes,
+/// is not the canonical encoding of a point on the curve, or is one of
+/// small order.
+void _point(Uint8List pk, String name) {
+  _encoding(pk, name);
+  if ($edDecode(pk) == null) _offCurve(name);
+}
+
+/// Throws [ArgumentError], naming [name], if [pk] is not the canonical
+/// encoding of its y, or is that of a point of small order.
+void _encoding(Uint8List pk, String name) {
+  if (!_canonical(pk)) {
+    throw ArgumentError('not the canonical encoding of a point', name);
+  }
+  if (_smallOrder(pk)) {
+    throw ArgumentError('a point of small order', name);
+  }
+}
+
+/// Throws the [ArgumentError] of a public key off the curve, naming [name].
+Never _offCurve(String name) =>
+    throw ArgumentError('not a point on the curve', name);
+
+/// Whether the [signature] of `dom || M`, M being the message [m] or its/// digest, verifies under the [publicKey], by the rules of libsodium.
 ///
 /// Throws [ArgumentError] if [publicKey] is not the canonical 32-byte
 /// encoding of a point on the curve, or is one of small order.
@@ -393,17 +543,11 @@ bool _verify(
   List<int> signature,
 ) {
   final pk = validateLength('publicKey', publicKey, 32);
-  if (!_canonical(pk)) {
-    throw ArgumentError('not the canonical encoding of a point', 'publicKey');
-  }
-  if (_smallOrder(pk)) {
-    throw ArgumentError('a point of small order', 'publicKey');
-  }
+  _encoding(pk, 'publicKey');
   final negA = $edDecode(pk);
-  if (negA == null) {
-    throw ArgumentError('not a point on the curve', 'publicKey');
-  }
+  if (negA == null) _offCurve('publicKey');
   if (signature.length != 64) return false;
+
   final r = Uint8List(32);
   final s = Uint8List(32);
   int i;

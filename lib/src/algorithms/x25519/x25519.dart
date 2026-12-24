@@ -91,6 +91,116 @@ final class X25519 {
     }
     return HashDigest(out);
   }
+
+  /// Reads a public key from DER: a SubjectPublicKeyInfo of X25519 (RFC
+  /// 8410). Returns its 32 bytes.
+  ///
+  /// Throws [ArgumentError] if [der] is not such an encoding, has bytes
+  /// left over, or is a key of another algorithm.
+  Uint8List publicKeyFromDer(List<int> der) =>
+      publicFromSpki32(toUint8List(der), 'der', 'X25519', oidX25519);
+
+  /// Reads a public key from the PEM text of RFC 7468: a `PUBLIC KEY`
+  /// block, which holds what [publicKeyFromDer] reads.
+  ///
+  /// Throws [ArgumentError] if [pem] is not one such block, or holds what
+  /// [publicKeyFromDer] refuses.
+  Uint8List publicKeyFromPem(String pem) {
+    final (der, _) = pemKey(pem, 'a public key', pemPublicKey);
+    return publicFromSpki32(der, 'pem', 'X25519', oidX25519);
+  }
+
+  /// Returns the [publicKey] as the DER of a SubjectPublicKeyInfo (RFC
+  /// 8410): the form of a `PUBLIC KEY` block.
+  ///
+  /// Throws [ArgumentError] if [publicKey] is not 32 bytes.
+  Uint8List publicKeyToDer(List<int> publicKey) =>
+      spkiEncode(oidX25519, null, validateLength('publicKey', publicKey, 32));
+
+  /// Returns the [publicKey] as PEM text: a `PUBLIC KEY` block of
+  /// [publicKeyToDer].
+  ///
+  /// Throws [ArgumentError] if [publicKey] is not 32 bytes.
+  String publicKeyToPem(List<int> publicKey) =>
+      pemEncode(pemPublicKey, publicKeyToDer(publicKey));
+
+  /// Reads a private key from DER: a PrivateKeyInfo of PKCS #8 (RFC 5958)
+  /// of X25519 (RFC 8410) that is not encrypted, of version 1 or 2.
+  /// Returns its 32 bytes.
+  ///
+  /// Throws [ArgumentError] if [der] is not such an encoding, has bytes
+  /// left over, is a key of another algorithm, or holds a public key that
+  /// is not the one of the private key.
+  Uint8List privateKeyFromDer(List<int> der) {
+    final copy = toUint8List(der);
+    try {
+      return _privateFromDer(copy, 'der');
+    } finally {
+      wipe(copy);
+    }
+  }
+
+  /// Reads a private key from the PEM text of RFC 7468: a `PRIVATE KEY`
+  /// block, which holds what [privateKeyFromDer] reads.
+  ///
+  /// Throws [ArgumentError] if [pem] is not one such block, such as an
+  /// `ENCRYPTED PRIVATE KEY`, or holds what [privateKeyFromDer] refuses.
+  Uint8List privateKeyFromPem(String pem) {
+    final (der, _) = pemKey(pem, 'a private key', pemPrivateKey);
+    try {
+      return _privateFromDer(der, 'pem');
+    } finally {
+      wipe(der);
+    }
+  }
+
+  /// Returns the [privateKey] as the DER of a PrivateKeyInfo of PKCS #8
+  /// (RFC 5958) of version 1, not encrypted, as RFC 8410 and OpenSSL write
+  /// it: the 32-byte key alone.
+  ///
+  /// The bytes are the key itself: keep them as carefully as the key.
+  ///
+  /// Throws [ArgumentError] if [privateKey] is not 32 bytes.
+  Uint8List privateKeyToDer(List<int> privateKey) {
+    final sk = validateLength('privateKey', privateKey, 32);
+    final out = privateToPkcs832(oidX25519, sk);
+    wipe(sk);
+    return out;
+  }
+
+  /// Returns the [privateKey] as PEM text: a `PRIVATE KEY` block of
+  /// [privateKeyToDer].
+  ///
+  /// The text is the key itself: keep it as carefully as the key.
+  ///
+  /// Throws [ArgumentError] if [privateKey] is not 32 bytes.
+  String privateKeyToPem(List<int> privateKey) {
+    final der = privateKeyToDer(privateKey);
+    final text = pemEncode(pemPrivateKey, der);
+    wipe(der);
+    return text;
+  }
+}
+
+/// Reads the PrivateKeyInfo [der] and returns its private key, 32 bytes.
+///
+/// Throws [ArgumentError], naming [name], if it is not one of X25519, or
+/// holds a public key that is not the one of the private key.
+Uint8List _privateFromDer(Uint8List der, String name) {
+  final (sk, public) = privateFromPkcs832(der, name, 'X25519', oidX25519);
+  if (public != null) {
+    final pk = Uint8List(32);
+    _scalarMult(pk, Uint8List(32)..setRange(0, 32, sk), null);
+    int diff = 0;
+    for (int i = 0; i < 32; i++) {
+      diff |= pk[i] ^ public[i];
+    }
+    if (diff != 0) {
+      wipe(sk);
+      notOnePair(name, der.length);
+    }
+  }
+  return sk;
 }
 
 /// X25519(k, u) of RFC 7748, section 5, unchecked: an all-zero result is

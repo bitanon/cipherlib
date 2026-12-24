@@ -8,13 +8,16 @@
 
 import 'dart:typed_data';
 
+import 'package:hashlib/codecs.dart' show toUint8List;
 import 'package:hashlib/hashlib.dart' show sha512;
 import 'package:hashlib/random.dart' show randomBytes;
 
 import 'algorithms/x25519/arith_64bit.dart'
     if (dart.library.js_interop) 'algorithms/x25519/arith_32bit.dart';
 import 'core/checks.dart' show lengthError, validateLength;
+import 'core/key_info.dart';
 import 'core/key_pair.dart';
+import 'core/pem.dart';
 import 'core/signature.dart';
 import 'utils/wipe.dart';
 

@@ -117,6 +117,88 @@ final class ECDSA extends SignatureBase {
   @override
   Uint8List publicKey(List<int> privateKey) => _c.publicKey(privateKey);
 
+  /// Reads a public key from DER: a SubjectPublicKeyInfo (RFC 5480) that
+  /// names this curve, with the point compressed or not. Returns the
+  /// uncompressed point, as [publicKey] makes it.
+  ///
+  /// Throws [ArgumentError] if [der] is not such an encoding, has bytes
+  /// left over, is a key of another algorithm or curve, gives the curve by
+  /// its parameters, or holds a point that is not on the curve.
+  Uint8List publicKeyFromDer(List<int> der) =>
+      _c.publicFromDer(toUint8List(der), 'der');
+
+  /// Reads a public key from the PEM text of RFC 7468: a `PUBLIC KEY`
+  /// block, which holds what [publicKeyFromDer] reads.
+  ///
+  /// Throws [ArgumentError] if [pem] is not one such block, or holds what
+  /// [publicKeyFromDer] refuses.
+  Uint8List publicKeyFromPem(String pem) => _c.publicFromPem(pem);
+
+  /// Returns the [publicKey], a SEC 1 point, compressed or not, as the DER
+  /// of a SubjectPublicKeyInfo (RFC 5480), with the point uncompressed: the
+  /// form of a `PUBLIC KEY` block and of an X.509 certificate.
+  ///
+  /// Throws [ArgumentError] if [publicKey] is not a SEC 1 point on the
+  /// curve.
+  Uint8List publicKeyToDer(List<int> publicKey) => _c.publicToDer(publicKey);
+
+  /// Returns the [publicKey] as PEM text: a `PUBLIC KEY` block of
+  /// [publicKeyToDer].
+  ///
+  /// Throws [ArgumentError] if [publicKey] is not a SEC 1 point on the
+  /// curve.
+  String publicKeyToPem(List<int> publicKey) =>
+      pemEncode(pemPublicKey, _c.publicToDer(publicKey));
+
+  /// Reads a private key from DER: a PrivateKeyInfo of PKCS #8 (RFC 5958)
+  /// that is not encrypted and names this curve, or the ECPrivateKey of
+  /// SEC 1 (RFC 5915) on its own. Returns the scalar, [privateKeySize]
+  /// bytes.
+  ///
+  /// Throws [ArgumentError] if [der] is neither, has bytes left over, is a
+  /// key of another algorithm or curve, holds a scalar that is not
+  /// [privateKeySize] bytes from 1 to n - 1, or holds a public key that is
+  /// not the one of the scalar.
+  Uint8List privateKeyFromDer(List<int> der) {
+    final copy = toUint8List(der);
+    try {
+      return _c.privateFromDer(copy, 'der', null);
+    } finally {
+      wipe(copy);
+    }
+  }
+
+  /// Reads a private key from the PEM text of RFC 7468: a `PRIVATE KEY`
+  /// block, which holds a PrivateKeyInfo of PKCS #8, or an `EC PRIVATE KEY`
+  /// block, which holds the ECPrivateKey of SEC 1.
+  ///
+  /// Throws [ArgumentError] if [pem] is not one block of either kind, such
+  /// as an `ENCRYPTED PRIVATE KEY`, or holds what [privateKeyFromDer]
+  /// refuses.
+  Uint8List privateKeyFromPem(String pem) => _c.privateFromPem(pem);
+
+  /// Returns the [privateKey] as the DER of a PrivateKeyInfo of PKCS #8
+  /// (RFC 5958), not encrypted, or with [sec1] as the ECPrivateKey of SEC 1
+  /// (RFC 5915) with the name of the curve. Each holds the public key too,
+  /// as OpenSSL writes it.
+  ///
+  /// The bytes are the key itself: keep them as carefully as the key.
+  ///
+  /// Throws [ArgumentError] if [privateKey] is not [privateKeySize] bytes,
+  /// or not from 1 to n - 1.
+  Uint8List privateKeyToDer(List<int> privateKey, {bool sec1 = false}) =>
+      _c.privateToDer(privateKey, sec1);
+
+  /// Returns the [privateKey] as PEM text: a `PRIVATE KEY` block of
+  /// [privateKeyToDer], or with [sec1] an `EC PRIVATE KEY` block.
+  ///
+  /// The text is the key itself: keep it as carefully as the key.
+  ///
+  /// Throws [ArgumentError] if [privateKey] is not [privateKeySize] bytes,
+  /// or not from 1 to n - 1.
+  String privateKeyToPem(List<int> privateKey, {bool sec1 = false}) =>
+      _c.privateToPem(privateKey, sec1);
+
   /// Signs the [message] with the [privateKey].
   ///
   /// Throws [ArgumentError] if [privateKey] is not [privateKeySize] bytes,

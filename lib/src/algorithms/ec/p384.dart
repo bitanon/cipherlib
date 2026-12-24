@@ -19,6 +19,8 @@ const _p384 = _Curve(
   nInv: _p384nInv,
   pSqrt: _p384pSqrt,
   base: _p384Base,
+  // secp384r1, 1.3.132.0.34
+  oid: [0x2B, 0x81, 0x04, 0x00, 0x22],
 );
 
 /// The table of [_Curve.mulBase] for G

@@ -328,6 +328,10 @@ the subkeys from which any tag follows.
   bytes, and a private key is a short exponent of 29 to 50 bytes. Each
   refuses a public key that is not of the order of its group, as SP 800-56A
   requires. New designs use `X25519` or `ECDH`, which are far faster.
+- `X25519` and `ECDH` read and write their keys in DER and PEM, as
+  SubjectPublicKeyInfo ([RFC-5480][rfc5480], [RFC-8410][rfc8410]) and
+  PKCS #8, with `publicKeyToPem`, `publicKeyFromPem`, `privateKeyToPem`,
+  `privateKeyFromPem` and the same four for DER.
 
 ### ✉️ RSA encryption
 
@@ -397,6 +401,15 @@ the subkeys from which any tag follows.
   PKCS #1 forms. A key of 1024 to 8192 bits is checked once, when it is
   read, and a private key whose numbers do not fit together is refused.
   `dispose()` zeroes a private key.
+- `ECDSA` and `Ed25519` keep keys as raw bytes, and read and write them
+  in DER and PEM with `publicKeyToPem`, `publicKeyFromPem`,
+  `privateKeyToPem`, `privateKeyFromPem` and the same four for DER:
+  SubjectPublicKeyInfo ([RFC-5480][rfc5480], [RFC-8410][rfc8410]) and
+  PKCS #8, the forms OpenSSL writes, and with `sec1: true` the older
+  `EC PRIVATE KEY` of SEC 1. A key is checked as it is read: one of
+  another algorithm or curve, a point off the curve, or a private key
+  that holds another key's public key is refused. The
+  [key encoding example][key-encoding-example] runs them.
 - `RSAPSS(sha256)` and `RSAPKCS1(sha256)` sign and verify with those keys,
   with SHA-256, SHA-384 or SHA-512; a signature is as long as the modulus.
   RSASSA-PSS is the scheme for anything new: it takes a random salt as long
@@ -2291,6 +2304,7 @@ contributions are welcome at
 [ed25519-example]: https://github.com/bitanon/cipherlib/blob/main/example/ed25519_example.dart
 [rsa-signature-example]: https://github.com/bitanon/cipherlib/blob/main/example/rsa_signature_example.dart
 [rsa-encryption-example]: https://github.com/bitanon/cipherlib/blob/main/example/rsa_encryption_example.dart
+[key-encoding-example]: https://github.com/bitanon/cipherlib/blob/main/example/key_encoding_example.dart
 [guide-index]: https://github.com/bitanon/cipherlib/blob/main/guides/README.md
 [getting-started]: https://github.com/bitanon/cipherlib/blob/main/guides/getting-started.md
 [choosing-a-cipher]: https://github.com/bitanon/cipherlib/blob/main/guides/choosing-a-cipher.md
@@ -2339,6 +2353,8 @@ contributions are welcome at
 [sec1]: https://www.secg.org/sec1-v2.pdf
 [rfc6979]: https://www.rfc-editor.org/rfc/rfc6979
 [rfc8017]: https://www.rfc-editor.org/rfc/rfc8017
+[rfc5480]: https://www.rfc-editor.org/rfc/rfc5480
+[rfc8410]: https://www.rfc-editor.org/rfc/rfc8410
 [rfc9690]: https://www.rfc-editor.org/rfc/rfc9690
 [rfc7919]: https://www.rfc-editor.org/rfc/rfc7919
 [rfc3526]: https://www.rfc-editor.org/rfc/rfc3526

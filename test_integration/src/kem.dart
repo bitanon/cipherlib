@@ -101,6 +101,38 @@ void x25519Api() {
       () => x.sharedSecret(alice.privateKey, Uint8List(32)..[0] = 1));
   checkThrows<ArgumentError>(
       'X25519.keygen(short seed)', () => x.keygen(seed: bytes(31)));
+
+  // keys as DER and PEM: SubjectPublicKeyInfo and PKCS #8
+  final spki = x.publicKeyToDer(bob.publicKey);
+  final publicPem = x.publicKeyToPem(bob.publicKey);
+  final pkcs8 = x.privateKeyToDer(bob.privateKey);
+  final privatePem = x.privateKeyToPem(bob.privateKey);
+  check('X25519.publicKeyFromDer', x.publicKeyFromDer(spki), bob.publicKey);
+  check(
+      'X25519.publicKeyFromPem', x.publicKeyFromPem(publicPem), bob.publicKey);
+  check('X25519.privateKeyFromDer', x.privateKeyFromDer(pkcs8), bob.privateKey);
+  check('X25519.privateKeyFromPem', x.privateKeyFromPem(privatePem),
+      bob.privateKey);
+  check('X25519.publicKeyToPem',
+      publicPem.startsWith('-----BEGIN PUBLIC KEY-----\n'), true);
+  check('X25519.privateKeyToPem',
+      privatePem.startsWith('-----BEGIN PRIVATE KEY-----\n'), true);
+  checkThrows<ArgumentError>('X25519.publicKeyFromDer(a private key)',
+      () => x.publicKeyFromDer(pkcs8));
+  checkThrows<ArgumentError>('X25519.privateKeyFromPem(a public key)',
+      () => x.privateKeyFromPem(publicPem));
+  checkThrows<ArgumentError>('X25519.privateKeyFromDer(cut)',
+      () => x.privateKeyFromDer(pkcs8.sublist(1)));
+  checkThrows<ArgumentError>(
+      'X25519.publicKeyFromPem(not PEM)', () => x.publicKeyFromPem('key'));
+  checkThrows<ArgumentError>(
+      'X25519.publicKeyFromDer(a key of Ed25519())',
+      () => x.publicKeyFromDer(
+          const Ed25519().publicKeyToDer(const Ed25519().keygen().publicKey)));
+  checkThrows<ArgumentError>(
+      'X25519.publicKeyToDer(31 bytes)', () => x.publicKeyToDer(bytes(31)));
+  checkThrows<ArgumentError>(
+      'X25519.privateKeyToPem(33 bytes)', () => x.privateKeyToPem(bytes(33)));
 }
 
 /// ECDH on P-256, P-384 and P-521: sizes, key pairs (random and from a
@@ -150,6 +182,46 @@ void ecdhApi() {
         '$label.publicKey(zero)', () => e.publicKey(Uint8List(size)));
     checkThrows<ArgumentError>(
         '$label.keygen(short seed)', () => e.keygen(seed: bytes(size)));
+
+    // keys as DER and PEM: SubjectPublicKeyInfo and PKCS #8
+    final spki = e.publicKeyToDer(pk);
+    final publicPem = e.publicKeyToPem(pk);
+    final pkcs8 = e.privateKeyToDer(bob.privateKey);
+    final privatePem = e.privateKeyToPem(bob.privateKey);
+    check('$label.publicKeyFromDer', e.publicKeyFromDer(spki), pk);
+    check('$label.publicKeyFromPem', e.publicKeyFromPem(publicPem), pk);
+    check(
+        '$label.privateKeyFromDer', e.privateKeyFromDer(pkcs8), bob.privateKey);
+    check('$label.privateKeyFromPem', e.privateKeyFromPem(privatePem),
+        bob.privateKey);
+    check('$label.publicKeyToPem',
+        publicPem.startsWith('-----BEGIN PUBLIC KEY-----\n'), true);
+    check('$label.privateKeyToPem',
+        privatePem.startsWith('-----BEGIN PRIVATE KEY-----\n'), true);
+    checkThrows<ArgumentError>('$label.publicKeyFromDer(a private key)',
+        () => e.publicKeyFromDer(pkcs8));
+    checkThrows<ArgumentError>('$label.privateKeyFromPem(a public key)',
+        () => e.privateKeyFromPem(publicPem));
+    checkThrows<ArgumentError>('$label.privateKeyFromDer(cut)',
+        () => e.privateKeyFromDer(pkcs8.sublist(1)));
+    checkThrows<ArgumentError>(
+        '$label.publicKeyFromPem(not PEM)', () => e.publicKeyFromPem('key'));
+    checkThrows<ArgumentError>(
+        '$label.publicKeyFromDer(a key of X25519())',
+        () => e.publicKeyFromDer(
+            const X25519().publicKeyToDer(const X25519().keygen().publicKey)));
+    final sec1 = e.privateKeyToDer(bob.privateKey, sec1: true);
+    final sec1Pem = e.privateKeyToPem(bob.privateKey, sec1: true);
+    check('$label.privateKeyToDer(sec1: true)', e.privateKeyFromDer(sec1),
+        bob.privateKey);
+    check('$label.privateKeyToPem(sec1: true)', e.privateKeyFromPem(sec1Pem),
+        bob.privateKey);
+    check('$label.privateKeyToPem(sec1: true), its label',
+        sec1Pem.startsWith('-----BEGIN EC PRIVATE KEY-----\n'), true);
+    checkThrows<ArgumentError>('$label.publicKeyToDer(off the curve)',
+        () => e.publicKeyToDer(offCurve));
+    checkThrows<ArgumentError>('$label.privateKeyToDer(zero key)',
+        () => e.privateKeyToDer(Uint8List(size)));
   });
 }
 

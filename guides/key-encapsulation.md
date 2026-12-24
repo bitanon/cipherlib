@@ -213,6 +213,9 @@ atAlice.isEqual(atBob); // true
 - The private key is what to store. `keygen(seed: privateKey)` takes it
   as it is and gives the same pair again, and `publicKey(privateKey)`
   gives its public key.
+- `publicKeyToPem`, `privateKeyToPem` and their `Der` and `From` forms
+  write and read a key as SubjectPublicKeyInfo and PKCS #8: see
+  [Keys in DER and PEM](signatures.md#keys-in-der-and-pem).
 - Any 32 bytes are a public key. As RFC 7748 says, bit 255 is ignored, and
   a value of p = 2^255 - 19 or more is reduced modulo p. So two different
   byte strings can be the same public key: don't tell parties apart by
@@ -281,6 +284,10 @@ atAlice.isEqual(atBob); // true
 - A public key from `keygen` and `publicKey` is an uncompressed SEC 1
   point: `04`, then x and y. `sharedSecret` also takes the compressed
   point, `02` or `03`, then x: 33, 49 or 67 bytes.
+- `publicKeyToPem`, `privateKeyToPem` and their `Der` and `From` forms
+  write and read a key as SubjectPublicKeyInfo, PKCS #8 and the
+  `EC PRIVATE KEY` of SEC 1: see
+  [Keys in DER and PEM](signatures.md#keys-in-der-and-pem).
 - `sharedSecret` checks that the public key is a point on the curve, as
   SP 800-56A requires of a key from another party. Without that check, a
   crafted point could give away the private key. A key that fails throws an

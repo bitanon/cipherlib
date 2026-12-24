@@ -17,13 +17,17 @@ import 'package:hashlib/random.dart' show randomBytes;
 import 'algorithms/ec/arith_64bit.dart'
     if (dart.library.js_interop) 'algorithms/ec/arith_32bit.dart';
 import 'core/checks.dart' show lengthError;
+import 'core/der.dart';
+import 'core/key_info.dart';
 import 'core/key_pair.dart';
+import 'core/pem.dart';
 import 'core/signature.dart';
 import 'utils/wipe.dart';
 
 part 'algorithms/ec/curve.dart';
 part 'algorithms/ec/ecdh.dart';
 part 'algorithms/ec/ecdsa.dart';
+part 'algorithms/ec/key.dart';
 part 'algorithms/ec/p256.dart';
 part 'algorithms/ec/p384.dart';
 part 'algorithms/ec/p521.dart';
