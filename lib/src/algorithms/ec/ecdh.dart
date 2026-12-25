@@ -3,9 +3,9 @@
 
 part of '../../ec.dart';
 
-/// Elliptic-curve Diffie-Hellman (ECDH) on a NIST curve or on secp256k1,
-/// the curve of Bitcoin and Ethereum. Two parties, each
-/// with a key pair, agree on a shared secret by exchanging only their
+/// Elliptic-curve Diffie-Hellman (ECDH) on a NIST curve, on secp256k1, the
+/// curve of Bitcoin and Ethereum, or on a Brainpool curve. Two parties,
+/// each with a key pair, agree on a shared secret by exchanging only their
 /// public keys.
 ///
 /// The shared secret is the x-coordinate of the shared point, as SP 800-56A
@@ -24,9 +24,9 @@ part of '../../ec.dart';
 /// from 1 to n - 1, big-endian.
 ///
 /// This implementation is based on [NIST SP 800-56A Rev. 3][sp], [FIPS
-/// 186-5][fips], [SEC 1 v2][sec1] and, for secp256k1, [SEC 2 v2][sec2],
-/// with the complete addition formulas of [Renes, Costello and
-/// Batina][rcb].
+/// 186-5][fips], [SEC 1 v2][sec1], for secp256k1 [SEC 2 v2][sec2] and for
+/// the Brainpool curves [RFC 5639][rfc5639], with the complete addition
+/// formulas of [Renes, Costello and Batina][rcb].
 ///
 /// **Note:** No branch or memory index depends on a secret, but Dart
 /// runtimes (JIT, AOT, dart2js) cannot guarantee constant-time execution.
@@ -37,6 +37,7 @@ part of '../../ec.dart';
 /// [fips]: https://doi.org/10.6028/NIST.FIPS.186-5
 /// [sec1]: https://www.secg.org/sec1-v2.pdf
 /// [sec2]: https://www.secg.org/sec2-v2.pdf
+/// [rfc5639]: https://www.rfc-editor.org/rfc/rfc5639
 /// [rcb]: https://eprint.iacr.org/2015/1060
 ///
 /// {@category Key encapsulation}
@@ -57,10 +58,22 @@ final class ECDH {
   /// 65-byte public keys.
   const ECDH.secp256k1() : _c = _k256;
 
+  /// ECDH on brainpoolP256r1 (RFC 5639): 32-byte private keys and shared
+  /// secrets, and 65-byte public keys.
+  const ECDH.brainpoolP256r1() : _c = _bp256;
+
+  /// ECDH on brainpoolP384r1 (RFC 5639): 48-byte private keys and shared
+  /// secrets, and 97-byte public keys.
+  const ECDH.brainpoolP384r1() : _c = _bp384;
+
+  /// ECDH on brainpoolP512r1 (RFC 5639): 64-byte private keys and shared
+  /// secrets, and 129-byte public keys.
+  const ECDH.brainpoolP512r1() : _c = _bp512;
+
   final _Curve _c;
 
-  /// The name of the algorithm: ECDH/P-256, ECDH/P-384, ECDH/P-521 or
-  /// ECDH/secp256k1
+  /// The name of the algorithm: ECDH/P-256, ECDH/P-384, ECDH/P-521,
+  /// ECDH/secp256k1, or ECDH/brainpoolP256r1 and the like
   String get name => 'ECDH/${_c.name}';
 
   /// Byte length of a private key

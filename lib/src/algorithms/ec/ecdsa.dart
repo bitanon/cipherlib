@@ -41,8 +41,9 @@ part of '../../ec.dart';
 /// elsewhere, such as Bitcoin's double SHA-256 or Ethereum's Keccak-256.
 ///
 /// This implementation is based on [FIPS 186-5][fips], [RFC 6979][rfc],
-/// [SEC 1 v2][sec1] and, for secp256k1, [SEC 2 v2][sec2], with the complete
-/// addition formulas of [Renes, Costello and Batina][rcb].
+/// [SEC 1 v2][sec1], for secp256k1 [SEC 2 v2][sec2] and for the Brainpool
+/// curves [RFC 5639][rfc5639], with the complete addition formulas of
+/// [Renes, Costello and Batina][rcb].
 ///
 /// **Note:** No branch or memory index depends on a secret, but Dart
 /// runtimes (JIT, AOT, dart2js) cannot guarantee constant-time execution.
@@ -53,6 +54,7 @@ part of '../../ec.dart';
 /// [rfc]: https://www.rfc-editor.org/rfc/rfc6979
 /// [sec1]: https://www.secg.org/sec1-v2.pdf
 /// [sec2]: https://www.secg.org/sec2-v2.pdf
+/// [rfc5639]: https://www.rfc-editor.org/rfc/rfc5639
 /// [rcb]: https://eprint.iacr.org/2015/1060
 ///
 /// {@category Signatures}
@@ -102,6 +104,42 @@ final class ECDSA extends SignatureBase {
   })  : _c = _k256,
         _mac = const HMAC(sha256),
         _hashSize = 32;
+
+  /// ECDSA on brainpoolP256r1 (RFC 5639) with SHA-256: 32-byte private
+  /// keys, 65-byte public keys, and signatures of 64 bytes, or up to 72
+  /// with [der].
+  const ECDSA.brainpoolP256r1({
+    this.der = false,
+    this.deterministic = false,
+    this.recoverable = false,
+  })  : _c = _bp256,
+        _mac = const HMAC(sha256),
+        _hashSize = 32,
+        lowS = false;
+
+  /// ECDSA on brainpoolP384r1 (RFC 5639) with SHA-384: 48-byte private
+  /// keys, 97-byte public keys, and signatures of 96 bytes, or up to 104
+  /// with [der].
+  const ECDSA.brainpoolP384r1({
+    this.der = false,
+    this.deterministic = false,
+    this.recoverable = false,
+  })  : _c = _bp384,
+        _mac = const HMAC(sha384),
+        _hashSize = 48,
+        lowS = false;
+
+  /// ECDSA on brainpoolP512r1 (RFC 5639) with SHA-512: 64-byte private
+  /// keys, 129-byte public keys, and signatures of 128 bytes, or up to 137
+  /// with [der].
+  const ECDSA.brainpoolP512r1({
+    this.der = false,
+    this.deterministic = false,
+    this.recoverable = false,
+  })  : _c = _bp512,
+        _mac = const HMAC(sha512),
+        _hashSize = 64,
+        lowS = false;
 
   final _Curve _c;
 

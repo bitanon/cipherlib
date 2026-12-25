@@ -280,6 +280,13 @@ atAlice.isEqual(atBob); // true
 curve of Bitcoin and Ethereum, with the sizes of P-256. A key of one curve
 is not a key of another, though both are 32 bytes.
 
+`ECDH.brainpoolP256r1()`, `ECDH.brainpoolP384r1()` and
+`ECDH.brainpoolP512r1()`, named `ECDH/brainpoolP256r1` and so on, take
+the same calls on the Brainpool curves of RFC 5639, which the German BSI
+recommends and European passports and identity cards use. Their private
+keys and secrets are 32, 48 and 64 bytes, their public keys 65, 97 and
+129, and their seeds 40, 56 and 72.
+
 - A private key is a big-endian number from 1 to n - 1, where n is the
   order of the curve, and any other value throws. `keygen(seed: seed)` maps
   a seed of 8 bytes more than a private key to one, as FIPS 186-5, appendix
@@ -287,7 +294,8 @@ is not a key of another, though both are 32 bytes.
   gives the public key of a private key.
 - A public key from `keygen` and `publicKey` is an uncompressed SEC 1
   point: `04`, then x and y. `sharedSecret` also takes the compressed
-  point, `02` or `03`, then x: 33, 49 or 67 bytes.
+  point, `02` or `03`, then x: 33, 49 or 67 bytes, or 65 on
+  brainpoolP512r1.
 - `publicKeyToPem`, `privateKeyToPem` and their `Der` and `From` forms
   write and read a key as SubjectPublicKeyInfo, PKCS #8 and the
   `EC PRIVATE KEY` of SEC 1: see

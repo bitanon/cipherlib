@@ -303,15 +303,18 @@ the subkeys from which any tag follows.
 
 ### 🤝 Key agreement
 
-| Algorithm                 | Also known as             | Public class and methods             |             Source             |
-| ------------------------- | ------------------------- | ------------------------------------ | :----------------------------: |
-| X25519                    | Curve25519                | `X25519`                             |      [RFC-7748][rfc7748]       |
-| ECDH P-256                | secp256r1, prime256v1     | `ECDH.p256()`                        | [NIST.SP.800-56Ar3][sp800-56a] |
-| ECDH P-384                | secp384r1                 | `ECDH.p384()`                        | [NIST.SP.800-56Ar3][sp800-56a] |
-| ECDH P-521                | secp521r1                 | `ECDH.p521()`                        | [NIST.SP.800-56Ar3][sp800-56a] |
-| ECDH secp256k1            | The curve of Bitcoin      | `ECDH.secp256k1()`                   |        [SEC 2 v2][sec2]        |
-| DH ffdhe2048 to ffdhe8192 | TLS finite-field groups   | `DH.ffdhe2048()` to `DH.ffdhe8192()` |      [RFC-7919][rfc7919]       |
-| DH modp2048 to modp8192   | MODP groups 14 to 18      | `DH.modp2048()` to `DH.modp8192()`   |      [RFC-3526][rfc3526]       |
+| Algorithm                 | Also known as           | Public class and methods             |             Source             |
+| ------------------------- | ----------------------- | ------------------------------------ | :----------------------------: |
+| X25519                    | Curve25519              | `X25519`                             |      [RFC-7748][rfc7748]       |
+| ECDH P-256                | secp256r1, prime256v1   | `ECDH.p256()`                        | [NIST.SP.800-56Ar3][sp800-56a] |
+| ECDH P-384                | secp384r1               | `ECDH.p384()`                        | [NIST.SP.800-56Ar3][sp800-56a] |
+| ECDH P-521                | secp521r1               | `ECDH.p521()`                        | [NIST.SP.800-56Ar3][sp800-56a] |
+| ECDH secp256k1            | The curve of Bitcoin    | `ECDH.secp256k1()`                   |        [SEC 2 v2][sec2]        |
+| ECDH brainpoolP256r1      | Brainpool, TLS group 26 | `ECDH.brainpoolP256r1()`             |      [RFC-5639][rfc5639]       |
+| ECDH brainpoolP384r1      | Brainpool, TLS group 27 | `ECDH.brainpoolP384r1()`             |      [RFC-5639][rfc5639]       |
+| ECDH brainpoolP512r1      | Brainpool, TLS group 28 | `ECDH.brainpoolP512r1()`             |      [RFC-5639][rfc5639]       |
+| DH ffdhe2048 to ffdhe8192 | TLS finite-field groups | `DH.ffdhe2048()` to `DH.ffdhe8192()` |      [RFC-7919][rfc7919]       |
+| DH modp2048 to modp8192   | MODP groups 14 to 18    | `DH.modp2048()` to `DH.modp8192()`   |      [RFC-3526][rfc3526]       |
 
 - `X25519` makes key pairs of 32-byte keys, the public key of a private key,
   and the shared secret of a private key and the other side's public key. It
@@ -324,6 +327,11 @@ the subkeys from which any tag follows.
   private key gives a key pair, as FIPS 186-5, appendix A.2.1, describes.
 - `ECDH.secp256k1()` does the same on secp256k1, the curve of Bitcoin and
   Ethereum, with the sizes of P-256.
+- `ECDH.brainpoolP256r1()`, `ECDH.brainpoolP384r1()` and
+  `ECDH.brainpoolP512r1()` do the same on the Brainpool curves of
+  [RFC-5639][rfc5639], which the German BSI recommends and European
+  passports and identity cards use, with private keys and secrets of 32,
+  48 and 64 bytes.
 - `DH.ffdhe2048()` to `DH.ffdhe8192()` and `DH.modp2048()` to
   `DH.modp8192()` are Diffie-Hellman in the finite-field groups of 2048,
   3072, 4096, 6144 and 8192 bits that TLS, SSH and IKE name, with the same
@@ -361,21 +369,24 @@ the subkeys from which any tag follows.
 
 ### ✍️ Signatures
 
-| Algorithm         | Also known as                 | Public class and methods               |            Source            |
-| ----------------- | ----------------------------- | -------------------------------------- | :--------------------------: |
-| ECDSA P-256       | ES256, with SHA-256           | `ECDSA.p256()`                         | [NIST.FIPS.186-5][fips186-5] |
-| ECDSA P-384       | ES384, with SHA-384           | `ECDSA.p384()`                         | [NIST.FIPS.186-5][fips186-5] |
-| ECDSA P-521       | ES512, with SHA-512           | `ECDSA.p521()`                         | [NIST.FIPS.186-5][fips186-5] |
-| ECDSA secp256k1   | ES256K, Bitcoin and Ethereum  | `ECDSA.secp256k1()`                    |       [SEC 2 v2][sec2]       |
-| Schnorr           | BIP 340, Taproot              | `Schnorr`                              |      [BIP-340][bip340]       |
-| Ed25519           | EdDSA, Ed25519ctx             | `Ed25519`                              |     [RFC-8032][rfc8032]      |
-| Ed25519ph         | Pre-hash Ed25519              | `Ed25519ph`                            |     [RFC-8032][rfc8032]      |
-| ML-DSA            | Dilithium, CRYSTALS-Dilithium | `MLDSA`                                |   [NIST.FIPS.204][fips204]   |
-| HashML-DSA        | Pre-hash ML-DSA               | `HashMLDSA`                            |   [NIST.FIPS.204][fips204]   |
-| SLH-DSA           | SPHINCS+                      | `SLHDSA`                               |   [NIST.FIPS.205][fips205]   |
-| RSASSA-PSS        | PS256, PS384, PS512           | `RSAPSS`                               |     [RFC-8017][rfc8017]      |
-| RSASSA-PKCS1-v1_5 | RS256, RS384, RS512           | `RSAPKCS1`                             |     [RFC-8017][rfc8017]      |
-| RSA keys          | PKCS #1, PKCS #8, SPKI        | `RSA`, `RSAPrivateKey`, `RSAPublicKey` |     [RFC-8017][rfc8017]      |
+| Algorithm             | Also known as                 | Public class and methods               |            Source            |
+| --------------------- | ----------------------------- | -------------------------------------- | :--------------------------: |
+| ECDSA P-256           | ES256, with SHA-256           | `ECDSA.p256()`                         | [NIST.FIPS.186-5][fips186-5] |
+| ECDSA P-384           | ES384, with SHA-384           | `ECDSA.p384()`                         | [NIST.FIPS.186-5][fips186-5] |
+| ECDSA P-521           | ES512, with SHA-512           | `ECDSA.p521()`                         | [NIST.FIPS.186-5][fips186-5] |
+| ECDSA secp256k1       | ES256K, Bitcoin and Ethereum  | `ECDSA.secp256k1()`                    |       [SEC 2 v2][sec2]       |
+| ECDSA brainpoolP256r1 | Brainpool, with SHA-256       | `ECDSA.brainpoolP256r1()`              |     [RFC-5639][rfc5639]      |
+| ECDSA brainpoolP384r1 | Brainpool, with SHA-384       | `ECDSA.brainpoolP384r1()`              |     [RFC-5639][rfc5639]      |
+| ECDSA brainpoolP512r1 | Brainpool, with SHA-512       | `ECDSA.brainpoolP512r1()`              |     [RFC-5639][rfc5639]      |
+| Schnorr               | BIP 340, Taproot              | `Schnorr`                              |      [BIP-340][bip340]       |
+| Ed25519               | EdDSA, Ed25519ctx             | `Ed25519`                              |     [RFC-8032][rfc8032]      |
+| Ed25519ph             | Pre-hash Ed25519              | `Ed25519ph`                            |     [RFC-8032][rfc8032]      |
+| ML-DSA                | Dilithium, CRYSTALS-Dilithium | `MLDSA`                                |   [NIST.FIPS.204][fips204]   |
+| HashML-DSA            | Pre-hash ML-DSA               | `HashMLDSA`                            |   [NIST.FIPS.204][fips204]   |
+| SLH-DSA               | SPHINCS+                      | `SLHDSA`                               |   [NIST.FIPS.205][fips205]   |
+| RSASSA-PSS            | PS256, PS384, PS512           | `RSAPSS`                               |     [RFC-8017][rfc8017]      |
+| RSASSA-PKCS1-v1_5     | RS256, RS384, RS512           | `RSAPKCS1`                             |     [RFC-8017][rfc8017]      |
+| RSA keys              | PKCS #1, PKCS #8, SPKI        | `RSA`, `RSAPrivateKey`, `RSAPublicKey` |     [RFC-8017][rfc8017]      |
 
 - `Ed25519()` is EdDSA on edwards25519, the curve of X25519, as RFC 8032 and
   FIPS 186-5 define it: 32-byte keys and 64-byte signatures. A private key is
@@ -408,6 +419,10 @@ the subkeys from which any tag follows.
   `verify` refuse the other. With `signDigest` it signs Bitcoin's double
   SHA-256 or Ethereum's Keccak-256, and the recovery id is the one
   Ethereum adds 27 to ([example][secp256k1-example]).
+- `ECDSA.brainpoolP256r1()`, `ECDSA.brainpoolP384r1()` and
+  `ECDSA.brainpoolP512r1()` are ECDSA on the Brainpool curves, with
+  SHA-256, SHA-384 and SHA-512 and the calls and options above. A
+  signature is 64, 96 or 128 bytes, or DER.
 - `Schnorr()` is the Schnorr signature of [BIP-340][bip340], as in
   Bitcoin's Taproot: a 32-byte public key, the x of a point alone, and a
   64-byte signature. Each signature takes 32 random bytes into its nonce,
@@ -1940,6 +1955,39 @@ at the top.
     <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>284 ops/s ±0.2% &#128315;16.86x</small></td>
   </tr>
   <tr>
+    <td rowspan="2">ECDH brainpoolP256r1</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>9.67 kops/s</b> ±1.5% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>2.46 kops/s</b> ±0.4% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>PointyCastle</td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>270 ops/s ±1.2% &#128315;35.83x</small></td>
+    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>278 ops/s ±0.3% &#128315;8.86x</small></td>
+  </tr>
+  <tr>
+    <td rowspan="2">ECDH brainpoolP384r1</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>2.98 kops/s</b> ±2% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>747 ops/s</b> ±1.1% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>PointyCastle</td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>110 ops/s ±1.9% &#128315;27.06x</small></td>
+    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>109 ops/s ±0.7% &#128315;6.83x</small></td>
+  </tr>
+  <tr>
+    <td rowspan="2">ECDH brainpoolP512r1</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>1.26 kops/s</b> ±1.1% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>319 ops/s</b> ±1.7% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>PointyCastle</td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>54.3 ops/s ±1.6% &#128315;23.18x</small></td>
+    <td><code>███░░░░░░░░░░░░░</code> <br> <small>54.5 ops/s ±1.9% &#128315;5.85x</small></td>
+  </tr>
+  <tr>
     <td>DH ffdhe2048</td>
     <td>cipherlib</td>
     <td><code>████████████████</code> <br> <small><b>1.42 kops/s</b> ±0.2% &#127775;</small></td>
@@ -1960,7 +2008,7 @@ at the top.
 </tbody>
 </table>
 
-> **Geomean vs baseline:** PointyCastle 23.43x slower (8 cells)
+> **Geomean vs baseline:** PointyCastle 18.86x slower (14 cells)
 
 ### Signatures
 
@@ -2026,6 +2074,45 @@ at the top.
     <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>277 ops/s ±0.2% &#128315;52.49x</small></td>
     <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>272 ops/s ±0.3% &#128315;39.67x</small></td>
     <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>181 ops/s ±2.9% &#128315;21.62x</small></td>
+  </tr>
+  <tr>
+    <td rowspan="2">ECDSA brainpoolP256r1</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>9.59 kops/s</b> ±2.3% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>7.45 kops/s</b> ±1.9% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>2.04 kops/s</b> ±1.7% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>PointyCastle</td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>269 ops/s ±1.6% &#128315;35.63x</small></td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>269 ops/s ±1.8% &#128315;27.73x</small></td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>182 ops/s ±1.7% &#128315;11.19x</small></td>
+  </tr>
+  <tr>
+    <td rowspan="2">ECDSA brainpoolP384r1</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>2.97 kops/s</b> ±1.2% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>2.4 kops/s</b> ±2% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>621 ops/s</b> ±1.7% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>PointyCastle</td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>109 ops/s ±0.9% &#128315;27.14x</small></td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>104 ops/s ±1.9% &#128315;23.16x</small></td>
+    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>72.9 ops/s ±2.2% &#128315;8.51x</small></td>
+  </tr>
+  <tr>
+    <td rowspan="2">ECDSA brainpoolP512r1</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>1.27 kops/s</b> ±2% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>1.03 kops/s</b> ±2.2% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>265 ops/s</b> ±2.1% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>PointyCastle</td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>54.7 ops/s ±2.2% &#128315;23.2x</small></td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>51.1 ops/s ±2.3% &#128315;20.21x</small></td>
+    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>36.2 ops/s ±2.1% &#128315;7.33x</small></td>
   </tr>
   <tr>
     <td>Schnorr secp256k1</td>
@@ -2180,7 +2267,7 @@ at the top.
 </tbody>
 </table>
 
-> **Geomean vs baseline:** PointyCastle 29.18x slower (12 cells) · pqcrypto 13.81x slower (30 cells)
+> **Geomean vs baseline:** PointyCastle 23.75x slower (21 cells) · pqcrypto 13.81x slower (30 cells)
 
 ### RSA
 
@@ -2333,7 +2420,7 @@ at the top.
 
 > **Geomean vs baseline:** PointyCastle 1.09x faster (6 cells)
 
-> Measured on 16 logical processors; windows "Windows 10 Pro for Workstations" 10.0 (Build 19045); Dart 3.14.3 (stable) (Tue Dec 8 00:01:08 2026 -0800) on "windows_x64", AOT; peak memory 66.7 MiB
+> Measured on 16 logical processors; windows "Windows 10 Pro for Workstations" 10.0 (Build 19045); Dart 3.14.4 (stable) (Tue Dec 15 00:00:34 2026 -0800) on "windows_x64", AOT; peak memory 68.7 MiB
 <!-- end BENCHMARK.md -->
 
 ## 📄 License
@@ -2402,6 +2489,7 @@ contributions are welcome at
 [fips205]: https://doi.org/10.6028/NIST.FIPS.205
 [sec1]: https://www.secg.org/sec1-v2.pdf
 [sec2]: https://www.secg.org/sec2-v2.pdf
+[rfc5639]: https://www.rfc-editor.org/rfc/rfc5639
 [bip340]: https://github.com/bitcoin/bips/blob/master/bip-0340.mediawiki
 [rfc6979]: https://www.rfc-editor.org/rfc/rfc6979
 [rfc8017]: https://www.rfc-editor.org/rfc/rfc8017

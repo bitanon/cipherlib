@@ -18,6 +18,12 @@ void main() {
     expect(const ECDH.p521().name, 'ECDH/P-521');
     expect(const ECDH.secp256k1().name, 'ECDH/secp256k1');
     expect(const ECDH.secp256k1().privateKeySize, 32);
+    expect(const ECDH.brainpoolP256r1().name, 'ECDH/brainpoolP256r1');
+    expect(const ECDH.brainpoolP384r1().name, 'ECDH/brainpoolP384r1');
+    expect(const ECDH.brainpoolP512r1().name, 'ECDH/brainpoolP512r1');
+    expect(const ECDH.brainpoolP256r1().privateKeySize, 32);
+    expect(const ECDH.brainpoolP384r1().privateKeySize, 48);
+    expect(const ECDH.brainpoolP512r1().privateKeySize, 64);
     expect(const ECDH.p256().privateKeySize, 32);
     expect(const ECDH.p384().privateKeySize, 48);
     expect(const ECDH.p521().privateKeySize, 66);
@@ -133,6 +139,9 @@ void main() {
     // https://github.com/C2SP/wycheproof/blob/cb2308fa39a7451e03405ef4796d62dc9924d82d/testvectors_v1/ecdh_secp384r1_ecpoint_test.json
     // https://github.com/C2SP/wycheproof/blob/cb2308fa39a7451e03405ef4796d62dc9924d82d/testvectors_v1/ecdh_secp521r1_ecpoint_test.json
     // https://github.com/C2SP/wycheproof/blob/cb2308fa39a7451e03405ef4796d62dc9924d82d/testvectors_v1/ecdh_secp256k1_test.json
+    // https://github.com/C2SP/wycheproof/blob/cb2308fa39a7451e03405ef4796d62dc9924d82d/testvectors_v1/ecdh_brainpoolP256r1_test.json
+    // https://github.com/C2SP/wycheproof/blob/cb2308fa39a7451e03405ef4796d62dc9924d82d/testvectors_v1/ecdh_brainpoolP384r1_test.json
+    // https://github.com/C2SP/wycheproof/blob/cb2308fa39a7451e03405ef4796d62dc9924d82d/testvectors_v1/ecdh_brainpoolP512r1_test.json
     group('ECDH ${c.name} known answers: Wycheproof', () {
       test('every case', () {
         final counts = <String, int>{};
@@ -173,6 +182,20 @@ void main() {
         expect(read, c.ecdhAsn ? c.ecdhCounts['valid']! + 1 : 0);
       });
     });
+
+    if (c.ecdhRfc7027.isNotEmpty) {
+      // https://www.rfc-editor.org/rfc/rfc7027#appendix-A
+      test('ECDH ${c.name} known answers: RFC 7027', () {
+        final v = c.ecdhRfc7027.single;
+        final da = fromHex(v['privateA']!), db = fromHex(v['privateB']!);
+        final qa = fromHex(v['publicA']!), qb = fromHex(v['publicB']!);
+        expect(toHex(ecdh.publicKey(da)), v['publicA']);
+        expect(toHex(ecdh.publicKey(db)), v['publicB']);
+        expect(ecdh.sharedSecret(da, qb).hex(), v['shared']);
+        expect(ecdh.sharedSecret(db, qa).hex(), v['shared']);
+        expect(ecdh.sharedSecret(da, c.compress(qb)).hex(), v['shared']);
+      });
+    }
 
     group('ECDH ${c.name} known answers: pyca/cryptography', () {
       test('key pairs from seeds', () {

@@ -112,12 +112,30 @@ final keysOf = <String, List<Keys>>{
     Keys.ecdh(const ECDH.secp256k1()),
     Keys.ecdsa(const ECDSA.secp256k1(lowS: true)),
   ],
+  'brainpoolP256r1': [
+    Keys.ecdh(const ECDH.brainpoolP256r1()),
+    Keys.ecdsa(const ECDSA.brainpoolP256r1()),
+  ],
+  'brainpoolP384r1': [
+    Keys.ecdh(const ECDH.brainpoolP384r1()),
+    Keys.ecdsa(const ECDSA.brainpoolP384r1()),
+  ],
+  'brainpoolP512r1': [
+    Keys.ecdh(const ECDH.brainpoolP512r1()),
+    Keys.ecdsa(const ECDSA.brainpoolP512r1()),
+  ],
   'Ed25519': [
     Keys.ed25519(const Ed25519()),
     Keys.ed25519(const Ed25519ph()),
   ],
   'X25519': [Keys.x25519(const X25519())],
 };
+
+/// The names of the elliptic curves of ECDH and ECDSA
+final ecNames = [
+  for (final e in keysOf.entries)
+    if (e.value.first.ec) e.key
+];
 
 final allKeys = [for (final list in keysOf.values) ...list];
 
@@ -529,7 +547,7 @@ void main() {
     });
 
     test('ECDH and ECDSA', () {
-      for (final name in ['P-256', 'P-384', 'P-521', 'secp256k1']) {
+      for (final name in ecNames) {
         final v = vectorOf(name);
         final other = keyEncodingVectors.lastWhere((o) => o['name'] == name);
         for (final k in keysOf[name]!) {
@@ -622,7 +640,7 @@ void main() {
     });
 
     test('an ECPrivateKey of another version', () {
-      for (final name in ['P-256', 'P-384', 'P-521', 'secp256k1']) {
+      for (final name in ecNames) {
         final v = vectorOf(name);
         for (final k in keysOf[name]!) {
           for (final form in ['sec1NoPublic', 'sec1']) {
@@ -776,7 +794,7 @@ void main() {
     });
 
     test('a point that is not on the curve, or not a point', () {
-      for (final name in ['P-256', 'P-384', 'P-521', 'secp256k1']) {
+      for (final name in ecNames) {
         final v = vectorOf(name);
         final point = v['public']!;
         for (final k in keysOf[name]!) {

@@ -4,7 +4,8 @@
 // Elliptic curves of prime order as one library: points, ECDH and ECDSA on
 // P-256, P-384 and P-521, which are y^2 = x^3 - 3x + b, and on secp256k1,
 // which is y^2 = x^3 + 7, with the Schnorr signatures of BIP 340 on that
-// one, over the Montgomery arithmetic of a twin, 32-bit limbs on the VM and
+// one, and on the Brainpool curves of RFC 5639, each through its twist with
+// a = -3, over the Montgomery arithmetic of a twin, 32-bit limbs on the VM and
 // 16-bit on the web. The barrel shows only [ECDH], [ECDSA] and [Schnorr];
 // `$p384Group` is the P-384 group of the hybrid KEMs, and `$schnorrSign`
 // signs with the auxiliary bytes given, for the tests.
@@ -26,6 +27,9 @@ import 'core/pem.dart';
 import 'core/signature.dart';
 import 'utils/wipe.dart';
 
+part 'algorithms/ec/bp256.dart';
+part 'algorithms/ec/bp384.dart';
+part 'algorithms/ec/bp512.dart';
 part 'algorithms/ec/curve.dart';
 part 'algorithms/ec/curve_a0.dart';
 part 'algorithms/ec/ecdh.dart';

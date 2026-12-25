@@ -21,7 +21,8 @@ import 'package:cipherlib/hashlib.dart'
 
 import 'harness.dart';
 
-/// ECDSA on P-256, P-384, P-521 and secp256k1 in every form, through the
+/// ECDSA on P-256, P-384, P-521, secp256k1 and the Brainpool curves in every
+/// form, through the
 /// `SignatureBase` interface: sizes, key pairs (random and from a seed),
 /// signing and verifying, and the refusal of a changed message, another
 /// key, a key off the curve and a private key out of range; then digests,
@@ -52,17 +53,38 @@ void signaturesApi() {
     'ECDSA.secp256k1(der, deterministic)':
         ECDSA.secp256k1(der: true, deterministic: true),
     'ECDSA.secp256k1(lowS: true)': ECDSA.secp256k1(lowS: true),
+    'ECDSA.brainpoolP256r1()': ECDSA.brainpoolP256r1(),
+    'ECDSA.brainpoolP256r1(der: true)': ECDSA.brainpoolP256r1(der: true),
+    'ECDSA.brainpoolP256r1(deterministic: true)':
+        ECDSA.brainpoolP256r1(deterministic: true),
+    'ECDSA.brainpoolP256r1(der, deterministic)':
+        ECDSA.brainpoolP256r1(der: true, deterministic: true),
+    'ECDSA.brainpoolP384r1()': ECDSA.brainpoolP384r1(),
+    'ECDSA.brainpoolP384r1(der: true)': ECDSA.brainpoolP384r1(der: true),
+    'ECDSA.brainpoolP384r1(deterministic: true)':
+        ECDSA.brainpoolP384r1(deterministic: true),
+    'ECDSA.brainpoolP384r1(der, deterministic)':
+        ECDSA.brainpoolP384r1(der: true, deterministic: true),
+    'ECDSA.brainpoolP512r1()': ECDSA.brainpoolP512r1(),
+    'ECDSA.brainpoolP512r1(der: true)': ECDSA.brainpoolP512r1(der: true),
+    'ECDSA.brainpoolP512r1(deterministic: true)':
+        ECDSA.brainpoolP512r1(deterministic: true),
+    'ECDSA.brainpoolP512r1(der, deterministic)':
+        ECDSA.brainpoolP512r1(der: true, deterministic: true),
   };
   // the name, the bytes of a private key and of the longest DER signature
   const curves = {
     'p256': ('ECDSA/P-256/SHA-256', 32, 72),
     'p384': ('ECDSA/P-384/SHA-384', 48, 104),
     'p521': ('ECDSA/P-521/SHA-512', 66, 139),
-    'secp': ('ECDSA/secp256k1/SHA-256', 32, 72),
+    'secp256k1': ('ECDSA/secp256k1/SHA-256', 32, 72),
+    'brainpoolP256r1': ('ECDSA/brainpoolP256r1/SHA-256', 32, 72),
+    'brainpoolP384r1': ('ECDSA/brainpoolP384r1/SHA-384', 48, 104),
+    'brainpoolP512r1': ('ECDSA/brainpoolP512r1/SHA-512', 64, 137),
   };
   forms.forEach((label, ECDSA e) {
     final SignatureBase s = e;
-    final (name, size, der) = curves[label.substring(6, 10)]!;
+    final (name, size, der) = curves[label.substring(6, label.indexOf('('))]!;
     check('$label.name', s.name, name);
     final keys = run('$label.keygen', () => s.keygen());
     final seeded =
@@ -94,6 +116,21 @@ void signaturesApi() {
     'ECDSA.p384()': (ECDSA.p384(), ECDSA.p384(der: true), 48),
     'ECDSA.p521()': (ECDSA.p521(), ECDSA.p521(der: true), 66),
     'ECDSA.secp256k1()': (ECDSA.secp256k1(), ECDSA.secp256k1(der: true), 32),
+    'ECDSA.brainpoolP256r1()': (
+      ECDSA.brainpoolP256r1(),
+      ECDSA.brainpoolP256r1(der: true),
+      32
+    ),
+    'ECDSA.brainpoolP384r1()': (
+      ECDSA.brainpoolP384r1(),
+      ECDSA.brainpoolP384r1(der: true),
+      48
+    ),
+    'ECDSA.brainpoolP512r1()': (
+      ECDSA.brainpoolP512r1(),
+      ECDSA.brainpoolP512r1(der: true),
+      64
+    ),
   };
   each.forEach((label, curve) {
     final (e, inDer, size) = curve;
@@ -197,6 +234,24 @@ void _ecdsaDigests() {
       const ECDSA.secp256k1(recoverable: true),
       const ECDSA.secp256k1(der: true, recoverable: true),
       sha256.convert(data).bytes,
+    ),
+    'ECDSA.brainpoolP256r1': (
+      const ECDSA.brainpoolP256r1(),
+      const ECDSA.brainpoolP256r1(recoverable: true),
+      const ECDSA.brainpoolP256r1(der: true, recoverable: true),
+      sha256.convert(data).bytes,
+    ),
+    'ECDSA.brainpoolP384r1': (
+      const ECDSA.brainpoolP384r1(),
+      const ECDSA.brainpoolP384r1(recoverable: true),
+      const ECDSA.brainpoolP384r1(der: true, recoverable: true),
+      sha384.convert(data).bytes,
+    ),
+    'ECDSA.brainpoolP512r1': (
+      const ECDSA.brainpoolP512r1(),
+      const ECDSA.brainpoolP512r1(recoverable: true),
+      const ECDSA.brainpoolP512r1(der: true, recoverable: true),
+      sha512.convert(data).bytes,
     ),
   };
   curves.forEach((label, curve) {

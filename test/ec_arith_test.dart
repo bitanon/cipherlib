@@ -48,7 +48,8 @@ class TwinCurve {
   final Field fp, fn;
 
   /// p, n, R^2 mod p, R^2 mod n, R mod p, b, x of G, y of G, and 3 b on a
-  /// curve whose a is 0
+  /// curve whose a is 0, or the four constants of the twist on a Brainpool
+  /// curve
   final Map<String, List<int>> consts;
 
   /// The limbs of a value
@@ -201,6 +202,72 @@ final twins = [
           'b3': vm.$k256b3,
         },
       ),
+      TwinCurve(
+        'brainpoolP256r1',
+        vm.$w,
+        vm.$bp256p0,
+        vm.$bp256n0,
+        Field.vm(const vm.$Mont(vm.$bp256p, vm.$bp256p0, vm.$bp256pR2)),
+        Field.vm(const vm.$Mont(vm.$bp256n, vm.$bp256n0, vm.$bp256nR2)),
+        {
+          'p': vm.$bp256p,
+          'n': vm.$bp256n,
+          'pR2': vm.$bp256pR2,
+          'nR2': vm.$bp256nR2,
+          'pOne': vm.$bp256pOne,
+          'b': vm.$bp256b,
+          'gx': vm.$bp256gx,
+          'gy': vm.$bp256gy,
+          'in2': vm.$bp256in2,
+          'in3': vm.$bp256in3,
+          'out2': vm.$bp256out2,
+          'out3': vm.$bp256out3,
+        },
+      ),
+      TwinCurve(
+        'brainpoolP384r1',
+        vm.$w,
+        vm.$bp384p0,
+        vm.$bp384n0,
+        Field.vm(const vm.$Mont(vm.$bp384p, vm.$bp384p0, vm.$bp384pR2)),
+        Field.vm(const vm.$Mont(vm.$bp384n, vm.$bp384n0, vm.$bp384nR2)),
+        {
+          'p': vm.$bp384p,
+          'n': vm.$bp384n,
+          'pR2': vm.$bp384pR2,
+          'nR2': vm.$bp384nR2,
+          'pOne': vm.$bp384pOne,
+          'b': vm.$bp384b,
+          'gx': vm.$bp384gx,
+          'gy': vm.$bp384gy,
+          'in2': vm.$bp384in2,
+          'in3': vm.$bp384in3,
+          'out2': vm.$bp384out2,
+          'out3': vm.$bp384out3,
+        },
+      ),
+      TwinCurve(
+        'brainpoolP512r1',
+        vm.$w,
+        vm.$bp512p0,
+        vm.$bp512n0,
+        Field.vm(const vm.$Mont(vm.$bp512p, vm.$bp512p0, vm.$bp512pR2)),
+        Field.vm(const vm.$Mont(vm.$bp512n, vm.$bp512n0, vm.$bp512nR2)),
+        {
+          'p': vm.$bp512p,
+          'n': vm.$bp512n,
+          'pR2': vm.$bp512pR2,
+          'nR2': vm.$bp512nR2,
+          'pOne': vm.$bp512pOne,
+          'b': vm.$bp512b,
+          'gx': vm.$bp512gx,
+          'gy': vm.$bp512gy,
+          'in2': vm.$bp512in2,
+          'in3': vm.$bp512in3,
+          'out2': vm.$bp512out2,
+          'out3': vm.$bp512out3,
+        },
+      ),
     ],
     mulFor: (m, m0, r2) => vm.$Mont(m, m0, r2).mul,
     fromBytes: vm.$fromBytes,
@@ -286,6 +353,72 @@ final twins = [
           'b3': web.$k256b3,
         },
       ),
+      TwinCurve(
+        'brainpoolP256r1',
+        web.$w,
+        web.$bp256p0,
+        web.$bp256n0,
+        Field.web(const web.$Mont(web.$bp256p, web.$bp256p0, web.$bp256pR2)),
+        Field.web(const web.$Mont(web.$bp256n, web.$bp256n0, web.$bp256nR2)),
+        {
+          'p': web.$bp256p,
+          'n': web.$bp256n,
+          'pR2': web.$bp256pR2,
+          'nR2': web.$bp256nR2,
+          'pOne': web.$bp256pOne,
+          'b': web.$bp256b,
+          'gx': web.$bp256gx,
+          'gy': web.$bp256gy,
+          'in2': web.$bp256in2,
+          'in3': web.$bp256in3,
+          'out2': web.$bp256out2,
+          'out3': web.$bp256out3,
+        },
+      ),
+      TwinCurve(
+        'brainpoolP384r1',
+        web.$w,
+        web.$bp384p0,
+        web.$bp384n0,
+        Field.web(const web.$Mont(web.$bp384p, web.$bp384p0, web.$bp384pR2)),
+        Field.web(const web.$Mont(web.$bp384n, web.$bp384n0, web.$bp384nR2)),
+        {
+          'p': web.$bp384p,
+          'n': web.$bp384n,
+          'pR2': web.$bp384pR2,
+          'nR2': web.$bp384nR2,
+          'pOne': web.$bp384pOne,
+          'b': web.$bp384b,
+          'gx': web.$bp384gx,
+          'gy': web.$bp384gy,
+          'in2': web.$bp384in2,
+          'in3': web.$bp384in3,
+          'out2': web.$bp384out2,
+          'out3': web.$bp384out3,
+        },
+      ),
+      TwinCurve(
+        'brainpoolP512r1',
+        web.$w,
+        web.$bp512p0,
+        web.$bp512n0,
+        Field.web(const web.$Mont(web.$bp512p, web.$bp512p0, web.$bp512pR2)),
+        Field.web(const web.$Mont(web.$bp512n, web.$bp512n0, web.$bp512nR2)),
+        {
+          'p': web.$bp512p,
+          'n': web.$bp512n,
+          'pR2': web.$bp512pR2,
+          'nR2': web.$bp512nR2,
+          'pOne': web.$bp512pOne,
+          'b': web.$bp512b,
+          'gx': web.$bp512gx,
+          'gy': web.$bp512gy,
+          'in2': web.$bp512in2,
+          'in3': web.$bp512in3,
+          'out2': web.$bp512out2,
+          'out3': web.$bp512out3,
+        },
+      ),
     ],
     mulFor: (m, m0, r2) => web.$Mont(m, m0, r2).mul,
     fromBytes: web.$fromBytes,
@@ -331,15 +464,30 @@ void main() {
           expect(c.w, t.w);
           expect(c.l, (curve.size * 8 + c.w - 1) ~/ c.w);
           final k = c.consts;
-          final b = (gy * gy - gx * gx * gx - BigInt.from(curve.a) * gx) % p;
+          final ta = curve.twistA, tu = curve.twistU;
+          final a = ta == null ? BigInt.from(curve.a) : big(fromHex(ta));
+          // on the twist of a Brainpool curve, x is x u^2 and y is y u^3,
+          // so b is b u^6
+          final u = tu == null ? BigInt.one : big(fromHex(tu));
+          final u2 = u * u % p, u3 = u2 * u % p;
+          final b = (gy * gy - gx * gx * gx - a * gx) % p;
           expect(c.value(k['p']!), p);
           expect(c.value(k['n']!), n);
           expect(c.value(k['pR2']!), r * r % p);
           expect(c.value(k['nR2']!), r * r % n);
           expect(c.value(k['pOne']!), r % p);
-          expect(c.value(k['b']!), b * r % p);
-          expect(c.value(k['gx']!), gx * r % p);
-          expect(c.value(k['gy']!), gy * r % p);
+          expect(c.value(k['b']!), b * u3 % p * u3 % p * r % p);
+          expect(c.value(k['gx']!), gx * u2 % p * r % p);
+          expect(c.value(k['gy']!), gy * u3 % p * r % p);
+          expect(k.containsKey('in2'), tu != null);
+          if (tu != null) {
+            // the twist has a = -3: a u^4 = -3
+            expect((a * u2 % p * u2 + BigInt.from(3)) % p, BigInt.zero);
+            expect(c.value(k['in2']!), u2 * r % p * r % p);
+            expect(c.value(k['in3']!), u3 * r % p * r % p);
+            expect(c.value(k['out2']!) * u2 % p, BigInt.one);
+            expect(c.value(k['out3']!) * u3 % p, BigInt.one);
+          }
           expect(k.containsKey('b3'), curve.a == 0);
           if (curve.a == 0) {
             expect(b, BigInt.from(7));

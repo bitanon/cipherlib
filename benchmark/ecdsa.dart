@@ -59,6 +59,30 @@ final _secp256k1 = Curve(32, const ECDSA.secp256k1(deterministic: true),
     const ECDH.secp256k1(), pc.ECCurve_secp256k1(), pc.SHA256Digest.new, 64,
     lowS: true);
 
+final _bp256 = Curve(
+    32,
+    const ECDSA.brainpoolP256r1(deterministic: true),
+    const ECDH.brainpoolP256r1(),
+    pc.ECCurve_brainpoolp256r1(),
+    pc.SHA256Digest.new,
+    64);
+
+final _bp384 = Curve(
+    48,
+    const ECDSA.brainpoolP384r1(deterministic: true),
+    const ECDH.brainpoolP384r1(),
+    pc.ECCurve_brainpoolp384r1(),
+    pc.SHA384Digest.new,
+    128);
+
+final _bp512 = Curve(
+    64,
+    const ECDSA.brainpoolP512r1(deterministic: true),
+    const ECDH.brainpoolP512r1(),
+    pc.ECCurve_brainpoolp512r1(),
+    pc.SHA512Digest.new,
+    128);
+
 BigInt _number(List<int> bytes) {
   var v = BigInt.zero;
   for (final b in bytes) {
@@ -188,6 +212,9 @@ final Map<String, List<Benchmark> Function(int op)> signatureSuites = {
   'ECDSA P-384': (op) => _rows(_p384, op),
   'ECDSA P-521': (op) => _rows(_p521, op),
   'ECDSA secp256k1': (op) => _rows(_secp256k1, op),
+  'ECDSA brainpoolP256r1': (op) => _rows(_bp256, op),
+  'ECDSA brainpoolP384r1': (op) => _rows(_bp384, op),
+  'ECDSA brainpoolP512r1': (op) => _rows(_bp512, op),
 };
 
 Future<void> main(List<String> args) => microbench(args, () async {

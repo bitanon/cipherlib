@@ -135,9 +135,10 @@ void x25519Api() {
       'X25519.privateKeyToPem(33 bytes)', () => x.privateKeyToPem(bytes(33)));
 }
 
-/// ECDH on P-256, P-384, P-521 and secp256k1: sizes, key pairs (random and from a
-/// seed), the public key of a private key, one shared secret from either
-/// side, a compressed public key, and the refusal of a point off the curve.
+/// ECDH on P-256, P-384, P-521, secp256k1 and the Brainpool curves: sizes,
+/// key pairs (random and from a seed), the public key of a private key, one
+/// shared secret from either side, a compressed public key, and the refusal
+/// of a point off the curve.
 void ecdhApi() {
   section('ECDH');
   const curves = {
@@ -145,6 +146,21 @@ void ecdhApi() {
     'ECDH.p384()': (ECDH.p384(), 'ECDH/P-384', 48),
     'ECDH.p521()': (ECDH.p521(), 'ECDH/P-521', 66),
     'ECDH.secp256k1()': (ECDH.secp256k1(), 'ECDH/secp256k1', 32),
+    'ECDH.brainpoolP256r1()': (
+      ECDH.brainpoolP256r1(),
+      'ECDH/brainpoolP256r1',
+      32
+    ),
+    'ECDH.brainpoolP384r1()': (
+      ECDH.brainpoolP384r1(),
+      'ECDH/brainpoolP384r1',
+      48
+    ),
+    'ECDH.brainpoolP512r1()': (
+      ECDH.brainpoolP512r1(),
+      'ECDH/brainpoolP512r1',
+      64
+    ),
   };
   curves.forEach((label, curve) {
     final (e, name, size) = curve;

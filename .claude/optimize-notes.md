@@ -127,12 +127,49 @@ where the two disagree.
   - The JIT runs hashlib's SHA-512 (`sha2_1024_64bit.dart`) 170-290x
     slower than AOT: 177 µs for 32 bytes against 0.62, 359 for 160 against
     2.1. So `dart run` signs about 1.2k times a second against 19k native.
-    Lead, in hashlib.
+    Lead, in hashlib. The cause is the one below: `dart
+    --trace-failed-optimization-attempts` prints "Too many
+    deoptimizations" for `SHA2of1024.$update`.
   - Leads: a comb on the web, whose ladder takes 1.9 ms a key, 3.8 a
     signature and 1.8 a verify on node (dart2js -O4); verify with scalars
     halved by lattice reduction (Pornin, 2020), about 20-30% estimated. A
     wider table of -A is a loss by count: it costs more additions to build
     than it saves in one double multiply.
+- **A written-out function that the JIT never optimizes.** On the JIT, an
+  arithmetic operation on two small integers is compiled as one, and the
+  function is thrown back to unoptimized code the first time that
+  operation overflows; the next compile gives that one operation 64 bits.
+  A function that falls back 16 times (`max_deoptimization_counter_threshold`)
+  is never optimized again. A kernel with hundreds of written-out
+  products falls back once for each, so it stays unoptimized: P-256's
+  product took 1535 ns on the JIT against 190 for the plain loop and 39
+  compiled ahead of time, and the EC test files took 11 minutes.
+  - The fix: every product of the kernels goes through `_m(a, b) => a *
+    b` with `vm:prefer-inline` (`ec/arith_64bit.dart`). It is one
+    operation, so it falls back once and every use learns from it. JIT:
+    P-256 shared secret 20.4 to 0.41 ms, P-384 66.7 to 1.14, P-521 179 to
+    2.83; the EC test files 11 minutes to 25 s. Compiled ahead of time,
+    all 88 EC functions keep their size to the byte.
+  - To find one: `dart --trace-bailout
+    --trace-failed-optimization-attempts run x.dart` names the function,
+    and `--trace-deoptimization` the line of each fallback. A generator
+    of a new kernel must write its products as `_m(...)`.
+- **A written-out function larger than the instruction cache.**
+  brainpoolP512r1's product, 512 products in one function, compiled to
+  33.7 KiB and took 743 ns, against 209 for its square (15.4 KiB) and
+  1230 for the loop: past 32 KiB the function no longer fits the level-1
+  instruction cache, and it carried 66 bytes a product against about 40.
+  - The fix: two functions, the product to 2 L limbs (`_wideBp512`, 9.5
+    KiB) and the Montgomery reduction (`_redBp512`, 11 KiB): 290 ns, and
+    a shared secret 6.3 to 3.1 ms. The low half goes through the scratch
+    at the start of the work list.
+  - Only there: split the same way, the 384-bit product went 156 to 170
+    ns and the 256-bit one 61 to 73, and every square lost 5 to 20 ns, so
+    those stay one function. Check the size of a new kernel with
+    `--extra-gen-snapshot-options=--print-instructions-sizes-to=x.json`.
+  - The Brainpool primes have no special form, so a reduction is L^2
+    products: brainpoolP256r1 takes 56 ns a product against 36 for P-256,
+    P384r1 147 against 69, and P512r1 284 against 150 for P-521.
 - **RSA** (`rsa/arith_64bit.dart`, `rsa/arith_32bit.dart` and
   `rsa/bignum.dart`). Aligned standard runs of the private-key operation:
   2048 bits 2.88 ms, 3072 bits 8.32 ms, 4096 bits 19.0 ms before the

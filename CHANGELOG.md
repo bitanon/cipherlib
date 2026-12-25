@@ -1,9 +1,9 @@
 # _next_
 
 SLH-DSA post-quantum signatures (FIPS 205), ECDH and ECDSA on P-256,
-P-521 and secp256k1, Schnorr signatures (BIP 340), RSA keys, signatures
-and encryption, finite-field Diffie-Hellman, and elliptic-curve keys in
-DER and PEM.
+P-521, secp256k1 and the Brainpool curves, Schnorr signatures (BIP 340),
+RSA keys, signatures and encryption, finite-field Diffie-Hellman, and
+elliptic-curve keys in DER and PEM.
 
 - ✨ **New**
   - **SLH-DSA** (FIPS 205): `SLHDSA.sha2_128s()` to `SLHDSA.shake_256f()`,
@@ -34,6 +34,14 @@ DER and PEM.
     signature with the lower s (BIP 146, EIP-2), and `lowS: true` makes
     `verify` refuse the other. On the VM a signature takes about 0.09 ms
     and verifying one 0.26 ms, 40 and 22 times the speed of `pointycastle`.
+  - **Brainpool curves** (RFC 5639): `ECDH.brainpoolP256r1()`,
+    `ECDH.brainpoolP384r1()` and `ECDH.brainpoolP512r1()`, and the same
+    on `ECDSA` with SHA-256, SHA-384 and SHA-512
+    ([#47](https://github.com/bitanon/cipherlib/issues/47)), with the
+    calls, options and key encodings of the NIST curves. Keys are 32, 48
+    and 64 bytes. On the VM a shared secret takes about 0.41, 1.3 and
+    3.1 ms and a signature 0.13, 0.42 and 0.97 ms, 6 to 36 times the
+    speed of `pointycastle`.
   - **Schnorr signatures** (BIP 340): `Schnorr()`, as in Bitcoin's
     Taproot, with 32-byte public keys, the x of a point, and 64-byte
     signatures. A nonce takes 32 random bytes, or none with
@@ -103,6 +111,11 @@ DER and PEM.
     SP 800-56A. It runs on the arithmetic of the RSA keys, in a time that
     depends on the length of a private key and not on its value: a shared
     secret takes about 1.1 ms at 2048 bits and 2.8 ms at 3072 on the VM.
+- ⚡ **Performance**
+  - `ECDH` and `ECDSA` on P-384 run about 60 times faster in programs that
+    are not compiled ahead of time, such as `dart run`, `dart test` and
+    Flutter's debug mode: a shared secret takes about 1.1 ms there, where
+    it took 67. The compiled speed and the output are the same.
 - 📝 **Documentation**
   - Explain how input event sizes affect streaming memory use, what a
     full byte comparison guarantees, and which versions receive security

@@ -61,6 +61,8 @@ then Go's `x/crypto` vectors.
 | ECDSA P-256, P-384, P-521   | RFC 6979, Project Wycheproof, and pyca/cryptography |
 | ECDH secp256k1              | Project Wycheproof, and pyca/cryptography           |
 | ECDSA secp256k1             | Project Wycheproof, pyca/cryptography, python-ecdsa |
+| ECDH Brainpool              | RFC 7027, Project Wycheproof, and pyca/cryptography |
+| ECDSA Brainpool             | Project Wycheproof, pyca/cryptography, python-ecdsa |
 | Schnorr                     | BIP 340's vectors, and its reference implementation |
 
 Some checks need more than a list of vectors:
@@ -114,9 +116,9 @@ implementations over random inputs of many lengths:
   AES-128 CMAC and EAX at every tag size, ChaCha20, Salsa20, and through
   `cryptography` the ChaCha20 AEADs. pointycastle 4.0.0's CMAC, on which
   its EAX runs, refuses 24- and 32-byte keys, so those rest on the
-  vectors. On P-256, P-384 and P-521: ECDH's public keys and secrets,
-  ECDSA's deterministic signatures, and each library verifying the
-  other's signatures.
+  vectors. On P-256, P-384, P-521, secp256k1 and the Brainpool curves:
+  ECDH's public keys and secrets, ECDSA's deterministic signatures, and
+  each library verifying the other's signatures.
 - `pointycastle_v4_test.dart`: Blowfish and Twofish, which only
   pointycastle 4 has.
 - `pqcrypto_test.dart`: ML-KEM.

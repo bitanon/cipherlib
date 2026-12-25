@@ -1107,6 +1107,39 @@
     <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>284 ops/s ±0.2% &#128315;16.86x</small></td>
   </tr>
   <tr>
+    <td rowspan="2">ECDH brainpoolP256r1</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>9.67 kops/s</b> ±1.5% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>2.46 kops/s</b> ±0.4% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>PointyCastle</td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>270 ops/s ±1.2% &#128315;35.83x</small></td>
+    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>278 ops/s ±0.3% &#128315;8.86x</small></td>
+  </tr>
+  <tr>
+    <td rowspan="2">ECDH brainpoolP384r1</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>2.98 kops/s</b> ±2% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>747 ops/s</b> ±1.1% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>PointyCastle</td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>110 ops/s ±1.9% &#128315;27.06x</small></td>
+    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>109 ops/s ±0.7% &#128315;6.83x</small></td>
+  </tr>
+  <tr>
+    <td rowspan="2">ECDH brainpoolP512r1</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>1.26 kops/s</b> ±1.1% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>319 ops/s</b> ±1.7% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>PointyCastle</td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>54.3 ops/s ±1.6% &#128315;23.18x</small></td>
+    <td><code>███░░░░░░░░░░░░░</code> <br> <small>54.5 ops/s ±1.9% &#128315;5.85x</small></td>
+  </tr>
+  <tr>
     <td>DH ffdhe2048</td>
     <td>cipherlib</td>
     <td><code>████████████████</code> <br> <small><b>1.42 kops/s</b> ±0.2% &#127775;</small></td>
@@ -1127,7 +1160,7 @@
 </tbody>
 </table>
 
-> **Geomean vs baseline:** PointyCastle 23.43x slower (8 cells)
+> **Geomean vs baseline:** PointyCastle 18.86x slower (14 cells)
 
 ### Signatures
 
@@ -1193,6 +1226,45 @@
     <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>277 ops/s ±0.2% &#128315;52.49x</small></td>
     <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>272 ops/s ±0.3% &#128315;39.67x</small></td>
     <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>181 ops/s ±2.9% &#128315;21.62x</small></td>
+  </tr>
+  <tr>
+    <td rowspan="2">ECDSA brainpoolP256r1</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>9.59 kops/s</b> ±2.3% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>7.45 kops/s</b> ±1.9% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>2.04 kops/s</b> ±1.7% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>PointyCastle</td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>269 ops/s ±1.6% &#128315;35.63x</small></td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>269 ops/s ±1.8% &#128315;27.73x</small></td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>182 ops/s ±1.7% &#128315;11.19x</small></td>
+  </tr>
+  <tr>
+    <td rowspan="2">ECDSA brainpoolP384r1</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>2.97 kops/s</b> ±1.2% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>2.4 kops/s</b> ±2% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>621 ops/s</b> ±1.7% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>PointyCastle</td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>109 ops/s ±0.9% &#128315;27.14x</small></td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>104 ops/s ±1.9% &#128315;23.16x</small></td>
+    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>72.9 ops/s ±2.2% &#128315;8.51x</small></td>
+  </tr>
+  <tr>
+    <td rowspan="2">ECDSA brainpoolP512r1</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>1.27 kops/s</b> ±2% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>1.03 kops/s</b> ±2.2% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>265 ops/s</b> ±2.1% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>PointyCastle</td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>54.7 ops/s ±2.2% &#128315;23.2x</small></td>
+    <td><code>█░░░░░░░░░░░░░░░</code> <br> <small>51.1 ops/s ±2.3% &#128315;20.21x</small></td>
+    <td><code>██░░░░░░░░░░░░░░</code> <br> <small>36.2 ops/s ±2.1% &#128315;7.33x</small></td>
   </tr>
   <tr>
     <td>Schnorr secp256k1</td>
@@ -1347,7 +1419,7 @@
 </tbody>
 </table>
 
-> **Geomean vs baseline:** PointyCastle 29.18x slower (12 cells) · pqcrypto 13.81x slower (30 cells)
+> **Geomean vs baseline:** PointyCastle 23.75x slower (21 cells) · pqcrypto 13.81x slower (30 cells)
 
 ### RSA
 
@@ -1500,4 +1572,4 @@
 
 > **Geomean vs baseline:** PointyCastle 1.09x faster (6 cells)
 
-> Measured on 16 logical processors; windows "Windows 10 Pro for Workstations" 10.0 (Build 19045); Dart 3.14.3 (stable) (Tue Dec 8 00:01:08 2026 -0800) on "windows_x64", AOT; peak memory 66.7 MiB
+> Measured on 16 logical processors; windows "Windows 10 Pro for Workstations" 10.0 (Build 19045); Dart 3.14.4 (stable) (Tue Dec 15 00:00:34 2026 -0800) on "windows_x64", AOT; peak memory 68.7 MiB

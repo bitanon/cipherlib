@@ -36,6 +36,14 @@ void main() {
     expect(const ECDSA.secp256k1().signatureSize, 64);
     expect(const ECDSA.secp256k1(der: true).signatureSize, 72);
     expect(const ECDSA.secp256k1(recoverable: true).signatureSize, 65);
+    expect(const ECDSA.brainpoolP256r1().name, 'ECDSA/brainpoolP256r1/SHA-256');
+    expect(const ECDSA.brainpoolP384r1().name, 'ECDSA/brainpoolP384r1/SHA-384');
+    expect(const ECDSA.brainpoolP512r1().name, 'ECDSA/brainpoolP512r1/SHA-512');
+    expect(const ECDSA.brainpoolP256r1().signatureSize, 64);
+    expect(const ECDSA.brainpoolP384r1(der: true).signatureSize, 104);
+    expect(const ECDSA.brainpoolP512r1(der: true).signatureSize, 137);
+    expect(const ECDSA.brainpoolP512r1(recoverable: true).signatureSize, 129);
+    expect(const ECDSA.brainpoolP512r1().lowS, isFalse);
   });
 
   for (final c in curves) {
@@ -225,7 +233,7 @@ void main() {
     // https://www.rfc-editor.org/rfc/rfc6979#appendix-A.2.7
     group('ECDSA ${c.name} known answers: RFC 6979', () {
       test('with ${c.hashName}', () {
-        expect(c.ecdsaRfc6979, hasLength(c.name == 'secp256k1' ? 0 : 2));
+        expect(c.ecdsaRfc6979, hasLength(c.name.startsWith('P-') ? 2 : 0));
         for (final v in c.ecdsaRfc6979) {
           final sk = fromHex(v['private']!);
           final pk = fromHex(v['public']!);
@@ -703,6 +711,37 @@ void main() {
             final sig = [...bytes(r, z), ...s, id];
             expect(rec.recoverPublicKey(message, sig), isNull,
                 reason: '$r, id $id');
+          }
+        }
+      });
+
+      test('an x of n or more has the recovery ids 2 and 3', () {
+        // x = r + n is below p for a small r, and on the curve for about
+        // half of them. No signer meets such a point by chance, so these
+        // signatures come from the recovered keys, not from a private one.
+        final message = 'the second bit'.codeUnits;
+        final s = bytes(BigInt.from(1234567), z);
+        int found = 0;
+        for (int r = 1; found < 2; ++r) {
+          final rs = [...bytes(BigInt.from(r), z), ...s];
+          final even = rec.recoverPublicKey(message, [...rs, 2]);
+          final odd = rec.recoverPublicKey(message, [...rs, 3]);
+          expect(even == null, odd == null, reason: 'r = $r');
+          if (even == null || odd == null) continue;
+          found++;
+          expect(even, isNot(equals(odd)), reason: 'r = $r');
+          expect(ecdsa.verify(even, message, rs), isTrue, reason: 'r = $r');
+          expect(ecdsa.verify(odd, message, rs), isTrue, reason: 'r = $r');
+          for (int id = 0; id < 6; ++id) {
+            final sig = [...rs, id];
+            expect(rec.verify(even, message, sig), id == 2,
+                reason: 'r = $r, id $id');
+            expect(rec.verify(odd, message, sig), id == 3,
+                reason: 'r = $r, id $id');
+            if (id > 3) {
+              expect(rec.recoverPublicKey(message, sig), isNull,
+                  reason: 'r = $r, id $id');
+            }
           }
         }
       });

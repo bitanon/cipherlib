@@ -665,6 +665,33 @@ void main() {
       my.ECDSA.secp256k1(deterministic: true),
       my.ECDSA.secp256k1()
     ),
+    (
+      'brainpoolP256r1',
+      'brainpoolp256r1',
+      'SHA-256',
+      32,
+      my.ECDH.brainpoolP256r1(),
+      my.ECDSA.brainpoolP256r1(deterministic: true),
+      my.ECDSA.brainpoolP256r1()
+    ),
+    (
+      'brainpoolP384r1',
+      'brainpoolp384r1',
+      'SHA-384',
+      48,
+      my.ECDH.brainpoolP384r1(),
+      my.ECDSA.brainpoolP384r1(deterministic: true),
+      my.ECDSA.brainpoolP384r1()
+    ),
+    (
+      'brainpoolP512r1',
+      'brainpoolp512r1',
+      'SHA-512',
+      64,
+      my.ECDH.brainpoolP512r1(),
+      my.ECDSA.brainpoolP512r1(deterministic: true),
+      my.ECDSA.brainpoolP512r1()
+    ),
   ]) {
     group('ECDH/$name', () {
       test('pointycastle: public keys and shared secrets of random keys', () {

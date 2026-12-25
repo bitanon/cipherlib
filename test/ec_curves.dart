@@ -10,10 +10,16 @@ import 'package:cipherlib/cipherlib.dart';
 import 'package:cipherlib/codecs.dart';
 import 'package:cipherlib/hashlib.dart' show sha256, sha384, sha512;
 
+import 'fixtures/ecdh_bp256_vectors.dart';
+import 'fixtures/ecdh_bp384_vectors.dart';
+import 'fixtures/ecdh_bp512_vectors.dart';
 import 'fixtures/ecdh_p256_vectors.dart';
 import 'fixtures/ecdh_p384_vectors.dart';
 import 'fixtures/ecdh_p521_vectors.dart';
 import 'fixtures/ecdh_secp256k1_vectors.dart';
+import 'fixtures/ecdsa_bp256_vectors.dart';
+import 'fixtures/ecdsa_bp384_vectors.dart';
+import 'fixtures/ecdsa_bp512_vectors.dart';
 import 'fixtures/ecdsa_p256_vectors.dart';
 import 'fixtures/ecdsa_p384_vectors.dart';
 import 'fixtures/ecdsa_p521_vectors.dart';
@@ -50,6 +56,9 @@ class EcCurve {
     this.ecdsaEdge = const [],
     this.a = -3,
     this.ecdhAsn = false,
+    this.ecdhRfc7027 = const [],
+    this.twistA,
+    this.twistU,
   });
 
   /// The name of the curve, such as P-256
@@ -63,6 +72,14 @@ class EcCurve {
 
   /// The a of the curve y^2 = x^3 + ax + b: -3, or 0 on secp256k1
   final int a;
+
+  /// On a Brainpool curve, whose a is a random number: that a, and the Z
+  /// of RFC 5639, section 3, the u with a u^4 = -3 that takes the curve to
+  /// its twist, both as hex
+  final String? twistA, twistU;
+
+  /// The vectors of RFC 7027, on a Brainpool curve
+  final Vectors ecdhRfc7027;
 
   /// Whether the public keys of [ecdhWycheproof] are SubjectPublicKeyInfo,
   /// not SEC 1 points
@@ -108,6 +125,15 @@ class EcCurve {
             der: der, deterministic: deterministic, recoverable: true);
       case 'P-521':
         return ECDSA.p521(
+            der: der, deterministic: deterministic, recoverable: true);
+      case 'brainpoolP256r1':
+        return ECDSA.brainpoolP256r1(
+            der: der, deterministic: deterministic, recoverable: true);
+      case 'brainpoolP384r1':
+        return ECDSA.brainpoolP384r1(
+            der: der, deterministic: deterministic, recoverable: true);
+      case 'brainpoolP512r1':
+        return ECDSA.brainpoolP512r1(
             der: der, deterministic: deterministic, recoverable: true);
       default:
         return ECDSA.secp256k1(
@@ -236,5 +262,111 @@ final curves = [
     // RFC 6979 has no vector of this curve
     ecdsaRfc6979: const [],
     ecdsaReference: ecdsaSecp256k1ReferenceVectors,
+  ),
+  EcCurve(
+    'brainpoolP256r1',
+    32,
+    // RFC 5639, section 3
+    p: fromHex('a9fb57dba1eea9bc3e660a909d838d726e3bf623d52620282013481d1f6e'
+        '5377'),
+    n: fromHex('a9fb57dba1eea9bc3e660a909d838d718c397aa3b561a6f7901e0e829748'
+        '56a7'),
+    twistA: '7d5a0975fc2c3057eef67530417affe7fb8055c126dc5c6ce94a4b44f330'
+        'b5d9',
+    twistU: '3e2d4bd9597b58639ae7aa669cab9837cf5cf20a2c852d10f655668dfc15'
+        '0ef0',
+    hashName: 'SHA-256',
+    hash: (m) => sha256.convert(m).bytes,
+    derSize: 72,
+    ecdh: const ECDH.brainpoolP256r1(),
+    ecdsa: const ECDSA.brainpoolP256r1(),
+    ecdsaDer: const ECDSA.brainpoolP256r1(der: true),
+    det: const ECDSA.brainpoolP256r1(deterministic: true),
+    detDer: const ECDSA.brainpoolP256r1(der: true, deterministic: true),
+    ecdhWycheproof: ecdhBp256WycheproofVectors,
+    ecdhAsn: true,
+    ecdhCounts: const {'valid': 517, 'acceptable': 230, 'invalid': 57},
+    ecdhRfc7027: ecdhBp256Rfc7027Vectors,
+    keygenReference: bp256KeygenReferenceVectors,
+    ecdhReference: ecdhBp256ReferenceVectors,
+    ecdsaWycheproof: ecdsaBp256WycheproofVectors,
+    ecdsaValid: 176,
+    ecdsaP1363Wycheproof: ecdsaBp256P1363WycheproofVectors,
+    ecdsaP1363Valid: 175,
+    // RFC 6979 has no vector of this curve
+    ecdsaRfc6979: const [],
+    ecdsaReference: ecdsaBp256ReferenceVectors,
+  ),
+  EcCurve(
+    'brainpoolP384r1',
+    48,
+    // RFC 5639, section 3
+    p: fromHex('8cb91e82a3386d280f5d6f7e50e641df152f7109ed5456b412b1da197fb7'
+        '1123acd3a729901d1a71874700133107ec53'),
+    n: fromHex('8cb91e82a3386d280f5d6f7e50e641df152f7109ed5456b31f166e6cac04'
+        '25a7cf3ab6af6b7fc3103b883202e9046565'),
+    twistA: '7bc382c63d8c150c3c72080ace05afa0c2bea28e4fb22787139165efba91'
+        'f90f8aa5814a503ad4eb04a8c7dd22ce2826',
+    twistU: '41dfe8dd399331f7166a66076734a89cd0d2bcdb7d068e44e1f378f41ecb'
+        'ae97d2d63dbc87bccddccc5da39e8589291c',
+    hashName: 'SHA-384',
+    hash: (m) => sha384.convert(m).bytes,
+    derSize: 104,
+    ecdh: const ECDH.brainpoolP384r1(),
+    ecdsa: const ECDSA.brainpoolP384r1(),
+    ecdsaDer: const ECDSA.brainpoolP384r1(der: true),
+    det: const ECDSA.brainpoolP384r1(deterministic: true),
+    detDer: const ECDSA.brainpoolP384r1(der: true, deterministic: true),
+    ecdhWycheproof: ecdhBp384WycheproofVectors,
+    ecdhAsn: true,
+    ecdhCounts: const {'valid': 641, 'acceptable': 230, 'invalid': 65},
+    ecdhRfc7027: ecdhBp384Rfc7027Vectors,
+    keygenReference: bp384KeygenReferenceVectors,
+    ecdhReference: ecdhBp384ReferenceVectors,
+    ecdsaWycheproof: ecdsaBp384WycheproofVectors,
+    ecdsaValid: 207,
+    ecdsaP1363Wycheproof: ecdsaBp384P1363WycheproofVectors,
+    ecdsaP1363Valid: 206,
+    // RFC 6979 has no vector of this curve
+    ecdsaRfc6979: const [],
+    ecdsaReference: ecdsaBp384ReferenceVectors,
+  ),
+  EcCurve(
+    'brainpoolP512r1',
+    64,
+    // RFC 5639, section 3
+    p: fromHex('aadd9db8dbe9c48b3fd4e6ae33c9fc07cb308db3b3c9d20ed6639cca7033'
+        '08717d4d9b009bc66842aecda12ae6a380e62881ff2f2d82c68528aa6056'
+        '583a48f3'),
+    n: fromHex('aadd9db8dbe9c48b3fd4e6ae33c9fc07cb308db3b3c9d20ed6639cca7033'
+        '0870553e5c414ca92619418661197fac10471db1d381085ddaddb5879682'
+        '9ca90069'),
+    twistA: '7830a3318b603b89e2327145ac234cc594cbdd8d3df91610a83441caea98'
+        '63bc2ded5d5aa8253aa10a2ef1c98b9ac8b57f1117a72bf2c7b9e7c1ac4d'
+        '77fc94ca',
+    twistU: '12ee58e6764838b69782136f0f2d3ba06e27695716054092e60a80bedb21'
+        '2b64e585d90bce13761f85c3f1d2a64e3be8fea2220f01eba5eeb0f35dbd'
+        '29d922ab',
+    hashName: 'SHA-512',
+    hash: (m) => sha512.convert(m).bytes,
+    derSize: 137,
+    ecdh: const ECDH.brainpoolP512r1(),
+    ecdsa: const ECDSA.brainpoolP512r1(),
+    ecdsaDer: const ECDSA.brainpoolP512r1(der: true),
+    det: const ECDSA.brainpoolP512r1(deterministic: true),
+    detDer: const ECDSA.brainpoolP512r1(der: true, deterministic: true),
+    ecdhWycheproof: ecdhBp512WycheproofVectors,
+    ecdhAsn: true,
+    ecdhCounts: const {'valid': 511, 'acceptable': 228, 'invalid': 55},
+    ecdhRfc7027: ecdhBp512Rfc7027Vectors,
+    keygenReference: bp512KeygenReferenceVectors,
+    ecdhReference: ecdhBp512ReferenceVectors,
+    ecdsaWycheproof: ecdsaBp512WycheproofVectors,
+    ecdsaValid: 252,
+    ecdsaP1363Wycheproof: ecdsaBp512P1363WycheproofVectors,
+    ecdsaP1363Valid: 251,
+    // RFC 6979 has no vector of this curve
+    ecdsaRfc6979: const [],
+    ecdsaReference: ecdsaBp512ReferenceVectors,
   ),
 ];

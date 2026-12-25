@@ -310,14 +310,21 @@ once for any such curve; a curve is its constants and sizes, in
 `p256.dart`, `p384.dart`, `p521.dart` and `secp256k1.dart`. The point
 formulas alone differ by form: `curve.dart` has those of a = -3, and
 `curve_a0.dart` those of a = 0.
+The Brainpool curves, whose a is a random number, run on the twisted
+curves of RFC 5639, where a is -3: `bp256.dart`, `bp384.dart` and
+`bp512.dart` hold the constants of the twists. A point (x, y) of the
+curve is (x u^2, y u^3) on its twist, and those factors are folded into
+the constants that take a coordinate into Montgomery form and back, so
+the twist costs nothing and everything between is the code of a = -3.
 Under them, the twins in `algorithms/ec/` hold Montgomery multiplication
 modulo any odd number, the same names in each, with the constants of the
 curves as limbs: `arith_64bit.dart` in 32-bit limbs, whose products fit
 in 64 bits, and `arith_32bit.dart` in 16-bit limbs, whose products stay
 below 2^53. The VM twin also has the products, squares, sums and
 differences of each curve written out, in its parts `p256_64bit.dart`,
-`p384_64bit.dart`, `p521_64bit.dart` and `k256_64bit.dart`. A VM test checks both twins
-against `BigInt`. The twins
+`p384_64bit.dart`, `p521_64bit.dart`, `k256_64bit.dart`,
+`bp256_64bit.dart`, `bp384_64bit.dart` and `bp512_64bit.dart`. A VM test
+checks both twins against `BigInt`. The twins
 of ML-KEM, X25519 and the curves are the only code tuned for the web.
 
 `src/hybrid.dart` builds `MLKEM1024P384` as it builds `XWing`, with no

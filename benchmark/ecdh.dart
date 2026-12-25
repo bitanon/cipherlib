@@ -40,6 +40,15 @@ final _p521 = Curve(66, const ECDH.p521(), pc.ECCurve_secp521r1());
 
 final _secp256k1 = Curve(32, const ECDH.secp256k1(), pc.ECCurve_secp256k1());
 
+final _bp256 =
+    Curve(32, const ECDH.brainpoolP256r1(), pc.ECCurve_brainpoolp256r1());
+
+final _bp384 =
+    Curve(48, const ECDH.brainpoolP384r1(), pc.ECCurve_brainpoolp384r1());
+
+final _bp512 =
+    Curve(64, const ECDH.brainpoolP512r1(), pc.ECCurve_brainpoolp512r1());
+
 BigInt _number(List<int> bytes) {
   var v = BigInt.zero;
   for (final b in bytes) {
@@ -135,6 +144,9 @@ final Map<String, List<Benchmark> Function(int op)> agreementSuites = {
   'ECDH P-384': (op) => _rows(_p384, op),
   'ECDH P-521': (op) => _rows(_p521, op),
   'ECDH secp256k1': (op) => _rows(_secp256k1, op),
+  'ECDH brainpoolP256r1': (op) => _rows(_bp256, op),
+  'ECDH brainpoolP384r1': (op) => _rows(_bp384, op),
+  'ECDH brainpoolP512r1': (op) => _rows(_bp512, op),
 };
 
 Future<void> main(List<String> args) => microbench(args, () async {

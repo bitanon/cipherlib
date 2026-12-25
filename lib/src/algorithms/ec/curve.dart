@@ -24,6 +24,12 @@ const int _slots = 131;
 /// A curve y^2 = x^3 - 3x + b over GF(p) with a prime number n of points,
 /// and its generator G; or, with [b3], a curve y^2 = x^3 + b, whose a is 0.
 ///
+/// With [in2], it stands for another curve y^2 = x^3 + a x + b', of which
+/// it is the twist: the point (x, y) of that one is (x u^2, y u^3) here,
+/// for a u with a u^4 = -3. The map keeps sums, so every step runs here,
+/// and a point is of that curve only as bytes: [lift] and [decode] bring
+/// it here, and [affine] and [plain] take it back.
+///
 /// Points are (X, Y, Z) in projective coordinates, x = X / Z and y = Y / Z,
 /// with the point at infinity (0, 1, 0), in Montgomery form mod p. Every
 /// operation on a secret scalar takes the same steps and reads the same
@@ -45,6 +51,10 @@ final class _Curve {
     required this.base,
     required this.oid,
     this.b3,
+    this.in2,
+    this.in3,
+    this.out2,
+    this.out3,
   });
 
   /// The name of the curve, such as P-384
@@ -80,6 +90,16 @@ final class _Curve {
   /// 3 b in Montgomery form, on a curve whose a is 0, and `null` on one
   /// whose a is -3: it picks the formulas of the curve
   final List<int>? b3;
+
+  /// u^2 R^2 and u^3 R^2 mod p, on a curve that is the twist of another,
+  /// and `null` otherwise: the product of a plain x or y of that curve with
+  /// one is the coordinate here, in Montgomery form
+  final List<int>? in2, in3;
+
+  /// u^-2 and u^-3 mod p, plain, on such a curve: the product of an x or y
+  /// here, in Montgomery form, with one is the plain coordinate of that
+  /// curve
+  final List<int>? out2, out3;
 
   /// Returns a new work list, with b, or 3 b where a is 0, and the plain 1
   /// in their slots.
@@ -319,7 +339,8 @@ final class _Curve {
     if (!lift(s, p, tag)) _notOnCurve(name);
   }
 
-  /// Makes the point (x, y, 1) at [p] of the plain x there, below p: with
+  /// Makes the point (x, y, 1) at [p] of the plain x there, below p, of the
+  /// curve that this one is the twist of, where it is one: with
   /// a [tag] of 4, of the plain y after it, below p too, and with 2 or 3,
   /// of the y with the low bit of the tag. Returns whether the point is on
   /// the curve, which for 2 or 3 is whether x is that of a point.
@@ -330,7 +351,8 @@ final class _Curve {
     final l = f.m.length;
     final x = p, y = p + l;
     final r2 = at(_sR2), e0 = at(_sE0), e1 = e0 + l;
-    load(s, r2, f.r2);
+    // into Montgomery form, and onto the twist in the same product
+    load(s, r2, in2 ?? f.r2);
     f.mul(s, x, x, r2);
     // e0 = x^3 - 3x + b, or x^3 + b
     f.mul(s, e0, x, x);
@@ -344,15 +366,23 @@ final class _Curve {
       load(s, e1, b);
       f.add(s, e0, e0, e1);
     }
+    final in3 = this.in3, out3 = this.out3;
     if (tag == 4) {
+      if (in3 != null) load(s, r2, in3);
       f.mul(s, y, y, r2);
     } else {
       // e0^((p + 1) / 4) is a square root of e0 if e0 has one, as p = 3 mod
       // 4; the check below fails if it has none. Then the root with the
-      // parity asked for: y or p - y.
+      // parity asked for: y or p - y. The parity is that of the plain y, of
+      // the other curve where this one is a twist.
       load(s, y, one);
       f.pow(s, y, e0, pSqrt, at(_sPow));
-      f.mul(s, e1, y, at(_sOne));
+      if (out3 == null) {
+        f.mul(s, e1, y, at(_sOne));
+      } else {
+        load(s, e1, out3);
+        f.mul(s, e1, y, e1);
+      }
       if (((s[e1] ^ tag) & 1) != 0) {
         for (int j = 0; j < l; ++j) {
           s[e1 + j] = 0;
@@ -390,9 +420,9 @@ final class _Curve {
     return out;
   }
 
-  /// Writes x and y of the point at [_sAcc] to [x] and [y], plain, with
-  /// [z] for 1 / Z. Returns 0 for the point at infinity, and not 0
-  /// otherwise.
+  /// Writes x and y of the point at [_sAcc] to [x] and [y], plain, and of
+  /// the curve that this one is the twist of, where it is one, with [z] as
+  /// scratch. Returns 0 for the point at infinity, and not 0 otherwise.
   int affine(Uint32List s, int x, int y, int z) {
     final f = fp;
     final l = f.m.length;
@@ -400,10 +430,37 @@ final class _Curve {
     load(s, z, this.one);
     f.pow(s, z, a + 2 * l, pInv, at(_sPow));
     f.mul(s, x, a, z);
-    f.mul(s, x, x, one);
     f.mul(s, y, a + l, z);
-    f.mul(s, y, y, one);
+    final out2 = this.out2, out3 = this.out3;
+    if (out2 == null || out3 == null) {
+      f.mul(s, x, x, one);
+      f.mul(s, y, y, one);
+    } else {
+      load(s, z, out2);
+      f.mul(s, x, x, z);
+      load(s, z, out3);
+      f.mul(s, y, y, z);
+    }
     return $Mont.any(s, a + 2 * l, l);
+  }
+
+  /// Writes the plain x and y of the point (x, y, 1) at [p] to [x] and [y],
+  /// of the curve that this one is the twist of, where it is one. Neither
+  /// is at [p].
+  void plain(Uint32List s, int x, int y, int p) {
+    final f = fp;
+    final l = f.m.length;
+    final out2 = this.out2, out3 = this.out3;
+    if (out2 == null || out3 == null) {
+      final one = at(_sOne);
+      f.mul(s, x, p, one);
+      f.mul(s, y, p + l, one);
+    } else {
+      load(s, x, out2);
+      f.mul(s, x, p, x);
+      load(s, y, out3);
+      f.mul(s, y, p + l, y);
+    }
   }
 
   /// Writes the table of the point P at [t] + 3 L, its entry 1: 16 points,

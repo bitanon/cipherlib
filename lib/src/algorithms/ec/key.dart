@@ -21,11 +21,10 @@ extension _CurveKeys on _Curve {
   Uint8List point(List<int> pk, String name) {
     final s = work();
     final l = fp.m.length;
-    final p = at(_sTA), x = at(_sE0), one = at(_sOne);
+    final p = at(_sTA), x = at(_sE0);
     decode(s, p, pk, name);
     // out of Montgomery form
-    fp.mul(s, x, p, one);
-    fp.mul(s, x + l, p + l, one);
+    plain(s, x, x + l, p);
     return encode(s, x, x + l);
   }
 

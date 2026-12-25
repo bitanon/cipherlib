@@ -6,8 +6,8 @@ private key and publishes the public key, and anyone with the public key
 can check a signature, but cannot make one. A MAC, such as CMAC, also
 detects a change, but whoever checks its tag holds the key and could have
 made it. This guide covers ECDSA on the NIST curves P-256, P-384 and
-P-521, of FIPS 186-5, and on secp256k1: its curves and forms, the
-exchange, keys, nonces and the checks it makes, then
+P-521, of FIPS 186-5, on secp256k1 and on the Brainpool curves: its
+curves and forms, the exchange, keys, nonces and the checks it makes, then
 [digests](#digests), [recovery](#recovery) and [low-S](#low-s).
 Then [Schnorr](#schnorr), of BIP 340, on secp256k1 too,
 [Ed25519](#ed25519), of RFC 8032 and FIPS 186-5, and the two a
@@ -31,6 +31,20 @@ calls. secp256k1 is the curve of Bitcoin and Ethereum, about as strong as
 P-256. The four take the same calls and options, and a key or a
 signature of one curve is not one of another. The examples below use
 P-384.
+
+The Brainpool curves of RFC 5639 take the same calls and options, each
+with the hash of its size:
+
+| Made by                   | `name`                          | Private key | Public key | Signature | Seed     |
+| ------------------------- | ------------------------------- | ----------- | ---------- | --------- | -------- |
+| `ECDSA.brainpoolP256r1()` | `ECDSA/brainpoolP256r1/SHA-256` | 32 bytes    | 65 bytes   | 64 bytes  | 40 bytes |
+| `ECDSA.brainpoolP384r1()` | `ECDSA/brainpoolP384r1/SHA-384` | 48 bytes    | 97 bytes   | 96 bytes  | 56 bytes |
+| `ECDSA.brainpoolP512r1()` | `ECDSA/brainpoolP512r1/SHA-512` | 64 bytes    | 129 bytes  | 128 bytes | 72 bytes |
+
+They are the curves that the German BSI recommends and that European
+passports and identity cards use, for where a standard names one. Their
+primes have no special form, so each is slower than the NIST curve of its
+size.
 
 ## The forms
 
@@ -83,7 +97,8 @@ private key: the form of IEEE P1363, which JOSE, WebAuthn and Web Crypto
 use. With `der: true` it is the DER encoding
 `SEQUENCE { INTEGER r, INTEGER s }`, which X.509 certificates, TLS and
 OpenSSL use. A DER signature is at most 72 bytes on P-256 and
-secp256k1, 104 on P-384 and 139 on P-521, and shorter when r or s starts with zero bytes. Both
+secp256k1, 104 on P-384 and 139 on P-521, or 72, 104 and 137 on the
+Brainpool curves, and shorter when r or s starts with zero bytes. Both
 sides must use the same form.
 
 `verify` takes only the form it is set to, and only its strict encoding.
