@@ -183,6 +183,22 @@ and CI leaves it out on 3.0 and beta.
 `aes_ccm_limit_test.dart` uses `dart:ffi` to fake 4 GiB of additional
 data, so it carries `@TestOn('vm')`. Every test has a 1-minute timeout.
 
+The VM runs every case. The web takes a sample where a sweep is slow
+there:
+
+- The curves over 256 bits run every eighth Wycheproof case (`step` in
+  `test/ec_curves.dart`). The 256-bit curves run them all, through the
+  same loops.
+- The small SLH-DSA sets sign once each on node and not on wasm
+  (`signSkip` in `slhdsa_test.dart`).
+- The RSA and DH files thin their rounds under `onWeb`.
+- The comparison with pqcrypto's SLH-DSA runs on the VM only.
+
+CI runs node and wasm as four jobs each, since every test file is compiled
+on its own there. `dart run tool/test_shard.dart 4` lists the four groups;
+every `*_test.dart` file is in exactly one. When a file grows heavy, put
+its seconds in the table at the top of the tool, so the groups stay even.
+
 The VM runs `arith_64bit.dart` of ML-KEM and the web runs
 `arith_32bit.dart`, so a change to either needs `dart test -p node`. The
 `ML-KEM serialization` sweeps in `mlkem_test.dart` reach the twin of each

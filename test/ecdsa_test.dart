@@ -150,7 +150,7 @@ void main() {
           final sig = e.sign(keys.privateKey, message);
           expect(e.verify(other.publicKey, message, sig), isFalse,
               reason: '$form, another key');
-          for (int i = 0; i < sig.length; i += 7) {
+          for (int i = 0; i < sig.length; i += 7 * c.step(4)) {
             final bad = Uint8List.fromList(sig)..[i] ^= 1 << (i % 8);
             expect(e.verify(keys.publicKey, message, bad), isFalse,
                 reason: '$form, signature byte $i');
@@ -258,13 +258,20 @@ void main() {
     // ecdsa_secp521r1_sha512_test.json, and the _p1363_test.json of each
     group('ECDSA ${c.name} known answers: Wycheproof', () {
       void check(ECDSA e, Vectors vectors, int valid) {
+        final step = c.step();
         int passed = 0;
-        for (final v in vectors) {
+        for (int i = 0; i < vectors.length; i += step) {
+          final v = vectors[i];
           final ok = e.verify(fromHex(v['public']!), fromHex(v['message']!),
               fromHex(v['signature']!));
           expect(ok, v['result'] == 'valid',
               reason: 'tcId ${v['tcId']}: ${v['comment']} (${v['flags']})');
           if (ok) passed++;
+        }
+        if (step > 1) {
+          // a sample: the VM counts them all
+          expect(passed, greaterThan(10));
+          return;
         }
         expect(passed, valid);
       }

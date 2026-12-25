@@ -74,16 +74,27 @@ const fast = isWeb ? [sha2f128] : [sha2f128, shakef128, shakef192];
 /// Two sets of [fast]: one of each family, where the platform has both
 const fastPair = isWeb ? [sha2f128] : [sha2f128, shakef128];
 
+/// Whether this runs as WebAssembly, which signs with a small SHA-2 set on
+/// SHA-512 in about 20 seconds, where node takes 8
+const bool isWasm = bool.fromEnvironment('dart.tool.dart2wasm');
+
 /// Why a signing known answer of the set [name] does not run here, or null
 /// if it does. A signature of a small (`s`) set takes about two million
-/// hashes, and two platforms are too slow for some of them: the web for the
-/// SHAKE family (20 to 40 seconds a signature on node), and the VM's JIT
-/// for the SHA-2 sets on SHA-512 (over a minute). Each of them signs on the
-/// other platforms, and natively (`dart test -p vm -c exe`), where every
-/// case runs. [once] marks the one case the JIT keeps of SLH-DSA-SHA2-192f.
-String? signSkip(String name, {bool once = false}) {
+/// hashes, and some platforms are too slow for some of them: the web for
+/// the SHAKE family (20 to 40 seconds a signature on node), WebAssembly
+/// and the VM's JIT for the SHA-2 sets on SHA-512 (20 seconds, and over a
+/// minute). Each of them signs on another platform, and natively
+/// (`dart test -p vm -c exe`), where every case runs. [once] marks the one
+/// case the JIT keeps of SLH-DSA-SHA2-192f. [acvp] marks the ACVP cases, of
+/// which node keeps none for a small set on SHA-512: it signs with each in
+/// the OpenSSL case, 8 seconds a signature.
+String? signSkip(String name, {bool once = false, bool acvp = false}) {
   if (isWeb && name.contains('SHAKE') && name.endsWith('s')) {
     return 'SHAKE is slow on the web: this case runs on the VM';
+  }
+  if (isWeb && name.endsWith('s') && !name.contains('128')) {
+    if (isWasm) return 'SHA-512 is slow on wasm: this case runs on node';
+    if (acvp) return 'slow on node: the OpenSSL case signs with this set';
   }
   if (isJit && name.contains('SHA2') && !name.contains('128')) {
     if (once && name.endsWith('192f')) return null;
@@ -409,18 +420,25 @@ void main() {
   // ACVP-Server (see fixtures/slhdsa_acvp_vectors.dart)
   group('SLH-DSA known answers: ACVP', () {
     for (final d in sets) {
+      // A key pair of a small set is one tree of 512 leaves, seconds on the
+      // web: there it makes the first of the two, and the VM both
+      final web = isWeb && d.name.endsWith('s');
       test('key generation: ${d.name}', () {
         int count = 0;
         for (final v in slhdsaAcvpKeygenVectors) {
           if (v['set'] != d.name) continue;
+          if (web && count > 0) break;
           final reason = 'tcId ${v['tcId']}';
           final keys = d.keygen(seed: fromHex(v['seed']!));
           expect(toHex(keys.publicKey), v['pk'], reason: reason);
           expect(toHex(keys.privateKey), v['sk'], reason: reason);
-          expect(toHex(d.publicKey(keys.privateKey)), v['pk'], reason: reason);
+          if (!web) {
+            expect(toHex(d.publicKey(keys.privateKey)), v['pk'],
+                reason: reason);
+          }
           count++;
         }
-        expect(count, 2);
+        expect(count, web ? 1 : 2);
       }, timeout: slow);
     }
 
@@ -447,7 +465,7 @@ void main() {
             expect($slhdsaVerify(d, pk, message, sig), isTrue);
           }
         },
-        skip: signSkip(name, once: external),
+        skip: signSkip(name, once: external, acvp: true),
         timeout: slow,
       );
     }

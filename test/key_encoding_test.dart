@@ -733,9 +733,11 @@ void main() {
         ];
         for (final (read, der) in forms) {
           // each byte of the first 48, which hold the structure, and every
-          // fifth of the key after them
+          // fifth of the key after them: every 25th on the web, where each
+          // changed key costs a slow multiplication on its curve
           int refused = 0;
-          for (int i = 0; i < der.length; i += i < 48 ? 1 : 5) {
+          final step = ec.onWeb ? 25 : 5;
+          for (int i = 0; i < der.length; i += i < 48 ? 1 : step) {
             final changed = Uint8List.fromList(der)..[i] ^= i.isEven ? 1 : 0x80;
             try {
               read(changed);

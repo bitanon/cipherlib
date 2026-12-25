@@ -101,9 +101,19 @@ test/
   `s` set is about two million hashes. The JIT runs hashlib's SHA-512
   about 200 times slower than native code (62 s for SHA2-192s), and the
   web its Keccak (22 to 37 s for a SHAKE `s` set on node). `signSkip` in
-  `slhdsa_test.dart` skips those signing cases there: each runs on the
-  other platforms and in `dart test -p vm -c exe`, which runs them all.
+  `slhdsa_test.dart` skips those signing cases there: each runs on
+  another platform and in `dart test -p vm -c exe`, which runs them all.
+  SHA2-192s and SHA2-256s sign nowhere on the JIT and take 20 s on wasm,
+  so node is the one CI platform that signs with them, once each, in the
+  OpenSSL case: do not skip that case on node too.
   The tests that make a whole tree of an `s` set take `Timeout.factor(4)`.
+- **The web runs take a sample:** the whole suite took a node job 9 to 11
+  minutes and wasm 12 to 25, so the slow sweeps thin out there (`step` in
+  `ec_curves.dart`, `onWeb` in the RSA files, `signSkip`), and CI runs
+  node and wasm in four groups of files from `tool/test_shard.dart`. To
+  find what is slow: `dart test -p node --reporter json`, then the time
+  from each `testStart` to its `testDone`; a file's `loading` test is its
+  compile time (5 to 10 s a file on node).
 - **An SLH-DSA mutant no test reaches:** comparing all but the last byte
   of the root in `verify`. H_msg hashes the public key, so changing its
   root changes the digest and every node; reaching the compare with a

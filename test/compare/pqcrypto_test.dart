@@ -314,5 +314,8 @@ void main() {
         }
       });
     });
-  });
+    // pqcrypto's own SLH-DSA takes minutes on the web (five on wasm, of a
+    // run of twenty): the comparison runs on the VM, and slhdsa_test.dart
+    // checks cipherlib's against ACVP and OpenSSL on every platform
+  }, tags: ['vm-only']);
 }

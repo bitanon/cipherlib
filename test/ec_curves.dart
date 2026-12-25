@@ -28,6 +28,9 @@ import 'p384_helpers.dart';
 
 typedef Vectors = List<Map<String, String>>;
 
+/// Whether this runs on the web, as JavaScript or WebAssembly
+const bool onWeb = bool.fromEnvironment('dart.library.js_interop');
+
 /// One curve of the ECDH and ECDSA tests
 class EcCurve {
   const EcCurve(
@@ -105,6 +108,14 @@ class EcCurve {
   /// curve has any within reach: only P-256's n is far enough below a
   /// power of two
   final Vectors ecdsaEdge;
+
+  /// The step through a long list of cases: 1, or [web] for a curve over
+  /// 256 bits on the web. A field operation there is one loop on 16-bit
+  /// limbs for every curve, and a Wycheproof file of a large curve takes
+  /// most of a minute. The VM runs every case, and the web every case of
+  /// the 256-bit curves, which take each path of the larger ones: a of -3,
+  /// a of 0 and the twist.
+  int step([int web = 8]) => onWeb && size > 32 ? web : 1;
 
   /// The four forms of ECDSA
   Map<String, ECDSA> get forms => {

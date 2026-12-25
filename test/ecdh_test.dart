@@ -145,8 +145,10 @@ void main() {
     group('ECDH ${c.name} known answers: Wycheproof', () {
       test('every case', () {
         final counts = <String, int>{};
+        final step = c.step();
         int read = 0;
-        for (final v in c.ecdhWycheproof) {
+        for (int i = 0; i < c.ecdhWycheproof.length; i += step) {
+          final v = c.ecdhWycheproof[i];
           final result = v['result']!;
           counts[result] = (counts[result] ?? 0) + 1;
           final sk = fromHex(v['private']!);
@@ -176,6 +178,11 @@ void main() {
             expect(ecdh.sharedSecret(sk, pk).hex(), v['shared'],
                 reason: reason);
           }
+        }
+        if (step > 1) {
+          // a sample: the VM counts them all
+          expect(counts['valid'], greaterThan(20));
+          return;
         }
         expect(counts, c.ecdhCounts);
         // the valid ones, and one compressed point among the acceptable

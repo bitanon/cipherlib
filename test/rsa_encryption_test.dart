@@ -253,7 +253,8 @@ void main() {
           if (onWeb && name != mgfName && mgfName != 'sha1') return;
           final oaep = RSAOAEP(hash, mgf1Hash: mgf);
           final max = oaep.maxMessageSize(pub);
-          for (final n in [0, 1, 32, max]) {
+          // the least and the most on the web, where BigInt's power is slow
+          for (final n in onWeb ? [0, max] : [0, 1, 32, max]) {
             final m = Uint8List.fromList(List.generate(n, (i) => 7 * i + n));
             final ct = oaep.encrypt(pub, m), other = oaep.encrypt(pub, m);
             expect(ct.length, 256);
@@ -620,7 +621,10 @@ void main() {
       final pub = key.publicKey;
       final nums = RsaNumbers.pkcs1(key.toPkcs1());
       for (final hash in [sha256, sha384, sha512]) {
-        for (final size in [1, 16, 32, 64, 65, 200]) {
+        // BigInt's power takes half a second on the web: there one hash
+        // makes each length, and the others one
+        final few = onWeb && hash != sha256;
+        for (final size in few ? [65] : [1, 16, 32, 64, 65, 200]) {
           for (final which in [3, 2]) {
             final kem = which == 3
                 ? RSAKEM(hash, secretSize: size)
