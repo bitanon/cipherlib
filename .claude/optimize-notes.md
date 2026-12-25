@@ -533,3 +533,33 @@ where the two disagree.
   - Declined: `Float64x2` for the products. They are 12-21% of an
     operation after the pass, so two lanes would gain 10% at best, and a
     target without unboxed SIMD would box each value.
+- **LMS** (`lms/sha256_64bit.dart`, `lms/shake_64bit.dart`, sections 4 and
+  11). A verification is Winternitz chains: 132 steps at a width of 1, 4335
+  at 8, each one compression of 55 or 47 bytes, then one hash of all the
+  chain ends. Aligned A/B of the pass against the first build, on hashlib's
+  sinks: the SHA-256 sets 19-24% less time at every width (width 8,
+  n = 32: 1.31 to 1.00 ms), the SHAKE sets 3-8% at the widths 1 and 2 and
+  nothing at 4 and 8.
+  - The SHA-256 chain is its own compression, written out by a script
+    (`sha256_64bit.dart`): a step 312 to 232 ns. Words 0 to 4 of a step's
+    block are I and q, so rounds 0 to 4 run once a signature; the value
+    stays in 8 (or 6) locals from one step to the next, and never goes
+    through bytes; the 16 schedule words are locals with the roles rotating,
+    not a list (274-285 ns with the schedule in a `Uint32List`); the
+    constant parts of the schedule words 16 to 19 and 30 are folded once;
+    the round constants are literals.
+  - Lost: registers kept doubled, `x | x << 32`, so that a rotation is one
+    shift (258 ns): the VM narrows a chain of `& 0xFFFFFFFF` to 32-bit
+    instructions, and 64-bit values defeat that. Sums re-associated into
+    balanced trees and Maj with a cached `a ^ b` were within noise.
+  - Keep a round on a few short statements, each under 80 columns: one
+    expression a round formats to an operand a line, 4,300 lines where
+    1,800 do, at the same speed.
+  - The VM SHAKE twin XORs input into the sponge a 64-bit lane at a time:
+    the hash of the chain ends is 62 blocks at a width of 1, and a block
+    absorbed a byte at a time took 663 ns, against 498 for the permutation
+    alone.
+  - The floor of the SHAKE sets is hashlib's Keccak permutation, about
+    500 ns a step. Lead for hashlib: its SHA-256 `$update` keeps the
+    schedule in a list and reads the round constants from a table, so the
+    same rewrite may give every SHA-256 user 15-20% on the VM.

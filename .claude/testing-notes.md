@@ -154,7 +154,30 @@ test:
   of the root in `verify`. H_msg hashes the public key, so changing its
   root changes the digest and every node; reaching the compare with a
   one-byte difference takes a hash preimage. Check it by reading.
-- **FrodoKEM references** (`test/frodokem_test.dart`,
+- **LMS and HSS references** (`test/lms_test.dart`,
+  `test/fixtures/lms_vectors.dart`, written by a script): the test cases
+  of RFC 8554, appendix F, and RFC 9858, appendix A; NIST ACVP's LMS
+  sigVer cases and the first sigGen cases of each group (pinned to a
+  commit); and keys and signatures made with pyhsslms, one for each of the
+  20 LMS types with the LM-OTS types in turn, and HSS keys of 1 to 8
+  levels. A tree of height 15 or more is not built: its one-time key signs
+  and a random path stands for the other leaves. `lms_hash_test.dart`
+  checks both twins of each hash family on the VM against hashlib's
+  one-shot hash of the definition's input.
+  - cipherlib only verifies, so a negative case that needs a valid
+    signature over bad bytes comes from pyhsslms:
+    `hssUnknownSignedKeyVector` is a first level that signs a key of the
+    LMS type 25, with a last signature that verifies if 25 is read as a
+    tree of height 5.
+  - A scratch program gave 9,622 changed keys, messages and signatures
+    (a bit at each structural byte, cuts, longer inputs, every type code
+    in each type field, every number of levels) the verdict of pyhsslms:
+    none differs, on the JIT and natively.
+  - Mutants no test can reach, by the layout: `lms > 25` or `ots > 17` in
+    `_family` (a type past the last has no partner of its family), and
+    `_hss` without `if (len < 0) return false` (the key size read a byte
+    early then finds the top bytes of an LM-OTS type, zeros, where a type
+    of 1 to 16 would be, and refuses).- **FrodoKEM references** (`test/frodokem_test.dart`,
   `test/fixtures/frodokem_vectors.dart`, written by a script): the twelve
   `.rsp` files of the C reference (microsoft/PQCrypto-LWEKE, pinned to a
   commit), the first five entries of each with the keys and the cipher

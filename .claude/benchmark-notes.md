@@ -115,7 +115,15 @@ Traps found in review:
   other eight sets run the same code on longer values and other tree
   shapes, and a signature of an `s` set takes a second or more, so they
   stay out of the table.
-- RSA: `rsa.rsaSuites`, `"RSA-<bits> / PSS"` and `"RSA-<bits> /
+- LMS: `lms.lmsSuites`, `"LMS SHA-256"`, `"LMS SHA-256/192"`,
+  `"LMS SHAKE256/256"` and `"LMS SHAKE256/192"`, cipherlib alone (no other
+  Dart package has LMS), in a table of its own, `'LMS Verification'`, after
+  `'Signatures'`: its columns are the Winternitz widths 1, 2, 4 and 8,
+  which set the number of hashes, and each cell verifies one signature of a
+  tree of height 10. The setup builds the key and the signature with
+  hashlib's one-shot hashes and checks that it verifies. `lms.hssSuites`,
+  the same through `HSS` with one level, reads 8 bytes more and stays out
+  of the table; `benchmark/lms.dart` alone measures both.- RSA: `rsa.rsaSuites`, `"RSA-<bits> / PSS"` and `"RSA-<bits> /
   PKCS1-v1_5"` for 2048, 3072 and 4096 bits, with `pointycastle`, in a
   table of its own, `'RSA'`, after `'Signatures'`: its columns are sign and
   verify, with no key generation, which takes from a tenth of a second to

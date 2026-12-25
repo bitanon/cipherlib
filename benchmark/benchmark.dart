@@ -31,6 +31,7 @@ import 'ecdh.dart' as ecdh;
 import 'ecdsa.dart' as ecdsa;
 import 'ed25519.dart' as ed25519;
 import 'frodokem.dart' as frodokem;
+import 'lms.dart' as lms;
 import 'mldsa.dart' as mldsa;
 import 'mlkem.dart' as mlkem;
 import 'mlkem1024p384.dart' as mlkem1024p384;
@@ -403,6 +404,13 @@ Future<void> main(List<String> args) => microbench(args, () async {
           ...mldsa.signatureSuites,
           ...slhdsa.signatureSuites,
         },
+        metric: Metric.rate,
+      );
+      await measureTable<int>(
+        'LMS Verification',
+        [0, 1, 2, 3],
+        (wi) => 'W = ${lms.widths[wi]}',
+        lms.lmsSuites,
         metric: Metric.rate,
       );
       await measureTable<int>(

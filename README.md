@@ -8,7 +8,7 @@
 </p>
 
 <p align="center">
-  AES (17 modes) &middot; Blowfish &middot; Twofish &middot; ChaCha20 &middot; XChaCha20 &middot; Salsa20 &middot; XSalsa20 &middot; XOR &middot; Poly1305-AEAD &middot; AES-GCM &middot; AES-CCM &middot; AES-GCM-SIV &middot; AES-SIV &middot; AES-EAX &middot; AES-OCB &middot; AES-KW &middot; AES-FF1 &middot; AES-CMAC &middot; X25519 &middot; ECDH (P-256, P-384, P-521) &middot; ML-KEM (Kyber) &middot; X-Wing &middot; MLKEM1024-P384 &middot; Ed25519 &middot; ECDSA (P-256, P-384, P-521) &middot; ML-DSA (Dilithium) &middot; HashML-DSA &middot; SLH-DSA (SPHINCS+)
+  AES (17 modes) &middot; Blowfish &middot; Twofish &middot; ChaCha20 &middot; XChaCha20 &middot; Salsa20 &middot; XSalsa20 &middot; XOR &middot; Poly1305-AEAD &middot; AES-GCM &middot; AES-CCM &middot; AES-GCM-SIV &middot; AES-SIV &middot; AES-EAX &middot; AES-OCB &middot; AES-KW &middot; AES-FF1 &middot; AES-CMAC &middot; X25519 &middot; ECDH (P-256, P-384, P-521) &middot; ML-KEM (Kyber) &middot; X-Wing &middot; MLKEM1024-P384 &middot; Ed25519 &middot; ECDSA (P-256, P-384, P-521) &middot; ML-DSA (Dilithium) &middot; HashML-DSA &middot; SLH-DSA (SPHINCS+) &middot; LMS / HSS
 </p>
 
 <p align="center">
@@ -40,8 +40,9 @@ A pure-Dart cryptography library: modern stream ciphers, authenticated
 encryption, a full AES mode set, key agreement with X25519 and the NIST
 curves P-256, P-384 and P-521, ECDSA and Ed25519 signatures, post-quantum
 key exchange with ML-KEM, FrodoKEM and the hybrids
-X-Wing and MLKEM1024-P384, and post-quantum signatures with ML-DSA and
-SLH-DSA, with no native bindings and a single dependency.
+X-Wing and MLKEM1024-P384, post-quantum signatures with ML-DSA and
+SLH-DSA, and the verification of LMS and HSS signatures, with no native
+bindings and a single dependency.
 
 `cipherlib` is the top layer of a three-package family:
 
@@ -394,6 +395,7 @@ the subkeys from which any tag follows.
 | ML-DSA                | Dilithium, CRYSTALS-Dilithium | `MLDSA`                                |   [NIST.FIPS.204][fips204]   |
 | HashML-DSA            | Pre-hash ML-DSA               | `HashMLDSA`                            |   [NIST.FIPS.204][fips204]   |
 | SLH-DSA               | SPHINCS+                      | `SLHDSA`                               |   [NIST.FIPS.205][fips205]   |
+| LMS, HSS              | Leighton-Micali, verify only  | `LMS`, `HSS`                           |     [RFC-8554][rfc8554]      |
 | RSASSA-PSS            | PS256, PS384, PS512           | `RSAPSS`                               |     [RFC-8017][rfc8017]      |
 | RSASSA-PKCS1-v1_5     | RS256, RS384, RS512           | `RSAPKCS1`                             |     [RFC-8017][rfc8017]      |
 | RSA keys              | PKCS #1, PKCS #8, SPKI        | `RSA`, `RSAPrivateKey`, `RSAPublicKey` |     [RFC-8017][rfc8017]      |
@@ -488,7 +490,15 @@ the subkeys from which any tag follows.
   random bytes unless `deterministic: true`, and `keygen` takes a seed of
   `seedSize` bytes. SLH-DSA is SPHINCS+ as NIST standardized it: its
   signatures differ from those of the round-3 submission.
-
+- `HSS` and `LMS` verify the stateful hash-based signatures of RFC 8554,
+  which sign firmware and software updates (NIST SP 800-208, CNSA 2.0).
+  `const HSS().verify(publicKey, message, signature)` reads the parameter
+  sets from the key: up to 8 levels of trees of height 5 to 25, with
+  Winternitz widths of 1 to 8 bits, on SHA-256, SHA-256/192, SHAKE256/256
+  or SHAKE256/192 ([RFC 9858][rfc9858]). `LMS` takes a single tree without
+  the level count in front. They do not sign or make keys: a private key
+  is a state that must never sign twice, which belongs in a hardware
+  module.
 ## 🍳 Recipes
 
 Each recipe is a complete program from the [example folder][examples]:
@@ -804,7 +814,9 @@ and 64-byte signatures ([example][ed25519-example]). For a signature that a
 quantum computer cannot forge, `MLDSA.dsa65()` takes them too, with a
 context to bind it to one use ([example][mldsa-example]), and so does
 `SLHDSA.sha2_128f()`, which rests on SHA-256 alone
-([example][slhdsa-example]). Where a protocol asks for RSA, `RSAPSS(sha256)`
+([example][slhdsa-example]). `HSS()` verifies the hash-based signatures
+of firmware updates, and does not sign ([example][lms-example]). Where a
+protocol asks for RSA, `RSAPSS(sha256)`
 signs with an `RSAPrivateKey` and verifies with its `RSAPublicKey`
 ([example][rsa-signature-example]). The
 [Signatures][signatures] guide covers the forms, keys and nonces.
@@ -2494,6 +2506,7 @@ contributions are welcome at
 [dh-example]: https://github.com/bitanon/cipherlib/blob/main/example/dh_example.dart
 [mldsa-example]: https://github.com/bitanon/cipherlib/blob/main/example/mldsa_example.dart
 [slhdsa-example]: https://github.com/bitanon/cipherlib/blob/main/example/slhdsa_example.dart
+[lms-example]: https://github.com/bitanon/cipherlib/blob/main/example/lms_example.dart
 [ed25519-example]: https://github.com/bitanon/cipherlib/blob/main/example/ed25519_example.dart
 [rsa-signature-example]: https://github.com/bitanon/cipherlib/blob/main/example/rsa_signature_example.dart
 [rsa-encryption-example]: https://github.com/bitanon/cipherlib/blob/main/example/rsa_encryption_example.dart
@@ -2557,5 +2570,7 @@ contributions are welcome at
 [rfc7919]: https://www.rfc-editor.org/rfc/rfc7919
 [rfc3526]: https://www.rfc-editor.org/rfc/rfc3526
 [rfc8032]: https://www.rfc-editor.org/rfc/rfc8032
+[rfc8554]: https://www.rfc-editor.org/rfc/rfc8554
+[rfc9858]: https://www.rfc-editor.org/rfc/rfc9858
 [ieee1619]: https://standards.ieee.org/ieee/1619/11552/
 [sp800-38g]: https://doi.org/10.6028/NIST.SP.800-38G

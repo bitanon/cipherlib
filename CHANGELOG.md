@@ -1,7 +1,8 @@
 # _next_
 
 SLH-DSA post-quantum signatures (FIPS 205), the FrodoKEM post-quantum key
-encapsulation, ECDH and ECDSA on P-256,
+encapsulation, the verification of LMS and HSS signatures, ECDH and ECDSA
+on P-256,
 P-521, secp256k1 and the Brainpool curves, Schnorr signatures (BIP 340),
 RSA keys, signatures and encryption, finite-field Diffie-Hellman, and
 elliptic-curve keys in DER and PEM.
@@ -29,6 +30,14 @@ elliptic-curve keys in DER and PEM.
     from SHAKE128, and their secrets are 16, 24 and 32 bytes. An
     encapsulation key is 9616 to 21520 bytes. `EFrodoKEM` has the same
     sets without the salt, for a key pair used for one exchange only.
+  - **LMS and HSS verification** (RFC 8554, NIST SP 800-208): `LMS()` and
+    `HSS()` ([#41](https://github.com/bitanon/cipherlib/issues/41)), the
+    stateful hash-based signatures of firmware and software updates.
+    `verify(publicKey, message, signature)` reads the parameter sets from
+    the key: trees of height 5 to 25, Winternitz widths of 1 to 8 bits, the
+    hash functions SHA-256, SHA-256/192, SHAKE256/256 and SHAKE256/192 of
+    RFC 9858, and up to 8 levels in `HSS`. Signing and key generation are
+    not included: a private key is a state that must never sign twice.
   - **P-256 and P-521**: `ECDH.p256()` and `ECDH.p521()`, and
     `ECDSA.p256()` with SHA-256 and `ECDSA.p521()` with SHA-512
     ([#42](https://github.com/bitanon/cipherlib/issues/42)), with the

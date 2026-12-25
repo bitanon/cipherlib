@@ -38,6 +38,7 @@ const _heavy = <String, int>{
   'test/key_encoding_test.dart': 19,
   'test/rsa_signature_test.dart': 15,
   'test/aes_eax_test.dart': 10,
+  'test/lms_test.dart': 10,
   'test/mlkem_test.dart': 10,
   'test/aes_siv_test.dart': 9,
   'test/aes_gcm_siv_test.dart': 8,
