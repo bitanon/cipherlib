@@ -1,8 +1,8 @@
 # _next_
 
 SLH-DSA post-quantum signatures (FIPS 205), the FrodoKEM post-quantum key
-encapsulation, the verification of LMS and HSS signatures, ECDH and ECDSA
-on P-256,
+encapsulation, the verification of LMS, HSS, XMSS and XMSS^MT signatures,
+ECDH and ECDSA on P-256,
 P-521, secp256k1 and the Brainpool curves, Schnorr signatures (BIP 340),
 RSA keys, signatures and encryption, finite-field Diffie-Hellman, and
 elliptic-curve keys in DER and PEM.
@@ -38,6 +38,15 @@ elliptic-curve keys in DER and PEM.
     hash functions SHA-256, SHA-256/192, SHAKE256/256 and SHAKE256/192 of
     RFC 9858, and up to 8 levels in `HSS`. Signing and key generation are
     not included: a private key is a state that must never sign twice.
+  - **XMSS and XMSS^MT verification** (RFC 8391, NIST SP 800-208): `XMSS()`
+    and `XMSSMT()` ([#41](https://github.com/bitanon/cipherlib/issues/41)),
+    the other stateful hash-based signatures of SP 800-208.
+    `verify(publicKey, message, signature)` reads the parameter set from
+    the key: the 12 sets of XMSS, with a tree of height 10, 16 or 20, and
+    the 32 of XMSS^MT, with 2 to 12 layers of trees and a height of 20, 40
+    or 60 in all, on SHA-256, SHA-256/192, SHAKE256/256 and SHAKE256/192.
+    A signature whose leaf number is past the last leaf of the tree is
+    refused. Signing and key generation are not included.
   - **P-256 and P-521**: `ECDH.p256()` and `ECDH.p521()`, and
     `ECDSA.p256()` with SHA-256 and `ECDSA.p521()` with SHA-512
     ([#42](https://github.com/bitanon/cipherlib/issues/42)), with the

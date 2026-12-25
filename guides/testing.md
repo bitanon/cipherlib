@@ -205,6 +205,9 @@ sample where a sweep is slow there:
   `BigInt`, and the RSA files thin their rounds under `onWeb`.
 - LMS and HSS change the fields of every third signature (`changed` in
   `test/lms_test.dart`), and verify every known answer.
+- XMSS and XMSS^MT change the fields of every second of their sample
+  signatures (`cases` in `test/xmss_test.dart`), and verify every known
+  answer.
 
 dart2js and dart2wasm compile each test file on its own, the library and
 the test framework again each time. So CI runs node and wasm as four jobs

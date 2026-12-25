@@ -45,6 +45,7 @@ import 'twofish_ctr.dart' as twofish_ctr;
 import 'xchacha20.dart' as xchacha20;
 import 'xchacha20_poly1305.dart' as xchacha20poly1305;
 import 'x25519.dart' as x25519;
+import 'xmss.dart' as xmss;
 import 'xor.dart' as xor;
 import 'xsalsa20.dart' as xsalsa20;
 import 'xsalsa20_poly1305.dart' as xsalsa20poly1305;
@@ -411,6 +412,13 @@ Future<void> main(List<String> args) => microbench(args, () async {
         [0, 1, 2, 3],
         (wi) => 'W = ${lms.widths[wi]}',
         lms.lmsSuites,
+        metric: Metric.rate,
+      );
+      await measureTable<int>(
+        'XMSS Verification',
+        [0, 1, 2, 3],
+        xmss.shapeName,
+        xmss.xmssSuites,
         metric: Metric.rate,
       );
       await measureTable<int>(

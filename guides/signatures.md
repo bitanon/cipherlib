@@ -13,8 +13,9 @@ Then [Schnorr](#schnorr), of BIP 340, on secp256k1 too,
 [Ed25519](#ed25519), of RFC 8032 and FIPS 186-5, and the two a
 quantum computer cannot forge, [ML-DSA](#ml-dsa), of FIPS 204, and
 [SLH-DSA](#slh-dsa), of FIPS 205, in the same calls. [LMS and
-HSS](#lms-and-hss), of RFC 8554, are verified only. Last come the two
-[RSA](#rsa) schemes of RFC 8017, whose keys are objects.
+HSS](#lms-and-hss), of RFC 8554, and [XMSS and
+XMSS^MT](#xmss-and-xmssmt), of RFC 8391, are verified only. Last come
+the two [RSA](#rsa) schemes of RFC 8017, whose keys are objects.
 
 ## The curves
 
@@ -751,6 +752,65 @@ key may differ in height, width and hash function.
 The message is one list: there is no form that takes it in parts.
 Verification handles no secret, so there is nothing to zero and no timing
 to hide.
+
+## XMSS and XMSS^MT
+
+XMSS, the eXtended Merkle Signature Scheme of [RFC 8391][rfc8391], is the
+other stateful hash-based signature of NIST SP 800-208: a tree of one-time
+keys as LMS is, with the same catch and the same use. cipherlib verifies
+only, as it does for LMS.
+
+```dart
+const xmss = XMSS();
+final ok = xmss.verify(publicKey, firmware, signature);
+```
+
+`XMSS` verifies the signatures of a single tree. `XMSSMT` verifies those
+of XMSS^MT, the multi-tree form: layers of trees, where the one-time keys
+of a tree sign the roots of the trees below, down to the one that signs
+the message. The two schemes number their parameter sets apart, and a
+public key holds the number alone, so a key goes to the class of the
+scheme it was made for.
+
+### Parameter sets
+
+A public key starts with the number of its parameter set, and `verify`
+reads it. cipherlib takes the sets that SP 800-208 approves, 12 of XMSS
+and 32 of XMSS^MT:
+
+| Part                        | Values                                           |
+| --------------------------- | ------------------------------------------------ |
+| Hash function               | SHA-256, SHA-256/192, SHAKE256/256, SHAKE256/192 |
+| Tree height of XMSS         | 10, 16 or 20                                     |
+| Height / layers of XMSS^MT  | 20/2, 20/4, 40/2, 40/4, 40/8, 60/3, 60/6, 60/12  |
+| Winternitz parameter        | 16: chains of 4 bits                             |
+
+The SHA-256 sets are those of RFC 8391. The other three hash functions
+come from SP 800-208; the two of 192 bits make 24-byte hashes and smaller
+signatures. The sets of RFC 8391 on SHA-512, on SHAKE128 and on SHAKE256
+with 64-byte hashes are not in SP 800-208, and are refused. A public key
+is 68 bytes, or 52 with a 24-byte hash: the number of the set, the root
+and a public seed. With SHA-256, a signature of XMSS with a tree of height
+10 is 2500 bytes, and one of XMSS^MT with 60/12 is 27688; a 24-byte hash
+takes the first to 1492.
+
+### Checks
+
+`verify` throws an `ArgumentError` for a public key that is not one of its
+scheme: a wrong length, or a number that is not one of the sets above. It
+returns `false` for any signature that does not verify, one of another
+length than the set's among them.
+
+A signature starts with the number of the one-time key that made it, and a
+number past the last leaf of the tree is refused, as RFC 8554 has LMS do.
+The reference code of RFC 8391 takes the bits above the height for part of
+the tree number, so it accepts such a signature when the key holder made
+it. No signer makes one.
+
+The message is one list: there is no form that takes it in parts.
+Verification handles no secret, so there is nothing to zero and no timing
+to hide.
+
 ## RSA
 
 RSA signatures are the ones most certificates, TLS servers and JWTs still
@@ -865,6 +925,7 @@ it after that throws a `StateError`.
   [ML-DSA example](../example/mldsa_example.dart),
   [SLH-DSA example](../example/slhdsa_example.dart),
   [LMS and HSS example](../example/lms_example.dart),
+  [XMSS example](../example/xmss_example.dart),
   [RSA signature example](../example/rsa_signature_example.dart) and
   [key encoding example](../example/key_encoding_example.dart).
 
@@ -881,4 +942,5 @@ it after that throws a `StateError`.
 [rfc8410]: https://www.rfc-editor.org/rfc/rfc8410
 [rfc8554]: https://www.rfc-editor.org/rfc/rfc8554
 [rfc9858]: https://www.rfc-editor.org/rfc/rfc9858
+[rfc8391]: https://www.rfc-editor.org/rfc/rfc8391
 [sp800-131a]: https://csrc.nist.gov/pubs/sp/800/131/a/r2/final

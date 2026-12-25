@@ -1463,6 +1463,104 @@
 
 > **Geomean vs baseline:** PointyCastle 23.75x slower (21 cells) · pqcrypto 13.81x slower (30 cells)
 
+### LMS Verification
+
+<table>
+<thead>
+  <tr>
+    <th>Algorithm</th>
+    <th>Library</th>
+    <th>W = 1</th>
+    <th>W = 2</th>
+    <th>W = 4</th>
+    <th>W = 8</th>
+  </tr>
+</thead>
+<tbody>
+  <tr>
+    <td>LMS SHA-256</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>11.8 kops/s</b> ±0.5% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>13 kops/s</b> ±0.2% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>7.96 kops/s</b> ±0.3% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>973 ops/s</b> ±0.2% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>LMS SHA-256/192</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>15.8 kops/s</b> ±0.2% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>15.7 kops/s</b> ±0.3% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>8.51 kops/s</b> ±0.2% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>1.11 kops/s</b> ±0.2% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>LMS SHAKE256/256</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>8.3 kops/s</b> ±0.5% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>7.43 kops/s</b> ±0.6% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>3.7 kops/s</b> ±0.8% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>416 ops/s</b> ±0.6% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>LMS SHAKE256/192</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>11.7 kops/s</b> ±0.8% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>10.1 kops/s</b> ±0.5% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>4.49 kops/s</b> ±0.4% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>559 ops/s</b> ±0.3% &#127775;</small></td>
+  </tr>
+</tbody>
+</table>
+
+### XMSS Verification
+
+<table>
+<thead>
+  <tr>
+    <th>Algorithm</th>
+    <th>Library</th>
+    <th>XMSS, h = 10</th>
+    <th>XMSS, h = 20</th>
+    <th>XMSS^MT, 20/2</th>
+    <th>XMSS^MT, 60/12</th>
+  </tr>
+</thead>
+<tbody>
+  <tr>
+    <td>XMSS SHA-256</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>1.73 kops/s</b> ±0.2% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>1.37 kops/s</b> ±0.3% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>845 ops/s</b> ±0.1% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>132 ops/s</b> ±0.2% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>XMSS SHA-256/192</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>1.9 kops/s</b> ±0.2% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>1.67 kops/s</b> ±0.1% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>949 ops/s</b> ±0.2% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>150 ops/s</b> ±0.1% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>XMSS SHAKE256/256</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>1.23 kops/s</b> ±0.4% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>1.11 kops/s</b> ±0.3% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>589 ops/s</b> ±0.6% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>95.6 ops/s</b> ±0.2% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>XMSS SHAKE256/192</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>1.36 kops/s</b> ±0.1% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>1.45 kops/s</b> ±0.3% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>736 ops/s</b> ±0.3% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>126 ops/s</b> ±0.4% &#127775;</small></td>
+  </tr>
+</tbody>
+</table>
+
 ### RSA
 
 <table>
@@ -1614,4 +1712,4 @@
 
 > **Geomean vs baseline:** PointyCastle 1.09x faster (6 cells)
 
-> Measured on 16 logical processors; windows "Windows 10 Pro for Workstations" 10.0 (Build 19045); Dart 3.14.4 (stable) (Tue Dec 15 00:00:34 2026 -0800) on "windows_x64", AOT; peak memory 68.1 MiB
+> Measured on 16 logical processors; windows "Windows 10 Pro for Workstations" 10.0 (Build 19045); Dart 3.14.4 (stable) (Tue Dec 15 00:00:34 2026 -0800) on "windows_x64", AOT; peak memory 63.5 MiB

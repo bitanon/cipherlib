@@ -563,3 +563,40 @@ where the two disagree.
     500 ns a step. Lead for hashlib: its SHA-256 `$update` keeps the
     schedule in a list and reads the round constants from a table, so the
     same rewrite may give every SHA-256 user 15-20% on the VM.
+- **XMSS** (`xmss/sha256_64bit.dart`, `xmss/shake_64bit.dart`, sections 4,
+  11 and 12). A verification of one tree is 67 chains (51 with 24-byte
+  values) of 7.5 steps on average, each step two PRFs and one F, then
+  about 80 nodes of three PRFs and one H: some 2,450 compressions of
+  SHA-256 with 32-byte values, 2,000 of them in the chains. XMSS^MT is
+  that once a layer. Aligned A/B, standard runs, against the first build
+  (the web twins, on hashlib's sinks): XMSS of height 10 on SHA-256 786 to
+  565 µs, on SHA-256/192 750 to 516 µs, on SHAKE256/256 1.05 ms to 815 µs,
+  on SHAKE256/192 939 to 737 µs, and the same ratios in every shape.
+  - First step, 19% in the geomean of 16 cells: a value stays words (or
+    lanes) from one hash to the next, the blocks are put together from
+    words with the padding as constants, the compression is written out
+    with the schedule in locals, and with 32-byte values the state after
+    the first block of PRF (the domain number and SEED) is kept for the
+    key. A compression 320 to 254 ns.
+  - Second step, SHA-256 only, 10-12% with 32-byte values and 19% with 24:
+    a block of rounds for each kind of block, written by a script that
+    knows which words are numbers and which change when. A word of padding
+    goes into its round constant, a schedule word of numbers alone is one
+    number, and rounds that take only numbers from the initial state are
+    worked out (F and H start with a domain number in zeros: 7 rounds).
+    The PRFs of a chain differ in the last two words of the address and
+    those of a node in the last, so the rounds of the six words before,
+    and the parts of the schedule they give, run once a chain or a node
+    and are kept in fields; with 24-byte values SEED shares the block of
+    the address, and its 7 rounds run once a key. The second block of a
+    24-byte PRF is padding alone: no schedule left. The file is 5,900
+    lines, and adds about 100 KB to a program that verifies XMSS on the
+    VM; the web has the twin on hashlib's sink.
+  - Lost: `vm:unsafe:no-bounds-checks` on the chains, the nodes and the
+    SHAKE block (geomean -0.1%, every cell within noise). The rounds index
+    no list, bytes are read and written only where a chain or a node
+    starts and ends, and the 25 lane stores of a SHAKE block hide behind
+    the permutation.
+  - The floor of the SHAKE sets is hashlib's Keccak permutation: a
+    verification is about 1,800 of them at 455 ns each, which is all of
+    its 815 µs. Nothing is left here.

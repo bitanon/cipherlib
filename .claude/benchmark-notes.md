@@ -123,7 +123,17 @@ Traps found in review:
   tree of height 10. The setup builds the key and the signature with
   hashlib's one-shot hashes and checks that it verifies. `lms.hssSuites`,
   the same through `HSS` with one level, reads 8 bytes more and stays out
-  of the table; `benchmark/lms.dart` alone measures both.- RSA: `rsa.rsaSuites`, `"RSA-<bits> / PSS"` and `"RSA-<bits> /
+  of the table; `benchmark/lms.dart` alone measures both.
+- XMSS: `xmss.xmssSuites`, `"XMSS SHA-256"`, `"XMSS SHA-256/192"`,
+  `"XMSS SHAKE256/256"` and `"XMSS SHAKE256/192"`, cipherlib alone (no
+  other Dart package has XMSS), in a table of its own, `'XMSS
+  Verification'`, after `'LMS Verification'`: its columns are four
+  shapes, XMSS with a tree of height 10 and of 20, and XMSS^MT with 20/2
+  and 60/12, the fewest and the most layers. Each cell verifies one
+  signature. The setup builds a path without its tree with hashlib's
+  one-shot hashes, since a tree of height 20 takes minutes, and checks
+  that it verifies.
+- RSA: `rsa.rsaSuites`, `"RSA-<bits> / PSS"` and `"RSA-<bits> /
   PKCS1-v1_5"` for 2048, 3072 and 4096 bits, with `pointycastle`, in a
   table of its own, `'RSA'`, after `'Signatures'`: its columns are sign and
   verify, with no key generation, which takes from a tenth of a second to

@@ -28,7 +28,8 @@ import 'harness.dart';
 /// signing and verifying, and the refusal of a changed message, another
 /// key, a key off the curve and a private key out of range; then digests,
 /// recovery ids and low-S. Then Schnorr, ML-DSA the same way, HashML-DSA,
-/// SLH-DSA, the verification of LMS and HSS, and Ed25519.
+/// SLH-DSA, the verification of LMS, HSS, XMSS and XMSS^MT, and
+/// Ed25519.
 void signaturesApi() {
   section('Signatures');
   const forms = {
@@ -204,6 +205,7 @@ void signaturesApi() {
   _mldsa();
   _slhdsa();
   _lms();
+  _xmss();
   _ed25519();
   _rsaKeys();
   _rsaSignatures();
@@ -787,6 +789,216 @@ void _lms() {
       false);
   checkThrows<ArgumentError>('LMS().verify(the HSS public key)',
       () => lms.verify(publicKey, update, sig));
+}
+
+/// XMSS and XMSS^MT, which verify only: a key of XMSS-SHA2_10_192 and one
+/// of XMSSMT-SHA2_20/2_192, each with a signature made with go-xmssmt. Then
+/// the refusal of a changed message or signature, of a leaf number past the
+/// tree, and of what is not a public key of the scheme.
+void _xmss() {
+  const xmss = XMSS();
+  const xmssmt = XMSSMT();
+  final publicKey = fromHex(
+    '0000000d30ed8b0da04b908ec55011c9609445f29077d17441baabd636593ae6'
+    'e89ecfd5a330ca8fc5f19b3b0b8aa88ef31845bb',
+  );
+  final signature = fromHex(
+    '00000005fb4563aaabffaa575c2662645e6087128d5532dd501a5cdb74661076'
+    'c86af87c7d115016075eb7aa367c70c7f10bdb01270c75b52d555a2e51e5b15c'
+    '55a51bf818af94017b6f0bfb12a3dc3a4db17f1c20a89ae0ac146c3264184509'
+    'aa5d42b65018c6755f62d7bdc35661b7a2f7f05211043937eac40d97bc36c87a'
+    '0a157d8e83331d73f53a254d3ec043f5c19a6555008405d7b1939a1e95410f01'
+    '4acfc78b06899823fa5b3dcf5a457202cc4f89d0edf96c651378ffe07db52c42'
+    '23a652d320c72e8386eaa1e7c8d26b0c58d830756d05c023f5505b940b1007c0'
+    '06bc00ce4b9cfd07afd4db0662acc52e7c1c17f37080446605eb498c20a390cc'
+    'db5c672e0825a8f1ec6a7ca8b59110261fda1249c95b2d74a6c76b46bbf0ea97'
+    '786e8878638e07140a7b49afbcef3e56fc022dde4e962df5080622123f4e1fdb'
+    'a584b0126e78258305b3a2b069a2c77c5a7713b1e9d787e84b27d264ad52bb02'
+    '42041ce71f9b696bdc1ba04d8e178153587f770133d6714eb3bee2df93ef6a54'
+    '027b654e468166aecf23684c1a6cbb4808affd5c9ced98a0cab0805bf00b48c6'
+    '38e79f4285ffcbc9d071f17d2461d0ef646f13af6ab7815d41dc221ec30f426c'
+    '886ca5c2656782a2e656db3cfc26bfcad929c0224f5b4352eed9a5089816f2e3'
+    '55d24b18b7397f245ef7ca7de81b6bea9a83cfe45b44eb171af5fb37994b9d34'
+    '97f381026af06c9c5e92806da37fd661ea23bcf19754541fd262e6da7fed1538'
+    '63a4170b2a6c465b378ad2eef29029d031cc62b37fcec03347de2cbe91d05755'
+    'e3a01b7effc13da2213067762519802173a2e9b09ff59ad39691ecaac2ec1454'
+    '856bf154e14d7a44bdbd954dde82a1214318f38c4eacb9c0ea3ac5ad5de162c1'
+    'e10b43b0aa347eff61aeb7765cdba99bbadd9ff204be33fc44e50926d48657d5'
+    'e2f6d73939c91a216cafa0d5fe3992f60d54a1658cb0ca9ba74382df08325125'
+    'b9777c0128a79f71f68bc41a7dbc6cab17392fb291e737e806a9950b074ce372'
+    '1e5643cb3a41f50b3d70741ab2750bf89d0dbe7355d89cabde6ee81a51dcb8be'
+    '8d1261aa4bb8ad22b94118fa5d2e6b6a75350f7694edb100973f597b5a129c21'
+    '53734eca86773009936df7eaa4ee7e2e00b890026287214518bc3ad1615978d1'
+    'e517ae77d0f541581b32cb75520ac18e43a91cd536d8dc5d4276592af745771c'
+    'b5417d6e175c6de6120ec2c1159a21d57dae11acbd95600cc19de55005938d9c'
+    'a366ba32c28440535dbebe239524f5503fc2004d9f5ea475d85a75744f6740c5'
+    '15bbe1e299308295d17917d30bc0c41baca5d6a7f798acd65d07ed96aab12006'
+    '3f7ff4c172c3f31f8fa4100f25db70024f22266acefddf199abff753d99609ae'
+    'f48aff981cde03099e62ebf2ddfc5e485d217d6f70efe0033a203d7c9518f0f2'
+    'e764c7a1eaa6806f6759ec8c2dc122f3dce65bf2ebd341f77e3247136cab664e'
+    '1666782d9b671ca6d8e05ec4ba9ee036cc78d330ddc1b044dec2c609f3988d8a'
+    '020509624c040bf2cd28be453dae1bf65d9f5faa7b03e001d1035182fd0bbd89'
+    '599f7f100a1c4c0bd31faea65e9b06d052ac68de131486fbe549dd7aa1ec2941'
+    '693ff907b2e3553de77ff1264c3a233c2861c66b1a71b614aabe2561380359a7'
+    '3c8b4850544f33d715b4870966b5d3e8787834a768800a7a08caa52b11b53716'
+    'e34e47d6de5740badda1cd78dc8243d7e2a4c37606d0adac8b78078f27fbeb96'
+    '5140a509d6f984be62ac55ed2fd09ea13415beae055102e6668f92af83009f8c'
+    '1faa0ee8324a4de90127d0fc89412e4b332417db0217755d3ffddf1ad667fa29'
+    'e02a19340c745fe34aee0bcac6484766a3b804d05268385f4ba6fb9917e385e1'
+    '8d4a52d6336006da2467fd4041da0c4afeb0bd1147589cf59b24f522c45cdce7'
+    '4cde7c1ecbdc2493528f330a7bdab4cc76f393735bf90532a33dd79cf22a28b3'
+    'e0ee224c88923214be9fd8d93016b3f944164415864cfad0f04bbf3722fb2c22'
+    '73c5104b8783a25a00d0c7402ff0d2e22be8f82b0a3e4a75c34077792db8b7a5'
+    'a672248d454f66693a04386b304e811e7e305f95',
+  );
+  final update = 'Test message for XMSS-SHA2_10_192'.codeUnits;
+
+  check('XMSS().name', xmss.name, 'XMSS');
+  check('XMSSMT().name', xmssmt.name, 'XMSSMT');
+  check('XMSS().verify', xmss.verify(publicKey, update, signature), true);
+  check('XMSS().verify(changed message)',
+      xmss.verify(publicKey, [...update, 0], signature), false);
+  for (final at in [3, 4, 28, 700, signature.length - 1]) {
+    final changed = Uint8List.fromList(signature)..[at] ^= 1;
+    check('XMSS().verify(signature changed at $at)',
+        xmss.verify(publicKey, update, changed), false);
+  }
+  // the tree has 1024 leaves, and the signature the number 5
+  check(
+      'XMSS().verify(a leaf past the tree)',
+      xmss.verify(publicKey, update, Uint8List.fromList(signature)..[2] = 4),
+      false);
+  check(
+      'XMSS().verify(cut signature)',
+      xmss.verify(
+          publicKey, update, signature.sublist(0, signature.length - 1)),
+      false);
+  check('XMSS().verify(empty signature)', xmss.verify(publicKey, update, []),
+      false);
+  checkThrows<ArgumentError>('XMSS().verify(short public key)',
+      () => xmss.verify(publicKey.sublist(1), update, signature));
+  checkThrows<ArgumentError>(
+      'XMSS().verify(unknown parameter set)',
+      () => xmss.verify(
+          Uint8List.fromList(publicKey)..[3] = 0x0C, update, signature));
+  // XMSS^MT numbers its sets apart: 13 is none of them
+  checkThrows<ArgumentError>('XMSSMT().verify(a key of XMSS)',
+      () => xmssmt.verify(publicKey, update, signature));
+
+  // a tree of height 20 in two layers, and a leaf number of 3 bytes
+  final treeKey = fromHex(
+    '00000021e679014bfa5550b419d189b5f36d7500f78643cc630f82654610a30c'
+    'c135e0474aec08059b97f5e602734858c2b97b40',
+  );
+  final treeSignature = fromHex(
+    '00c0de1a9f325c0a30b745e3e4016c9e13378b32f6d67fad1129809f2bca4e53'
+    '59a68c72ac45102a3ab1bdc60fc07d09deccb3b02f02f24e8aff64bda8bf0537'
+    'a18a26c54a66a23855bd49ccc1823f2db532e63a05953caf27c21351ebe6c512'
+    '055ed9413c4c45c9593f3d7aca0e17d188a7c859cef1f8dd36402dc1520938e3'
+    'a262f05b48cf62fefe459fc70d6eb55bf192d99055bcee81e846fd0c18d8174b'
+    '1a30bae74736f824e126cc978d88548bddf5f9122b741ba76e56a217f077ab22'
+    '299d0f453ba7b84feebe874c3f26b530e38d7357549765c412ab6a9c69a427cc'
+    '58a18a95dd7544dfc9da84866014468a63c3802ed07a3c42d86a19bf614dca24'
+    '293f3220ad4b03b2a8c5b21c9024ceef1be8920650f80d60fb96719cbdf30142'
+    '63135c9e90e0f4f28175b5e7a8ae5c0015749918433d18e0c4198b8822d2b657'
+    'ff10b1865a1a9a288540a88b9c8920846525dea98268e578032b2adafca0f58d'
+    '340e8eb3dd976b5b52f4fb0097ebfdd6a3bb96a5abc6d0f541f0f09256f2c341'
+    '76dc49a77060ab55c890efcd1bda8891ade99a08385aa00a73726c727671b59b'
+    'a9a4fadfa01313b5493af59a8294078213906180c105573e0225468219ffd45e'
+    '8adcd732521f68aa69fd071bb443a41bd676e8e8cdaa5f964e1e39d51a298f80'
+    'e96f77da544f82ee1fcebe8bd3a076e6bb13f746223993b4acad514cac05c00b'
+    'ce14f1d7f69b54781e34cce2a9fa97206b44fc3c88268703978466bd59fe6fe9'
+    '84006a3b40bee8054d2786c378f742de2affda60a71faec4288109f42f31be1b'
+    'eee665bac1b434d2d7b82de86cb26869a7f0cfb7848bb727a22b7af3fbba42f2'
+    '8dbaf196a5bc04b1cd2b2fb1cdc668dd05b241da26762d83587ca6d34d871d18'
+    'f7887ede2339a1dc9a0c7d4d3e6f4f622ebc832550264bb73ea5ab10e35bf803'
+    '6e611e6112644d155de9a29645150847ebfbfe3010c2e4e698882b95dcb496fb'
+    '770c21d440bfa6815b38483b8f39e3dcf99d37eee096a3f806cafef343b88545'
+    '1d68e486d75ad6e9f3422437a8c82c202f7708cc0e95adfd729cc7694d7f170f'
+    '6c987482b869c94645af54adf30a5343edd9b02d95a95608707444d0499be978'
+    'd6a73167336997ca3a995e9d00d86ccca4382514098229132e30090140057354'
+    '9fb868ce9b1ff93b17c96eefff38d3a3c77b7fe9295aec584141cd96745b63de'
+    '939474b09b8f49e3d637979abfcd3fb78e77ed4cfda231757c95733f84968aca'
+    '6936e42d07576bf62c20b4aaf35f0dae662653edde3eda09b2c2b211bc99fe89'
+    'e10626e527c188dd519dca3a3464e7f4b0639e7081d1ac076eec07cbf5c1cdb2'
+    'b68231b017c7a02ba42022ca4767204d7cff8b73cdc50cb85b6557673a1a222b'
+    '78f3bce34826ec92bfe48802eeddb6febf5d68f799b4e6494e95101c20b8c6df'
+    '72617bc569a4612201104c50af1c01372229e1a630cc1458656bc4c1df06ed8c'
+    'bf2d973ea1a3bed3d8d19b7c89ba74b012617fc227589e78f439dffe8f393adc'
+    '65b2d08867328d4964dc55931bd5a667905bf5ba574621186cbdd49076cfbfbd'
+    '73f7ed33331068b275d03907198533daa7ddb984ccb6b64958a72c75d5ddd6e2'
+    'a361c6f59a735d734a1cc09a8b557c3b38f7fc267f9a2d6f700c6987a7ce4c99'
+    '80a2b3576eaefa38c0e9170ed8dd7cb75bb5f2d23911014022276940a7cf1c3b'
+    'de74f7559854cec499fb27afc511418aad3886a3a4ba5af8292baa244a981abc'
+    '5b66e7ca7072f9b46f89758f51324cc9110b21a84c322f7d433f87c51a37bae4'
+    '340a20f86dd99607863da47d1806ed567fefc4ec9c14a6b0b1ea487d3e48727e'
+    'cb153c4051ec739a11a7c52af037927e90c5fa68d455adbb08a9fe9035814f27'
+    '7bf3c75299d377e803e7eea171075c4a11a880be4eafb8214c5dec0890b9c031'
+    'f22ce6e1e217ba34851d92fa698e918ab1f7717deab5fb9038374603cd1cdf10'
+    '2b4db5daad104a3660fffa4753f7c0234cc50248ef6cc07dc4218af3e48e45ae'
+    '56a31e7fadce2f9cc54bbfed90f03f3f60bc2cec9e579936330e15fbf95be0ef'
+    '0398c5c7e17dbb365d50f6466bd56e1f8ef5545f984f371577d56de3886088f4'
+    '6201be4d1bc0a595bf2f48c6f346861e4f0562621015a4fd951af7ae4891710b'
+    '7117ba97e278efa455944e090331b9099a7458e3423a9c006c394f75ed0d6641'
+    '5133f9896c46044d3fb1e4c30c76c98ae9d20aa6d6160dbf74279fbbe17891d4'
+    '17a1380755ade3738eede81c8da127b088020375d1e68c3c3a7c70a937452ac2'
+    'fd449818b49527ad85de4a41a34df55f0359a0f04f957ff1fcbc0adc56aa0976'
+    'cde6190a4ee1bcca385c1d3126b07e8cdc1d81f8492c80fe1cce3c4ffce2b8ce'
+    '87d32404132a1787038bfc399cb1155fbcd75fffe0a699e108bafb0134164f0d'
+    '1159d171427bddd00eba8051eb30b693e0844923eaccaa676d8e6709ce19ca45'
+    '5c37e618d16f2ceb562fbef1b3e41bf9af50dbd16c1c2a0eebb6180c2b9967eb'
+    '0467faa687aacaedc6e800db9dc1dca638c27f6b493f663be144a6be7224f725'
+    '74cc240018952a2dd304f9db49f70c46346f551885a49dfc369a40700f683812'
+    '1a6cd8425410d5d179a31f03a1fd209486716447a1a21988d060a68f72181258'
+    '3fd58e9db4e43b05c7e75749d6dfb9ae078833ca98d76adb43185e515f20f601'
+    '2678fde6a0037858b5ba01a2cbd7888ec4881023b029fa38b77e6f1ab7efe894'
+    'e983650c2b9d6a0913459d55c4a177bf84ab63d9b07395df8a869169a50a751f'
+    '60297c09b0c2609813def4f00d162b6721a69ee3909ccfeb48eb7ccfe07d0321'
+    '9afa0422266767587e4e6a9421127f1d44886a6743ee1c0a3f748e3235c49934'
+    '144988254d8a496085b16bf8dc5eae60627af42afe005b425f77cd62da2c9718'
+    '558d232969b7491c93fb2f78db7f96d72f18c0f869aad24aef68d786ad04419f'
+    '85c68e210d4260bd45010a12bdbce86e4675968994e0922d979701869844c3f4'
+    'add00dff7f7887c5a80918e393b8294d5fdaabf9df36a3647cdfb4a9ac9ea9e1'
+    '885c4ceec7f5aa559cea651b361c95c0ae07edfd594863e927b0a53fbdded156'
+    '1f7b6f5f4e1cbf07ef71c2125a3bc2558ed6932f21ed0c8f787bb49b9037f90c'
+    '337be078d2f9f49c93f91f506cf3777a06d894dba0d17034f16edfc53757aab5'
+    'd3ff694a8bc06c41907806fb0132e55fc71ffaa9e13203fc2f8c79d62071894a'
+    '61de557e9de0b20706d3022b30cf5ac71daa6385d9b71c75612173dea28be063'
+    '51f29d3ec5e26761c824123ebbbaadf40e01d7885c3f082c4ffa316bd4ac03b3'
+    'f97802cbe9aac0c7a49b625828e8121be9ef44d6df7a4433b8edf0150121023e'
+    '9c6e2592c033e7a192e0e5a2dde671c9532130ed04593535478a38158a1bbc78'
+    '0b07432be1176e882000d3f8475ad20883901619b85893d8771eba7de129b728'
+    'f7cc6ba4c55b20d448078b7a46ca000a673bb075c99f8e1c077dd422c95d6886'
+    '0ea98d4305b09c162f917ddf3b2e1a987c2cd713d31b7954977bb665d918434d'
+    '85ac3bc177b69e033b77bb84ad4823b9312f1954b5e018739bf8a2fe6e2bcdcb'
+    'fab7f96ef0efcd03f444ca2fa5614826436b736803daa1f4d6b158ad2eafeeb4'
+    'c439ec858eca6753250003806373112ff5972f93c5320ac86343af4bb4e61412'
+    '581c6e1ea323aa130bcdc871b42838726b09acbcda04f2a05b4cb041a6a059e1'
+    'd492a082117a31318d381afd147cb0c8afe7ac4d4234378dd015a4773c9a8cd1'
+    '2ac41cd198c8a0d832b0616d40ad357f273f508f738d960e194594d830b0cee3'
+    'd4922a6aaffdf5d9c70764165556c2faef21afec641a3004d4b6a171cafad90b'
+    'f3e03c03e5c5c6782344a823e3660cd728cec60fe9fe594b4fb60c34ccbd071a'
+    '8e174750ffbba7ac728e67202618d1a519691476ad95301f82256ced4fa14aa2'
+    '82d38d6f5bd8aba4eb04c78958eb6c01769a4cc9b2b0bdd0abcd19c27e1c3b98'
+    '5afabf070ace193e172fafbd3eb130605b5194e9d972ae4aa6b548928e14dc8c'
+    'a18bf295829282dacb5b72b6964ac45f84f0e8307dee0b3b6c523a1cacd0fda3'
+    '6bd04f9db9515cf13f1aa5a7d729ad43d9750f3d8acbde69a7f913d540b8816d'
+    '8188e945d8c28d91e5716e',
+  );
+  final treeUpdate = 'Test message for XMSSMT-SHA2_20/2_192'.codeUnits;
+  check('XMSSMT().verify', xmssmt.verify(treeKey, treeUpdate, treeSignature),
+      true);
+  check('XMSSMT().verify(changed message)',
+      xmssmt.verify(treeKey, treeUpdate.sublist(1), treeSignature), false);
+  for (final at in [2, 3, 1300, treeSignature.length - 1]) {
+    final changed = Uint8List.fromList(treeSignature)..[at] ^= 1;
+    check('XMSSMT().verify(signature changed at $at)',
+        xmssmt.verify(treeKey, treeUpdate, changed), false);
+  }
+  check('XMSSMT().verify(the signature of XMSS)',
+      xmssmt.verify(treeKey, treeUpdate, signature), false);
+  checkThrows<ArgumentError>('XMSS().verify(a key of XMSS^MT)',
+      () => xmss.verify(treeKey, treeUpdate, treeSignature));
 }
 
 /// Ed25519 and Ed25519ph, deterministic and hedged, through the

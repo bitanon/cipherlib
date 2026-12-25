@@ -71,6 +71,9 @@ Layout:
   `algorithms/lms/{lms,lms_core}.dart`, the interface `hash.dart` and the
   twins `sha256_64bit.dart` (its rounds written out by a script) and
   `sha256_32bit.dart`, `shake_64bit.dart` and `shake_32bit.dart`;
+  `xmss.dart`, with `algorithms/xmss/{xmss,xmss_core}.dart`, its own
+  `hash.dart` and the same four twins (the rounds of each kind of block
+  in `sha256_64bit.dart` written out by a script);
   `salsa20.dart`, with `algorithms/salsa20.dart`
   (Salsa20 and the engine XSalsa20 shares), `xsalsa20.dart` and
   `xsalsa20_poly1305.dart`; `twofish.dart`, with `core/twofish.dart` and

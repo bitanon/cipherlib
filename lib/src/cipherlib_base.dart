@@ -53,4 +53,5 @@ export 'slhdsa.dart' show SLHDSA;
 export 'twofish.dart' show Twofish, TwofishCBC, TwofishCTR, TwofishECB;
 export 'utils/nonce.dart' show Nonce, Nonce128, Nonce64;
 export 'x25519.dart' show X25519;
+export 'xmss.dart' show XMSS, XMSSMT;
 export 'xor.dart' show XOR;

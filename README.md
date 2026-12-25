@@ -8,7 +8,7 @@
 </p>
 
 <p align="center">
-  AES (17 modes) &middot; Blowfish &middot; Twofish &middot; ChaCha20 &middot; XChaCha20 &middot; Salsa20 &middot; XSalsa20 &middot; XOR &middot; Poly1305-AEAD &middot; AES-GCM &middot; AES-CCM &middot; AES-GCM-SIV &middot; AES-SIV &middot; AES-EAX &middot; AES-OCB &middot; AES-KW &middot; AES-FF1 &middot; AES-CMAC &middot; X25519 &middot; ECDH (P-256, P-384, P-521) &middot; ML-KEM (Kyber) &middot; X-Wing &middot; MLKEM1024-P384 &middot; Ed25519 &middot; ECDSA (P-256, P-384, P-521) &middot; ML-DSA (Dilithium) &middot; HashML-DSA &middot; SLH-DSA (SPHINCS+) &middot; LMS / HSS
+  AES (17 modes) &middot; Blowfish &middot; Twofish &middot; ChaCha20 &middot; XChaCha20 &middot; Salsa20 &middot; XSalsa20 &middot; XOR &middot; Poly1305-AEAD &middot; AES-GCM &middot; AES-CCM &middot; AES-GCM-SIV &middot; AES-SIV &middot; AES-EAX &middot; AES-OCB &middot; AES-KW &middot; AES-FF1 &middot; AES-CMAC &middot; X25519 &middot; ECDH (P-256, P-384, P-521) &middot; ML-KEM (Kyber) &middot; X-Wing &middot; MLKEM1024-P384 &middot; Ed25519 &middot; ECDSA (P-256, P-384, P-521) &middot; ML-DSA (Dilithium) &middot; HashML-DSA &middot; SLH-DSA (SPHINCS+) &middot; LMS / HSS &middot; XMSS / XMSS^MT
 </p>
 
 <p align="center">
@@ -41,8 +41,8 @@ encryption, a full AES mode set, key agreement with X25519 and the NIST
 curves P-256, P-384 and P-521, ECDSA and Ed25519 signatures, post-quantum
 key exchange with ML-KEM, FrodoKEM and the hybrids
 X-Wing and MLKEM1024-P384, post-quantum signatures with ML-DSA and
-SLH-DSA, and the verification of LMS and HSS signatures, with no native
-bindings and a single dependency.
+SLH-DSA, and the verification of LMS, HSS, XMSS and XMSS^MT signatures,
+with no native bindings and a single dependency.
 
 `cipherlib` is the top layer of a three-package family:
 
@@ -396,6 +396,7 @@ the subkeys from which any tag follows.
 | HashML-DSA            | Pre-hash ML-DSA               | `HashMLDSA`                            |   [NIST.FIPS.204][fips204]   |
 | SLH-DSA               | SPHINCS+                      | `SLHDSA`                               |   [NIST.FIPS.205][fips205]   |
 | LMS, HSS              | Leighton-Micali, verify only  | `LMS`, `HSS`                           |     [RFC-8554][rfc8554]      |
+| XMSS, XMSS^MT         | eXtended Merkle, verify only  | `XMSS`, `XMSSMT`                       |     [RFC-8391][rfc8391]      |
 | RSASSA-PSS            | PS256, PS384, PS512           | `RSAPSS`                               |     [RFC-8017][rfc8017]      |
 | RSASSA-PKCS1-v1_5     | RS256, RS384, RS512           | `RSAPKCS1`                             |     [RFC-8017][rfc8017]      |
 | RSA keys              | PKCS #1, PKCS #8, SPKI        | `RSA`, `RSAPrivateKey`, `RSAPublicKey` |     [RFC-8017][rfc8017]      |
@@ -499,6 +500,14 @@ the subkeys from which any tag follows.
   the level count in front. They do not sign or make keys: a private key
   is a state that must never sign twice, which belongs in a hardware
   module.
+- `XMSS` and `XMSSMT` verify the other stateful hash-based signatures of
+  NIST SP 800-208, those of [RFC 8391][rfc8391].
+  `const XMSS().verify(publicKey, message, signature)` reads the parameter
+  set from the key: a tree of height 10, 16 or 20 on SHA-256, SHA-256/192,
+  SHAKE256/256 or SHAKE256/192. `XMSSMT` takes the keys of XMSS^MT: 2 to
+  12 layers of trees, with a height of 20, 40 or 60 in all. Like `LMS`,
+  they do not sign or make keys.
+
 ## 🍳 Recipes
 
 Each recipe is a complete program from the [example folder][examples]:
@@ -815,7 +824,8 @@ quantum computer cannot forge, `MLDSA.dsa65()` takes them too, with a
 context to bind it to one use ([example][mldsa-example]), and so does
 `SLHDSA.sha2_128f()`, which rests on SHA-256 alone
 ([example][slhdsa-example]). `HSS()` verifies the hash-based signatures
-of firmware updates, and does not sign ([example][lms-example]). Where a
+of firmware updates, and does not sign ([example][lms-example]), and
+`XMSS()` verifies those of RFC 8391 ([example][xmss-example]). Where a
 protocol asks for RSA, `RSAPSS(sha256)`
 signs with an `RSAPrivateKey` and verifies with its `RSAPublicKey`
 ([example][rsa-signature-example]). The
@@ -2337,6 +2347,104 @@ at the top.
 
 > **Geomean vs baseline:** PointyCastle 23.75x slower (21 cells) · pqcrypto 13.81x slower (30 cells)
 
+### LMS Verification
+
+<table>
+<thead>
+  <tr>
+    <th>Algorithm</th>
+    <th>Library</th>
+    <th>W = 1</th>
+    <th>W = 2</th>
+    <th>W = 4</th>
+    <th>W = 8</th>
+  </tr>
+</thead>
+<tbody>
+  <tr>
+    <td>LMS SHA-256</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>11.8 kops/s</b> ±0.5% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>13 kops/s</b> ±0.2% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>7.96 kops/s</b> ±0.3% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>973 ops/s</b> ±0.2% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>LMS SHA-256/192</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>15.8 kops/s</b> ±0.2% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>15.7 kops/s</b> ±0.3% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>8.51 kops/s</b> ±0.2% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>1.11 kops/s</b> ±0.2% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>LMS SHAKE256/256</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>8.3 kops/s</b> ±0.5% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>7.43 kops/s</b> ±0.6% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>3.7 kops/s</b> ±0.8% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>416 ops/s</b> ±0.6% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>LMS SHAKE256/192</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>11.7 kops/s</b> ±0.8% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>10.1 kops/s</b> ±0.5% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>4.49 kops/s</b> ±0.4% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>559 ops/s</b> ±0.3% &#127775;</small></td>
+  </tr>
+</tbody>
+</table>
+
+### XMSS Verification
+
+<table>
+<thead>
+  <tr>
+    <th>Algorithm</th>
+    <th>Library</th>
+    <th>XMSS, h = 10</th>
+    <th>XMSS, h = 20</th>
+    <th>XMSS^MT, 20/2</th>
+    <th>XMSS^MT, 60/12</th>
+  </tr>
+</thead>
+<tbody>
+  <tr>
+    <td>XMSS SHA-256</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>1.73 kops/s</b> ±0.2% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>1.37 kops/s</b> ±0.3% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>845 ops/s</b> ±0.1% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>132 ops/s</b> ±0.2% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>XMSS SHA-256/192</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>1.9 kops/s</b> ±0.2% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>1.67 kops/s</b> ±0.1% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>949 ops/s</b> ±0.2% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>150 ops/s</b> ±0.1% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>XMSS SHAKE256/256</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>1.23 kops/s</b> ±0.4% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>1.11 kops/s</b> ±0.3% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>589 ops/s</b> ±0.6% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>95.6 ops/s</b> ±0.2% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>XMSS SHAKE256/192</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>1.36 kops/s</b> ±0.1% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>1.45 kops/s</b> ±0.3% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>736 ops/s</b> ±0.3% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>126 ops/s</b> ±0.4% &#127775;</small></td>
+  </tr>
+</tbody>
+</table>
+
 ### RSA
 
 <table>
@@ -2488,7 +2596,7 @@ at the top.
 
 > **Geomean vs baseline:** PointyCastle 1.09x faster (6 cells)
 
-> Measured on 16 logical processors; windows "Windows 10 Pro for Workstations" 10.0 (Build 19045); Dart 3.14.4 (stable) (Tue Dec 15 00:00:34 2026 -0800) on "windows_x64", AOT; peak memory 68.1 MiB
+> Measured on 16 logical processors; windows "Windows 10 Pro for Workstations" 10.0 (Build 19045); Dart 3.14.4 (stable) (Tue Dec 15 00:00:34 2026 -0800) on "windows_x64", AOT; peak memory 63.5 MiB
 <!-- end BENCHMARK.md -->
 
 ## 📄 License
@@ -2507,6 +2615,7 @@ contributions are welcome at
 [mldsa-example]: https://github.com/bitanon/cipherlib/blob/main/example/mldsa_example.dart
 [slhdsa-example]: https://github.com/bitanon/cipherlib/blob/main/example/slhdsa_example.dart
 [lms-example]: https://github.com/bitanon/cipherlib/blob/main/example/lms_example.dart
+[xmss-example]: https://github.com/bitanon/cipherlib/blob/main/example/xmss_example.dart
 [ed25519-example]: https://github.com/bitanon/cipherlib/blob/main/example/ed25519_example.dart
 [rsa-signature-example]: https://github.com/bitanon/cipherlib/blob/main/example/rsa_signature_example.dart
 [rsa-encryption-example]: https://github.com/bitanon/cipherlib/blob/main/example/rsa_encryption_example.dart
@@ -2572,5 +2681,6 @@ contributions are welcome at
 [rfc8032]: https://www.rfc-editor.org/rfc/rfc8032
 [rfc8554]: https://www.rfc-editor.org/rfc/rfc8554
 [rfc9858]: https://www.rfc-editor.org/rfc/rfc9858
+[rfc8391]: https://www.rfc-editor.org/rfc/rfc8391
 [ieee1619]: https://standards.ieee.org/ieee/1619/11552/
 [sp800-38g]: https://doi.org/10.6028/NIST.SP.800-38G

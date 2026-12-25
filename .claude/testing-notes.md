@@ -148,7 +148,7 @@ test:
   give the answers of the VM, not every case again. The slow sweeps thin
   out there (`step` and `deep` in `ec_curves.dart`, `onWeb` in the RSA
   files, `_onWeb` in `dh_test.dart`, `vmOnly` in `slhdsa_test.dart`,
-  `changed` in `lms_test.dart`): a
+  `changed` in `lms_test.dart`, `cases` in `xmss_test.dart`): a
   test of shared code with random keys or BigInt runs on the smallest
   parameters only.
 - **The web runs compile bundles:** CI runs node and wasm in four groups
@@ -190,7 +190,34 @@ test:
     `_family` (a type past the last has no partner of its family), and
     `_hss` without `if (len < 0) return false` (the key size read a byte
     early then finds the top bytes of an LM-OTS type, zeros, where a type
-    of 1 to 16 would be, and refuses).- **FrodoKEM references** (`test/frodokem_test.dart`,
+    of 1 to 16 would be, and refuses).
+- **XMSS and XMSS^MT references** (`test/xmss_test.dart`,
+  `test/fixtures/xmss_vectors.dart`, written by a script): RFC 8391 and
+  NIST publish no vectors, so the two sources are implementations, and
+  each accepts every valid vector of the other. go-xmssmt (pinned to a
+  commit) made a key and a signature for each of the 32 sets whose trees
+  are of height 16 or less; the functions of the reference code of RFC
+  8391 (pinned to a commit) made the 12 with a tree of height 20, each a
+  path without its tree: the one-time keys on the path come from a seed,
+  the authentication paths are arbitrary, and the root they lead to is
+  the public key. `xmss_hash_test.dart` checks both twins of each hash
+  family on the VM against hashlib's one-shot hash of the definition's
+  input.
+  - go-xmssmt does not sign with the last leaf of a key, so its vectors
+    of the highest leaf number use the one before; the reference code
+    gives the last.
+  - A leaf number past the tree is refused here, where both references
+    take the bits above the height for part of the tree number:
+    `xmssPastTreeVectors` are three signatures that both accept and
+    cipherlib must refuse.
+  - A compare that keeps only the last byte of the root (`a =` for `a |=`)
+    accepts a wrong root one time in 256, so the negative cases catch it
+    only by luck: the test of a root that differs from the key's but not
+    in its last byte is a change of one key byte found by a search with
+    that mutant, and both references refuse it. A compare that skips a
+    byte is out of reach, as in SLH-DSA; `h < 33` for `h < 32` in the
+    range check is the same code, since no set has a height of 32.
+- **FrodoKEM references** (`test/frodokem_test.dart`,
   `test/fixtures/frodokem_vectors.dart`, written by a script): the twelve
   `.rsp` files of the C reference (microsoft/PQCrypto-LWEKE, pinned to a
   commit), the first five entries of each with the keys and the cipher
