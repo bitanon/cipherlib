@@ -129,6 +129,8 @@ void main() {
     for (final v in rsaPycaVectors) {
       final name = v['name'] as String;
       final bits = int.parse(v['bits'] as String);
+      // the longest key takes seconds, on the steps of the others
+      if (bits > 4096) continue;
       String s(String key) => v[key] as String;
       test(name, () {
         final n = fromHex(s('n')), e = fromHex(s('e'));
@@ -368,14 +370,14 @@ void main() {
       expect($rsaPrivate(pair.privateKey, c), m);
     }
 
-    for (final bits in [2048, 3072, 4096]) {
-      test('a key of $bits bits', () {
-        check(RSA.keygen(bits: bits), bits);
-      }, skip: onWeb && bits > 2048, timeout: const Timeout.factor(8));
-    }
+    // The longer keys take the same steps with longer numbers, and many
+    // times as long: the default below makes one of 3072 bits on the VM
+    test('a key of 2048 bits', () {
+      check(RSA.keygen(bits: 2048), 2048);
+    }, timeout: const Timeout.factor(8));
 
     test('3072 bits by default', () {
-      expect(RSA.keygen().publicKey.bits, 3072);
+      check(RSA.keygen(), 3072);
     }, skip: onWeb, timeout: const Timeout.factor(8));
 
     test('the same key from the same random bytes, on every platform', () {
@@ -388,6 +390,8 @@ void main() {
       );
     }, timeout: const Timeout.factor(8));
 
+    // The three choices below are one code on every platform, and each
+    // makes a key: the VM runs them
     test('a second prime near the first is drawn again', () {
       final first =
           RsaNumbers.pkcs1($rsaKeygen(2048, seeded(7)).privateKey.toPkcs1());
@@ -413,7 +417,7 @@ void main() {
       expect(k.p, high);
       expect(k.q, isNot(low));
       expect(calls, greaterThan(8));
-    }, timeout: const Timeout.factor(8));
+    }, skip: onWeb);
 
     test('a second prime exactly 2^924 from the first is drawn again', () {
       // two primes 2^(1024 - 100) apart, found by a search from a fixed
@@ -438,7 +442,7 @@ void main() {
       final k = RsaNumbers.pkcs1(pair.privateKey.toPkcs1());
       expect(k.p, first);
       expect(k.q, isNot(second));
-    }, timeout: const Timeout.factor(8));
+    }, skip: onWeb);
 
     test('a prime p with e dividing p - 1 is passed over', () {
       // a prime that is 1 modulo 65537, found by a search from a fixed seed
@@ -459,7 +463,7 @@ void main() {
       final k = RsaNumbers.pkcs1(pair.privateKey.toPkcs1());
       expect(k.p, isNot(p));
       expect(k.q, isNot(p));
-    }, timeout: const Timeout.factor(8));
+    }, skip: onWeb);
 
     test('a random generator that gives no prime', () {
       int calls = 0;

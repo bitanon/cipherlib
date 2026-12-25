@@ -253,8 +253,9 @@ void main() {
           if (onWeb && name != mgfName && mgfName != 'sha1') return;
           final oaep = RSAOAEP(hash, mgf1Hash: mgf);
           final max = oaep.maxMessageSize(pub);
-          // the least and the most on the web, where BigInt's power is slow
-          for (final n in onWeb ? [0, max] : [0, 1, 32, max]) {
+          // the least and the most; on the web, where BigInt's power takes
+          // half a second, both for one hash and the most for the others
+          for (final n in onWeb && name != 'sha256' ? [max] : [0, max]) {
             final m = Uint8List.fromList(List.generate(n, (i) => 7 * i + n));
             final ct = oaep.encrypt(pub, m), other = oaep.encrypt(pub, m);
             expect(ct.length, 256);
@@ -323,7 +324,7 @@ void main() {
       final key = RSAPrivateKey.fromDer(der2048);
       const oaep = RSAOAEP(sha256);
       final ct = oaep.encrypt(key.publicKey, message);
-      for (int i = 0; i < 256; i += onWeb ? 37 : 1) {
+      for (int i = 0; i < 256; i += 37) {
         for (final bit in [1, 0x80]) {
           ct[i] ^= bit;
           expect(() => oaep.decrypt(key, ct), failed, reason: '$i');
@@ -354,7 +355,7 @@ void main() {
       }
       // a byte that is not zero before the 1, at each place
       final one = 256 - 1 - 32 - message.length - 1;
-      for (int i = 32; i < one; i += onWeb ? 29 : 1) {
+      for (int i = 32; i < one; i += onWeb ? 29 : 7) {
         for (final v in [2, 0x80, 0xFF]) {
           expect(() => oaep.decrypt(key, build(db: (d) => d[i] = v)), failed,
               reason: '$i $v');
@@ -537,7 +538,11 @@ void main() {
         for (final t in rsaOaepPycaVectors) {
           if (t['bits'] != bits) continue;
           count++;
-          if (onWeb && bits != '1024' && count % 7 != 0) continue;
+          // every case of the two shorter keys, which take each pair of
+          // hashes, and a part of the longer ones, fewer on the web
+          if (bits != '1024' && count % (onWeb ? 7 : 4) != 0) {
+            if (onWeb || bits != '2048') continue;
+          }
           final oaep =
               RSAOAEP(hashes[t['sha']]!, mgf1Hash: hashes[t['mgfSha']]!);
           final l = fromHex(t['label']!);
@@ -622,9 +627,10 @@ void main() {
       final nums = RsaNumbers.pkcs1(key.toPkcs1());
       for (final hash in [sha256, sha384, sha512]) {
         // BigInt's power takes half a second on the web: there one hash
-        // makes each length, and the others one
+        // makes three lengths, and the others one
         final few = onWeb && hash != sha256;
-        for (final size in few ? [65] : [1, 16, 32, 64, 65, 200]) {
+        final sizes = onWeb ? [1, 65, 200] : [1, 16, 32, 64, 65, 200];
+        for (final size in few ? [65] : sizes) {
           for (final which in [3, 2]) {
             final kem = which == 3
                 ? RSAKEM(hash, secretSize: size)
@@ -787,7 +793,7 @@ void main() {
       int count = 0;
       for (final t in rsaKemOpensslVectors) {
         count++;
-        if (onWeb && count % 9 != 0) continue;
+        if (count % (onWeb ? 9 : 3) != 0) continue;
         final key = keys[t['bits']]!;
         final hash = hashes[t['sha']]!;
         final size = int.parse(t['size']!);

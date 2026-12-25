@@ -403,7 +403,8 @@ void main() {
   group('Key encoding round trip', () {
     for (final k in allKeys) {
       test(k.name, () {
-        for (int i = 0; i < 8; ++i) {
+        // a key pair of a large curve takes a tenth of a second on the web
+        for (int i = 0; i < (ec.onWeb ? 2 : 8); ++i) {
           final pair = k.keygen();
           final sk = pair.privateKey, pk = pair.publicKey;
           expect(k.publicKeyFromDer(k.publicKeyToDer(pk)), pk);

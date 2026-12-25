@@ -9,6 +9,7 @@ doc/
 coverage/
 benchmark/**/*.exe
 test/**/*.exe
+test/web_bundle_*.dart
 
 # Omit committing pubspec.lock for library packages; see
 # https://dart.dev/guides/libraries/private-files#pubspeclock.

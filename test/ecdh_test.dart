@@ -53,7 +53,7 @@ void main() {
         expect(a.publicKey, equals(ecdh.publicKey(a.privateKey)));
       });
 
-      test('no call changes its inputs', () {
+      c.shared('no call changes its inputs', () {
         final seed = Uint8List.fromList(List.filled(seedSize, 0xA5));
         final keys = ecdh.keygen(seed: seed);
         final sk = Uint8List.fromList(keys.privateKey);
@@ -87,7 +87,7 @@ void main() {
         expect(ecdh.sharedSecret(a.privateKey, q).hex(), expected);
       });
 
-      test('every list type gives the same result', () {
+      c.shared('every list type gives the same result', () {
         final a = ecdh.keygen();
         final pk = ecdh.keygen().publicKey;
         final expected = ecdh.sharedSecret(a.privateKey, pk).hex();
@@ -109,7 +109,7 @@ void main() {
         });
       });
 
-      test('values outside 0..255 are read as their low byte', () {
+      c.shared('values outside 0..255 are read as their low byte', () {
         final a = ecdh.keygen();
         final pk = ecdh.keygen().publicKey;
         final expected = ecdh.sharedSecret(a.privateKey, pk).hex();

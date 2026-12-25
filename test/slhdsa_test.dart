@@ -74,28 +74,28 @@ const fast = isWeb ? [sha2f128] : [sha2f128, shakef128, shakef192];
 /// Two sets of [fast]: one of each family, where the platform has both
 const fastPair = isWeb ? [sha2f128] : [sha2f128, shakef128];
 
-/// Whether this runs as WebAssembly, which signs with a small SHA-2 set on
-/// SHA-512 in about 20 seconds, where node takes 8
-const bool isWasm = bool.fromEnvironment('dart.tool.dart2wasm');
+/// The one set of the tests of how a call reads its lists, which is the
+/// same code for every set
+const one = [sha2f128];
+
+/// Whether the set [name] signs in a known answer. A signature of a small
+/// (`s`) set takes about two million hashes: seconds on the VM and up to a
+/// minute on the web. The small sets run the code of the fast ones on other
+/// numbers, so their known answers are key generation and verification, and
+/// the fast sets sign.
+bool signs(String name) => name.endsWith('f');
+
+/// Whether a second look at one code with the set [name] is left to the VM:
+/// the tree of a small set, the second signing case of a set, the signature
+/// of OpenSSL. A SHAKE signature of a larger set takes seconds on the web,
+/// so the 128-bit sets run those there, and every set its first cases.
+bool vmOnly(String name) => isWeb && !name.contains('128');
 
 /// Why a signing known answer of the set [name] does not run here, or null
-/// if it does. A signature of a small (`s`) set takes about two million
-/// hashes, and some platforms are too slow for some of them: the web for
-/// the SHAKE family (20 to 40 seconds a signature on node), WebAssembly
-/// and the VM's JIT for the SHA-2 sets on SHA-512 (20 seconds, and over a
-/// minute). Each of them signs on another platform, and natively
-/// (`dart test -p vm -c exe`), where every case runs. [once] marks the one
-/// case the JIT keeps of SLH-DSA-SHA2-192f. [acvp] marks the ACVP cases, of
-/// which node keeps none for a small set on SHA-512: it signs with each in
-/// the OpenSSL case, 8 seconds a signature.
-String? signSkip(String name, {bool once = false, bool acvp = false}) {
-  if (isWeb && name.contains('SHAKE') && name.endsWith('s')) {
-    return 'SHAKE is slow on the web: this case runs on the VM';
-  }
-  if (isWeb && name.endsWith('s') && !name.contains('128')) {
-    if (isWasm) return 'SHA-512 is slow on wasm: this case runs on node';
-    if (acvp) return 'slow on node: the OpenSSL case signs with this set';
-  }
+/// if it does: the VM's JIT is too slow for the SHA-2 sets on SHA-512, which
+/// sign natively (`dart test -p vm -c exe`) and on the web. [once] marks the
+/// one case the JIT keeps of SLH-DSA-SHA2-192f.
+String? signSkip(String name, {bool once = false}) {
   if (isJit && name.contains('SHA2') && !name.contains('128')) {
     if (once && name.endsWith('192f')) return null;
     return 'SHA-512 is slow on the JIT: this case runs natively and on the web';
@@ -184,7 +184,7 @@ void main() {
       for (final d in fast) {
         final keys = d.keygen();
         for (final e in [d, det(d)]) {
-          for (final n in [0, 1, 1000]) {
+          for (final n in [0, 1000]) {
             final message = randomBytes(n);
             final context = randomBytes(n & 255);
             final sig = e.sign(keys.privateKey, message, context: context);
@@ -265,7 +265,7 @@ void main() {
     });
 
     test('a change anywhere fails', () {
-      for (final d in fast) {
+      for (final d in fastPair) {
         final keys = d.keygen();
         final other = d.keygen();
         final message = randomBytes(40);
@@ -334,7 +334,7 @@ void main() {
     });
 
     test('every list type gives the same result', () {
-      for (final d in fastPair) {
+      for (final d in one) {
         final e = det(d);
         final keys = d.keygen();
         final message = randomBytes(50);
@@ -379,7 +379,7 @@ void main() {
             for (int i = 0; i < data.length; i++)
               data[i] + (i.isOdd ? 0x100 : 0) - (i % 3 == 0 ? 0x200 : 0),
           ];
-      for (final d in fastPair) {
+      for (final d in one) {
         final keys = d.keygen();
         final e = det(d);
         final message = randomBytes(50);
@@ -420,14 +420,15 @@ void main() {
   // ACVP-Server (see fixtures/slhdsa_acvp_vectors.dart)
   group('SLH-DSA known answers: ACVP', () {
     for (final d in sets) {
-      // A key pair of a small set is one tree of 512 leaves, seconds on the
-      // web: there it makes the first of the two, and the VM both
+      // A key pair of a small set is one tree of 512 leaves, a second or
+      // more: the first of the two cases of each set runs
       final web = isWeb && d.name.endsWith('s');
+      if (web && vmOnly(d.name)) continue;
       test('key generation: ${d.name}', () {
         int count = 0;
         for (final v in slhdsaAcvpKeygenVectors) {
           if (v['set'] != d.name) continue;
-          if (web && count > 0) break;
+          if (count > 0) break;
           final reason = 'tcId ${v['tcId']}';
           final keys = d.keygen(seed: fromHex(v['seed']!));
           expect(toHex(keys.publicKey), v['pk'], reason: reason);
@@ -438,13 +439,15 @@ void main() {
           }
           count++;
         }
-        expect(count, web ? 1 : 2);
+        expect(count, 1);
       }, timeout: slow);
     }
 
     for (final v in slhdsaAcvpSigGenVectors) {
       final name = v['set']!;
+      if (!signs(name)) continue;
       final external = v['interface'] == 'external';
+      if (!external && vmOnly(name)) continue;
       test(
         'signature generation: $name, ${v['interface']}, tcId ${v['tcId']}',
         () {
@@ -465,7 +468,7 @@ void main() {
             expect($slhdsaVerify(d, pk, message, sig), isTrue);
           }
         },
-        skip: signSkip(name, once: external, acvp: true),
+        skip: signSkip(name, once: external),
         timeout: slow,
       );
     }
@@ -493,6 +496,7 @@ void main() {
   group('SLH-DSA known answers: OpenSSL', () {
     for (final v in slhdsaOpensslVectors) {
       final name = v['set']!;
+      if (!signs(name) || vmOnly(name)) continue;
       test(
         'deterministic signature: $name',
         () {

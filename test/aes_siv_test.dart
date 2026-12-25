@@ -164,44 +164,56 @@ void main() {
   final failed = throwsWith<AuthenticationException>(authFailed);
 
   // https://github.com/C2SP/wycheproof/blob/main/testvectors_v1/aes_siv_cmac_test.json
-  group('AES-SIV known answers: Wycheproof, without a nonce', () {
+  // One test for the file: a test a case costs more than the case does.
+  test('AES-SIV known answers: Wycheproof, without a nonce', () {
+    int valid = 0;
     for (final v in aesSivWycheproofVectors) {
-      test('tcId ${v['tcId']}: ${v['result']} ${v['comment']}', () {
-        final siv = AES.siv(fromHex(v['key']!), nonceSize: 0);
-        final aad = fromHex(v['aad']!);
-        final sealed = fromHex(v['ct']!);
-        if (v['result'] == 'valid') {
-          expect(toHex(siv.encrypt(fromHex(v['msg']!), nonce: [], aad: aad)),
-              equals(v['ct']));
-          expect(toHex(siv.decrypt(sealed, nonce: [], aad: aad)),
-              equals(v['msg']));
-        } else {
-          expect(() => siv.decrypt(sealed, nonce: [], aad: aad), failed);
-        }
-      });
+      final reason = 'tcId ${v['tcId']}: ${v['result']} ${v['comment']}';
+      final siv = AES.siv(fromHex(v['key']!), nonceSize: 0);
+      final aad = fromHex(v['aad']!);
+      final sealed = fromHex(v['ct']!);
+      if (v['result'] == 'valid') {
+        expect(toHex(siv.encrypt(fromHex(v['msg']!), nonce: [], aad: aad)),
+            equals(v['ct']),
+            reason: reason);
+        expect(
+            toHex(siv.decrypt(sealed, nonce: [], aad: aad)), equals(v['msg']),
+            reason: reason);
+        valid++;
+      } else {
+        expect(() => siv.decrypt(sealed, nonce: [], aad: aad), failed,
+            reason: reason);
+      }
     }
+    expect(valid, greaterThan(0));
+    expect(aesSivWycheproofVectors.length, greaterThan(valid));
   });
 
   // https://github.com/C2SP/wycheproof/blob/main/testvectors_v1/aead_aes_siv_cmac_test.json
-  group('AES-SIV known answers: Wycheproof, with a nonce', () {
+  test('AES-SIV known answers: Wycheproof, with a nonce', () {
+    int valid = 0;
     for (final v in aesSivAeadWycheproofVectors) {
       final nonce = fromHex(v['iv']!);
-      test(
-          'tcId ${v['tcId']}: ${v['result']} ${v['comment']}, '
-          '${nonce.length}-byte nonce', () {
-        final siv = AES.siv(fromHex(v['key']!), nonceSize: nonce.length);
-        final aad = fromHex(v['aad']!);
-        final sealed = fromHex('${v['tag']}${v['ct']}');
-        if (v['result'] == 'valid') {
-          expect(toHex(siv.encrypt(fromHex(v['msg']!), nonce: nonce, aad: aad)),
-              equals(toHex(sealed)));
-          expect(toHex(siv.decrypt(sealed, nonce: nonce, aad: aad)),
-              equals(v['msg']));
-        } else {
-          expect(() => siv.decrypt(sealed, nonce: nonce, aad: aad), failed);
-        }
-      });
+      final reason = 'tcId ${v['tcId']}: ${v['result']} ${v['comment']}, '
+          '${nonce.length}-byte nonce';
+      final siv = AES.siv(fromHex(v['key']!), nonceSize: nonce.length);
+      final aad = fromHex(v['aad']!);
+      final sealed = fromHex('${v['tag']}${v['ct']}');
+      if (v['result'] == 'valid') {
+        expect(toHex(siv.encrypt(fromHex(v['msg']!), nonce: nonce, aad: aad)),
+            equals(toHex(sealed)),
+            reason: reason);
+        expect(toHex(siv.decrypt(sealed, nonce: nonce, aad: aad)),
+            equals(v['msg']),
+            reason: reason);
+        valid++;
+      } else {
+        expect(() => siv.decrypt(sealed, nonce: nonce, aad: aad), failed,
+            reason: reason);
+      }
     }
+    expect(valid, greaterThan(0));
+    expect(aesSivAeadWycheproofVectors.length, greaterThan(valid));
   });
 
   group('AES-SIV agrees with the reference', () {

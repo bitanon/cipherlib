@@ -108,10 +108,6 @@ const accumulatedHashes = {
   },
 };
 
-/// Whether the tests run on the web, where [accumulated] runs 1000 tests
-/// (3 to 7 seconds on node and wasm) instead of 10 000.
-const isWeb = bool.fromEnvironment('dart.library.js_interop');
-
 void main() {
   group('ML-KEM parameters', () {
     test('name', () {
@@ -237,7 +233,9 @@ void main() {
     // cases that no single vector targets.
     for (final kem in levels) {
       test('accumulated, ${kem.name}', () {
-        const n = isWeb ? 1000 : 10000;
+        // 1000 tests, a second in all on the VM: the 10 000 of the table take
+        // ten times as long and reach no other code
+        const n = 1000;
         expect(accumulated(kem, n), accumulatedHashes[kem.name]![n]);
       });
     }

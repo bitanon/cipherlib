@@ -12,6 +12,9 @@ import 'fixtures/dh_vectors.dart';
 import 'rsa_utils.dart';
 import 'utils.dart';
 
+/// Whether this runs on the web, as JavaScript or WebAssembly
+const _onWeb = bool.fromEnvironment('dart.library.js_interop');
+
 const _groups = <String, DH>{
   'ffdhe2048': DH.ffdhe2048(),
   'ffdhe3072': DH.ffdhe3072(),
@@ -92,132 +95,139 @@ void main() {
       });
     });
 
-    // The prime of the RFC and Dart's BigInt give every expected value.
-    group('DH $name against the prime of its RFC', () {
-      test('the public key is 2^x mod p', () {
-        for (int i = 0; i < rounds; ++i) {
-          final x = big(randomBytes(k)) | one;
-          expect(toHex(dh.publicKey(bytesOf(x, k))),
-              toHex(bytesOf(two.modPow(x, p), size)),
-              reason: 'round $i');
-        }
-        // the least and the greatest of a short key
-        expect(toHex(dh.publicKey(bytesOf(one, k))), toHex(bytesOf(two, size)));
-        final top = (one << (8 * k)) - one;
-        expect(toHex(dh.publicKey(bytesOf(top, k))),
-            toHex(bytesOf(two.modPow(top, p), size)));
-      });
-
-      if (rounds > 0) {
-        test('the shared secret is y^x mod p', () {
+    // The prime of the RFC and Dart's BigInt give every expected value. Every
+    // group is one code on its own prime, and BigInt takes seconds a power
+    // on the web: there the 2048-bit groups run this, and the vectors below
+    // cover the others.
+    if (!_onWeb || size == 256) {
+      group('DH $name against the prime of its RFC', () {
+        test('the public key is 2^x mod p', () {
           for (int i = 0; i < rounds; ++i) {
             final x = big(randomBytes(k)) | one;
-            final y = two.modPow(big(randomBytes(k)) | one, p);
-            expect(dh.sharedSecret(bytesOf(x, k), bytesOf(y, size)).hex(),
-                toHex(bytesOf(y.modPow(x, p), size)),
+            expect(toHex(dh.publicKey(bytesOf(x, k))),
+                toHex(bytesOf(two.modPow(x, p), size)),
                 reason: 'round $i');
           }
-        });
-      }
-
-      test('a private key as long as p', () {
-        // q - 1 is the greatest: 2^(q - 1) is the inverse of 2, (p + 1) / 2
-        expect(toHex(dh.publicKey(bytesOf(q - one, size))),
-            toHex(bytesOf((p + one) >> 1, size)));
-        if (!small) return;
-        final x = big(randomBytes(k)) | one;
-        final expected = toHex(dh.publicKey(bytesOf(x, k)));
-        expect(toHex(dh.publicKey(bytesOf(x, size))), expected);
-        final y = dh.keygen().publicKey;
-        expect(dh.sharedSecret(bytesOf(x, size), y).hex(),
-            dh.sharedSecret(bytesOf(x, k), y).hex());
-      });
-
-      test('keygen takes (c mod (2^N - 1)) + 1 of its seed', () {
-        final m = (one << (8 * k)) - one;
-        final seeds = <BigInt>[
-          BigInt.zero,
-          one,
-          m - one,
-          m,
-          m + one,
-          (one << (8 * k + 64)) - one,
-          for (int i = 0; i < rounds; ++i) big(randomBytes(k + 8)),
-        ];
-        for (final c in seeds) {
-          final x = (c % m) + one;
-          final keys = dh.keygen(seed: bytesOf(c, k + 8));
-          expect(toHex(keys.privateKey), toHex(bytesOf(x, k)),
-              reason: 'seed ${c.bitLength} bits');
-          if (!small && c != m) continue;
-          expect(toHex(keys.publicKey), toHex(bytesOf(two.modPow(x, p), size)),
-              reason: 'seed ${c.bitLength} bits');
-        }
-      });
-
-      test('a public key of order q is taken, and no other', () {
-        final sk = dh.keygen().privateKey;
-        final x = big(sk);
-        void taken(BigInt y) {
-          expect(dh.sharedSecret(sk, bytesOf(y, size)).hex(),
-              toHex(bytesOf(y.modPow(x, p), size)));
-        }
-
-        void refused(BigInt y, String reason) {
+          // the least and the greatest of a short key
           expect(
-              () => dh.sharedSecret(sk, bytesOf(y, size)),
-              throwsWith<ArgumentError>(
-                  'Invalid argument(s) (publicKey): not an element of order q'),
-              reason: reason);
+              toHex(dh.publicKey(bytesOf(one, k))), toHex(bytesOf(two, size)));
+          final top = (one << (8 * k)) - one;
+          expect(toHex(dh.publicKey(bytesOf(top, k))),
+              toHex(bytesOf(two.modPow(top, p), size)));
+        });
+
+        if (rounds > 0) {
+          test('the shared secret is y^x mod p', () {
+            for (int i = 0; i < rounds; ++i) {
+              final x = big(randomBytes(k)) | one;
+              final y = two.modPow(big(randomBytes(k)) | one, p);
+              expect(dh.sharedSecret(bytesOf(x, k), bytesOf(y, size)).hex(),
+                  toHex(bytesOf(y.modPow(x, p), size)),
+                  reason: 'round $i');
+            }
+          });
         }
 
-        refused(BigInt.zero, '0');
-        refused(one, '1');
-        refused(p - one, 'p - 1');
-        refused(p, 'p');
-        refused(p + one, 'p + 1');
-        refused((one << (8 * size)) - one, 'all ones');
-        // 2 and 4 are squares; -1 is not one, so neither are -2 and -4
-        taken(two);
-        taken(BigInt.from(4));
-        refused(p - two, 'p - 2');
-        refused(p - BigInt.from(4), 'p - 4');
-        // of y and -y, one has the order q: Euler's criterion tells which.
-        // That power takes BigInt a minute in the large groups on the web,
-        // which the powers of 2 below cover.
-        for (int i = 0; small && i < (size == 256 ? 4 : 1); ++i) {
-          final y = big(randomBytes(size)) % (p - BigInt.from(3)) + two;
-          final square = y.modPow(q, p) == one;
-          if (square) {
-            taken(y);
-            refused(p - y, 'round $i: -y');
-          } else {
-            refused(y, 'round $i: y');
-            taken(p - y);
+        test('a private key as long as p', () {
+          // q - 1 is the greatest: 2^(q - 1) is the inverse of 2, (p + 1) / 2
+          expect(toHex(dh.publicKey(bytesOf(q - one, size))),
+              toHex(bytesOf((p + one) >> 1, size)));
+          if (!small) return;
+          final x = big(randomBytes(k)) | one;
+          final expected = toHex(dh.publicKey(bytesOf(x, k)));
+          expect(toHex(dh.publicKey(bytesOf(x, size))), expected);
+          final y = dh.keygen().publicKey;
+          expect(dh.sharedSecret(bytesOf(x, size), y).hex(),
+              dh.sharedSecret(bytesOf(x, k), y).hex());
+        });
+
+        test('keygen takes (c mod (2^N - 1)) + 1 of its seed', () {
+          final m = (one << (8 * k)) - one;
+          final seeds = <BigInt>[
+            BigInt.zero,
+            one,
+            m - one,
+            m,
+            m + one,
+            (one << (8 * k + 64)) - one,
+            for (int i = 0; i < rounds; ++i) big(randomBytes(k + 8)),
+          ];
+          for (final c in seeds) {
+            final x = (c % m) + one;
+            final keys = dh.keygen(seed: bytesOf(c, k + 8));
+            expect(toHex(keys.privateKey), toHex(bytesOf(x, k)),
+                reason: 'seed ${c.bitLength} bits');
+            if (!small && c != m) continue;
+            expect(
+                toHex(keys.publicKey), toHex(bytesOf(two.modPow(x, p), size)),
+                reason: 'seed ${c.bitLength} bits');
           }
-        }
-        // a power of 2 has the order q, and its negative has not
-        final g = big(dh.keygen().publicKey);
-        taken(g);
-        refused(p - g, '-g^k');
-      });
+        });
 
-      test('a private key from 1 to q - 1 is taken, and no other', () {
-        final y = dh.keygen().publicKey;
-        final range = throwsWith<ArgumentError>(
-            'Invalid argument(s) (privateKey): must be in [1, q - 1]');
-        expect(() => dh.publicKey(Uint8List(k)), range);
-        expect(() => dh.publicKey(Uint8List(size)), range);
-        expect(() => dh.sharedSecret(Uint8List(k), y), range);
-        for (final x in [q, q + one, p - one, p, (one << (8 * size)) - one]) {
-          expect(() => dh.publicKey(bytesOf(x, size)), range);
-          expect(() => dh.sharedSecret(bytesOf(x, size), y), range);
-        }
-        if (!small) return;
-        expect(dh.sharedSecret(bytesOf(q - one, size), y).hex(),
-            toHex(bytesOf(big(y).modInverse(p), size)));
+        test('a public key of order q is taken, and no other', () {
+          final sk = dh.keygen().privateKey;
+          final x = big(sk);
+          void taken(BigInt y) {
+            expect(dh.sharedSecret(sk, bytesOf(y, size)).hex(),
+                toHex(bytesOf(y.modPow(x, p), size)));
+          }
+
+          void refused(BigInt y, String reason) {
+            expect(
+                () => dh.sharedSecret(sk, bytesOf(y, size)),
+                throwsWith<ArgumentError>(
+                    'Invalid argument(s) (publicKey): not an element of order q'),
+                reason: reason);
+          }
+
+          refused(BigInt.zero, '0');
+          refused(one, '1');
+          refused(p - one, 'p - 1');
+          refused(p, 'p');
+          refused(p + one, 'p + 1');
+          refused((one << (8 * size)) - one, 'all ones');
+          // 2 and 4 are squares; -1 is not one, so neither are -2 and -4
+          taken(two);
+          taken(BigInt.from(4));
+          refused(p - two, 'p - 2');
+          refused(p - BigInt.from(4), 'p - 4');
+          // of y and -y, one has the order q: Euler's criterion tells which.
+          // That power takes BigInt a minute in the large groups on the web,
+          // which the powers of 2 below cover.
+          for (int i = 0; small && i < (size == 256 ? 4 : 1); ++i) {
+            final y = big(randomBytes(size)) % (p - BigInt.from(3)) + two;
+            final square = y.modPow(q, p) == one;
+            if (square) {
+              taken(y);
+              refused(p - y, 'round $i: -y');
+            } else {
+              refused(y, 'round $i: y');
+              taken(p - y);
+            }
+          }
+          // a power of 2 has the order q, and its negative has not
+          final g = big(dh.keygen().publicKey);
+          taken(g);
+          refused(p - g, '-g^k');
+        });
+
+        test('a private key from 1 to q - 1 is taken, and no other', () {
+          final y = dh.keygen().publicKey;
+          final range = throwsWith<ArgumentError>(
+              'Invalid argument(s) (privateKey): must be in [1, q - 1]');
+          expect(() => dh.publicKey(Uint8List(k)), range);
+          expect(() => dh.publicKey(Uint8List(size)), range);
+          expect(() => dh.sharedSecret(Uint8List(k), y), range);
+          for (final x in [q, q + one, p - one, p, (one << (8 * size)) - one]) {
+            expect(() => dh.publicKey(bytesOf(x, size)), range);
+            expect(() => dh.sharedSecret(bytesOf(x, size), y), range);
+          }
+          if (!small) return;
+          expect(dh.sharedSecret(bytesOf(q - one, size), y).hex(),
+              toHex(bytesOf(big(y).modInverse(p), size)));
+        });
       });
-    });
+    }
 
     group('DH $name inputs', () {
       test('a wrong length is refused by name', () {
@@ -269,23 +279,25 @@ void main() {
         });
       }
 
-      test('values outside 0..255 are read as their low byte', () {
-        final a = dh.keygen();
-        final pk = dh.keygen().publicKey;
-        final expected = dh.sharedSecret(a.privateKey, pk).hex();
-        List<int> widen(List<int> data) => [
-              for (int i = 0; i < data.length; i++)
-                data[i] + (i.isOdd ? 0x100 : 0) - (i % 3 == 0 ? 0x200 : 0),
-            ];
-        expect(dh.sharedSecret(widen(a.privateKey), pk).hex(), expected,
-            reason: 'private key');
-        expect(dh.sharedSecret(a.privateKey, widen(pk)).hex(), expected,
-            reason: 'public key');
-        final seed = randomBytes(k + 8);
-        expect(dh.keygen(seed: widen(seed)).privateKey,
-            equals(dh.keygen(seed: seed).privateKey),
-            reason: 'seed');
-      });
+      if (small) {
+        test('values outside 0..255 are read as their low byte', () {
+          final a = dh.keygen();
+          final pk = dh.keygen().publicKey;
+          final expected = dh.sharedSecret(a.privateKey, pk).hex();
+          List<int> widen(List<int> data) => [
+                for (int i = 0; i < data.length; i++)
+                  data[i] + (i.isOdd ? 0x100 : 0) - (i % 3 == 0 ? 0x200 : 0),
+              ];
+          expect(dh.sharedSecret(widen(a.privateKey), pk).hex(), expected,
+              reason: 'private key');
+          expect(dh.sharedSecret(a.privateKey, widen(pk)).hex(), expected,
+              reason: 'public key');
+          final seed = randomBytes(k + 8);
+          expect(dh.keygen(seed: widen(seed)).privateKey,
+              equals(dh.keygen(seed: seed).privateKey),
+              reason: 'seed');
+        });
+      }
     });
   });
 

@@ -1,59 +1,151 @@
-// Prints the test files of one of N groups, for a CI job that runs a part
-// of the suite on node or wasm, where each file is compiled on its own and
-// the whole suite takes one job ten minutes or more.
+// Deals the test files into N groups, for a CI job that runs a part of the
+// suite on node or wasm, and writes the files of a group as a few programs.
+//
+// dart2js and dart2wasm compile each test file on its own, the library and
+// the test framework again each time: most of a web job was compiling. With
+// `--bundle`, the files of a group are dealt into that many programs, each
+// of which imports its test files and runs their `main` in a group named
+// after the file, so the compiler runs once for them all. A job runs its
+// bundles side by side, as it ran its files.
 //
 // Every `*_test.dart` file under test/ is in exactly one group, so a new
 // file is never left out. The files are dealt out heaviest first, each to
 // the lightest group so far, by the seconds in [_heavy]; a file not listed
-// there counts as [_usual].
+// there counts as [_usual]. A file that runs on the VM only, by its
+// `@TestOn` or its tag, is in no bundle.
 //
-// Run with: dart test -p node $(dart run tool/test_shard.dart 4 0)
-// Check with: dart run tool/test_shard.dart 4
+// Files of a group:  dart run tool/test_shard.dart 4 0
+// Bundles of a group: dart test -p node \
+//     $(dart run tool/test_shard.dart 4 0 --bundle=2)
+// Without a tag:     ... --bundle=2 --exclude=stable-only
+// Check the groups:  dart run tool/test_shard.dart 4
 
 import 'dart:io';
 
-/// The seconds a file takes on node, to compile and to run, where that is
-/// well over [_usual]. Measured with `dart test -p node --reporter json`:
-/// the time from a file's `loading` test to its last. A wrong or missing
+/// The seconds the tests of a file take on node, where that is well over
+/// [_usual]. Measured with `dart test -p node --reporter json` on the
+/// bundles: the sum of the tests of a file's group. A wrong or missing
 /// number only makes the groups less even.
 const _heavy = <String, int>{
-  'test/ecdsa_test.dart': 166,
-  'test/dh_test.dart': 91,
-  'test/slhdsa_test.dart': 70,
-  'test/rsa_encryption_test.dart': 55,
-  'test/ecdh_test.dart': 53,
-  'test/rsa_test.dart': 49,
-  'test/aes_siv_test.dart': 39,
-  'test/key_encoding_test.dart': 37,
-  'test/regression/correctness_test.dart': 33,
-  'test/rsa_signature_test.dart': 25,
-  'test/frodokem_test.dart': 22,
-  'test/aes_eax_test.dart': 19,
-  'test/aes_gcm_siv_test.dart': 18,
-  'test/aes_gcm_test.dart': 18,
-  'test/mlkem_test.dart': 18,
+  'test/ecdsa_test.dart': 51,
+  'test/rsa_encryption_test.dart': 35,
+  'test/ecdh_test.dart': 26,
+  'test/rsa_test.dart': 25,
+  'test/dh_test.dart': 22,
+  'test/regression/correctness_test.dart': 21,
+  'test/frodokem_test.dart': 20,
+  'test/slhdsa_test.dart': 19,
+  'test/key_encoding_test.dart': 19,
+  'test/rsa_signature_test.dart': 15,
+  'test/aes_eax_test.dart': 10,
+  'test/mlkem_test.dart': 10,
+  'test/aes_siv_test.dart': 9,
+  'test/aes_gcm_siv_test.dart': 8,
+  'test/aes_gcm_test.dart': 8,
+  'test/mlkem1024p384_test.dart': 7,
+  'test/mldsa_test.dart': 6,
 };
 
-/// The seconds of a file that is not in [_heavy]: most of it is compiling
-const _usual = 9;
+/// The seconds of a file that is not in [_heavy]
+const _usual = 3;
 
-/// Whether the [file] runs on the VM only, by its `@TestOn` or its tag: it
-/// is in a group as every file is, and takes no time there
-bool _vmOnly(String file) {
-  final text = File(file).readAsStringSync();
-  return text.contains("@TestOn('vm')") ||
-      RegExp(r"@Tags\(\[[^\]]*'vm-only'").hasMatch(text);
+/// Where the bundle [j] of the group [index] is written: in test/, so that
+/// its imports are the paths of the files, under a name `dart test` does
+/// not take for a test file on its own
+String _bundlePath(int index, int j) => 'test/web_bundle_${index}_$j.dart';
+
+/// Whether the [text] of a test file keeps it on the VM, by its `@TestOn`
+/// or its tag: it is in a group as every file is, and takes no time there
+bool _vmOnly(String text) =>
+    text.contains("@TestOn('vm')") || _tags(text).contains('vm-only');
+
+/// The tags of the `@Tags` annotation of a test file's library
+Set<String> _tags(String text) {
+  final list = RegExp(r'^@Tags\(\[([^\]]*)\]\)', multiLine: true)
+      .firstMatch(text)
+      ?.group(1);
+  if (list == null) return const {};
+  return {
+    for (final m in RegExp(r"'([^']+)'").allMatches(list)) m.group(1)!,
+  };
+}
+
+/// Deals [files] into [count] groups, heaviest first, each to the lightest
+/// group so far.
+List<List<String>> _deal(
+    List<String> files, int count, int Function(String) weight) {
+  final order = [...files]..sort((a, b) {
+      final d = weight(b) - weight(a);
+      return d != 0 ? d : a.compareTo(b);
+    });
+  final groups = [for (int i = 0; i < count; ++i) <String>[]];
+  final totals = List.filled(count, 0);
+  for (final file in order) {
+    int least = 0;
+    for (int i = 1; i < count; ++i) {
+      if (totals[i] < totals[least]) least = i;
+    }
+    groups[least].add(file);
+    totals[least] += weight(file);
+  }
+  return groups;
+}
+
+/// The program that runs the test [files], each in a group of its name.
+String _bundle(List<String> files) {
+  final sorted = [...files]..sort();
+  final out = StringBuffer()
+    ..writeln('// Generated by tool/test_shard.dart: not to edit or commit.')
+    ..writeln('// The test files of a part of a web job as one program.')
+    ..writeln()
+    ..writeln("import 'package:test/test.dart';")
+    ..writeln();
+  for (int i = 0; i < sorted.length; ++i) {
+    out.writeln("import '${sorted[i].substring('test/'.length)}' as t$i;");
+  }
+  out
+    ..writeln()
+    ..writeln('void main() {');
+  for (int i = 0; i < sorted.length; ++i) {
+    out.writeln("  group('${sorted[i].substring('test/'.length)} |', "
+        't$i.main);');
+  }
+  out.writeln('}');
+  return out.toString();
+}
+
+Never _usage() {
+  stderr.writeln('usage: dart run tool/test_shard.dart <groups> [<index> '
+      '[--bundle=<count>] [--exclude=<tag>,...]]');
+  exit(64);
 }
 
 void main(List<String> args) {
-  final count = args.isEmpty ? null : int.tryParse(args[0]);
-  final index = args.length < 2 ? null : int.tryParse(args[1]);
+  final positional = [
+    for (final a in args)
+      if (!a.startsWith('--')) a,
+  ];
+  int? bundles;
+  final exclude = <String>{};
+  for (final a in args) {
+    if (a.startsWith('--bundle=')) {
+      bundles = int.tryParse(a.substring(9));
+      if (bundles == null || bundles < 1) _usage();
+    } else if (a.startsWith('--exclude=')) {
+      exclude.addAll(a.substring(10).split(','));
+    } else if (a.startsWith('--')) {
+      _usage();
+    }
+  }
+  final count = positional.isEmpty ? null : int.tryParse(positional[0]);
+  final index = positional.length < 2 ? null : int.tryParse(positional[1]);
   if (count == null ||
       count < 1 ||
-      args.length > 2 ||
-      (args.length == 2 && (index == null || index < 0 || index >= count))) {
-    stderr.writeln('usage: dart run tool/test_shard.dart <groups> [<index>]');
-    exit(64);
+      positional.length > 2 ||
+      (positional.length == 2 &&
+          (index == null || index < 0 || index >= count)) ||
+      (index == null && (bundles != null || exclude.isNotEmpty))) {
+    _usage();
   }
 
   final files = [
@@ -72,34 +164,47 @@ void main(List<String> args) {
     exit(1);
   }
 
+  final texts = {
+    for (final file in files) file: File(file).readAsStringSync(),
+  };
   final weights = {
     for (final file in files)
-      file: _heavy[file] ?? (_vmOnly(file) ? 0 : _usual),
+      file: _vmOnly(texts[file]!) ? 0 : (_heavy[file] ?? _usual),
   };
   int weight(String file) => weights[file]!;
-  final order = [...files]..sort((a, b) {
-      final d = weight(b) - weight(a);
-      return d != 0 ? d : a.compareTo(b);
-    });
-  final groups = [for (int i = 0; i < count; ++i) <String>[]];
-  final totals = List.filled(count, 0);
-  for (final file in order) {
-    int least = 0;
-    for (int i = 1; i < count; ++i) {
-      if (totals[i] < totals[least]) least = i;
-    }
-    groups[least].add(file);
-    totals[least] += weight(file);
-  }
+  final groups = _deal(files, count, weight);
 
-  if (index != null) {
+  if (index == null) {
+    for (int i = 0; i < count; ++i) {
+      final total = groups[i].fold<int>(0, (a, f) => a + weight(f));
+      stdout.writeln('group $i: ${groups[i].length} files, $total s');
+      for (final file in groups[i]) {
+        stdout.writeln('  ${weight(file).toString().padLeft(4)}  $file');
+      }
+    }
+    return;
+  }
+  if (bundles == null) {
     stdout.writeln(groups[index].join(' '));
     return;
   }
-  for (int i = 0; i < count; ++i) {
-    stdout.writeln('group $i: ${groups[i].length} files, ${totals[i]} s');
-    for (final file in groups[i]) {
-      stdout.writeln('  ${weight(file).toString().padLeft(4)}  $file');
-    }
+
+  // The web files of the group, without those of a tag left out: in a
+  // bundle the tag of a file's library is lost, so `dart test -x` cannot
+  // leave the file out, and a file whose package is not there on an old
+  // SDK would not compile
+  final web = [
+    for (final file in groups[index])
+      if (!_vmOnly(texts[file]!) && !_tags(texts[file]!).any(exclude.contains))
+        file,
+  ];
+  final parts = _deal(web, bundles, weight);
+  final paths = <String>[];
+  for (int j = 0; j < bundles; ++j) {
+    if (parts[j].isEmpty) continue;
+    final path = _bundlePath(index, j);
+    File(path).writeAsStringSync(_bundle(parts[j]));
+    paths.add(path);
   }
+  stdout.writeln(paths.join(' '));
 }

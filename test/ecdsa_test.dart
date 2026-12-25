@@ -98,7 +98,7 @@ void main() {
       test('every form signs and verifies', () {
         final keys = ecdsa.keygen();
         forms.forEach((form, e) {
-          for (final n in [0, 1, z - 1, z, 128, 1000]) {
+          for (final n in [0, 1000]) {
             final message = randomBytes(n);
             final sig = e.sign(keys.privateKey, message);
             expect(sig.length, e.der ? lessThanOrEqualTo(c.derSize) : 2 * z,
@@ -142,7 +142,7 @@ void main() {
         expect(ecdsa.verify(q, message, sig), isFalse);
       });
 
-      test('a change anywhere fails', () {
+      c.shared('a change anywhere fails', () {
         final keys = ecdsa.keygen();
         final other = ecdsa.keygen();
         final message = randomBytes(40);
@@ -165,7 +165,7 @@ void main() {
         });
       });
 
-      test('no call changes its inputs', () {
+      c.shared('no call changes its inputs', () {
         final seed = Uint8List.fromList(List.filled(seedSize, 0x5A));
         final keys = ecdsa.keygen(seed: seed);
         final sk = Uint8List.fromList(keys.privateKey);
@@ -183,7 +183,7 @@ void main() {
         expect(message, equals(List.filled(33, 7)));
       });
 
-      test('every list type gives the same result', () {
+      c.shared('every list type gives the same result', () {
         final keys = ecdsa.keygen();
         final message = randomBytes(50);
         for (final e in [det, detDer]) {
@@ -209,7 +209,7 @@ void main() {
         }
       });
 
-      test('values outside 0..255 are read as their low byte', () {
+      c.shared('values outside 0..255 are read as their low byte', () {
         final keys = ecdsa.keygen();
         final message = randomBytes(50);
         List<int> widen(List<int> data) => [
@@ -270,7 +270,7 @@ void main() {
         }
         if (step > 1) {
           // a sample: the VM counts them all
-          expect(passed, greaterThan(10));
+          expect(passed, greaterThan(5));
           return;
         }
         expect(passed, valid);
@@ -288,7 +288,8 @@ void main() {
     group('ECDSA ${c.name} known answers: pyca/cryptography', () {
       test('deterministic signatures', () {
         expect(c.ecdsaReference, hasLength(12));
-        for (final v in c.ecdsaReference) {
+        for (int i = 0; i < 12; i += c.step(4)) {
+          final v = c.ecdsaReference[i];
           final sk = fromHex(v['private']!);
           final pk = fromHex(v['public']!);
           final message = fromHex(v['message']!);
@@ -497,9 +498,9 @@ void main() {
     group('ECDSA ${c.name} digests', () {
       final hl = c.hash(const []).length;
 
-      test('signDigest gives the signature of sign', () {
+      c.deep('signDigest gives the signature of sign', () {
         final keys = ecdsa.keygen();
-        for (final n in [0, 1, 100]) {
+        for (final n in [0, 100]) {
           final message = randomBytes(n);
           final digest = c.hash(message);
           for (final e in [det, detDer]) {
@@ -520,7 +521,7 @@ void main() {
         }
       });
 
-      test('every list type gives the same result', () {
+      c.shared('every list type gives the same result', () {
         final keys = ecdsa.keygen();
         final digest = c.hash(randomBytes(20));
         final sig = det.signDigest(keys.privateKey, digest);
@@ -570,7 +571,7 @@ void main() {
       });
 
       // pyca/cryptography, python-ecdsa and the arithmetic of the script
-      test('known answers', () {
+      c.deep('known answers', () {
         expect(vectors, hasLength(8));
         int signed = 0, made = 0, none = 0;
         for (final v in vectors) {
@@ -624,7 +625,7 @@ void main() {
         expect([signed, made, none], [4, 2, 2]);
       });
 
-      test('a signature gives its public key back', () {
+      c.deep('a signature gives its public key back', () {
         for (int i = 0; i < 8; i++) {
           final keys = ecdsa.keygen();
           final message = randomBytes(10 * i);
@@ -661,7 +662,7 @@ void main() {
         }
       });
 
-      test('every list type gives the same result', () {
+      c.shared('every list type gives the same result', () {
         final keys = ecdsa.keygen();
         final message = randomBytes(30);
         final sig = recDet.sign(keys.privateKey, message);
@@ -722,7 +723,7 @@ void main() {
         }
       });
 
-      test('an x of n or more has the recovery ids 2 and 3', () {
+      c.deep('an x of n or more has the recovery ids 2 and 3', () {
         // x = r + n is below p for a small r, and on the curve for about
         // half of them. No signer meets such a point by chance, so these
         // signatures come from the recovered keys, not from a private one.

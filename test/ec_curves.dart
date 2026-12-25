@@ -9,6 +9,7 @@ import 'dart:typed_data';
 import 'package:cipherlib/cipherlib.dart';
 import 'package:cipherlib/codecs.dart';
 import 'package:cipherlib/hashlib.dart' show sha256, sha384, sha512;
+import 'package:test/test.dart';
 
 import 'fixtures/ecdh_bp256_vectors.dart';
 import 'fixtures/ecdh_bp384_vectors.dart';
@@ -115,7 +116,23 @@ class EcCurve {
   /// most of a minute. The VM runs every case, and the web every case of
   /// the 256-bit curves, which take each path of the larger ones: a of -3,
   /// a of 0 and the twist.
-  int step([int web = 8]) => onWeb && size > 32 ? web : 1;
+  int step([int web = 16]) => onWeb && size > 32 ? web : 1;
+
+  /// Declares a test of code that every curve shares (recovery, digests)
+  /// with random keys or many cases, which takes seconds on a curve over
+  /// 256 bits on the web: the VM runs it on every curve, and the web on the
+  /// 256-bit curves.
+  void deep(String name, dynamic Function() body) {
+    if (!onWeb || size == 32) test(name, body);
+  }
+
+  /// Declares a test of how a call reads its arguments (list types, values
+  /// outside a byte, a change at each place), which is the same code for
+  /// every curve: the 256-bit curves run it. The larger curves keep their
+  /// known answers, where their own arithmetic runs.
+  void shared(String name, dynamic Function() body) {
+    if (size == 32) test(name, body);
+  }
 
   /// The four forms of ECDSA
   Map<String, ECDSA> get forms => {

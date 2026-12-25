@@ -103,10 +103,13 @@ jobs:
       - name: Run tests
         run: dart test -p vm ${{ matrix.sdk != 'stable' && '-x stable-only' || '' }}
 
-  # dart2js compiles each test file on its own, which takes the whole suite
-  # ten minutes in one job: tool/test_shard.dart deals the files into four
-  # groups, a job each. What dart2js makes does not depend on the host, so
-  # node runs on Linux only.
+  # dart2js compiles each test file on its own, the library and the test
+  # framework again each time, which was most of a web job. So
+  # tool/test_shard.dart deals the files into four groups, a job each, and
+  # writes the files of a group as two programs that run side by side: two
+  # compiles a job. A tag of a file is lost in such a program, so the tool
+  # leaves the stable-only files out where the SDK is not stable. What
+  # dart2js makes does not depend on the host, so node runs on Linux only.
   node:
     if: ${{ !inputs.tested }}
     needs: lint
@@ -131,10 +134,10 @@ jobs:
         run: dart pub get
 
       - name: Run tests
-        run: dart test -p node ${{ matrix.sdk != 'stable' && '-x stable-only' || '' }} $(dart run tool/test_shard.dart 4 ${{ matrix.shard }})
+        run: dart test -p node $(dart run tool/test_shard.dart 4 ${{ matrix.shard }} --bundle=2 ${{ matrix.sdk != 'stable' && '--exclude=stable-only' || '' }})
 
   # dart2wasm needs a browser host; ubuntu-latest runners ship Chrome. In
-  # four groups, as node is.
+  # four groups of two programs, as node is.
   wasm:
     if: ${{ !inputs.tested }}
     needs: lint
@@ -153,7 +156,7 @@ jobs:
         run: dart pub get
 
       - name: Run tests (dart2wasm on Chrome)
-        run: dart test -P wasm $(dart run tool/test_shard.dart 4 ${{ matrix.shard }})
+        run: dart test -P wasm $(dart run tool/test_shard.dart 4 ${{ matrix.shard }} --bundle=2)
 
   integration:
     needs: lint

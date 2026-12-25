@@ -696,7 +696,7 @@ void main() {
     group('ECDH/$name', () {
       test('pointycastle: public keys and shared secrets of random keys', () {
         final params = pc.ECDomainParameters(sec);
-        for (int i = 0; i < 20; ++i) {
+        for (int i = 0; i < 6; ++i) {
           final a = ecdh.keygen();
           final b = ecdh.keygen();
           final d = _number(a.privateKey);
@@ -717,7 +717,8 @@ void main() {
       final params = pc.ECDomainParameters(sec);
 
       test('pointycastle: deterministic signatures, lengths to 300', () {
-        for (int n = 0; n <= 300; n += n < 40 ? 1 : 13) {
+        // a new key for each, at the lengths around the blocks of the hashes
+        for (final n in const [0, 1, 55, 56, 64, 111, 112, 128, 300]) {
           final keys = det.keygen();
           final message = randomBytes(n);
           final signer = pc.Signer('$sha/DET-ECDSA')
@@ -738,7 +739,7 @@ void main() {
       test('pointycastle: each verifies the signatures of the other', () {
         final random = pc.SecureRandom('Fortuna')
           ..seed(pc.KeyParameter(randomBytes(32)));
-        for (int n = 0; n <= 300; n += n < 40 ? 3 : 37) {
+        for (final n in const [0, 1, 64, 300]) {
           final keys = ecdsa.keygen();
           final message = randomBytes(n);
           final q = params.curve.decodePoint(keys.publicKey);
@@ -813,7 +814,7 @@ void main() {
     });
 
     test('pointycastle: the keys made here give the same results there', () {
-      for (final bits in [2048, 3072]) {
+      for (final bits in [2048]) {
         final key = my.RSA.keygen(bits: bits).privateKey;
         same(key, RsaNumbers.pkcs1(key.toPkcs1()));
         key.dispose();

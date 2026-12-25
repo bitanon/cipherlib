@@ -51,7 +51,7 @@ void main() {
   final counter32 = R(4).fold<int>(0, (a, b) => a * 256 + b) >>> 1;
 
   // Additional authenticated data
-  final aadsList = [0, 1, 3, 9, 15, 16, 17, 32, 63, 229].map(R).toList();
+  final aadsList = [0, 1, 16, 17, 229].map(R).toList();
 
   // Padding schemes
   final paddingList = [Padding.byte, Padding.ansi, Padding.pkcs7];

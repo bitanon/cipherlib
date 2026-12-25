@@ -193,18 +193,33 @@ data, so it carries `@TestOn('vm')`. Every test has a 1-minute timeout.
 The VM runs every case. The web takes a sample where a sweep is slow
 there:
 
-- The curves over 256 bits run every eighth Wycheproof case (`step` in
-  `test/ec_curves.dart`). The 256-bit curves run them all, through the
-  same loops.
-- The small SLH-DSA sets sign once each on node and not on wasm
-  (`signSkip` in `slhdsa_test.dart`).
-- The RSA and DH files thin their rounds under `onWeb`.
-- The comparison with pqcrypto's SLH-DSA runs on the VM only.
+- The curves over 256 bits run every sixteenth Wycheproof case (`step` in
+  `test/ec_curves.dart`), and leave the checks of recovery and digests
+  with random keys to the 256-bit curves (`deep`), which run every case
+  through the same loops.
+- The SLH-DSA sets over 128 bits sign one known answer each, and their
+  small sets make no key (`vmOnly` in `slhdsa_test.dart`).
+- The DH groups over 2048 bits run their vectors, not the checks against
+  `BigInt`, and the RSA files thin their rounds under `onWeb`.
 
-CI runs node and wasm as four jobs each, since every test file is compiled
-on its own there. `dart run tool/test_shard.dart 4` lists the four groups;
-every `*_test.dart` file is in exactly one. When a file grows heavy, put
-its seconds in the table at the top of the tool, so the groups stay even.
+dart2js and dart2wasm compile each test file on its own, the library and
+the test framework again each time. So CI runs node and wasm as four jobs
+each, and a job runs its files as two programs: `dart run
+tool/test_shard.dart 4 0 --bundle=2` writes `test/web_bundle_0_0.dart` and
+`test/web_bundle_0_1.dart`, which import the test files of the first group
+and run the `main` of each in a group named after its file, and prints
+their paths for `dart test`. The same works here:
+
+```sh
+dart test -p node $(dart run tool/test_shard.dart 1 0 --bundle=4)
+```
+
+A bundle leaves out a file that runs on the VM only. So that a file can go
+in one, its `main` takes no argument, and the only annotations of its
+library are `@TestOn('vm')` and `@Tags`. `dart run tool/test_shard.dart 4`
+lists the four groups; every `*_test.dart` file is in exactly one. When a
+file grows heavy, put its seconds in the table at the top of the tool, so
+the groups stay even.
 
 The VM runs `arith_64bit.dart` of ML-KEM and the web runs
 `arith_32bit.dart`, so a change to either needs `dart test -p node`. The

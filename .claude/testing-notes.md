@@ -51,6 +51,31 @@ test/
   (`'AES-CBC known answers: NIST SP 800-38A'`); a `parameters` group holds
   names, defaults and accepted sizes.
 
+## Keeping the suite fast
+
+The suite takes each piece of evidence once. When adding or changing a
+test:
+
+- **Every vector source stays** (RFC, NIST ACVP, Wycheproof, OpenSSL,
+  pyca) for every algorithm and parameter set. What goes is a repeat, never
+  a source.
+- **A structural check runs on one representative of a code path**, not
+  on every curve, group or parameter set: list types, values outside a
+  byte, no input changed, a change anywhere fails. `EcCurve.shared` in
+  `test/ec_curves.dart` declares such a test for the 256-bit curves only;
+  `small` in `dh_test.dart` and `one` in `slhdsa_test.dart` do the same.
+- **A third library gets one fast set of each family and a few rounds**
+  where two vector sources already cover the algorithm.
+- **A slow set does not sign or sweep:** the SLH-DSA `s` sets have key
+  generation and verification vectors, RSA makes keys of 2048 bits and of
+  the default 3072, and the 8192-bit vectors do not run.
+- **A sweep takes a handful of values:** the block edges, the first and
+  the last, not every length or byte.
+- **Measure before adding:** `dart test -p vm --reporter failures-only
+  --file-reporter json:build/times.json`, then the time from each
+  `testStart` to its `testDone`. The whole VM suite takes about 40 s; a new
+  file that adds more than a few seconds needs a reason.
+
 ## Specifics
 
 - **References:** spec KATs (NIST SP 800-38*, RFC 8439, FIPS 197 and 203,
@@ -93,27 +118,38 @@ test/
   sigGen and sigVer, pinned to a commit) and OpenSSL 3.5
   (`test/fixtures/slhdsa_acvp_vectors.dart`, a sample of each set with the
   signatures as SHA-256 digests, and `slhdsa_openssl_vectors.dart`);
-  `pqcrypto` in `compare/` for the six `f` sets. `slhdsa_hash_test.dart`
+  `pqcrypto` in `compare/` for one `f` set of each family. `slhdsa_hash_test.dart`
   checks both SHAKE twins against SHAKE256 of the definition's input on
   the VM. A scratch program ran every pure ACVP case of the twelve sets
-  natively (912 checks); the suite keeps one or two signing cases a set.
-- **SLH-DSA signing is too slow for some platforms:** a signature of an
-  `s` set is about two million hashes. The JIT runs hashlib's SHA-512
-  about 200 times slower than native code (62 s for SHA2-192s), and the
-  web its Keccak (22 to 37 s for a SHAKE `s` set on node). `signSkip` in
-  `slhdsa_test.dart` skips those signing cases there: each runs on
-  another platform and in `dart test -p vm -c exe`, which runs them all.
-  SHA2-192s and SHA2-256s sign nowhere on the JIT and take 20 s on wasm,
-  so node is the one CI platform that signs with them, once each, in the
-  OpenSSL case: do not skip that case on node too.
+  natively (912 checks); the suite keeps the signing cases of the `f`
+  sets, and one key generation case a set.
+- **The SLH-DSA `s` sets do not sign in the suite:** a signature of an
+  `s` set is about two million hashes, seconds on the VM and up to a
+  minute on the web, and the `s` sets run the code of the `f` sets on
+  other numbers. Their known answers are key generation and verification
+  (`signs` in `slhdsa_test.dart`). The JIT also runs hashlib's SHA-512
+  about 200 times slower than native code, so `signSkip` skips the SHA-2
+  `f` sets on SHA-512 there but one case: they sign on the web and in
+  `dart test -p vm -c exe`.
   The tests that make a whole tree of an `s` set take `Timeout.factor(4)`.
-- **The web runs take a sample:** the whole suite took a node job 9 to 11
-  minutes and wasm 12 to 25, so the slow sweeps thin out there (`step` in
-  `ec_curves.dart`, `onWeb` in the RSA files, `signSkip`), and CI runs
-  node and wasm in four groups of files from `tool/test_shard.dart`. To
-  find what is slow: `dart test -p node --reporter json`, then the time
-  from each `testStart` to its `testDone`; a file's `loading` test is its
-  compile time (5 to 10 s a file on node).
+- **The web runs take a sample:** the web proves that the 32-bit twins
+  give the answers of the VM, not every case again. The slow sweeps thin
+  out there (`step` and `deep` in `ec_curves.dart`, `onWeb` in the RSA
+  files, `_onWeb` in `dh_test.dart`, `vmOnly` in `slhdsa_test.dart`): a
+  test of shared code with random keys or BigInt runs on the smallest
+  parameters only.
+- **The web runs compile bundles:** CI runs node and wasm in four groups
+  of files from `tool/test_shard.dart`, each group as two programs
+  (`--bundle=2`), since a compile of one test file took 5 to 10 s and a
+  bundle of fifteen takes 11 to 14 s. A test file needs a plain
+  `void main()` and no library annotation but `@TestOn('vm')` and `@Tags`.
+  A test costs about 15 ms on node before its own work, so a vector file
+  of hundreds of cases is one test with the case in each `reason`, not a
+  test a case. To find what is slow: `dart test -p node $(dart run
+  tool/test_shard.dart 1 0 --bundle=4) --file-reporter
+  json:build/times.json`, then the time from each `testStart` to its
+  `testDone`, by the file name at the start of each test's name; a
+  bundle's `loading` test is its compile time.
 - **An SLH-DSA mutant no test reaches:** comparing all but the last byte
   of the root in `verify`. H_msg hashes the public key, so changing its
   root changes the digest and every node; reaching the compare with a
