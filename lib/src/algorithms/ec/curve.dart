@@ -49,6 +49,7 @@ final class _Curve {
     required this.nInv,
     required this.pSqrt,
     required this.base,
+    required this.odds,
     required this.oid,
     this.b3,
     this.in2,
@@ -83,6 +84,9 @@ final class _Curve {
 
   /// The table of [mulBase] for G, made by [baseTable] on first use
   final Uint32List Function() base;
+
+  /// The table of [mulPublic] for G, made by [oddTable] on first use
+  final Uint32List Function() odds;
 
   /// The content of the OBJECT IDENTIFIER of the curve (RFC 5480)
   final List<int> oid;
@@ -513,8 +517,7 @@ final class _Curve {
   /// It makes the points projective, then takes them all to affine with one
   /// inversion: the products of their Z, then back from the last.
   Uint32List baseTable() {
-    final f = fp;
-    final l = f.m.length, l3 = 3 * l;
+    final l = fp.m.length, l3 = 3 * l;
     final count = 8 * (((bits + 3) >>> 2) + 1);
     // a work list, then the points, then the products of their Z
     final s = Uint32List(l + 2 + (_slots + 4 * count) * l);
@@ -532,6 +535,36 @@ final class _Curve {
       add(s, e + 6 * l3, e + 5 * l3, e);
       dbl(s, e + 7 * l3, e + 3 * l3);
     }
+    return _affineAll(s, pts, count);
+  }
+
+  /// Returns the table of [mulPublic] for G: its 32 odd multiples, G to
+  /// 63 G, as affine x then y in Montgomery form. No entry is the point at
+  /// infinity: n is prime. One doubling and 31 additions, then one
+  /// inversion for all, as in [baseTable].
+  Uint32List oddTable() {
+    final l = fp.m.length, l3 = 3 * l;
+    const count = 32;
+    // a work list, then the points, then the products of their Z
+    final s = Uint32List(l + 2 + (_slots + 4 * count) * l);
+    load(s, at(_sB), b3 ?? b);
+    final pts = at(_slots), g2 = at(_sAcc);
+    loadG(s, pts);
+    dbl(s, g2, pts);
+    for (int e = pts + l3; e < pts + count * l3; e += l3) {
+      add(s, e, e - l3, g2);
+    }
+    return _affineAll(s, pts, count);
+  }
+
+  /// Returns the [count] points (X, Y, Z) from [pts], none the point at
+  /// infinity, as affine x then y in Montgomery form, with one inversion:
+  /// the products of their Z, written after the points, then back from the
+  /// last.
+  Uint32List _affineAll(Uint32List s, int pts, int count) {
+    final f = fp;
+    final l = f.m.length, l3 = 3 * l;
+    final z = pts + count * l3;
     s.setRange(z, z + l, s, pts + 2 * l);
     for (int i = 1; i < count; ++i) {
       f.mul(s, z + i * l, z + (i - 1) * l, pts + i * l3 + 2 * l);
@@ -641,14 +674,16 @@ final class _Curve {
 
   /// Writes the scalar at [k] to [r] from [o] as [bits] + 1 signed digits,
   /// the lowest first, whose sum of digit i times 2^i is the scalar: each
-  /// is 0 or odd, from -15 to 15, and at least four that follow a digit
-  /// other than 0 are 0. The scalar is public: the steps depend on it.
+  /// is 0 or odd, from -m to m for m = 2^[w] - 1, and at least [w] that
+  /// follow a digit other than 0 are 0. [w] is 4, for digits to 15, or 6,
+  /// for digits to 63. The scalar is public: the steps depend on it.
   ///
   /// It starts from the bits. A bit that is set takes in the set bits above
-  /// it while the sum stays at 15 or less; the first one that does not fit
+  /// it while the sum stays at m or less; the first one that does not fit
   /// is subtracted in its place, which leaves a carry to the bits over it.
-  void slide(Int8List r, int o, Uint32List s, int k) {
+  void slide(Int8List r, int o, Uint32List s, int k, int w) {
     final n = bits + 1;
+    final m = (1 << w) - 1;
     int i, b, j, d, v;
     for (i = 0; i < bits; ++i) {
       r[o + i] = (s[k + (i >>> $wb)] >>> (i & ($w - 1))) & 1;
@@ -657,14 +692,14 @@ final class _Curve {
     for (i = 0; i < n; ++i) {
       d = r[o + i];
       if (d == 0) continue;
-      for (b = 1; b <= 4 && i + b < n; ++b) {
+      for (b = 1; b <= w && i + b < n; ++b) {
         if (r[o + i + b] == 0) continue;
         v = 1 << b;
-        if (d + v <= 15) {
+        if (d + v <= m) {
           d += v;
           r[o + i + b] = 0;
         } else {
-          // d is from 1 to 15 and v is 16: the digit turns negative, and
+          // d is from 1 to m and v is m + 1: the digit turns negative, and
           // the carry ends at the first bit that is not set
           d -= v;
           for (j = i + b; r[o + j] != 0; ++j) {
@@ -683,16 +718,23 @@ final class _Curve {
   /// sharing the doublings. Both scalars are public: it makes the tables of
   /// [odd], and a digit of [slide] indexes its table, about one in six for
   /// each scalar, where a digit of 0 adds nothing.
-  void mulPublic(Uint32List s) {
-    final l = fp.m.length;
-    final l3 = 3 * l;
+  ///
+  /// With [g], the table of [odds], P is G and [_sTA] is not read: a digit
+  /// of u1, about one in eight, adds an affine point of the table, with y
+  /// negated for a digit below 0.
+  void mulPublic(Uint32List s, [Uint32List? g]) {
+    final f = fp;
+    final l = f.m.length;
+    final l2 = 2 * l, l3 = 3 * l;
     final a = at(_sAcc), ta = at(_sTA), tb = at(_sTB);
+    // odd leaves a 0 in the first slot of the three, and x and y follow
+    final zero = at(_sSel), q = zero + l;
     final n = bits + 1;
     final r = Int8List(2 * n);
-    odd(s, ta);
+    if (g == null) odd(s, ta);
     odd(s, tb);
-    slide(r, 0, s, at(_sK1));
-    slide(r, n, s, at(_sK2));
+    slide(r, 0, s, at(_sK1), g == null ? 4 : 6);
+    slide(r, n, s, at(_sK2), 4);
     // the point at infinity, (0, 1, 0), until the first digit
     for (int j = 0; j < l3; ++j) {
       s[a + j] = 0;
@@ -702,7 +744,18 @@ final class _Curve {
     for (int i = n - 1; i >= 0; --i) {
       if (live) dbl(s, a, a);
       int d = r[i];
-      if (d != 0) {
+      if (d != 0 && g != null) {
+        // entry (|d| - 1) / 2 of the table, as (x, y) or (x, -y)
+        s.setRange(q, q + l2, g, ((d > 0 ? d : -d) >> 1) * l2);
+        if (d < 0) f.sub(s, q + l, zero, q + l);
+        if (live) {
+          addAffine(s, a, a, q, $lm);
+        } else {
+          s.setRange(a, a + l2, s, q);
+          load(s, a + l2, one);
+          live = true;
+        }
+      } else if (d != 0) {
         final e = ta + (d > 0 ? d : -d - 1) * l3;
         if (live) {
           add(s, a, a, e);

@@ -23,6 +23,7 @@ const _bp512 = _Curve(
   nInv: _bp512nInv,
   pSqrt: _bp512pSqrt,
   base: _bp512Base,
+  odds: _bp512Odds,
   // brainpoolP512r1, 1.3.36.3.3.2.8.1.1.13
   oid: [0x2B, 0x24, 0x03, 0x03, 0x02, 0x08, 0x01, 0x01, 0x0D],
   in2: $bp512in2,
@@ -37,6 +38,12 @@ Uint32List _bp512Base() => _bp512BaseTable;
 /// Made on first use, as no constant holds it: 129 rows of 8 points, 129 KiB
 /// with the limbs of 32 bits of the VM, and twice that on the web.
 final Uint32List _bp512BaseTable = _bp512.baseTable();
+
+/// The table of [_Curve.mulPublic] for G
+Uint32List _bp512Odds() => _bp512OddTable;
+
+/// Made on first use: the 32 odd multiples of G to 63 G, as x then y
+final Uint32List _bp512OddTable = _bp512.oddTable();
 
 // The exponents of the inverses and the square root, the same on every
 // platform; generated with the limbs.

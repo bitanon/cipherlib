@@ -134,7 +134,7 @@ final class Schnorr extends SignatureBase {
     final l = f.m.length;
     final pk = validateLength('publicKey', publicKey, 32);
     final s = c.work();
-    final ta = c.at(_sTA), tb = c.at(_sTB), q = tb + 3 * l;
+    final tb = c.at(_sTB), q = tb + 3 * l;
     // the point of the key: the one with its x whose y is even
     $fromBytes(s, q, l, pk, 0, 32);
     if ($Mont.less(s, q, c.fp.m) == 0 || !c.lift(s, q, 2)) {
@@ -163,8 +163,7 @@ final class Schnorr extends SignatureBase {
       s[k2 + j] = 0;
     }
     f.sub(s, k2, k2, e);
-    c.loadG(s, ta + 3 * l);
-    c.mulPublic(s);
+    c.mulPublic(s, c.odds());
     // R is a point with an even y whose x is r
     if (c.affine(s, x, x + l, x + 2 * l) == 0) return false;
     if ((s[x + l] & 1) != 0) return false;

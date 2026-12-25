@@ -20,6 +20,7 @@ const _k256 = _Curve(
   nInv: _k256nInv,
   pSqrt: _k256pSqrt,
   base: _k256Base,
+  odds: _k256Odds,
   // secp256k1, 1.3.132.0.10
   oid: [0x2B, 0x81, 0x04, 0x00, 0x0A],
 );
@@ -30,6 +31,12 @@ Uint32List _k256Base() => _k256BaseTable;
 /// Made on first use, as no constant holds it: 65 rows of 8 points, 32.5 KiB
 /// with the limbs of 32 bits of the VM, and twice that on the web.
 final Uint32List _k256BaseTable = _k256.baseTable();
+
+/// The table of [_Curve.mulPublic] for G
+Uint32List _k256Odds() => _k256OddTable;
+
+/// Made on first use: the 32 odd multiples of G to 63 G, as x then y
+final Uint32List _k256OddTable = _k256.oddTable();
 
 // The exponents of the inverses and the square root, the same on every
 // platform; generated with the limbs.

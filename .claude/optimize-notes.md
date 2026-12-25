@@ -120,16 +120,18 @@ commit message.
   `mulPublic` signed sliding digits (`slide`, odd, to 15) over per-call
   tables of the odd multiples and their negations (`odd`): 51 additions a
   scalar in place of 73 (verify -7 to -11% on every curve, Schnorr -12%).
+  For u1 G, digits to 63 over 32 affine odd multiples of G built on first
+  use (`oddTable`): 32 mixed additions (verify another -6 to -9% on the
+  NIST curves and secp256k1, -1 to -6% on Brainpool; the first
+  verification of a process costs the same as before).
   - Kernels in ns (product, square): P-256 40, 30; P-384 73, 50; P-521
     152, 87; Brainpool primes have no special form: 56, 147 and 284 a
     product.
   - The floor of a shared secret or a verification is its doublings.
-    Leads: for u1 G in a verification, a table of 32 affine odd multiples
-    of G built on first use (an estimated 6-7%; the comb is no shortcut,
-    60 mixed additions against the 51 of a per-call table); signed windows
-    in `mulSecret` (about 4%); a Solinas reduction for P-521; Jacobian
-    coordinates, which have incomplete formulas and are the maintainer's
-    call.
+    The comb is no shortcut for u1 G: 60 mixed additions. Leads: signed
+    windows in `mulSecret` (about 4%); a Solinas reduction for P-521;
+    Jacobian coordinates, which have incomplete formulas and are the
+    maintainer's call.
 - **ECVRF** (`ec/vrf.dart`, `ed25519/vrf_64bit.dart`). A proof is three
   multiplications by a secret and a verification two double ones; the
   hash to the curve is 2-6% of a call. In place: a field power costs

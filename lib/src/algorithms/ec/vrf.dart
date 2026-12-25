@@ -324,7 +324,7 @@ void _vrfShort(Uint32List s, int p) {
   final a = c.at(_sAcc), t = c.at(_sTB);
   final r = Int8List(c.bits + 1);
   c.odd(s, t);
-  c.slide(r, 0, s, c.at(_sK2));
+  c.slide(r, 0, s, c.at(_sK2), 4);
   // the point at infinity, (0, 1, 0), until the first digit
   for (int j = 0; j < l3; ++j) {
     s[a + j] = 0;

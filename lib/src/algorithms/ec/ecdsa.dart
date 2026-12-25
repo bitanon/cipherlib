@@ -472,7 +472,7 @@ final class ECDSA extends SignatureBase {
     final id = signature[2 * size] & 0xFF;
     if (id > 3) return null;
     final s = c.work();
-    final ta = c.at(_sTA), tb = c.at(_sTB), q = tb + 3 * l;
+    final tb = c.at(_sTB), q = tb + 3 * l;
     final e = c.at(_sE0);
     final r = e + 2 * l, sv = r + l, z = sv + l, w = z + l, x = w + l;
     $fromBytes(s, r, l, signature, 0, size);
@@ -508,8 +508,7 @@ final class ECDSA extends SignatureBase {
     }
     f.sub(s, k1, x, k1);
     f.mul(s, k2, sv, w);
-    c.loadG(s, ta + 3 * l);
-    c.mulPublic(s);
+    c.mulPublic(s, c.odds());
     if (c.affine(s, e, e + l, e + 2 * l) == 0) return null;
     return c.encode(s, e, e + l);
   }
@@ -523,7 +522,7 @@ final class ECDSA extends SignatureBase {
     final size = c.size;
     final l = f.m.length;
     final s = c.work();
-    final ta = c.at(_sTA), tb = c.at(_sTB);
+    final tb = c.at(_sTB);
     c.decode(s, tb + 3 * l, publicKey, 'publicKey');
     final rs = der
         ? _fromDer(signature, size)
@@ -547,8 +546,7 @@ final class ECDSA extends SignatureBase {
     f.pow(s, w, x, c.nInv, c.at(_sPow));
     f.mul(s, c.at(_sK1), z, w);
     f.mul(s, c.at(_sK2), r, w);
-    c.loadG(s, ta + 3 * l);
-    c.mulPublic(s);
+    c.mulPublic(s, c.odds());
     if (c.affine(s, x, x + l, x + 2 * l) == 0) return false;
     if (recoverable) {
       // the recovery id of the point: the low bit of y, then whether x is n

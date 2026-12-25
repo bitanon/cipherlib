@@ -23,6 +23,7 @@ const _bp256 = _Curve(
   nInv: _bp256nInv,
   pSqrt: _bp256pSqrt,
   base: _bp256Base,
+  odds: _bp256Odds,
   // brainpoolP256r1, 1.3.36.3.3.2.8.1.1.7
   oid: [0x2B, 0x24, 0x03, 0x03, 0x02, 0x08, 0x01, 0x01, 0x07],
   in2: $bp256in2,
@@ -37,6 +38,12 @@ Uint32List _bp256Base() => _bp256BaseTable;
 /// Made on first use, as no constant holds it: 65 rows of 8 points, 32.5 KiB
 /// with the limbs of 32 bits of the VM, and twice that on the web.
 final Uint32List _bp256BaseTable = _bp256.baseTable();
+
+/// The table of [_Curve.mulPublic] for G
+Uint32List _bp256Odds() => _bp256OddTable;
+
+/// Made on first use: the 32 odd multiples of G to 63 G, as x then y
+final Uint32List _bp256OddTable = _bp256.oddTable();
 
 // The exponents of the inverses and the square root, the same on every
 // platform; generated with the limbs.

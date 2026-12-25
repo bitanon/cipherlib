@@ -19,6 +19,7 @@ const _p384 = _Curve(
   nInv: _p384nInv,
   pSqrt: _p384pSqrt,
   base: _p384Base,
+  odds: _p384Odds,
   // secp384r1, 1.3.132.0.34
   oid: [0x2B, 0x81, 0x04, 0x00, 0x22],
 );
@@ -36,6 +37,12 @@ Uint32List _p384Base() => _p384BaseTable;
 /// Made on first use, as no constant holds it: 97 rows of 8 points, 74.5 KiB
 /// with the limbs of 32 bits of the VM, and twice that on the web.
 final Uint32List _p384BaseTable = _p384.baseTable();
+
+/// The table of [_Curve.mulPublic] for G
+Uint32List _p384Odds() => _p384OddTable;
+
+/// Made on first use: the 32 odd multiples of G to 63 G, as x then y
+final Uint32List _p384OddTable = _p384.oddTable();
 
 // The exponents of the inverses and the square root, the same on every
 // platform; generated with the limbs.

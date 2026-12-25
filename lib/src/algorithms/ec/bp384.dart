@@ -23,6 +23,7 @@ const _bp384 = _Curve(
   nInv: _bp384nInv,
   pSqrt: _bp384pSqrt,
   base: _bp384Base,
+  odds: _bp384Odds,
   // brainpoolP384r1, 1.3.36.3.3.2.8.1.1.11
   oid: [0x2B, 0x24, 0x03, 0x03, 0x02, 0x08, 0x01, 0x01, 0x0B],
   in2: $bp384in2,
@@ -37,6 +38,12 @@ Uint32List _bp384Base() => _bp384BaseTable;
 /// Made on first use, as no constant holds it: 97 rows of 8 points, 72.75 KiB
 /// with the limbs of 32 bits of the VM, and twice that on the web.
 final Uint32List _bp384BaseTable = _bp384.baseTable();
+
+/// The table of [_Curve.mulPublic] for G
+Uint32List _bp384Odds() => _bp384OddTable;
+
+/// Made on first use: the 32 odd multiples of G to 63 G, as x then y
+final Uint32List _bp384OddTable = _bp384.oddTable();
 
 // The exponents of the inverses and the square root, the same on every
 // platform; generated with the limbs.
