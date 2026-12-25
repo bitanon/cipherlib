@@ -14,8 +14,8 @@ where the two disagree.
   every algorithm, both directions, one-shot and stream.
 - **Web-only code** is `mlkem/arith_32bit.dart`, `mldsa/arith_32bit.dart`,
   `slhdsa/shake_32bit.dart`,
-  `x25519/arith_32bit.dart`, `ed25519/arith_32bit.dart` and
-  `ec/arith_32bit.dart`; everything else is
+  `x25519/arith_32bit.dart`, `ed25519/arith_32bit.dart`,
+  `ec/arith_32bit.dart` and `frodokem/matrix_32bit.dart`; everything else is
   shared and decided on the VM. The curve code in `ec/curve.dart`,
   `ecdh.dart` and `ecdsa.dart` is shared and limb-agnostic, so a VM-only
   speedup there belongs in `ec/arith_64bit.dart` instead.
@@ -52,7 +52,11 @@ where the two disagree.
   `_verify` of `mldsa/mldsa_core.dart`, on lists of the set's sizes;
   and the hash functions of SLH-DSA (F, the chain, H and T_l in
   `slhdsa/slhdsa_hash.dart` and `slhdsa/shake_64bit.dart`), on lists the
-  core makes or checks against the set's sizes.
+  core makes or checks against the set's sizes;
+  and the two products and the row maker of `frodokem/matrix_64bit.dart`,
+  after one `_checkSizes` of the three matrices (8 n numbers each, n a
+  multiple of 8 below 2^16), and `AESCore.$encryptFromRound2`, after the
+  same `_checkBlock` as the block functions.
   Blowfish goes without: it gained nothing there.
 - **Cold code stays out of line** (section 8): `wipe`'s loops and every
   `AEADMessage.erase()` are `vm:never-inline`.
@@ -491,3 +495,41 @@ where the two disagree.
     (the hedged default, so every real program); the JIT runs SHA-512
     about 200 times slower than native code; the web Keccak takes a SHAKE
     `s` set to 22-37 s a signature on node.
+- **FrodoKEM** (`frodokem/matrix_64bit.dart`, sections 9 and 11). An
+  operation is one product with the n by n matrix A, 3.3 million products
+  of 16-bit numbers at n = 640 and 14.5 million at 1344, and the 2 n^2
+  bytes of A itself. Aligned A/B of the pass against the portable kernel,
+  which the web keeps: all 36 cells faster, geomean 52% less time
+  (FrodoKEM-640-AES encapsulation 8.4 to 4.1 ms, FrodoKEM-1344-SHAKE 28.7
+  to 14.0 ms). Phases at n = 640, 976 and 1344, native:
+  - One multiplication serves two rows of S: a multiplier holds
+    `s0 + s1 * 2^32`, so a sum of products is two sums, one in each half.
+    The low half is a signed word, and `(t >> 32) + ((t >>> 31) & 1)` is
+    the other. Exact while a sum stays below 2^31: a sample is at most 12,
+    a number of A below 2^16 and a row at most 1344 numbers, so samples up
+    to 24 would still hold. A S: 3.2 to 0.46 ms, 7.3 to 1.06 and 14.6 to
+    2.1. S' A, with its sums in an `Int64List` of pairs: 3.4 to 0.64 ms,
+    8.0 to 1.5 and 15.4 to 2.9.
+  - A row of A stays in 64-bit words, four numbers a word: the product
+    reads a word and shifts, and the row maker stores no number.
+  - SHAKE128 rows write the three words of `i || seedA` and the padding
+    into hashlib's Keccak state and copy 21 words a squeeze: 3.1 to 2.4 ms,
+    7.2 to 5.6 and 13.2 to 10.3. Keccak is the floor of the SHAKE sets,
+    about 70% of an operation, with the lead ML-KEM's notes give.
+  - AES rows take two rounds from tables. A block is `i || j || 0...`, so
+    after the first round key only one word varies, and after round 1 the
+    high byte of j has reached one word and its low byte another: the state
+    after round 2 is a part for the row, XOR four words for the high byte
+    of j, XOR four for the low byte (`_f` and `_g`, made once a key by
+    `AESCore.$byteMix`). `AESCore.$encryptFromRound2` runs the other eight
+    rounds: 3.9 to 3.1 ms, 9.0 to 7.4 and 17.7 to 14.0. AES is 75-80% of an
+    operation of an AES set. On node the same tables give 8-9% (640-AES
+    encapsulation 10.5 to 9.7 ms).
+  - Leads: `AESCore`'s tables are `const List<int>`, so typed lists built
+    on first use may give every AES mode a few percent (section 12): a
+    change to all of AES, to measure on its own. On the web the SHAKE sets
+    take 50, 120 and 217 ms an operation on node, nearly all of it
+    hashlib's 32-bit Keccak, about 9 µs a permutation.
+  - Declined: `Float64x2` for the products. They are 12-21% of an
+    operation after the pass, so two lanes would gain 10% at best, and a
+    target without unboxed SIMD would box each value.

@@ -57,6 +57,9 @@ worked in:
   additional data;
 - ML-KEM's seeds, messages, keys and secret polynomials, and its copy of the
   decapsulation key;
+- FrodoKEM's seeds, the bytes its samples are read from, its secret and
+  error matrices and the sums made of them, the message and the
+  re-encryption of a decapsulation, and its copy of the decapsulation key;
 - X25519's copy of the private key, and the field elements of its ladder
   or, for the base point on the VM, its digits and points;
 - X-Wing's copy of the seed, the ML-KEM-768 and X25519 keys it derives from
@@ -144,9 +147,10 @@ to zero, with `fillRange(0, list.length, 0)`, when you are done with them.
 The key data that `unwrap` returns is a view of the list it decrypted in,
 past the 8 bytes it checked, so cipherlib keeps no other copy of it.
 
-`MLKEM`, `XWing`, `MLKEM1024P384`, `X25519`, `ECDH` and `ECDSA` hold no
-key, so they have no `dispose()`. Their `keygen` gives you the
-decapsulation key or the private key as a `Uint8List`, yours to zero.
+`MLKEM`, `FrodoKEM`, `EFrodoKEM`, `XWing`, `MLKEM1024P384`, `X25519`,
+`ECDH` and `ECDSA` hold no key, so they have no `dispose()`. Their
+`keygen` gives you the decapsulation key or the private key as a
+`Uint8List`, yours to zero.
 `encaps`, `decaps` and `sharedSecret` give the shared secret as a
 `HashDigest`, whose `dispose()` zeroes its bytes, and every list that
 shares them. A key derived from it with `hkdf`, from
@@ -201,6 +205,10 @@ How long an operation takes can leak a secret too:
   Parsing, list access and runtime optimizations can all affect timing.
 - ML-KEM's decapsulation compares every byte and on a mismatch returns an
   unrelated secret instead of failing.
+- FrodoKEM's decapsulation does the same over every number of the two
+  matrices, and picks the secret with a mask. Its sampler compares each
+  random value with the whole table, with no branch. Its AES sets run the
+  table-driven AES below on public values only.
 - X25519 runs the same 255 ladder steps for every private key, and swaps
   with a mask instead of a branch. On the VM, the base point takes 64 table
   additions instead: each reads every entry of its table row and keeps one
@@ -229,8 +237,8 @@ How long an operation takes can leak a secret too:
 - `AES.xts` compares the two halves of its key in full, even after a
   mismatch.
 - Pure Dart makes no promise of constant time: the compilers and the CPU
-  decide. Weigh that where side channels matter, for ML-KEM, X-Wing,
-  MLKEM1024-P384, X25519, ECDH, DH and ECDSA too.
+  decide. Weigh that where side channels matter, for ML-KEM, FrodoKEM,
+  X-Wing, MLKEM1024-P384, X25519, ECDH, DH and ECDSA too.
 
 [SECURITY.md](../SECURITY.md) describes the security model and how to
 report a vulnerability.
@@ -241,7 +249,7 @@ report a vulnerability.
   derives and zeroes.
 - [Nonces and limits](nonces-and-limits.md): why a nonce never repeats.
 - [Key encapsulation](key-encapsulation.md): the keys of ML-KEM, X-Wing,
-  MLKEM1024-P384, X25519, ECDH and DH.
+  MLKEM1024-P384, FrodoKEM, X25519, ECDH and DH.
 - [Signatures](signatures.md): the keys and nonces of ECDSA.
 
 [All guides](README.md) · Next: [The stream format](stream-format.md)

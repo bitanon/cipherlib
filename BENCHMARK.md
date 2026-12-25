@@ -1034,6 +1034,48 @@
     <td><code>████████████████</code> <br> <small><b>963 ops/s</b> ±1.7% &#127775;</small></td>
     <td><code>████████████████</code> <br> <small><b>899 ops/s</b> ±1.6% &#127775;</small></td>
   </tr>
+  <tr>
+    <td>FrodoKEM-640-AES</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>258 ops/s</b> ±1.1% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>242 ops/s</b> ±0.8% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>241 ops/s</b> ±0.5% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>FrodoKEM-640-SHAKE</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>319 ops/s</b> ±1.2% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>295 ops/s</b> ±0.7% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>294 ops/s</b> ±1.9% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>FrodoKEM-976-AES</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>114 ops/s</b> ±0.9% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>107 ops/s</b> ±0.9% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>107 ops/s</b> ±0.6% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>FrodoKEM-976-SHAKE</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>143 ops/s</b> ±0.4% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>133 ops/s</b> ±0.3% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>132 ops/s</b> ±0.8% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>FrodoKEM-1344-AES</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>61.1 ops/s</b> ±1.5% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>57.6 ops/s</b> ±0.6% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>58 ops/s</b> ±0.6% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>FrodoKEM-1344-SHAKE</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>79 ops/s</b> ±0.5% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>73.6 ops/s</b> ±0.8% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>72.4 ops/s</b> ±1.9% &#127775;</small></td>
+  </tr>
 </tbody>
 </table>
 
@@ -1572,4 +1614,4 @@
 
 > **Geomean vs baseline:** PointyCastle 1.09x faster (6 cells)
 
-> Measured on 16 logical processors; windows "Windows 10 Pro for Workstations" 10.0 (Build 19045); Dart 3.14.4 (stable) (Tue Dec 15 00:00:34 2026 -0800) on "windows_x64", AOT; peak memory 68.7 MiB
+> Measured on 16 logical processors; windows "Windows 10 Pro for Workstations" 10.0 (Build 19045); Dart 3.14.4 (stable) (Tue Dec 15 00:00:34 2026 -0800) on "windows_x64", AOT; peak memory 68.1 MiB

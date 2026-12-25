@@ -85,6 +85,18 @@ unzeroed rates Medium. Scope: SECURITY.md.
   `encaps` and `decaps`, made before the scalar is read, and the range
   check of RandomScalar in `$p384Group` (`_Curve.nominal` in
   `algorithms/ec/curve.dart`).
+- FrodoKEM and eFrodoKEM (`frodokem.dart`, `algorithms/frodokem/`): the
+  sampler, which compares each value with the whole table and applies the
+  sign with a mask; Decode's rounding; decapsulation's compare of B'' and
+  C' with what came, every number of both, B' under the mask of q, and its
+  masked choice of k' or s; the salt's place in the hash and the cipher
+  text; the wipes of the seed, r, S, E, E'', the pairs and sums of the VM
+  products, mu, seedSE || k, k, M, B'' and C' and the copy of the
+  decapsulation key, after success and failure; and both product twins
+  (`frodokem/matrix_64bit.dart`, `matrix_32bit.dart`). The VM twin's pair
+  sums are exact only while a sum stays below 2^31, which samples of at
+  most 12 hold; its unchecked reads rest on `_checkSizes`, and the AES
+  tables it indexes on a row index below 2^16.
 - DH (`rsa.dart`, `algorithms/dh/`): the prime built from the constant
   and X; the public key's length, its range 2 to p - 1 and its order by
   `_residue` (which also refuses p - 1, of order 2, and loops for ever on
@@ -228,6 +240,13 @@ The guides state each one (`guides/nonces-and-limits.md`,
   point of small order there, as the draft says: its all-zero X25519 secret
   is hashed with the ML-KEM-768 one, so `decaps` never throws for a cipher
   text of the right length. `X25519.sharedSecret` itself still refuses it.
+- **FrodoKEM checks lengths only.** As the draft and its reference do,
+  `encaps` takes any encapsulation key of the right length and `decaps`
+  any decapsulation key: a changed stored key or pkh gives another secret
+  and no error, where ML-KEM throws on its hash check. eFrodoKEM is safe
+  only below 2^8 cipher texts a key (draft, section 8); the dartdoc and
+  the guide say one exchange. The AES sets run the table-driven AES on
+  seedA and the indices alone, all public.
 - **Deterministic key wrap.** `AESKW` and `AESKWP` take no nonce, as SP
   800-38F defines them, so the same key data under one KEK wraps to the
   same bytes. The guides say to wrap only keys and other random secrets.
@@ -274,7 +293,7 @@ The guides state each one (`guides/nonces-and-limits.md`,
   kernels and encodings, the ML-DSA VM kernels and the core's encodings,
   `_sign` and `_verify`, X25519's 64-bit field functions and comb, the
   Ed25519 VM decode, slide and verify, RSA's VM product, square and
-  `_select`, `wipe`) corrupt
+  `_select`, FrodoKEM's VM products and row maker, `wipe`) corrupt
   memory on a bad index instead of throwing, and only in AOT code. Check
   each against the proof in its comment, and run its tests with
   `dart test -p vm -c exe`. The pragma also drops the checks on a caller's
@@ -290,7 +309,8 @@ The guides state each one (`guides/nonces-and-limits.md`,
   not only the message: the additional data and nonce size of AES-SIV and
   AES-EAX, and the additional data of AES-OCB, are. An input of a fixed
   length, which `validateLength` checks before any read,
-  as ML-KEM's, X25519's, X-Wing's and MLKEM1024-P384's are, needs neither,
+  as ML-KEM's, X25519's, X-Wing's, MLKEM1024-P384's and FrodoKEM's are,
+  needs neither,
   nor does ML-DSA's message, which only hashlib's SHAKE256 reads, nor
   Ed25519's, which only hashlib's SHA-512 reads.
 - ML-DSA's VM ExpandA takes a candidate one at a time only past 248 kept

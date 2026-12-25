@@ -57,6 +57,7 @@ then Go's `x/crypto` vectors.
 | X25519                      | RFC 7748, and Project Wycheproof                    |
 | X-Wing                      | its draft, and the CFRG's MLKEM768-X25519 vectors   |
 | MLKEM1024-P384              | its draft, and its Rust reference implementation    |
+| FrodoKEM, eFrodoKEM         | its C reference's NIST files, and its Python one    |
 | ECDH P-256, P-384, P-521    | Project Wycheproof, and pyca/cryptography           |
 | ECDSA P-256, P-384, P-521   | RFC 6979, Project Wycheproof, and pyca/cryptography |
 | ECDH secp256k1              | Project Wycheproof, and pyca/cryptography           |
@@ -130,6 +131,12 @@ MLKEM1024-P384, its draft's and 14 cases of the draft's Rust reference
 implementation, which a model built from kyber-py, OpenSSL and Python's
 hashlib also gives; and for key wrap and AES-SIV the RFC examples and
 every Wycheproof case, the invalid ones included. AES-SIV also has its reference S2V and SIV, built from RFC 5297.
+No Dart package has FrodoKEM either. `frodokem_test.dart` reads the first
+entries of the twelve known-answer files of the C reference, whose random
+bytes `test/nist_drbg.dart` makes again from each entry's seed, and
+vectors made with the reference's Python code, written apart from the C
+code, for what those files lack: ciphertexts changed at three places, and
+the secret each must give.
 AES-EAX has the vectors of the EAX paper and every Wycheproof case, and a
 reference built from `cmac()` and ECB as the paper defines it, which must
 first give the paper's vectors.
@@ -206,7 +213,10 @@ platform. X25519 has twins of the same names, and the `X25519 twins` group
 of `x25519_test.dart` runs both on the VM, against every Wycheproof case
 and against each other. The curves of ECDH and ECDSA have twins too, and
 `ec_arith_test.dart` checks both on the VM against `BigInt`, for each
-curve: the constants, products, sums, powers and conversions.
+curve: the constants, products, sums, powers and conversions. FrodoKEM's
+two products with its matrix have the twins `matrix_64bit.dart` and
+`matrix_32bit.dart`, and `frodokem_matrix_test.dart` checks both on the VM
+against the matrix and the products as the draft defines them.
 
 ## Coverage
 

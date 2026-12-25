@@ -42,8 +42,11 @@ src/block_ciphers.dart   Blowfish, Twofish
 src/stream_ciphers.dart  ChaCha20, XChaCha20, Salsa20, XSalsa20, XOR
 src/aead.dart            the Poly1305 AEADs: ChaCha20Poly1305 (and
                          .original), XChaCha20Poly1305, XSalsa20Poly1305
-src/kem.dart             ML-KEM, X-Wing and MLKEM1024-P384 through KEMBase,
-                         MLKEM's internals, MLKEM1024-P384's point checks;
+src/kem.dart             ML-KEM, X-Wing, MLKEM1024-P384 and the twelve sets
+                         of FrodoKEM and eFrodoKEM through KEMBase,
+                         MLKEM's internals, MLKEM1024-P384's point checks,
+                         FrodoKEM's sizes and its AES and SHAKE128 sets
+                         apart;
                          X25519 and KeyPair; ECDH; DH in its ten groups;
                          RSAOAEP with each hash, a label and MGF1 of SHA-1,
                          RSAKEM with both KDFs and each hash, and what

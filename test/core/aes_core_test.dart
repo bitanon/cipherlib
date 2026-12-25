@@ -39,6 +39,55 @@ void main() {
     }
   });
 
+  // A caller may make the first two rounds itself, from tables of its own
+  test('two rounds by hand, then the rest, agree with a block', () {
+    for (final n in [16, 24, 32]) {
+      final key = randomBytes(n).buffer.asUint32List();
+      final rk = AESCore.$expandEncryptionKey(key);
+      final x = randomBytes(48).buffer.asUint32List();
+      final bytes = ByteData.sublistView(x);
+      for (final k in [0, 4, 8]) {
+        final y = Uint32List.fromList(x);
+        final s0 = bytes.getUint32(k << 2) ^ rk[0];
+        final s1 = bytes.getUint32((k << 2) + 4) ^ rk[1];
+        final s2 = bytes.getUint32((k << 2) + 8) ^ rk[2];
+        final s3 = bytes.getUint32((k << 2) + 12) ^ rk[3];
+        final t0 = AESCore.$byteMix(s0, s1, s2, s3) ^ rk[4];
+        final t1 = AESCore.$byteMix(s1, s2, s3, s0) ^ rk[5];
+        final t2 = AESCore.$byteMix(s2, s3, s0, s1) ^ rk[6];
+        final t3 = AESCore.$byteMix(s3, s0, s1, s2) ^ rk[7];
+        y[k] = AESCore.$byteMix(t0, t1, t2, t3) ^ rk[8];
+        y[k + 1] = AESCore.$byteMix(t1, t2, t3, t0) ^ rk[9];
+        y[k + 2] = AESCore.$byteMix(t2, t3, t0, t1) ^ rk[10];
+        y[k + 3] = AESCore.$byteMix(t3, t0, t1, t2) ^ rk[11];
+        AESCore.$encryptFromRound2(y, k, rk);
+        AESCore.$encryptAt(x, k, rk);
+        expect(y, equals(x), reason: '$n, $k');
+      }
+    }
+  });
+
+  // https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.197-upd1.pdf
+  // Appendix B: the state at the start of rounds 1, 2 and 3, and the output
+  test('rounds of the FIPS 197 example', () {
+    final key = fromHex('2b7e151628aed2a6abf7158809cf4f3c');
+    final rk = AESCore.$expandEncryptionKey(key.buffer.asUint32List());
+    const s0 = 0x193de3be, s1 = 0xa0f4e22b, s2 = 0x9ac68d2a, s3 = 0xe9f84808;
+    final x = Uint32List.fromList([
+      AESCore.$byteMix(s0, s1, s2, s3) ^ rk[4],
+      AESCore.$byteMix(s1, s2, s3, s0) ^ rk[5],
+      AESCore.$byteMix(s2, s3, s0, s1) ^ rk[6],
+      AESCore.$byteMix(s3, s0, s1, s2) ^ rk[7],
+    ]);
+    expect(x, equals([0xa49c7ff2, 0x689f352b, 0x6b5bea43, 0x026a5049]));
+    x.setAll(0, [0xaa8f5f03, 0x61dde3ef, 0x82d24ad2, 0x6832469a]);
+    AESCore.$encryptFromRound2(x, 0, rk);
+    expect(
+      toHex(x.buffer.asUint8List()),
+      equals('3925841d02dc09fbdc118597196a0b32'),
+    );
+  });
+
   // The block functions read without bounds checks, so each checks its
   // round keys and block once
   test('block functions refuse wrong round keys and blocks', () {
@@ -54,6 +103,10 @@ void main() {
       () => AESCore.$decryptAt(Uint32List(8), 5, dk),
       () => AESCore.$encryptAt(Uint32List(8), -1, rk),
       () => AESCore.$decryptAt(Uint32List(8), -4, dk),
+      () => AESCore.$encryptFromRound2(Uint32List(3), 0, rk),
+      () => AESCore.$encryptFromRound2(Uint32List(4), 0, wrong),
+      () => AESCore.$encryptFromRound2(Uint32List(8), 5, rk),
+      () => AESCore.$encryptFromRound2(Uint32List(8), -1, rk),
     ];
     for (int i = 0; i < calls.length; ++i) {
       expect(calls[i], throwsArgumentError, reason: '$i');

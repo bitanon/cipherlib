@@ -25,7 +25,8 @@ where the two disagree.
 
 - **Peers:** `pointycastle`, `cryptography` (async: every class in that
   file is an `AsyncBenchmark`), `pqcrypto`. XOR, XSalsa20 and its AEAD,
-  PCBC, XTS, GCM-SIV, SIV, OCB, KW, KWP, FF1, X-Wing and MLKEM1024-P384 have only the cipherlib column,
+  PCBC, XTS, GCM-SIV, SIV, OCB, KW, KWP, FF1, X-Wing, MLKEM1024-P384 and
+  FrodoKEM have only the cipherlib column,
   and so do AES-256 CMAC and EAX: pointycastle 4.0.0's `CMac.init`, on
   which its `EAX` runs, makes its zero IV as long as the key, so it refuses
   24- and 32-byte keys.
@@ -79,8 +80,14 @@ Traps found in review:
   `"AES-256 / OCB"`, with a 15-byte nonce.
 - `blockCiphers`: `"<Cipher>-<bits> / <MODE>"` per key size.
 - KEMs: `mlkem.kemSuites`, one entry per parameter set, then
-  `xwing.kemSuites` and `mlkem1024p384.kemSuites`, joined into the same
-  `'Key Encapsulation'` table.
+  `xwing.kemSuites` and `mlkem1024p384.kemSuites`, then
+  `frodokem.kemSuites`, `"FrodoKEM-640-AES"` to `"FrodoKEM-1344-SHAKE"`,
+  joined into the same `'Key Encapsulation'` table. Encapsulation goes
+  through the `$frodoEncaps` hook with fixed random bytes, as ML-KEM's
+  does. The six eFrodoKEM sets (`frodokem.ephemeralSuites`) stay out of the
+  table: each runs the matrix arithmetic of its FrodoKEM set and hashes a
+  few bytes less, so its cells are the same within noise;
+  `benchmark/frodokem.dart` alone measures all twelve.
 - Key agreements: `x25519.agreementSuites`, `ecdh.agreementSuites` and
   `dh.agreementSuites`, joined into the `'Key Agreement'` table. DH is
   `"DH ffdhe2048"`, `"DH ffdhe3072"` and `"DH ffdhe4096"`, cipherlib alone:
@@ -143,7 +150,8 @@ maintainer asks.
 - **Web-only code:** the 32-bit arithmetic of ML-KEM, ML-DSA, X25519,
   Ed25519 and the elliptic curves (`mlkem/arith_32bit.dart`,
   `mldsa/arith_32bit.dart`, `slhdsa/shake_32bit.dart`, `x25519/arith_32bit.dart`,
-  `ed25519/arith_32bit.dart`, `ec/arith_32bit.dart`) runs only on the web;
+  `ed25519/arith_32bit.dart`, `ec/arith_32bit.dart`), and FrodoKEM's
+  products (`frodokem/matrix_32bit.dart`), run only on the web;
   for a change there, measure on node. microbench fails there on Node 26
   for the key agreement and signature files ("type 'minified:...' is not a
   subtype of type 'bool'"), X25519's included: time such a change with a

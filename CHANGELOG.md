@@ -1,6 +1,7 @@
 # _next_
 
-SLH-DSA post-quantum signatures (FIPS 205), ECDH and ECDSA on P-256,
+SLH-DSA post-quantum signatures (FIPS 205), the FrodoKEM post-quantum key
+encapsulation, ECDH and ECDSA on P-256,
 P-521, secp256k1 and the Brainpool curves, Schnorr signatures (BIP 340),
 RSA keys, signatures and encryption, finite-field Diffie-Hellman, and
 elliptic-curve keys in DER and PEM.
@@ -19,29 +20,35 @@ elliptic-curve keys in DER and PEM.
     pre-hash form, HashSLH-DSA, is not included. On the VM it runs at about
     5.5x the speed of `pqcrypto` in the SHA-2 sets and 18x in the SHAKE
     sets.
+  - **FrodoKEM** (draft-longa-cfrg-frodokem-04, ISO/IEC 18033-2:2006/Amd
+    2): `FrodoKEM.aes640()` to `FrodoKEM.shake1344()`
+    ([#39](https://github.com/bitanon/cipherlib/issues/39)), the
+    post-quantum KEM on plain Learning With Errors, with no ring or module
+    structure, on the `KEMBase` API of ML-KEM. Its six sets are the
+    security categories 1, 3 and 5, each with its matrix from AES-128 or
+    from SHAKE128, and their secrets are 16, 24 and 32 bytes. An
+    encapsulation key is 9616 to 21520 bytes. `EFrodoKEM` has the same
+    sets without the salt, for a key pair used for one exchange only.
   - **P-256 and P-521**: `ECDH.p256()` and `ECDH.p521()`, and
     `ECDSA.p256()` with SHA-256 and `ECDSA.p521()` with SHA-512
     ([#42](https://github.com/bitanon/cipherlib/issues/42)), with the
     calls and options of the P-384 forms. Keys are 32 and 66 bytes, and a
-    DER signature on P-521 takes the two-byte length form. On the VM,
-    P-256 makes a shared secret in about 0.29 ms and a signature in 0.10,
-    and P-521 in 2.0 ms and 0.63, 10 to 49 times the speed of
-    `pointycastle`.
+    DER signature on P-521 takes the two-byte length form. On the VM they
+    run at 10 to 49 times the speed of `pointycastle`.
   - **secp256k1** (SEC 2): `ECDH.secp256k1()` and `ECDSA.secp256k1()`
     with SHA-256, on the curve of Bitcoin and Ethereum
     ([#46](https://github.com/bitanon/cipherlib/issues/46)), with the
     calls, options and key encodings of the NIST curves. `sign` returns the
     signature with the lower s (BIP 146, EIP-2), and `lowS: true` makes
-    `verify` refuse the other. On the VM a signature takes about 0.09 ms
-    and verifying one 0.26 ms, 40 and 22 times the speed of `pointycastle`.
+    `verify` refuse the other. On the VM, signing runs at about 40 times
+    and verifying at 22 times the speed of `pointycastle`.
   - **Brainpool curves** (RFC 5639): `ECDH.brainpoolP256r1()`,
     `ECDH.brainpoolP384r1()` and `ECDH.brainpoolP512r1()`, and the same
     on `ECDSA` with SHA-256, SHA-384 and SHA-512
     ([#47](https://github.com/bitanon/cipherlib/issues/47)), with the
     calls, options and key encodings of the NIST curves. Keys are 32, 48
-    and 64 bytes. On the VM a shared secret takes about 0.41, 1.3 and
-    3.1 ms and a signature 0.13, 0.42 and 0.97 ms, 6 to 36 times the
-    speed of `pointycastle`.
+    and 64 bytes. On the VM they run at 6 to 36 times the speed of
+    `pointycastle`.
   - **Schnorr signatures** (BIP 340): `Schnorr()`, as in Bitcoin's
     Taproot, with 32-byte public keys, the x of a point, and 64-byte
     signatures. A nonce takes 32 random bytes, or none with
@@ -57,14 +64,13 @@ elliptic-curve keys in DER and PEM.
     ([#49](https://github.com/bitanon/cipherlib/issues/49)), the keys of
     the RSA signatures and RSA encryption to come. `keygen` makes a pair of
     2048, 3072 (the default) or 4096 bits with the exponent 65537, as FIPS
-    186-5, appendix A.1.3, does: in about 0.15, 0.45 and 1.5 seconds on the
-    VM, and six to eight times that on the web. Keys are read and written
-    in DER and PEM, as PKCS #8, SubjectPublicKeyInfo and PKCS #1, from 1024
-    to 8192 bits; a private key whose numbers do not fit together is
-    refused, and `dispose()` zeroes it. The arithmetic is cipherlib's own
-    and runs in a time that depends on the size of a key, not on its
-    value: Montgomery products, a fixed window, a blinded input and a
-    checked result.
+    186-5, appendix A.1.3, does; that takes six to eight times longer on
+    the web than on the VM. Keys are read and written in DER and PEM, as
+    PKCS #8, SubjectPublicKeyInfo and PKCS #1, from 1024 to 8192 bits; a
+    private key whose numbers do not fit together is refused, and
+    `dispose()` zeroes it. The arithmetic is cipherlib's own and runs in a
+    time that depends on the size of a key, not on its value: Montgomery
+    products, a fixed window, a blinded input and a checked result.
   - **Keys in DER and PEM** for `ECDH`, `ECDSA`, `Ed25519` and `X25519`:
     `publicKeyToDer`, `publicKeyToPem`, `privateKeyToDer`,
     `privateKeyToPem` and the four `From` calls that read them back to raw
@@ -84,8 +90,7 @@ elliptic-curve keys in DER and PEM.
     hash of the message. `signDigest` and `verifyDigest` take a digest
     made elsewhere. PKCS1 verifies by building the one encoding a message
     has and comparing all of it, so a signature with a loose encoding is
-    refused. On the VM a signature takes about 2.2 ms at 2048 bits and 6.8
-    ms at 3072, and verifying one about 0.06 and 0.13 ms.
+    refused.
   - **RSA encryption** (RFC 8017, RFC 9690): `RSAOAEP(sha256)`, which is
     RSAES-OAEP, and `RSAKEM(sha256)`, which is RSA-KEM
     ([#51](https://github.com/bitanon/cipherlib/issues/51)). RSAES-OAEP
@@ -96,9 +101,7 @@ elliptic-curve keys in DER and PEM.
     with a ciphertext, after reading all of its padding. RSA-KEM derives a
     secret of `secretSize` bytes with KDF3, or with KDF2 by `RSAKEM.kdf2`;
     it takes key objects, so it is not a `KEMBase`. RSAES-PKCS1-v1_5
-    encryption is left out, as its decryption is a padding oracle. On the
-    VM, encrypting or encapsulating takes about 0.07 ms at 2048 bits and
-    0.14 ms at 3072, and decrypting or decapsulating 2.2 and 6.8 ms.
+    encryption is left out, as its decryption is a padding oracle.
   - **Finite-field Diffie-Hellman** (RFC 7919, RFC 3526):
     `DH.ffdhe2048()` to `DH.ffdhe8192()`, the groups TLS names, and
     `DH.modp2048()` to `DH.modp8192()`, the MODP groups 14 to 18 of SSH and
@@ -109,13 +112,11 @@ elliptic-curve keys in DER and PEM.
     private key as long as the prime is taken too. `sharedSecret` refuses a
     public key outside 2 to p - 2 or not of order q, the full validation of
     SP 800-56A. It runs on the arithmetic of the RSA keys, in a time that
-    depends on the length of a private key and not on its value: a shared
-    secret takes about 1.1 ms at 2048 bits and 2.8 ms at 3072 on the VM.
+    depends on the length of a private key and not on its value.
 - ⚡ **Performance**
   - `ECDH` and `ECDSA` on P-384 run about 60 times faster in programs that
     are not compiled ahead of time, such as `dart run`, `dart test` and
-    Flutter's debug mode: a shared secret takes about 1.1 ms there, where
-    it took 67. The compiled speed and the output are the same.
+    Flutter's debug mode. The compiled speed and the output are the same.
 - 📝 **Documentation**
   - Explain how input event sizes affect streaming memory use, what a
     full byte comparison guarantees, and which versions receive security

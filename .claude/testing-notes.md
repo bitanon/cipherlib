@@ -118,6 +118,32 @@ test/
   of the root in `verify`. H_msg hashes the public key, so changing its
   root changes the digest and every node; reaching the compare with a
   one-byte difference takes a hash preimage. Check it by reading.
+- **FrodoKEM references** (`test/frodokem_test.dart`,
+  `test/fixtures/frodokem_vectors.dart`, written by a script): the twelve
+  `.rsp` files of the C reference (microsoft/PQCrypto-LWEKE, pinned to a
+  commit), the first five entries of each with the keys and the cipher
+  text as SHA-256 digests, and vectors made with the reference's Python
+  code, a second implementation written from the specification, for what
+  the files lack: other random bytes, and a cipher text changed in B', in
+  C and in its last byte, with the secret each gives, which the test also
+  computes as SHAKE(ct' || s). A scratch program ran all 100 entries of
+  the twelve files natively (1,200 checks).
+  - `test/nist_drbg.dart` is the generator of the NIST known-answer files,
+    AES-256 CTR_DRBG with no derivation function: an entry's 48-byte seed
+    starts it, key generation draws `seedSize` bytes from it and
+    encapsulation mu and the salt in one call. It serves any other scheme
+    with such files. Its own known answer is the first seed of a file, made
+    from the bytes 0 to 47.
+  - The Python code needs `bitstring` and takes 5 to 27 s a set; keep it
+    out of the suite.
+  - `frodokem_matrix_test.dart` checks both product twins on the VM
+    against A as the draft defines it, made with the public `AES` and
+    `Shake128`, and the products one number at a time: samples at both
+    ends (12 and -12, by row and by column), sizes around a SHAKE128 block
+    and around 256 columns, and seedA at an offset.
+  - The file takes 22 s on node and 34 on wasm, nearly all of it the
+    SHAKE sets on hashlib's 32-bit Keccak, so the web reads one entry a
+    file and one changed cipher text a set.
 - **Ed25519 references:** RFC 8032 7.1-7.3, Wycheproof's
   `ed25519_test.json`, ed25519-speccheck's twelve cases and ACVP EDDSA
   (`test/fixtures/ed25519_vectors.dart`, each pinned to a commit); a model

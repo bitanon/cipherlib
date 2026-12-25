@@ -8,7 +8,9 @@ This guide covers ML-KEM, the KEM of NIST's FIPS 203, built to stay safe
 against an attacker with a quantum computer: its three parameter sets, the
 exchange, the checks it makes, and turning the secret into an AEAD key. It
 also covers the hybrids X-Wing, which pairs ML-KEM-768 with X25519, and
-MLKEM1024-P384, which pairs ML-KEM-1024 with P-384, and the older way to
+MLKEM1024-P384, which pairs ML-KEM-1024 with P-384, then
+[FrodoKEM](#frodokem-plain-learning-with-errors), the more cautious
+lattice KEM, and the older way to
 agree on a secret, by key agreement: X25519, ECDH on the NIST curves
 P-256, P-384 and P-521, and Diffie-Hellman in the finite-field groups of
 TLS and SSH. Last comes [RSA encryption](#rsa-encryption): RSAES-OAEP and
@@ -187,6 +189,64 @@ kem.decaps(alice.decapsulationKey, bob.cipherText)
   draft's test vectors and gives the output of its reference
   implementation. TLS's SecP384r1MLKEM1024 is a different KEM, which does
   not interoperate with it.
+
+## FrodoKEM: plain Learning With Errors
+
+ML-KEM is fast and small because its lattices have structure: its
+matrices are made of polynomials. FrodoKEM uses a plain matrix of numbers,
+the Learning With Errors problem as it was first stated, so an attack that
+needs that structure does not reach it. The price is size and time: keys
+and ciphertexts of tens of kilobytes, and milliseconds where ML-KEM takes
+microseconds. Use it where that caution is worth more than the bytes, or
+where a standard names it: ISO/IEC 18033-2:2006/Amd 2 standardizes it.
+`FrodoKEM` is a `KEMBase`, so the exchange above works unchanged:
+
+```dart
+final kem = FrodoKEM.aes976();
+final alice = kem.keygen();
+final bob = kem.encaps(alice.encapsulationKey);
+kem.decaps(alice.decapsulationKey, bob.cipherText)
+    .isEqual(bob.sharedSecret); // true
+```
+
+| Made by                                | `name`                        | Category | Encapsulation key | Decapsulation key | Ciphertext  | Secret   | Seed      |
+| -------------------------------------- | ----------------------------- | -------- | ----------------- | ----------------- | ----------- | -------- | --------- |
+| `FrodoKEM.aes640()` or `.shake640()`   | `FrodoKEM-640-AES`, `-SHAKE`  | 1        | 9616 bytes        | 19888 bytes       | 9752 bytes  | 16 bytes | 64 bytes  |
+| `FrodoKEM.aes976()` or `.shake976()`   | `FrodoKEM-976-AES`, `-SHAKE`  | 3        | 15632 bytes       | 31296 bytes       | 15792 bytes | 24 bytes | 88 bytes  |
+| `FrodoKEM.aes1344()` or `.shake1344()` | `FrodoKEM-1344-AES`, `-SHAKE` | 5        | 21520 bytes       | 43088 bytes       | 21696 bytes | 32 bytes | 112 bytes |
+
+- The shared secret is as long as the category is strong: 16, 24 or 32
+  bytes. Derive the key of a cipher from it with HKDF, as
+  [below](#a-key-for-an-aead), which also gives a 32-byte key from a
+  shorter secret.
+- Each set makes its public matrix from a 16-byte seed in the key, with
+  AES-128 or with SHAKE128. The two are as strong, and they are different
+  KEMs: a key or ciphertext of one gives another secret under the other.
+  Both sides must name the same one. The AES sets are faster where AES
+  runs in hardware, which pure Dart cannot use; here the SHAKE128 sets are
+  a fifth faster on the VM, and the AES sets five times faster on the web.
+- `keygen(seed: seed)` takes the `seedSize` bytes `s || seedSE || z` of
+  the draft's key generation and gives the same pair every time.
+- Keys and ciphertexts are checked for their length only, as the draft
+  does. A changed ciphertext gives another secret and nothing throws, as
+  with ML-KEM, and so does a decapsulation key whose stored encapsulation
+  key was changed.
+- It follows revision 4 of its Internet-Draft, and gives the output of the
+  reference implementation's known-answer files for every set.
+
+### eFrodoKEM, for a key pair used once
+
+`EFrodoKEM` has the same six sets and calls, named `eFrodoKEM-640-AES`
+and so on. It leaves out the salt and takes a shorter seed, so its
+ciphertexts are 32, 48 and 64 bytes smaller (9720, 15744 and 21632
+bytes) and its seeds 48, 64 and 80 bytes; the keys are as large.
+
+Use a key pair of `EFrodoKEM` for one exchange only, then drop it. With
+many ciphertexts made for one key, an attacker gains an edge that the salt
+and the longer seed of `FrodoKEM` take away, and the draft forbids
+eFrodoKEM where one key may get 2^8 ciphertexts or more. When a key pair
+is kept, stored or published, use `FrodoKEM`. The two do not work
+together.
 
 ## Key agreement with X25519
 
@@ -492,8 +552,8 @@ Bob derives the same key from `bob.sharedSecret` with the same `info`, and
 
 ## Timing and memory
 
-ML-KEM, X-Wing and X25519 follow the constant-time structure of their
-reference code, and the P-384 code of ECDH and MLKEM1024-P384 makes no
+ML-KEM, FrodoKEM, X-Wing and X25519 follow the constant-time structure of
+their reference code, and the P-384 code of ECDH and MLKEM1024-P384 makes no
 branch and no memory access that depends on the private key, but the Dart
 runtimes (JIT, AOT, dart2js) cannot guarantee constant-time execution.
 Consider where your code runs before you rely on them where side channels
@@ -510,8 +570,12 @@ its value or on the ciphertext. `decrypt` zeroes the padded message it
 read, and `encaps` and `decaps` the number they derive the secret from. The
 private key holds its numbers until its `dispose()`.
 
-`MLKEM`, `XWing`, `MLKEM1024P384`, `X25519`, `ECDH` and `DH` hold no key,
-so they have no `dispose()`. `decaps` works on a copy of the decapsulation
+With its AES sets, FrodoKEM makes its public matrix with the table-driven
+AES of this library, under a seed that is part of the public key: no
+secret reaches those tables.
+
+`MLKEM`, `FrodoKEM`, `EFrodoKEM`, `XWing`, `MLKEM1024P384`, `X25519`,
+`ECDH` and `DH` hold no key, so they have no `dispose()`. `decaps` works on a copy of the decapsulation
 key, and X25519, ECDH and DH on a copy of the private key, and each zeroes
 its copy, as `XWing` and `MLKEM1024P384` zero the keys they derive. The key
 pairs and the secrets they return are yours to keep or clear, as
@@ -528,6 +592,7 @@ pairs and the secrets they return are yours to keep or clear, as
 - The runnable [ML-KEM example](../example/mlkem_example.dart),
   [X-Wing example](../example/xwing_example.dart),
   [MLKEM1024-P384 example](../example/mlkem1024p384_example.dart),
+  [FrodoKEM example](../example/frodokem_example.dart),
   [X25519 example](../example/x25519_example.dart),
   [ECDH example](../example/ecdh_example.dart),
   [DH example](../example/dh_example.dart) and

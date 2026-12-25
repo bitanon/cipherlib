@@ -11,8 +11,8 @@ it, how to add a benchmark, and how `BENCHMARK.md` is made.
 benchmark/
   benchmark.dart   the full suite: stream ciphers and their AEADs, AES
                    modes, CMAC, key wrap and FF1, Blowfish and Twofish,
-                   ML-KEM, X-Wing, MLKEM1024-P384, X25519, ECDH, DH and
-                   ECDSA
+                   ML-KEM, X-Wing, MLKEM1024-P384, FrodoKEM, X25519, ECDH,
+                   DH and ECDSA
   <cipher>.dart    one cipher or mode's benchmarks, runnable on its own
   streams.dart     streams and chunked streams against one-shot calls
   aes_keygen.dart  AES key expansion, outside the suite
@@ -26,7 +26,7 @@ library gets one benchmark class per file, such as `CipherlibBenchmark`,
 `'cipherlib'`, `'cryptography'`, `'PointyCastle'`, `'pqcrypto'`. cipherlib
 comes first in every suite, so the other rows show their speed as a ratio
 of it. Ciphers and CMAC run on messages of 1 MiB, 1 KiB and 32 bytes.
-ML-KEM, X-Wing and MLKEM1024-P384 report how many key pairs,
+ML-KEM, X-Wing, MLKEM1024-P384 and FrodoKEM report how many key pairs,
 encapsulations and decapsulations they make per second, X25519, ECDH and DH
 how many key pairs
 and shared secrets, ECDSA how many key pairs, signatures and checks, RSA how
@@ -64,8 +64,8 @@ dart test -p node
 What to measure:
 
 - **The VM first.** Speed on the VM comes first. `arith_32bit.dart` of
-  ML-KEM, of X25519 and of the curves runs only on the web, so a change
-  there is measured on node.
+  ML-KEM, of X25519 and of the curves runs only on the web, and so does
+  FrodoKEM's `matrix_32bit.dart`, so a change there is measured on node.
 - **Everything that shares the code.** A change to `lib/src/utils/`, to a
   block mode's base or to the AES core touches many ciphers: measure
   AES-CBC, AES-GCM and ChaCha20 at least.

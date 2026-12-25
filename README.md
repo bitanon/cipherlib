@@ -39,7 +39,7 @@
 A pure-Dart cryptography library: modern stream ciphers, authenticated
 encryption, a full AES mode set, key agreement with X25519 and the NIST
 curves P-256, P-384 and P-521, ECDSA and Ed25519 signatures, post-quantum
-key exchange with ML-KEM and the hybrids
+key exchange with ML-KEM, FrodoKEM and the hybrids
 X-Wing and MLKEM1024-P384, and post-quantum signatures with ML-DSA and
 SLH-DSA, with no native bindings and a single dependency.
 
@@ -63,7 +63,7 @@ dependency.
 | :-: | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | 🛡️  | **Authenticated encryption**    | AES-GCM, CCM, GCM-SIV, SIV, EAX, and OCB, and ChaCha20, XChaCha20, and XSalsa20 with Poly1305                                                                |
 | 🔑  | **Keys and signatures**         | Agree on keys with X25519 or ECDH, and sign with Ed25519 or ECDSA, on P-256, P-384 and P-521, each tested against the Wycheproof vectors.                    |
-| ⚛️  | **Post-quantum security**       | Share a secret with ML-KEM (Kyber) of FIPS 203 or the hybrids X-Wing and MLKEM1024-P384, and sign with ML-DSA of FIPS 204 or SLH-DSA of FIPS 205.            |
+| ⚛️  | **Post-quantum security**       | Share a secret with ML-KEM (Kyber) of FIPS 203, the hybrids X-Wing and MLKEM1024-P384 or FrodoKEM, and sign with ML-DSA of FIPS 204 or SLH-DSA of FIPS 205.  |
 | 🧪  | **Tested against standards**    | Known answers from the RFCs, NIST, and Wycheproof pass on the VM, node, and wasm, and the tests cover every line of the library.                             |
 | ⚡  | **Fast**                        | Outperforms `PointyCastle`, `cryptography` and `pqcrypto` in nearly every benchmark. See the [benchmark results](#-benchmarks) for comparisons by algorithm. |
 | 🌍  | **Runs on every Dart platform** | Pure Dart with no native code or FFI: runs on the VM, on Flutter mobile and desktop, and on the web via dart2js or dart2wasm.                                |
@@ -284,6 +284,7 @@ the subkeys from which any tag follows.
 | ML-KEM         | Kyber, CRYSTALS-Kyber | `MLKEM`                  |                     [NIST.FIPS.203][fips203]                     |
 | X-Wing         | MLKEM768-X25519       | `XWing`                  |         [draft-connolly-cfrg-xwing-kem-11][xwing-draft]          |
 | MLKEM1024-P384 | ML-KEM-1024 + P-384   | `MLKEM1024P384`          | [draft-irtf-cfrg-concrete-hybrid-kems-04][concrete-hybrid-draft] |
+| FrodoKEM       | eFrodoKEM             | `FrodoKEM`, `EFrodoKEM`  |          [draft-longa-cfrg-frodokem-04][frodokem-draft]          |
 
 - `MLKEM.kem512()`, `MLKEM.kem768()`, and `MLKEM.kem1024()` provide key
   generation, encapsulation, and decapsulation, with optional deterministic key
@@ -300,6 +301,15 @@ the subkeys from which any tag follows.
   draft defines it. Unlike X-Wing, `encaps` and `decaps` throw an
   `ArgumentError` for a P-384 half that is not a point on the curve, as the
   draft requires. TLS's SecP384r1MLKEM1024 is a different KEM.
+- `FrodoKEM.aes640()` to `FrodoKEM.shake1344()` are the six sets of
+  FrodoKEM, at security categories 1, 3 and 5, each with its matrix from
+  AES-128 or from SHAKE128. It rests on plain Learning With Errors, with no
+  ring or module structure, and pays for that caution in size and time: an
+  encapsulation key of 9.6 to 21.5 kilobytes, and milliseconds an
+  operation. The secret is 16, 24 or 32 bytes. `EFrodoKEM` has the same
+  sets for a key pair used for one exchange only. Both follow revision 4
+  of the Internet-Draft, which describes the FrodoKEM of ISO/IEC
+  18033-2:2006/Amd 2.
 
 ### 🤝 Key agreement
 
@@ -717,8 +727,11 @@ For a higher security level, `MLKEM1024P384()` takes the same calls, with
 ML-KEM-1024 and P-384 ([example][mlkem1024p384-example]). Where a standard
 names ML-KEM alone, `MLKEM.kem512()`, `MLKEM.kem768()` and
 `MLKEM.kem1024()` take them too, but decapsulate with the full
-`decapsulationKey` that `keygen` returns ([example][mlkem-example]). All of
-them refuse a changed ML-KEM cipher text without an error: the two sides
+`decapsulationKey` that `keygen` returns ([example][mlkem-example]), and so
+does `FrodoKEM.aes976()` with its like, the most cautious of them
+([example][frodokem-example]). All of
+them refuse a changed ML-KEM or FrodoKEM cipher text without an error: the
+two sides
 just get different secrets. Compare shared secrets with `isEqual`. For
 distinct digests of equal length, it reads every byte even after a
 mismatch. Dart runtimes do not guarantee constant execution time.
@@ -830,7 +843,8 @@ at the top.
   no tables. Weigh the deployment environment before using them where
   timing side channels matter.
 - **Key exchange and signatures are not guaranteed constant-time either.**
-  ML-KEM, ML-DSA, SLH-DSA, X-Wing, X25519 and Ed25519 signing follow the
+  ML-KEM, FrodoKEM, ML-DSA, SLH-DSA, X-Wing, X25519 and Ed25519 signing
+  follow the
   constant-time structure of their reference implementations, and the
   curve code of ECDH, ECDSA and MLKEM1024-P384 makes no branch or memory
   access that depends on a secret, but Dart runtimes (JIT, AOT, dart2js)
@@ -1882,6 +1896,48 @@ at the top.
     <td><code>████████████████</code> <br> <small><b>963 ops/s</b> ±1.7% &#127775;</small></td>
     <td><code>████████████████</code> <br> <small><b>899 ops/s</b> ±1.6% &#127775;</small></td>
   </tr>
+  <tr>
+    <td>FrodoKEM-640-AES</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>258 ops/s</b> ±1.1% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>242 ops/s</b> ±0.8% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>241 ops/s</b> ±0.5% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>FrodoKEM-640-SHAKE</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>319 ops/s</b> ±1.2% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>295 ops/s</b> ±0.7% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>294 ops/s</b> ±1.9% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>FrodoKEM-976-AES</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>114 ops/s</b> ±0.9% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>107 ops/s</b> ±0.9% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>107 ops/s</b> ±0.6% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>FrodoKEM-976-SHAKE</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>143 ops/s</b> ±0.4% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>133 ops/s</b> ±0.3% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>132 ops/s</b> ±0.8% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>FrodoKEM-1344-AES</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>61.1 ops/s</b> ±1.5% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>57.6 ops/s</b> ±0.6% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>58 ops/s</b> ±0.6% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>FrodoKEM-1344-SHAKE</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>79 ops/s</b> ±0.5% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>73.6 ops/s</b> ±0.8% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>72.4 ops/s</b> ±1.9% &#127775;</small></td>
+  </tr>
 </tbody>
 </table>
 
@@ -2420,7 +2476,7 @@ at the top.
 
 > **Geomean vs baseline:** PointyCastle 1.09x faster (6 cells)
 
-> Measured on 16 logical processors; windows "Windows 10 Pro for Workstations" 10.0 (Build 19045); Dart 3.14.4 (stable) (Tue Dec 15 00:00:34 2026 -0800) on "windows_x64", AOT; peak memory 68.7 MiB
+> Measured on 16 logical processors; windows "Windows 10 Pro for Workstations" 10.0 (Build 19045); Dart 3.14.4 (stable) (Tue Dec 15 00:00:34 2026 -0800) on "windows_x64", AOT; peak memory 68.1 MiB
 <!-- end BENCHMARK.md -->
 
 ## 📄 License
@@ -2433,6 +2489,7 @@ contributions are welcome at
 [examples]: https://github.com/bitanon/cipherlib/tree/main/example
 [mlkem-example]: https://github.com/bitanon/cipherlib/blob/main/example/mlkem_example.dart
 [mlkem1024p384-example]: https://github.com/bitanon/cipherlib/blob/main/example/mlkem1024p384_example.dart
+[frodokem-example]: https://github.com/bitanon/cipherlib/blob/main/example/frodokem_example.dart
 [ecdh-example]: https://github.com/bitanon/cipherlib/blob/main/example/ecdh_example.dart
 [dh-example]: https://github.com/bitanon/cipherlib/blob/main/example/dh_example.dart
 [mldsa-example]: https://github.com/bitanon/cipherlib/blob/main/example/mldsa_example.dart
@@ -2482,6 +2539,7 @@ contributions are welcome at
 [fips203]: https://doi.org/10.6028/NIST.FIPS.203
 [xwing-draft]: https://datatracker.ietf.org/doc/html/draft-connolly-cfrg-xwing-kem-11
 [concrete-hybrid-draft]: https://datatracker.ietf.org/doc/html/draft-irtf-cfrg-concrete-hybrid-kems-04
+[frodokem-draft]: https://datatracker.ietf.org/doc/html/draft-longa-cfrg-frodokem-04
 [rfc7748]: https://www.rfc-editor.org/rfc/rfc7748
 [sp800-56a]: https://doi.org/10.6028/NIST.SP.800-56Ar3
 [fips186-5]: https://doi.org/10.6028/NIST.FIPS.186-5

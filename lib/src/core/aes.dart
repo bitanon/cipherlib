@@ -439,6 +439,59 @@ abstract class AESCore {
     x[k + 3] = $swap32(_byteSub(t3, t0, t1, t2) ^ rk[p + 3]);
   }
 
+  /// One word of a round before its round key: SubBytes, ShiftRows and
+  /// MixColumns of the top byte of [s0], and the next lower byte of each of
+  /// [s1], [s2] and [s3], each a 32-bit word of the state, big-endian.
+  ///
+  /// It is the XOR of four lookups, one per argument, so a caller whose
+  /// blocks differ in a few bytes can make the rounds those bytes have not
+  /// yet spread through from tables of its own, and hand the state to
+  /// [$encryptFromRound2].
+  @pragma('vm:prefer-inline')
+  @pragma('dart2js:prefer-inline')
+  static int $byteMix(int s0, int s1, int s2, int s3) =>
+      _byteMix(s0, s1, s2, s3);
+
+  /// Finishes the encryption of the block whose state after two rounds is
+  /// at words [k] to `k + 3` of [x], each a big-endian word with the round
+  /// key of round 2 added, as [$byteMix] and words 8 to 11 of [rk] give it.
+  /// Leaves the cipher text there as [$encryptAt] does, each a
+  /// little-endian word.
+  ///
+  /// Pass a plain list, never a view, as to [$encryptAt].
+  @pragma('vm:unsafe:no-bounds-checks')
+  static void $encryptFromRound2(Uint32List x, int k, Uint32List rk) {
+    // In range: [_checkBlock] holds [rk] to 44, 52 or 60 words, which the
+    // rounds read from 12 to `n + 3`, and words [k] to `k + 3` to [x].
+    _checkBlock(x, k, rk);
+    int p, n, s0, s1, s2, s3, t0, t1, t2, t3;
+    n = rk.length - 4;
+    s0 = x[k];
+    s1 = x[k + 1];
+    s2 = x[k + 2];
+    s3 = x[k + 3];
+    // The third round, then two per pass: 7, 9 or 11 in all.
+    t0 = _byteMix(s0, s1, s2, s3) ^ rk[12];
+    t1 = _byteMix(s1, s2, s3, s0) ^ rk[13];
+    t2 = _byteMix(s2, s3, s0, s1) ^ rk[14];
+    t3 = _byteMix(s3, s0, s1, s2) ^ rk[15];
+    for (p = 16; p < n; p += 8) {
+      s0 = _byteMix(t0, t1, t2, t3) ^ rk[p];
+      s1 = _byteMix(t1, t2, t3, t0) ^ rk[p + 1];
+      s2 = _byteMix(t2, t3, t0, t1) ^ rk[p + 2];
+      s3 = _byteMix(t3, t0, t1, t2) ^ rk[p + 3];
+      t0 = _byteMix(s0, s1, s2, s3) ^ rk[p + 4];
+      t1 = _byteMix(s1, s2, s3, s0) ^ rk[p + 5];
+      t2 = _byteMix(s2, s3, s0, s1) ^ rk[p + 6];
+      t3 = _byteMix(s3, s0, s1, s2) ^ rk[p + 7];
+    }
+    // block = AddRoundKey(ShiftRows(SubBytes(s)))
+    x[k] = $swap32(_byteSub(t0, t1, t2, t3) ^ rk[p]);
+    x[k + 1] = $swap32(_byteSub(t1, t2, t3, t0) ^ rk[p + 1]);
+    x[k + 2] = $swap32(_byteSub(t2, t3, t0, t1) ^ rk[p + 2]);
+    x[k + 3] = $swap32(_byteSub(t3, t0, t1, t2) ^ rk[p + 3]);
+  }
+
   /// ------------------------------------------------------------
 
   /// Expands the key for AES decryption.

@@ -5,17 +5,34 @@ import 'package:cipherlib/hashlib.dart' show md5, sha1, sha256, sha384, sha512;
 
 import 'harness.dart';
 
-/// ML-KEM at every level, X-Wing and MLKEM1024-P384, through the `KEMBase`
-/// interface: sizes, key generation (random and from a seed), encapsulation
-/// and decapsulation, and implicit rejection of a tampered cipher text.
+/// ML-KEM at every level, X-Wing, MLKEM1024-P384, and FrodoKEM and
+/// eFrodoKEM in every set, through the `KEMBase` interface: sizes, key
+/// generation (random and from a seed), encapsulation and decapsulation,
+/// and implicit rejection of a tampered cipher text.
 void kemApi() {
-  section('ML-KEM, X-Wing and MLKEM1024-P384');
+  section('ML-KEM, X-Wing, MLKEM1024-P384 and FrodoKEM');
+  final frodo = <String, KEMBase>{
+    'FrodoKEM-640-AES': FrodoKEM.aes640(),
+    'FrodoKEM-640-SHAKE': FrodoKEM.shake640(),
+    'FrodoKEM-976-AES': FrodoKEM.aes976(),
+    'FrodoKEM-976-SHAKE': FrodoKEM.shake976(),
+    'FrodoKEM-1344-AES': FrodoKEM.aes1344(),
+    'FrodoKEM-1344-SHAKE': FrodoKEM.shake1344(),
+    'eFrodoKEM-640-AES': EFrodoKEM.aes640(),
+    'eFrodoKEM-640-SHAKE': EFrodoKEM.shake640(),
+    'eFrodoKEM-976-AES': EFrodoKEM.aes976(),
+    'eFrodoKEM-976-SHAKE': EFrodoKEM.shake976(),
+    'eFrodoKEM-1344-AES': EFrodoKEM.aes1344(),
+    'eFrodoKEM-1344-SHAKE': EFrodoKEM.shake1344(),
+  };
+  frodo.forEach((name, kem) => check('$name, its name', kem.name, name));
   final kems = <KEMBase>[
     MLKEM.kem512(),
     MLKEM.kem768(),
     MLKEM.kem1024(),
     const XWing(),
     const MLKEM1024P384(),
+    ...frodo.values,
   ];
   for (final kem in kems) {
     final name = kem.name;
@@ -58,6 +75,36 @@ void kemApi() {
   final kem = MLKEM.kem768();
   check('MLKEM.kem768 k', kem.k, 3);
   check('MLKEM.kem768 eta1/du/dv', [kem.eta1, kem.du, kem.dv], [2, 10, 4]);
+
+  // FrodoKEM: the sizes of a set, a secret as long as its category, and the
+  // AES and SHAKE128 sets of one size as two KEMs that do not work together.
+  final frodoAes = FrodoKEM.aes640(), frodoShake = FrodoKEM.shake640();
+  check('FrodoKEM.aes640 encapsulationKeySize', frodoAes.encapsulationKeySize,
+      9616);
+  check('FrodoKEM.aes640 decapsulationKeySize', frodoAes.decapsulationKeySize,
+      19888);
+  check('FrodoKEM.aes640 cipherTextSize', frodoAes.cipherTextSize, 9752);
+  check('FrodoKEM.aes640 seedSize', frodoAes.seedSize, 64);
+  check('EFrodoKEM.aes640 cipherTextSize', EFrodoKEM.aes640().cipherTextSize,
+      9720);
+  check('EFrodoKEM.aes640 seedSize', EFrodoKEM.aes640().seedSize, 48);
+  check('FrodoKEM.aes640 sharedSecretSize', frodoAes.sharedSecretSize, 16);
+  check('FrodoKEM.shake1344 sharedSecretSize',
+      FrodoKEM.shake1344().sharedSecretSize, 32);
+  final frodoKeys = frodoAes.keygen(seed: bytes(64, 11));
+  final frodoSent = frodoAes.encaps(frodoKeys.encapsulationKey);
+  check(
+    'FrodoKEM.shake640.decaps(a cipher text of aes640) gives another secret',
+    frodoShake
+        .decaps(frodoKeys.decapsulationKey, frodoSent.cipherText)
+        .isEqual(frodoSent.sharedSecret),
+    false,
+  );
+  checkThrows<ArgumentError>(
+      'FrodoKEM.aes640.decaps(a cipher text of eFrodoKEM)',
+      () => frodoAes.decaps(frodoKeys.decapsulationKey, Uint8List(9720)));
+  checkThrows<ArgumentError>('FrodoKEM.aes640.encaps(a short key)',
+      () => frodoAes.encaps(Uint8List(9615)));
 
   // MLKEM1024-P384 refuses a P-384 point off the curve, on either side.
   const hybrid = MLKEM1024P384();

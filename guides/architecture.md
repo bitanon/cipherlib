@@ -15,8 +15,9 @@ lib/
                           re-export hashlib, the one runtime dependency
   src/
     cipherlib_base.dart   exports each family library through a show list
-    aes.dart, blowfish.dart, chacha20.dart, ec.dart, hybrid.dart, mlkem.dart,
-    rsa.dart, salsa20.dart, twofish.dart, x25519.dart, xor.dart
+    aes.dart, blowfish.dart, chacha20.dart, ec.dart, frodokem.dart,
+    hybrid.dart, mlkem.dart, rsa.dart, salsa20.dart, twofish.dart,
+    x25519.dart, xor.dart
                           one library per family: its imports and parts
     xchacha20.dart, chacha20_poly1305.dart, xchacha20_poly1305.dart,
     xsalsa20.dart, xsalsa20_poly1305.dart
@@ -334,6 +335,22 @@ arithmetic of its own: `MLKEM.kem1024()` and
 as the hybrid KEM draft's RandomScalar does, refusing 0 and n or more,
 then makes its public point and, for an uncompressed point it has checked,
 the x-coordinate of the product.
+
+`src/frodokem.dart` holds `FrodoKEM` and `EFrodoKEM`, as parts in
+`algorithms/frodokem/`: the two classes over one private parameter set,
+the three algorithms of the draft in `scheme.dart`, and the sampler, the
+packing and the small products in `matrix.dart`. Nearly all of an
+operation is one product with the n by n matrix A, which is made a row at
+a time from a seed and never kept, and that product has twins,
+`matrix_64bit.dart` and `matrix_32bit.dart`. The web twin multiplies
+number by number, with sums that stay below 2^31. The VM twin keeps a row
+of A in 64-bit words, puts two rows of the secret matrix into one
+multiplier, so that one multiplication gives two sums, writes the words of
+hashlib's Keccak state for a SHAKE128 row, and takes the first two rounds
+of AES for a row from two small tables made once a key, which
+`AESCore.$byteMix` and `$encryptFromRound2` allow: the blocks of a row
+differ in two bytes only. `frodokem_matrix_test.dart` runs both twins on
+the VM against the matrix and the products of the draft.
 
 `src/rsa.dart` holds the RSA keys, as parts in `algorithms/rsa/`:
 `key.dart` reads, checks and writes them, `keygen.dart` makes them, and

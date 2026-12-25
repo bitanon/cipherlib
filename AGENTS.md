@@ -65,7 +65,9 @@ Layout:
   `mlkem.dart`, with
   `algorithms/mlkem/{mlkem,kpke,mlkem_core}.dart` (the arith twins stay
   separate libraries for the conditional import, and tests import its `$`
-  hooks from `src`); `salsa20.dart`, with `algorithms/salsa20.dart`
+  hooks from `src`); `frodokem.dart`, with
+  `algorithms/frodokem/{frodokem,scheme,matrix}.dart` and the twins
+  `matrix_64bit.dart` and `matrix_32bit.dart`; `salsa20.dart`, with `algorithms/salsa20.dart`
   (Salsa20 and the engine XSalsa20 shares), `xsalsa20.dart` and
   `xsalsa20_poly1305.dart`; `twofish.dart`, with `core/twofish.dart` and
   `algorithms/twofish_modes/{ecb,cbc,ctr}.dart`; and `xor.dart`, with

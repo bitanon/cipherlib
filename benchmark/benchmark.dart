@@ -30,6 +30,7 @@ import 'dh.dart' as dh;
 import 'ecdh.dart' as ecdh;
 import 'ecdsa.dart' as ecdsa;
 import 'ed25519.dart' as ed25519;
+import 'frodokem.dart' as frodokem;
 import 'mldsa.dart' as mldsa;
 import 'mlkem.dart' as mlkem;
 import 'mlkem1024p384.dart' as mlkem1024p384;
@@ -372,7 +373,12 @@ Future<void> main(List<String> args) => microbench(args, () async {
         'Key Encapsulation',
         [0, 1, 2],
         (op) => mlkem.operations[op],
-        {...mlkem.kemSuites, ...xwing.kemSuites, ...mlkem1024p384.kemSuites},
+        {
+          ...mlkem.kemSuites,
+          ...xwing.kemSuites,
+          ...mlkem1024p384.kemSuites,
+          ...frodokem.kemSuites,
+        },
         metric: Metric.rate,
       );
       await measureTable<int>(
