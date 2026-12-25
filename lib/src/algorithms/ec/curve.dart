@@ -616,31 +616,111 @@ final class _Curve {
     }
   }
 
-  /// Sets [_sAcc] to u1 G + u2 Q, for u1 at [_sK1], u2 at [_sK2], and the
-  /// tables of G at [_sTA] and of Q at [_sTB], sharing the doublings. Both
-  /// scalars are public, so a window indexes its table, and a window of 0
-  /// adds nothing.
+  /// Makes the table at [t] of the point P at [t] + 3 L, its entry 1, for
+  /// the digits of [slide]: entry i holds i P for each odd i up to 15, and
+  /// entry i - 1 holds -i P, as (X, -Y, Z). One doubling and seven
+  /// additions. It writes over the first slot of [_sSel].
+  void odd(Uint32List s, int t) {
+    final f = fp;
+    final l = f.m.length, l3 = 3 * l;
+    final zero = at(_sSel);
+    // 2 P waits in entry 0
+    dbl(s, t, t + l3);
+    for (int e = t + 3 * l3; e < t + 16 * l3; e += 2 * l3) {
+      add(s, e, e - 2 * l3, t);
+    }
+    for (int j = 0; j < l; ++j) {
+      s[zero + j] = 0;
+    }
+    for (int e = t; e < t + 16 * l3; e += 2 * l3) {
+      s.setRange(e, e + l, s, e + l3);
+      f.sub(s, e + l, zero, e + l3 + l);
+      s.setRange(e + 2 * l, e + l3, s, e + l3 + 2 * l);
+    }
+  }
+
+  /// Writes the scalar at [k] to [r] from [o] as [bits] + 1 signed digits,
+  /// the lowest first, whose sum of digit i times 2^i is the scalar: each
+  /// is 0 or odd, from -15 to 15, and at least four that follow a digit
+  /// other than 0 are 0. The scalar is public: the steps depend on it.
+  ///
+  /// It starts from the bits. A bit that is set takes in the set bits above
+  /// it while the sum stays at 15 or less; the first one that does not fit
+  /// is subtracted in its place, which leaves a carry to the bits over it.
+  void slide(Int8List r, int o, Uint32List s, int k) {
+    final n = bits + 1;
+    int i, b, j, d, v;
+    for (i = 0; i < bits; ++i) {
+      r[o + i] = (s[k + (i >>> $wb)] >>> (i & ($w - 1))) & 1;
+    }
+    r[o + bits] = 0;
+    for (i = 0; i < n; ++i) {
+      d = r[o + i];
+      if (d == 0) continue;
+      for (b = 1; b <= 4 && i + b < n; ++b) {
+        if (r[o + i + b] == 0) continue;
+        v = 1 << b;
+        if (d + v <= 15) {
+          d += v;
+          r[o + i + b] = 0;
+        } else {
+          // d is from 1 to 15 and v is 16: the digit turns negative, and
+          // the carry ends at the first bit that is not set
+          d -= v;
+          for (j = i + b; r[o + j] != 0; ++j) {
+            r[o + j] = 0;
+          }
+          r[o + j] = 1;
+          break;
+        }
+      }
+      r[o + i] = d;
+    }
+  }
+
+  /// Sets [_sAcc] to u1 P + u2 Q, for u1 at [_sK1], u2 at [_sK2], P at
+  /// entry 1 of the table at [_sTA] and Q at entry 1 of the one at [_sTB],
+  /// sharing the doublings. Both scalars are public: it makes the tables of
+  /// [odd], and a digit of [slide] indexes its table, about one in six for
+  /// each scalar, where a digit of 0 adds nothing.
   void mulPublic(Uint32List s) {
     final l = fp.m.length;
     final l3 = 3 * l;
-    final a = at(_sAcc), k1 = at(_sK1), k2 = at(_sK2);
-    final ta = at(_sTA), tb = at(_sTB);
-    int bit = ((bits + 3) & -4) - 4;
-    int i = bit >>> $wb, sh = bit & ($w - 1);
-    int w1 = (s[k1 + i] >>> sh) & 15, w2 = (s[k2 + i] >>> sh) & 15;
-    s.setRange(a, a + l3, s, ta + w1 * l3);
-    if (w2 != 0) add(s, a, a, tb + w2 * l3);
-    for (bit -= 4; bit >= 0; bit -= 4) {
-      dbl(s, a, a);
-      dbl(s, a, a);
-      dbl(s, a, a);
-      dbl(s, a, a);
-      i = bit >>> $wb;
-      sh = bit & ($w - 1);
-      w1 = (s[k1 + i] >>> sh) & 15;
-      w2 = (s[k2 + i] >>> sh) & 15;
-      if (w1 != 0) add(s, a, a, ta + w1 * l3);
-      if (w2 != 0) add(s, a, a, tb + w2 * l3);
+    final a = at(_sAcc), ta = at(_sTA), tb = at(_sTB);
+    final n = bits + 1;
+    final r = Int8List(2 * n);
+    odd(s, ta);
+    odd(s, tb);
+    slide(r, 0, s, at(_sK1));
+    slide(r, n, s, at(_sK2));
+    // the point at infinity, (0, 1, 0), until the first digit
+    for (int j = 0; j < l3; ++j) {
+      s[a + j] = 0;
+    }
+    load(s, a + l, one);
+    bool live = false;
+    for (int i = n - 1; i >= 0; --i) {
+      if (live) dbl(s, a, a);
+      int d = r[i];
+      if (d != 0) {
+        final e = ta + (d > 0 ? d : -d - 1) * l3;
+        if (live) {
+          add(s, a, a, e);
+        } else {
+          s.setRange(a, a + l3, s, e);
+          live = true;
+        }
+      }
+      d = r[n + i];
+      if (d != 0) {
+        final e = tb + (d > 0 ? d : -d - 1) * l3;
+        if (live) {
+          add(s, a, a, e);
+        } else {
+          s.setRange(a, a + l3, s, e);
+          live = true;
+        }
+      }
     }
   }
 

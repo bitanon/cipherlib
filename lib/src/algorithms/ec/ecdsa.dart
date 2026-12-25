@@ -509,8 +509,6 @@ final class ECDSA extends SignatureBase {
     f.sub(s, k1, x, k1);
     f.mul(s, k2, sv, w);
     c.loadG(s, ta + 3 * l);
-    c.table(s, ta);
-    c.table(s, tb);
     c.mulPublic(s);
     if (c.affine(s, e, e + l, e + 2 * l) == 0) return null;
     return c.encode(s, e, e + l);
@@ -550,8 +548,6 @@ final class ECDSA extends SignatureBase {
     f.mul(s, c.at(_sK1), z, w);
     f.mul(s, c.at(_sK2), r, w);
     c.loadG(s, ta + 3 * l);
-    c.table(s, ta);
-    c.table(s, tb);
     c.mulPublic(s);
     if (c.affine(s, x, x + l, x + 2 * l) == 0) return false;
     if (recoverable) {

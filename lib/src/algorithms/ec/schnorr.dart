@@ -164,8 +164,6 @@ final class Schnorr extends SignatureBase {
     }
     f.sub(s, k2, k2, e);
     c.loadG(s, ta + 3 * l);
-    c.table(s, ta);
-    c.table(s, tb);
     c.mulPublic(s);
     // R is a point with an even y whose x is r
     if (c.affine(s, x, x + l, x + 2 * l) == 0) return false;

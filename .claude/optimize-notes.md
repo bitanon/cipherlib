@@ -116,16 +116,20 @@ commit message.
   reduction without multiplies where -p^-1 mod 2^32 is 1 (the NIST
   primes), a doubling by RCB Algorithm 6, a constant-time comb for G (97
   rows of 8 signed digits, built on first use), a sliding window in
-  `pow`, the bounds pragma after one check of the three offsets.
+  `pow`, the bounds pragma after one check of the three offsets, and in
+  `mulPublic` signed sliding digits (`slide`, odd, to 15) over per-call
+  tables of the odd multiples and their negations (`odd`): 51 additions a
+  scalar in place of 73 (verify -7 to -11% on every curve, Schnorr -12%).
   - Kernels in ns (product, square): P-256 40, 30; P-384 73, 50; P-521
     152, 87; Brainpool primes have no special form: 56, 147 and 284 a
     product.
   - The floor of a shared secret or a verification is its doublings.
-    Leads: signed sliding windows (wNAF) for the public scalars of
-    `mulPublic`, an estimated 8-13% of every verification; verify adding
-    u1 G from the comb (about 4%); signed windows in `mulSecret` (about
-    4%); a Solinas reduction for P-521; Jacobian coordinates, which have
-    incomplete formulas and are the maintainer's call.
+    Leads: for u1 G in a verification, a table of 32 affine odd multiples
+    of G built on first use (an estimated 6-7%; the comb is no shortcut,
+    60 mixed additions against the 51 of a per-call table); signed windows
+    in `mulSecret` (about 4%); a Solinas reduction for P-521; Jacobian
+    coordinates, which have incomplete formulas and are the maintainer's
+    call.
 - **ECVRF** (`ec/vrf.dart`, `ed25519/vrf_64bit.dart`). A proof is three
   multiplications by a secret and a verification two double ones; the
   hash to the curve is 2-6% of a call. In place: a field power costs
@@ -134,14 +138,15 @@ commit message.
   encodes share one inversion; one table of H serves both of a proof's
   multiplications by it; for U = s B - c Y, s B comes from the base table
   and the 128-bit c runs alone over a table of -Y (P-256 verify -16%;
-  edwards25519 prove -10%, verify -19%). The edwards25519 VM kernel then
+  edwards25519 prove -10%, verify -19%), with the sliding digits of
+  `mulPublic` on P-256 (verify -7 to -10%). The edwards25519 VM kernel then
   splits s at bit 127 over tables of B and 2^127 B, so both halves share
   c's doublings (verify another -9%; the second table pays from about the
   6th verification of a process).
   - Lost: the bounds pragma on the kernel's small helpers and on the
     Elligator map (within 0.2%).
-  - Leads: wNAF in `mulPublic` (above) for V; a variable-time comb for
-    the public s B, about 2% of a P-256 verification.
+  - Lead: a variable-time comb for the public s B, about 2% of a P-256
+    verification.
 - **ML-KEM** (`mlkem/arith_64bit.dart`). In place: values in the normal
   domain with Shoup products by the zetas, NTT layers merged in pairs,
   dot products summed in 64 bits and reduced once, samplers that write

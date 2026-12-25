@@ -101,7 +101,8 @@ Uint8List $p256VrfProve(bool sswu, List<int> privateKey, List<int> alpha) {
     final acc = c.at(_sAcc), gp = c.at(_vT), l3 = 3 * l;
     c.mulBase(s, g);
     s.setRange(gp + l3, gp + 2 * l3, s, acc);
-    _vrfTable(s, c.at(_sTA), c.at(_vH), false);
+    _vrfEntry(s, c.at(_sTA), c.at(_vH), false);
+    c.table(s, c.at(_sTA));
     c.mulSecret(s);
     s.setRange(gp + 2 * l3, gp + 3 * l3, s, acc);
     s.setRange(k1, k1 + l, s, x);
@@ -171,13 +172,13 @@ Uint8List? $p256VrfVerify(
   s.setRange(k2, k2 + l, s, c.at(_vC));
   c.mulBase(s, c.base());
   s.setRange(up, vp, s, acc);
-  _vrfTable(s, tb, yp, true);
+  _vrfEntry(s, tb, yp, true);
   _vrfShort(s, up);
   s.setRange(up, vp, s, acc);
 
   // V = s H - c Gamma
-  _vrfTable(s, ta, c.at(_vH), false);
-  _vrfTable(s, tb, c.at(_vG), true);
+  _vrfEntry(s, ta, c.at(_vH), false);
+  _vrfEntry(s, tb, c.at(_vG), true);
   c.mulPublic(s);
   s.setRange(vp, vp + l3, s, acc);
   // the point at infinity, whose Z is 0, has no compressed form of 33 bytes
@@ -297,9 +298,10 @@ void _vrfPoints(Uint32List s, Uint8List pts, int o, int p, int n) {
   }
 }
 
-/// Makes the table of 16 points at [t], as [_Curve.table] does, of the
-/// point at [p], or of its negation if [negate]: (X, -Y, Z).
-void _vrfTable(Uint32List s, int t, int p, bool negate) {
+/// Writes the point at [p], or its negation if [negate], (X, -Y, Z), to
+/// entry 1 of the table at [t], and zeros to its entry 0, whose X and Z
+/// [_Curve.table] needs at zero.
+void _vrfEntry(Uint32List s, int t, int p, bool negate) {
   const c = _p256;
   final l = c.fp.m.length, l3 = 3 * l;
   for (int j = 0; j < l3; ++j) {
@@ -308,28 +310,39 @@ void _vrfTable(Uint32List s, int t, int p, bool negate) {
   s.setRange(t + l3, t + 2 * l3, s, p);
   // 0 - Y, with X of entry 0 as the 0
   if (negate) c.fp.sub(s, t + l3 + l, t, t + l3 + l);
-  c.table(s, t);
 }
 
 /// Sets [_sAcc] to c Q plus the point at [p], for the challenge c at
-/// [_sK2], of 128 bits, and the table of Q at [_sTB]: four doublings and
-/// one addition for each 4 bits of c, from the top, which is half the work
-/// of a scalar of 256 bits. c is public, so a window indexes the table, and
-/// a window of 0 adds nothing.
+/// [_sK2], of 128 bits, and Q at entry 1 of the table at [_sTB]: a doubling
+/// for each bit of c, from the top, and an addition for each digit of
+/// [_Curve.slide] other than 0, about one in six, over the table of
+/// [_Curve.odd]. That is half the work of a scalar of 256 bits. c is
+/// public: a digit indexes the table.
 void _vrfShort(Uint32List s, int p) {
   const c = _p256;
-  final l3 = 3 * c.fp.m.length;
-  final a = c.at(_sAcc), k = c.at(_sK2), t = c.at(_sTB);
-  int bit = 124;
-  int w = (s[k + (bit >>> $wb)] >>> (bit & ($w - 1))) & 15;
-  s.setRange(a, a + l3, s, t + w * l3);
-  for (bit -= 4; bit >= 0; bit -= 4) {
-    c.dbl(s, a, a);
-    c.dbl(s, a, a);
-    c.dbl(s, a, a);
-    c.dbl(s, a, a);
-    w = (s[k + (bit >>> $wb)] >>> (bit & ($w - 1))) & 15;
-    if (w != 0) c.add(s, a, a, t + w * l3);
+  final l = c.fp.m.length, l3 = 3 * l;
+  final a = c.at(_sAcc), t = c.at(_sTB);
+  final r = Int8List(c.bits + 1);
+  c.odd(s, t);
+  c.slide(r, 0, s, c.at(_sK2));
+  // the point at infinity, (0, 1, 0), until the first digit
+  for (int j = 0; j < l3; ++j) {
+    s[a + j] = 0;
+  }
+  c.load(s, a + l, c.one);
+  bool live = false;
+  // c is below 2^128, so no digit is above the one of 2^128
+  for (int i = 128; i >= 0; --i) {
+    if (live) c.dbl(s, a, a);
+    final d = r[i];
+    if (d == 0) continue;
+    final e = t + (d > 0 ? d : -d - 1) * l3;
+    if (live) {
+      c.add(s, a, a, e);
+    } else {
+      s.setRange(a, a + l3, s, e);
+      live = true;
+    }
   }
   c.add(s, a, a, p);
 }

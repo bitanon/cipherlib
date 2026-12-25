@@ -161,6 +161,9 @@ elliptic-curve keys in DER and PEM.
   - `ECDH` and `ECDSA` on P-384 run about 60 times faster in programs that
     are not compiled ahead of time, such as `dart run`, `dart test` and
     Flutter's debug mode. The compiled speed and the output are the same.
+  - `ECDSA` verification on P-384 is about 10% faster on the VM: the two
+    public scalars run as signed sliding digits over tables of odd
+    multiples.
 - 📝 **Documentation**
   - Explain how input event sizes affect streaming memory use, what a
     full byte comparison guarantees, and which versions receive security
