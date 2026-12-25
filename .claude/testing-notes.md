@@ -243,6 +243,29 @@ test:
   - The file takes 22 s on node and 34 on wasm, nearly all of it the
     SHAKE sets on hashlib's 32-bit Keccak, so the web reads one entry a
     file and one changed cipher text a set.
+- **HPKE references** (`test/hpke_test.dart`,
+  `test/fixtures/hpke_vectors.dart`, written by a script): the
+  `test-vectors.json` of RFC 9180 (cfrg/draft-irtf-cfrg-hpke, pinned to a
+  commit), the 48 of its 128 vectors in the base and PSK modes; 72
+  vectors made with Cloudflare's CIRCL in Go, every KEM, KDF and cipher
+  in both modes; and 24 of the export-only suites made with hpke-js, which
+  also gave the output of all 72 CIRCL vectors (867 checks).
+  - The RFC's file has no P-384 and no SHA-384, and CIRCL no export-only
+    suite, so an export-only suite on P-384 or with SHA-384 rests on
+    hpke-js alone; its parts each have two sources in another suite.
+  - A vector's sender needs its ephemeral key: `$hpkeSender` takes the
+    seed `ikmE`. `$hpkeSequence` is the message counter, set to reach the
+    carries and the limit, where the test makes each nonce from the
+    vector's `key` and `base_nonce` with the public `AESGCM`.
+  - No seed is known whose DeriveKeyPair refuses a candidate on a NIST
+    curve (one in 2^32 on P-256), so `$hpkeCandidates` runs the loop with
+    the test of a scalar given, against LabeledExpand written from the RFC
+    in the test.
+  - Mutation pass: 59 of 60 killed. Out of reach: the name in the error of
+    a seed whose 256 candidates all fail, which `keygen` gives `seed`.
+  - The file takes 13 s on node unsampled, nearly all of it the curve
+    arithmetic of P-384 and P-521, so the web reads each third of their
+    vectors.
 - **Ed25519 references:** RFC 8032 7.1-7.3, Wycheproof's
   `ed25519_test.json`, ed25519-speccheck's twelve cases and ACVP EDDSA
   (`test/fixtures/ed25519_vectors.dart`, each pinned to a commit); a model

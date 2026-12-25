@@ -67,7 +67,11 @@ Layout:
   separate libraries for the conditional import, and tests import its `$`
   hooks from `src`); `frodokem.dart`, with
   `algorithms/frodokem/{frodokem,scheme,matrix}.dart` and the twins
-  `matrix_64bit.dart` and `matrix_32bit.dart`; `lms.dart`, with
+  `matrix_64bit.dart` and `matrix_32bit.dart`; `hpke.dart`, with
+  `algorithms/hpke/{hpke,dhkem,context,labeled}.dart` (each `HPKEKEM` and
+  `HPKEAEAD` value holds its own group or cipher, so that a program links
+  only those it names; it reaches the curves through the `$pNNNDhkem`
+  hooks of `ec.dart`); `lms.dart`, with
   `algorithms/lms/{lms,lms_core}.dart`, the interface `hash.dart` and the
   twins `sha256_64bit.dart` (its rounds written out by
   `tool/lms_sha256_gen.py`) and `sha256_32bit.dart`, `shake_64bit.dart`

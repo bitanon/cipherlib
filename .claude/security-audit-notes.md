@@ -97,6 +97,19 @@ unzeroed rates Medium. Scope: SECURITY.md.
   sums are exact only while a sum stays below 2^31, which samples of at
   most 12 hold; its unchecked reads rest on `_checkSizes`, and the AES
   tables it indexes on a row index below 2^16.
+- HPKE (`hpke.dart`, `algorithms/hpke/`): the suite ids in every labeled
+  input; kem_context as enc then pkR; the checks of section 7.1.4, made by
+  `_Curve.nominal` for a NIST point and by the all-zero test of the
+  X25519 secret; the mode byte and VerifyPSKInputs, where an empty value
+  is not given and a `psk` under 32 bytes is refused; the nonce as the
+  base nonce XORed with the counter, which a failed `open` leaves alone
+  and which stops at 2^96 - 1; the wipes of the ephemeral private key,
+  the Diffie-Hellman secret, the extracts, the shared secret, the cipher
+  key and the copy of the `psk`, after success and failure, and of the
+  context at `dispose()`. `next` and `increment` read without bounds
+  checks, which rests on the 12 bytes of `seq`, `nonce` and the base nonce.
+  The recipient makes its public key from the private key on every call,
+  so no caller can pass one that does not match.
 - DH (`rsa.dart`, `algorithms/dh/`): the prime built from the constant
   and X; the public key's length, its range 2 to p - 1 and its order by
   `_residue` (which also refuses p - 1, of order 2, and loops for ever on

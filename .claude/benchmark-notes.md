@@ -25,8 +25,8 @@ where the two disagree.
 
 - **Peers:** `pointycastle`, `cryptography` (async: every class in that
   file is an `AsyncBenchmark`), `pqcrypto`. XOR, XSalsa20 and its AEAD,
-  PCBC, XTS, GCM-SIV, SIV, OCB, KW, KWP, FF1, X-Wing, MLKEM1024-P384 and
-  FrodoKEM have only the cipherlib column,
+  PCBC, XTS, GCM-SIV, SIV, OCB, KW, KWP, FF1, X-Wing, MLKEM1024-P384,
+  FrodoKEM and HPKE have only the cipherlib column,
   and so do AES-256 CMAC and EAX: pointycastle 4.0.0's `CMac.init`, on
   which its `EAX` runs, makes its zero IV as long as the key, so it refuses
   24- and 32-byte keys.
@@ -93,6 +93,16 @@ Traps found in review:
   `"DH ffdhe2048"`, `"DH ffdhe3072"` and `"DH ffdhe4096"`, cipherlib alone:
   no other package here has it, and the RFC 3526 group of a size takes the
   time of the RFC 7919 one.
+- HPKE: `hpke.hpkeSuites`, a suite per KEM with the KDF of its KEM and a
+  cipher of its strength, `"HPKE X25519 / SHA-256 / ChaCha20Poly1305"`,
+  `"HPKE P-256 / SHA-256 / AES-128-GCM"`, `"HPKE P-384 / SHA-384 /
+  AES-256-GCM"` and `"HPKE P-521 / SHA-512 / AES-256-GCM"`, cipherlib
+  alone (no other package here has HPKE), in a table of its own, `'HPKE'`,
+  after `'Key Agreement'`: its columns are key generation from a seed and
+  one message of 1 KiB sealed and opened, each with its context. Sealing
+  goes through the `$hpkeSender` hook with a fixed seed of the ephemeral
+  key. Another KDF or cipher moves a cell by microseconds, so the other
+  44 suites stay out.
 - Key agreement and ECDSA suites are one per curve: `"ECDH P-256"`,
   `"ECDH P-384"`, `"ECDH P-521"`, `"ECDH secp256k1"`,
   `"ECDH brainpoolP256r1"`, `"ECDH brainpoolP384r1"` and

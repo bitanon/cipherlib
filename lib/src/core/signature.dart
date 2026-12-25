@@ -10,6 +10,8 @@ import 'key_pair.dart';
 ///
 /// {@category Signatures}
 abstract class SignatureBase {
+  /// The constructor of a subclass: a signature algorithm holds no key, so
+  /// it can be a constant.
   const SignatureBase();
 
   /// The name of the algorithm

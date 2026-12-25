@@ -613,5 +613,7 @@ final class RSAKeyPair {
   /// The public key, which goes to the other party
   final RSAPublicKey publicKey;
 
+  /// Holds a [privateKey] and its [publicKey], without checking that they
+  /// match. [RSA.keygen] makes a pair that does.
   const RSAKeyPair(this.privateKey, this.publicKey);
 }

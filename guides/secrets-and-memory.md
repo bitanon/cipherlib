@@ -62,6 +62,10 @@ worked in:
   re-encryption of a decapsulation, and its copy of the decapsulation key;
 - X25519's copy of the private key, and the field elements of its ladder
   or, for the base point on the VM, its digits and points;
+- HPKE's one-use private key, its Diffie-Hellman secret, the secrets of
+  its key schedule and its copy of a pre-shared key, when the call ends,
+  and the cipher key, base nonce and exporter secret of a context at its
+  `dispose()`;
 - X-Wing's copy of the seed, the ML-KEM-768 and X25519 keys it derives from
   it, the encapsulation randomness, and the secrets of both halves;
 - MLKEM1024-P384's the same, with the ML-KEM-1024 key and the P-384

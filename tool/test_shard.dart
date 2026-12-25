@@ -42,6 +42,7 @@ const _heavy = <String, int>{
   'test/aes_siv_test.dart': 9,
   'test/aes_gcm_siv_test.dart': 8,
   'test/aes_gcm_test.dart': 8,
+  'test/hpke_test.dart': 8,
   'test/mlkem1024p384_test.dart': 7,
   'test/mldsa_test.dart': 6,
   'test/lms_test.dart': 5,

@@ -199,3 +199,34 @@ final class ECDH {
   String privateKeyToPem(List<int> privateKey, {bool sec1 = false}) =>
       _c.privateToPem(privateKey, sec1);
 }
+
+/// The group of HPKE's DHKEM (RFC 9180, section 7.1) on P-256, as
+/// [_Curve.nominal]: returns the uncompressed point [sk] G, and with a
+/// [point], x of [sk] times it, for a [sk] of 32 bytes.
+///
+/// Throws [ArgumentError] naming [pointName] if [point] is not a point on
+/// the curve, checked first, and naming [skName] if [sk] is not from 1 to
+/// n - 1.
+(Uint8List, Uint8List?) $p256Dhkem(List<int> sk, String skName,
+        [List<int>? point, String pointName = 'point']) =>
+    _p256.nominal(sk, skName, point, pointName);
+
+/// [$p256Dhkem] on P-384, for a [sk] of 48 bytes.
+(Uint8List, Uint8List?) $p384Dhkem(List<int> sk, String skName,
+        [List<int>? point, String pointName = 'point']) =>
+    _p384.nominal(sk, skName, point, pointName);
+
+/// [$p256Dhkem] on P-521, for a [sk] of 66 bytes.
+(Uint8List, Uint8List?) $p521Dhkem(List<int> sk, String skName,
+        [List<int>? point, String pointName = 'point']) =>
+    _p521.nominal(sk, skName, point, pointName);
+
+/// Returns whether the 32 bytes of [sk] are a private key of P-256: a
+/// number from 1 to n - 1.
+bool $p256Scalar(List<int> sk) => _p256.isScalar(sk);
+
+/// [$p256Scalar] on P-384, for 48 bytes.
+bool $p384Scalar(List<int> sk) => _p384.isScalar(sk);
+
+/// [$p256Scalar] on P-521, for 66 bytes.
+bool $p521Scalar(List<int> sk) => _p521.isScalar(sk);

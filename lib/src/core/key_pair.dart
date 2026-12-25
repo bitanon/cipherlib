@@ -15,5 +15,7 @@ final class KeyPair {
   /// The public key, which goes to the other party
   final Uint8List publicKey;
 
+  /// Holds a [privateKey] and its [publicKey], without copying or checking
+  /// them. An algorithm's `keygen` makes a pair that matches.
   const KeyPair(this.privateKey, this.publicKey);
 }

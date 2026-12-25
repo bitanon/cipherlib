@@ -38,7 +38,8 @@
 
 A pure-Dart cryptography library: modern stream ciphers, authenticated
 encryption, a full AES mode set, key agreement with X25519 and the NIST
-curves P-256, P-384 and P-521, ECDSA and Ed25519 signatures, post-quantum
+curves P-256, P-384 and P-521, public-key encryption with HPKE, ECDSA and
+Ed25519 signatures, post-quantum
 key exchange with ML-KEM, FrodoKEM and the hybrids
 X-Wing and MLKEM1024-P384, post-quantum signatures with ML-DSA and
 SLH-DSA, and the verification of LMS, HSS, XMSS and XMSS^MT signatures,
@@ -141,6 +142,7 @@ secret; the nonce needs no care. `seal` and `open` do the same for bytes.
 | Protect data with a master key                | `XChaCha20Poly1305(key)`  |
 | Agree on a key with someone                   | `X25519()`                |
 | Agree on a key that resists quantum computers | `XWing()`                 |
+| Encrypt a message to a public key             | `HPKE(kem:, kdf:, aead:)` |
 | Sign a message that anyone can check          | `Ed25519()`               |
 | Sign a message that resists quantum computers | `MLDSA.dsa65()`           |
 | Protect a bank account or card number         | `AES(key).ff1()`          |
@@ -354,6 +356,33 @@ the subkeys from which any tag follows.
   SubjectPublicKeyInfo ([RFC-5480][rfc5480], [RFC-8410][rfc8410]) and
   PKCS #8, with `publicKeyToPem`, `publicKeyFromPem`, `privateKeyToPem`,
   `privateKeyFromPem` and the same four for DER.
+
+### 📬 Public-key encryption (HPKE)
+
+| Algorithm | Also known as                | Public class and methods              |       Source        |
+| --------- | ---------------------------- | ------------------------------------- | :-----------------: |
+| HPKE      | Hybrid Public Key Encryption | `HPKE`, `HPKESender`, `HPKERecipient` | [RFC-9180][rfc9180] |
+
+- `HPKE(kem:, kdf:, aead:)` encrypts messages to a public key: the
+  encryption of MLS, TLS Encrypted Client Hello and Oblivious HTTP. A
+  suite is a KEM (`HPKEKEM.x25519`, `p256`, `p384` or `p521`), a KDF
+  (`HPKEKDF.sha256`, `sha384` or `sha512`) and a cipher
+  (`HPKEAEAD.aes128gcm`, `aes256gcm`, `chacha20poly1305` or `exportOnly`),
+  each with the `id` of its IANA registry.
+- `seal` returns the encapsulated key `enc` and the cipher text of one
+  message, which `open` takes with the private key. `sender` and
+  `recipient` make a context for several messages in order, which also
+  exports secrets with `export`.
+- An `info` binds a context to its use and an `aad` is checked with each
+  message. With a `psk` of 32 bytes or more and its `pskId`, a message
+  also proves that its sender holds that key: the PSK mode.
+- `keygen` makes a key pair, at random or by DeriveKeyPair from a seed.
+  A public key that is not a point on its curve, or on X25519 a point of
+  small order, is refused.
+- It follows [RFC-9180][rfc9180] as its revision,
+  [draft-ietf-hpke-hpke-06][hpke-bis], keeps it: the base and PSK modes.
+  The Auth and AuthPSK modes, which the revision removes, are not
+  included. None of its KEMs is safe against a quantum computer.
 
 ### ✉️ RSA encryption
 
@@ -759,6 +788,112 @@ Where a protocol asks for RSA, `RSAOAEP(sha256)` encrypts a key to an
 `RSAPublicKey`, and `RSAKEM(sha256)` is the KEM on RSA keys
 ([example][rsa-encryption-example]).
 
+### Encrypt to a public key (HPKE)
+
+HPKE does the key agreement, the key derivation and the encryption in one
+call: Alice needs only Bob's public key to send him a message.
+
+<!-- file: example/hpke_example.dart -->
+
+```dart
+import 'dart:convert';
+
+import 'package:cipherlib/cipherlib.dart';
+import 'package:cipherlib/random.dart';
+
+void main() {
+  // A suite is three choices that both sides share
+  const hpke = HPKE(
+    kem: HPKEKEM.x25519,
+    kdf: HPKEKDF.sha256,
+    aead: HPKEAEAD.chacha20poly1305,
+  );
+  print(hpke.name);
+
+  // 1. Bob makes a key pair and publishes the public key
+  final bob = hpke.keygen();
+  print('Bob publishes a public key of ${bob.publicKey.length} bytes');
+
+  // 2. Alice seals a message to Bob's public key, and sends him both
+  //    parts. The info binds the message to its use.
+  final info = utf8.encode('example.com mail v1');
+  final message = utf8.encode('hello Bob');
+  final sealed = hpke.seal(bob.publicKey, message, info: info);
+  print('Alice sends an encapsulated key of ${sealed.enc.length} bytes');
+  print('  and a cipher text of ${sealed.cipherText.length} bytes');
+
+  // 3. Bob opens it with his private key
+  final opened = hpke.open(
+    sealed.enc,
+    bob.privateKey,
+    sealed.cipherText,
+    info: info,
+  );
+  print('Bob opens it: ${utf8.decode(opened)}'); // hello Bob
+
+  // 4. Another info, another key or a changed byte opens nothing
+  try {
+    hpke.open(sealed.enc, bob.privateKey, sealed.cipherText);
+  } on AuthenticationException {
+    print('  without the info: refused');
+  }
+
+  // 5. For several messages, each side keeps a context. Alice sends `enc`
+  //    once, and Bob opens the messages in the order she sealed them.
+  final alice = hpke.sender(bob.publicKey, info: info);
+  final first = alice.seal(utf8.encode('one'));
+  final second = alice.seal(utf8.encode('two'), aad: [2]);
+
+  final atBob = hpke.recipient(alice.enc, bob.privateKey, info: info);
+  print('A context of several messages');
+  try {
+    atBob.open(second, aad: [2]);
+  } on AuthenticationException {
+    print('  the second message first: refused');
+  }
+  print('  the first: ${utf8.decode(atBob.open(first))}'); // one
+  print('  the second: ${utf8.decode(atBob.open(second, aad: [2]))}'); // two
+
+  // 6. Both sides can also derive the same secrets for other uses
+  final a = alice.export(utf8.encode('session id'), 16);
+  final b = atBob.export(utf8.encode('session id'), 16);
+  print('  an exported secret: ${a.hex()}');
+  print('  the same at Bob: ${a.isEqual(b)}'); // true
+
+  alice.dispose();
+  atBob.dispose();
+
+  // 7. Anyone can seal to a public key. With a pre-shared key of 32 random
+  //    bytes or more, a message also proves that its sender holds that key.
+  final psk = randomBytes(32);
+  final pskId = utf8.encode('key 7');
+  final proven = hpke.seal(
+    bob.publicKey,
+    message,
+    psk: psk,
+    pskId: pskId,
+  );
+  final checked = hpke.open(
+    proven.enc,
+    bob.privateKey,
+    proven.cipherText,
+    psk: psk,
+    pskId: pskId,
+  );
+  print('With a pre-shared key: ${utf8.decode(checked)}'); // hello Bob
+  try {
+    hpke.open(proven.enc, bob.privateKey, proven.cipherText);
+  } on AuthenticationException {
+    print('  without the key: refused');
+  }
+}
+```
+
+Anyone can seal to a public key, so a message says nothing about who sent
+it: sign it, or give both sides a pre-shared key with `psk` and `pskId`.
+The [Key encapsulation][key-encapsulation] guide covers the suites, the
+contexts and what HPKE leaves to the protocol.
+
 ### Sign a message (ECDSA)
 
 The signer keeps a private key and publishes the public key. Anyone with
@@ -868,7 +1003,7 @@ at the top.
   ML-KEM, FrodoKEM, ML-DSA, SLH-DSA, X-Wing, X25519 and Ed25519 signing
   follow the
   constant-time structure of their reference implementations, and the
-  curve code of ECDH, ECDSA and MLKEM1024-P384 makes no branch or memory
+  curve code of ECDH, ECDSA, HPKE and MLKEM1024-P384 makes no branch or memory
   access that depends on a secret, but Dart runtimes (JIT, AOT, dart2js)
   cannot guarantee constant-time execution. Consider the deployment
   environment before using them in side-channel-sensitive settings.
@@ -2088,6 +2223,50 @@ at the top.
 
 > **Geomean vs baseline:** PointyCastle 18.86x slower (14 cells)
 
+### HPKE
+
+<table>
+<thead>
+  <tr>
+    <th>Algorithm</th>
+    <th>Library</th>
+    <th>Key Generation</th>
+    <th>Seal 1 KiB</th>
+    <th>Open 1 KiB</th>
+  </tr>
+</thead>
+<tbody>
+  <tr>
+    <td>HPKE X25519 / SHA-256 / ChaCha20Poly1305</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>33.4 kops/s</b> ±1.7% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>8.18 kops/s</b> ±0.6% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>8.55 kops/s</b> ±0.2% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>HPKE P-256 / SHA-256 / AES-128-GCM</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>13.3 kops/s</b> ±0.3% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>2.57 kops/s</b> ±0.3% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>2.61 kops/s</b> ±0.3% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>HPKE P-384 / SHA-384 / AES-256-GCM</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>4.62 kops/s</b> ±3.4% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>929 ops/s</b> ±1.6% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>939 ops/s</b> ±0.6% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>HPKE P-521 / SHA-512 / AES-256-GCM</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>1.98 kops/s</b> ±1.1% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>399 ops/s</b> ±0.5% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>385 ops/s</b> ±7.5% &#127775;</small></td>
+  </tr>
+</tbody>
+</table>
+
 ### Signatures
 
 <table>
@@ -2596,7 +2775,7 @@ at the top.
 
 > **Geomean vs baseline:** PointyCastle 1.09x faster (6 cells)
 
-> Measured on 16 logical processors; windows "Windows 10 Pro for Workstations" 10.0 (Build 19045); Dart 3.14.4 (stable) (Tue Dec 15 00:00:34 2026 -0800) on "windows_x64", AOT; peak memory 63.5 MiB
+> Measured on 16 logical processors; windows "Windows 10 Pro for Workstations" 10.0 (Build 19045); Dart 3.14.4 (stable) (Tue Dec 15 00:00:34 2026 -0800) on "windows_x64", AOT; peak memory 63.8 MiB
 <!-- end BENCHMARK.md -->
 
 ## 📄 License
@@ -2677,6 +2856,8 @@ contributions are welcome at
 [rfc8410]: https://www.rfc-editor.org/rfc/rfc8410
 [rfc9690]: https://www.rfc-editor.org/rfc/rfc9690
 [rfc7919]: https://www.rfc-editor.org/rfc/rfc7919
+[rfc9180]: https://www.rfc-editor.org/rfc/rfc9180
+[hpke-bis]: https://datatracker.ietf.org/doc/html/draft-ietf-hpke-hpke-06
 [rfc3526]: https://www.rfc-editor.org/rfc/rfc3526
 [rfc8032]: https://www.rfc-editor.org/rfc/rfc8032
 [rfc8554]: https://www.rfc-editor.org/rfc/rfc8554

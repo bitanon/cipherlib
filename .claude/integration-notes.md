@@ -48,6 +48,9 @@ src/kem.dart             ML-KEM, X-Wing, MLKEM1024-P384 and the twelve sets
                          FrodoKEM's sizes and its AES and SHAKE128 sets
                          apart;
                          X25519 and KeyPair; ECDH; DH in its ten groups;
+                         HPKE in all 48 suites: names, ids, sizes, key
+                         pairs, a context and one message in both modes,
+                         exports, an export-only suite and the refusals;
                          RSAOAEP with each hash, a label and MGF1 of SHA-1,
                          RSAKEM with both KDFs and each hash, and what
                          each refuses

@@ -128,6 +128,17 @@ final class _Curve {
   bool inRange(Uint32List s, int a) =>
       $Mont.less(s, a, fn.m) == 1 && $Mont.any(s, a, fn.m.length) != 0;
 
+  /// Returns whether the [size] bytes of [sk], a big-endian number, are
+  /// from 1 to n - 1: a private key.
+  bool isScalar(List<int> sk) {
+    final l = fn.m.length;
+    final s = Uint32List(l);
+    $fromBytes(s, 0, l, sk, 0, size);
+    final ok = inRange(s, 0);
+    wipe(s);
+    return ok;
+  }
+
   /// Reads the private key [sk] to [_sK1].
   ///
   /// Throws [ArgumentError] if it is not [size] bytes, or not from 1 to

@@ -347,6 +347,165 @@ void dhApi() {
   });
 }
 
+/// HPKE in every suite: its names, ids and sizes, key pairs (random and
+/// from a seed), one message sealed and opened in the base and PSK modes,
+/// a context of several messages in order, exported secrets, an
+/// export-only suite, and the refusals.
+void hpkeApi() {
+  section('HPKE');
+  const kems = {
+    HPKEKEM.p256: ('DHKEM(P-256, HKDF-SHA256)', 0x0010, 65, 32),
+    HPKEKEM.p384: ('DHKEM(P-384, HKDF-SHA384)', 0x0011, 97, 48),
+    HPKEKEM.p521: ('DHKEM(P-521, HKDF-SHA512)', 0x0012, 133, 66),
+    HPKEKEM.x25519: ('DHKEM(X25519, HKDF-SHA256)', 0x0020, 32, 32),
+  };
+  const kdfs = {
+    HPKEKDF.sha256: ('HKDF-SHA256', 0x0001, 32),
+    HPKEKDF.sha384: ('HKDF-SHA384', 0x0002, 48),
+    HPKEKDF.sha512: ('HKDF-SHA512', 0x0003, 64),
+  };
+  const aeads = {
+    HPKEAEAD.aes128gcm: ('AES-128-GCM', 0x0001),
+    HPKEAEAD.aes256gcm: ('AES-256-GCM', 0x0002),
+    HPKEAEAD.chacha20poly1305: ('ChaCha20Poly1305', 0x0003),
+    HPKEAEAD.exportOnly: ('Export-only', 0xFFFF),
+  };
+  check('HPKEKEM.values', HPKEKEM.values.length, kems.length);
+  check('HPKEKDF.values', HPKEKDF.values.length, kdfs.length);
+  check('HPKEAEAD.values', HPKEAEAD.values.length, aeads.length);
+  final psk = bytes(32, 9);
+  final pskId = bytes(5, 10);
+  final info = bytes(20, 11);
+  for (final kem in HPKEKEM.values) {
+    final (kemName, kemId, publicSize, privateSize) = kems[kem]!;
+    check('HPKEKEM.${kem.name}.id', kem.id, kemId);
+    for (final kdf in HPKEKDF.values) {
+      final (kdfName, kdfId, hashSize) = kdfs[kdf]!;
+      check('HPKEKDF.${kdf.name}.id', kdf.id, kdfId);
+      for (final aead in HPKEAEAD.values) {
+        final (aeadName, aeadId) = aeads[aead]!;
+        check('HPKEAEAD.${aead.name}.id', aead.id, aeadId);
+        final hpke = HPKE(kem: kem, kdf: kdf, aead: aead);
+        final label = 'HPKE(${kem.name}, ${kdf.name}, ${aead.name})';
+        check('$label.name', hpke.name, 'HPKE($kemName, $kdfName, $aeadName)');
+        check('$label.kem', hpke.kem, kem);
+        check('$label.kdf', hpke.kdf, kdf);
+        check('$label.aead', hpke.aead, aead);
+        check('$label.encSize', hpke.encSize, publicSize);
+        check('$label.publicKeySize', hpke.publicKeySize, publicSize);
+        check('$label.privateKeySize', hpke.privateKeySize, privateSize);
+
+        final keys = run('$label.keygen', () => hpke.keygen());
+        if (keys == null) continue;
+        check('$label.keygen, the private key', keys.privateKey.length,
+            privateSize);
+        check(
+            '$label.keygen, the public key', keys.publicKey.length, publicSize);
+        check(
+            '$label.keygen(seed:) again',
+            hpke.keygen(seed: bytes(privateSize, 3)).publicKey,
+            hpke.keygen(seed: bytes(privateSize, 3)).publicKey);
+
+        // a context: the base mode, then with a pre-shared key
+        for (final mode in ['base', 'PSK']) {
+          final key = mode == 'PSK' ? psk : null;
+          final id = mode == 'PSK' ? pskId : null;
+          final s = run(
+              '$label.sender, $mode',
+              () =>
+                  hpke.sender(keys.publicKey, info: info, psk: key, pskId: id));
+          if (s == null) continue;
+          check('$label.sender, $mode, enc', s.enc.length, hpke.encSize);
+          final r = run(
+              '$label.recipient, $mode',
+              () => hpke.recipient(s.enc, keys.privateKey,
+                  info: info, psk: key, pskId: id));
+          if (r == null) continue;
+          final secret = s.export(aad, hashSize);
+          check('$label.export, $mode, its length', secret.bytes.length,
+              hashSize);
+          check('$label.export, $mode, from either side',
+              r.export(aad, hashSize).bytes, secret.bytes);
+          if (aead == HPKEAEAD.exportOnly) {
+            checkThrows<UnsupportedError>(
+                '$label.seal, $mode, without a cipher', () => s.seal(data));
+            checkThrows<UnsupportedError>(
+                '$label.open, $mode, without a cipher',
+                () => r.open(Uint8List(16)));
+          } else {
+            final first = s.seal(data, aad: aad);
+            final second = s.seal(data);
+            check('$label.seal, $mode, its length', first.length,
+                data.length + 16);
+            checkThrows<AuthenticationException>(
+                '$label.open, $mode, out of order', () => r.open(second));
+            check(
+                '$label.open, $mode, the first', r.open(first, aad: aad), data);
+            check('$label.open, $mode, the second', r.open(second), data);
+          }
+          s.dispose();
+          r.dispose();
+          checkThrows<StateError>(
+              '$label.export, $mode, after dispose', () => s.export(aad, 32));
+          checkThrows<StateError>(
+              '$label.open, $mode, after dispose', () => r.open(Uint8List(16)));
+        }
+
+        // one message
+        if (aead == HPKEAEAD.exportOnly) {
+          checkThrows<UnsupportedError>('$label.seal without a cipher',
+              () => hpke.seal(keys.publicKey, data));
+          continue;
+        }
+        final sealed = run(
+            '$label.seal',
+            () => hpke.seal(keys.publicKey, data,
+                info: info, aad: aad, psk: psk, pskId: pskId));
+        if (sealed == null) continue;
+        check('$label.seal, enc', sealed.enc.length, hpke.encSize);
+        // the two parts, as they come out of a protocol's own framing
+        final received = HPKESealed(sealed.enc, sealed.cipherText);
+        check(
+            '$label.open',
+            hpke.open(received.enc, keys.privateKey, received.cipherText,
+                info: info, aad: aad, psk: psk, pskId: pskId),
+            data);
+        checkThrows<AuthenticationException>(
+            '$label.open with another info',
+            () => hpke.open(sealed.enc, keys.privateKey, sealed.cipherText,
+                aad: aad, psk: psk, pskId: pskId));
+      }
+    }
+  }
+
+  const hpke = HPKE(
+    kem: HPKEKEM.x25519,
+    kdf: HPKEKDF.sha256,
+    aead: HPKEAEAD.chacha20poly1305,
+  );
+  final keys = hpke.keygen(seed: bytes(32, 4));
+  check('HPKE.keygen(seed:) of X25519', keys.publicKey,
+      const X25519().publicKey(keys.privateKey));
+  checkThrows<ArgumentError>('HPKE.sender(psk without pskId)',
+      () => hpke.sender(keys.publicKey, psk: psk));
+  checkThrows<ArgumentError>('HPKE.sender(a short psk)',
+      () => hpke.sender(keys.publicKey, psk: bytes(31), pskId: pskId));
+  checkThrows<ArgumentError>(
+      'HPKE.sender(a short public key)', () => hpke.sender(bytes(31)));
+  checkThrows<ArgumentError>(
+      'HPKE.sender(a point of small order)', () => hpke.sender(Uint8List(32)));
+  checkThrows<ArgumentError>('HPKE.recipient(a short private key)',
+      () => hpke.recipient(keys.publicKey, bytes(31)));
+  final s = hpke.sender(keys.publicKey);
+  checkThrows<RangeError>(
+      'HPKESender.export(0 bytes)', () => s.export(const [], 0));
+  checkThrows<RangeError>(
+      'HPKESender.export(too long)', () => s.export(const [], 255 * 32 + 1));
+  final r = hpke.recipient(s.enc, keys.privateKey);
+  checkThrows<RangeError>(
+      'HPKERecipient.export(0 bytes)', () => r.export(const [], 0));
+}
+
 /// RSA encryption: RSAES-OAEP with each hash, a label and another hash for
 /// MGF1, and RSA-KEM with both of its key derivation functions.
 void rsaEncryptionApi() {

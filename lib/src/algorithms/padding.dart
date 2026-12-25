@@ -17,6 +17,8 @@ Never _stateError(String message) => throw StateError(message);
 ///
 /// {@category Block ciphers}
 abstract class Padding {
+  /// The constructor of a subclass: a padding holds no state, so it can be
+  /// a constant.
   const Padding();
 
   /// The name of the algorithm

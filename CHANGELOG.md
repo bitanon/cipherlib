@@ -4,8 +4,8 @@ SLH-DSA post-quantum signatures (FIPS 205), the FrodoKEM post-quantum key
 encapsulation, the verification of LMS, HSS, XMSS and XMSS^MT signatures,
 ECDH and ECDSA on P-256,
 P-521, secp256k1 and the Brainpool curves, Schnorr signatures (BIP 340),
-RSA keys, signatures and encryption, finite-field Diffie-Hellman, and
-elliptic-curve keys in DER and PEM.
+RSA keys, signatures and encryption, finite-field Diffie-Hellman, HPKE
+public-key encryption, and elliptic-curve keys in DER and PEM.
 
 - ✨ **New**
   - **SLH-DSA** (FIPS 205): `SLHDSA.sha2_128s()` to `SLHDSA.shake_256f()`,
@@ -131,6 +131,20 @@ elliptic-curve keys in DER and PEM.
     public key outside 2 to p - 2 or not of order q, the full validation of
     SP 800-56A. It runs on the arithmetic of the RSA keys, in a time that
     depends on the length of a private key and not on its value.
+  - **HPKE** (RFC 9180): `HPKE(kem:, kdf:, aead:)`, Hybrid Public Key
+    Encryption ([#44](https://github.com/bitanon/cipherlib/issues/44)),
+    the encryption to a public key of MLS, TLS Encrypted Client Hello and
+    Oblivious HTTP. A suite is `HPKEKEM.x25519`, `p256`, `p384` or `p521`
+    with `HPKEKDF.sha256`, `sha384` or `sha512` and `HPKEAEAD.aes128gcm`,
+    `aes256gcm`, `chacha20poly1305` or `exportOnly`. `seal` returns the
+    encapsulated key `enc` and the cipher text of one message, and `open`
+    takes them; `sender` and `recipient` make an `HPKESender` and an
+    `HPKERecipient`, a context for several messages in order that also
+    exports secrets with `export`. A `psk` of 32 bytes or more with its
+    `pskId` selects the PSK mode, and `keygen` makes a key pair, also by
+    DeriveKeyPair from a seed. It follows the RFC as its revision,
+    draft-ietf-hpke-hpke-06, keeps it: the Auth and AuthPSK modes, which
+    the revision removes, are not included.
 - ⚡ **Performance**
   - `ECDH` and `ECDSA` on P-384 run about 60 times faster in programs that
     are not compiled ahead of time, such as `dart run`, `dart test` and

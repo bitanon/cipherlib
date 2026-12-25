@@ -13,8 +13,10 @@ MLKEM1024-P384, which pairs ML-KEM-1024 with P-384, then
 lattice KEM, and the older way to
 agree on a secret, by key agreement: X25519, ECDH on the NIST curves
 P-256, P-384 and P-521, and Diffie-Hellman in the finite-field groups of
-TLS and SSH. Last comes [RSA encryption](#rsa-encryption): RSAES-OAEP and
-RSA-KEM, for the protocols that carry a key under an RSA key.
+TLS and SSH. [HPKE](#hpke-encrypting-to-a-public-key) builds the whole
+encryption to a public key on them. Last comes
+[RSA encryption](#rsa-encryption): RSAES-OAEP and RSA-KEM, for the
+protocols that carry a key under an RSA key.
 
 ## The parameter sets
 
@@ -439,6 +441,139 @@ A 2048-bit group is about as strong as a 112-bit key, and 3072 bits about
 as strong as P-256. None of them is safe against an attacker with a quantum
 computer.
 
+## HPKE: encrypting to a public key
+
+A key agreement gives a secret, and leaves the key derivation and the
+cipher to you. Hybrid Public Key Encryption (HPKE, RFC 9180) fixes all of
+it. The sender makes a key pair for one use, agrees on a secret with the
+recipient's public key, derives a cipher key from it with HKDF and
+encrypts with an AEAD. It is the encryption of MLS, of TLS Encrypted
+Client Hello and of Oblivious HTTP. A suite is three choices that both
+sides share:
+
+```dart
+const hpke = HPKE(
+  kem: HPKEKEM.x25519,
+  kdf: HPKEKDF.sha256,
+  aead: HPKEAEAD.chacha20poly1305,
+);
+
+// Bob makes a key pair and publishes the public key
+final bob = hpke.keygen();
+
+// Alice seals a message to it, and sends Bob both parts
+final sealed = hpke.seal(bob.publicKey, message, info: info);
+
+// Bob opens it with his private key
+final opened =
+    hpke.open(sealed.enc, bob.privateKey, sealed.cipherText, info: info);
+```
+
+| `HPKEKEM` | Name in RFC 9180             | Private key | Public key and `enc` |
+| --------- | ---------------------------- | ----------- | -------------------- |
+| `x25519`  | `DHKEM(X25519, HKDF-SHA256)` | 32 bytes    | 32 bytes             |
+| `p256`    | `DHKEM(P-256, HKDF-SHA256)`  | 32 bytes    | 65 bytes             |
+| `p384`    | `DHKEM(P-384, HKDF-SHA384)`  | 48 bytes    | 97 bytes             |
+| `p521`    | `DHKEM(P-521, HKDF-SHA512)`  | 66 bytes    | 133 bytes            |
+
+The KDF is `HPKEKDF.sha256`, `sha384` or `sha512`, and the cipher is
+`HPKEAEAD.aes128gcm`, `aes256gcm` or `chacha20poly1305`. Any KEM goes with
+any KDF and cipher. Each value has the `id` that the IANA registry gives
+it, which protocols send in two bytes, and `hpke.name` is the suite as the
+RFC writes it.
+
+- `seal` returns an `HPKESealed`: `enc`, the sender's public key for this
+  message, and `cipherText`, the message and its 16-byte tag. HPKE has no
+  framing of its own: your protocol sends the two parts.
+- The `info` binds a message to its use, such as the name of a protocol
+  and the two parties. It is not secret and not sent, and both sides must
+  give the same bytes. The `aad` of a message is checked with it the same
+  way.
+- `open` throws an `AuthenticationException` for a message that was
+  changed, or made for another key, `info`, `aad` or pre-shared key.
+- Keys are as `X25519` and `ECDH` write them: a public key on a NIST
+  curve is the uncompressed point, and a private key the scalar. A key
+  pair of `X25519().keygen()` or `ECDH.p256().keygen()` works as well.
+- `keygen(seed: seed)` is DeriveKeyPair of RFC 9180: a seed of any length
+  gives the same key pair every time, and should hold at least
+  `privateKeySize` random bytes. It is not the seed of `ECDH.keygen`.
+- A public key or an `enc` that is not a point on the curve, or on X25519
+  a point of small order, throws an `ArgumentError`, as section 7.1.4
+  requires.
+
+### Several messages
+
+`seal` makes a new `enc` for every message. For many messages to one
+recipient, each side keeps a context, and `enc` is sent once:
+
+```dart
+final alice = hpke.sender(bob.publicKey, info: info);
+final first = alice.seal(one);
+final second = alice.seal(two, aad: header);
+
+final atBob = hpke.recipient(alice.enc, bob.privateKey, info: info);
+atBob.open(first);
+atBob.open(second, aad: header);
+```
+
+- A context counts its messages, and the nonce of each comes from the
+  count. The recipient must open them in the order they were sealed, and
+  none twice: a message out of order throws an `AuthenticationException`
+  and leaves the context where it was. A protocol that may lose or
+  reorder messages uses one `seal` per message, or exported secrets.
+- A context goes one way: for the answers, Bob makes a context to a
+  public key of Alice, or both use an exported secret.
+- `dispose()` zeroes the keys of a context, which then throws a
+  `StateError`. A context seals 2^96 - 1 messages at most.
+
+### Exported secrets
+
+Both contexts derive the same secrets beside the messages, for a use that
+a `context` names:
+
+```dart
+final a = alice.export(toUtf8('session id'), 16);
+final b = atBob.export(toUtf8('session id'), 16);
+a.isEqual(b); // true
+```
+
+A secret is 1 to 255 hashes long, 8160 bytes with SHA-256. With
+`HPKEAEAD.exportOnly` a context has no cipher and only exports: its
+`seal` and `open` throw an `UnsupportedError`.
+
+### A pre-shared key
+
+Anyone can seal to a public key, so a message says nothing about who sent
+it. With a key that both sides already share, a message also proves that
+its sender holds that key:
+
+```dart
+final sealed = hpke.seal(bob.publicKey, message, psk: psk, pskId: pskId);
+hpke.open(sealed.enc, bob.privateKey, sealed.cipherText,
+    psk: psk, pskId: pskId);
+```
+
+- The `psk` must hold at least 32 random bytes, as RFC 9180 requires: it
+  is not a password, and a shorter one throws. The `pskId` names it to the
+  other side and is not secret.
+- One without the other throws an `ArgumentError`.
+- The secret of a message then rests on both the key agreement and the
+  pre-shared key. A pre-shared key from a post-quantum KEM keeps recorded
+  messages safe from a later quantum computer.
+
+### What it leaves out
+
+- The two modes of RFC 9180 that authenticate the sender by a key pair,
+  Auth and AuthPSK, are not included: the revision of the RFC
+  (draft-ietf-hpke-hpke) removes them. Where the recipient must know the
+  sender, sign the message, or use a pre-shared key.
+- HPKE does not detect a message that is sent again, and a stolen private
+  key opens every message recorded for it. A protocol that minds handles
+  both itself.
+- The KEMs here are X25519 and the NIST curves, which are not safe against
+  an attacker with a quantum computer. The post-quantum KEMs of HPKE are
+  still a draft.
+
 ## RSA encryption
 
 JWE, CMS, PGP and many older protocols carry a key under an RSA public
@@ -574,6 +709,12 @@ With its AES sets, FrodoKEM makes its public matrix with the table-driven
 AES of this library, under a seed that is part of the public key: no
 secret reaches those tables.
 
+`HPKE` holds no key either. Each call zeroes the private key of the one-use
+key pair, the Diffie-Hellman secret and every secret of the key schedule
+when it ends or fails. A context holds the cipher key, the base nonce and
+the exporter secret until its `dispose()`; `seal` and `open` dispose
+theirs.
+
 `MLKEM`, `FrodoKEM`, `EFrodoKEM`, `XWing`, `MLKEM1024P384`, `X25519`,
 `ECDH` and `DH` hold no key, so they have no `dispose()`. `decaps` works on a copy of the decapsulation
 key, and X25519, ECDH and DH on a copy of the private key, and each zeroes
@@ -595,7 +736,8 @@ pairs and the secrets they return are yours to keep or clear, as
   [FrodoKEM example](../example/frodokem_example.dart),
   [X25519 example](../example/x25519_example.dart),
   [ECDH example](../example/ecdh_example.dart),
-  [DH example](../example/dh_example.dart) and
+  [DH example](../example/dh_example.dart),
+  [HPKE example](../example/hpke_example.dart) and
   [RSA encryption example](../example/rsa_encryption_example.dart).
 
 [All guides](README.md) · Next: [Signatures](signatures.md)

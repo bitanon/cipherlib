@@ -16,8 +16,8 @@ lib/
   src/
     cipherlib_base.dart   exports each family library through a show list
     aes.dart, blowfish.dart, chacha20.dart, ec.dart, frodokem.dart,
-    hybrid.dart, mlkem.dart, rsa.dart, salsa20.dart, twofish.dart,
-    x25519.dart, xor.dart
+    hpke.dart, hybrid.dart, mlkem.dart, rsa.dart, salsa20.dart,
+    twofish.dart, x25519.dart, xor.dart
                           one library per family: its imports and parts
     xchacha20.dart, chacha20_poly1305.dart, xchacha20_poly1305.dart,
     xsalsa20.dart, xsalsa20_poly1305.dart
@@ -351,6 +351,17 @@ of AES for a row from two small tables made once a key, which
 `AESCore.$byteMix` and `$encryptFromRound2` allow: the blocks of a row
 differ in two bytes only. `frodokem_matrix_test.dart` runs both twins on
 the VM against the matrix and the products of the draft.
+
+`src/hpke.dart` holds `HPKE` and its two contexts, as parts in
+`algorithms/hpke/`: the suite and the public classes in `hpke.dart`, the
+Diffie-Hellman KEMs in `dhkem.dart`, the key schedule and the context in
+`context.dart`, and the labeled extract and expand that both use in
+`labeled.dart`. It adds no arithmetic of its own: the groups are
+those of `x25519.dart` and `ec.dart`, the ciphers are `AESGCM` and
+`ChaCha20Poly1305`, and the labeled extract and expand run on hashlib's
+HMAC and HKDF. Each `HPKEKEM` value holds its group as a constant object,
+and each `HPKEAEAD` value the constructor of its cipher, so a program
+that names one suite links one curve and one cipher.
 
 `src/rsa.dart` holds the RSA keys, as parts in `algorithms/rsa/`:
 `key.dart` reads, checks and writes them, `keygen.dart` makes them, and

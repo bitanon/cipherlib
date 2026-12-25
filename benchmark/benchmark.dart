@@ -31,6 +31,7 @@ import 'ecdh.dart' as ecdh;
 import 'ecdsa.dart' as ecdsa;
 import 'ed25519.dart' as ed25519;
 import 'frodokem.dart' as frodokem;
+import 'hpke.dart' as hpke;
 import 'lms.dart' as lms;
 import 'mldsa.dart' as mldsa;
 import 'mlkem.dart' as mlkem;
@@ -392,6 +393,13 @@ Future<void> main(List<String> args) => microbench(args, () async {
           ...ecdh.agreementSuites,
           ...dh.agreementSuites,
         },
+        metric: Metric.rate,
+      );
+      await measureTable<int>(
+        'HPKE',
+        [0, 1, 2],
+        (op) => hpke.operations[op],
+        hpke.hpkeSuites,
         metric: Metric.rate,
       );
       await measureTable<int>(

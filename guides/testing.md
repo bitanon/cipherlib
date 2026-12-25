@@ -58,6 +58,7 @@ then Go's `x/crypto` vectors.
 | X-Wing                      | its draft, and the CFRG's MLKEM768-X25519 vectors   |
 | MLKEM1024-P384              | its draft, and its Rust reference implementation    |
 | FrodoKEM, eFrodoKEM         | its C reference's NIST files, and its Python one    |
+| HPKE                        | RFC 9180, Cloudflare's CIRCL, and hpke-js           |
 | ECDH P-256, P-384, P-521    | Project Wycheproof, and pyca/cryptography           |
 | ECDSA P-256, P-384, P-521   | RFC 6979, Project Wycheproof, and pyca/cryptography |
 | ECDH secp256k1              | Project Wycheproof, and pyca/cryptography           |
@@ -137,6 +138,11 @@ bytes `test/nist_drbg.dart` makes again from each entry's seed, and
 vectors made with the reference's Python code, written apart from the C
 code, for what those files lack: ciphertexts changed at three places, and
 the secret each must give.
+No Dart package here has HPKE. `hpke_test.dart` reads the vectors of
+RFC 9180 in its two modes, which have no P-384 and no SHA-384, and
+vectors made with Cloudflare's CIRCL in Go for every suite with a cipher.
+hpke-js, a third implementation, gives the same output for each of those
+and made the vectors of the export-only suites.
 AES-EAX has the vectors of the EAX paper and every Wycheproof case, and a
 reference built from `cmac()` and ECB as the paper defines it, which must
 first give the paper's vectors.

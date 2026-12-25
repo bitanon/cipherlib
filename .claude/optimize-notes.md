@@ -495,6 +495,26 @@ where the two disagree.
     (the hedged default, so every real program); the JIT runs SHA-512
     about 200 times slower than native code; the web Keccak takes a SHAKE
     `s` set to 22-37 s a signature on node.
+- **HPKE** (`algorithms/hpke/`, sections 2, 8 and 11). A seal or an open
+  is two scalar multiplications and little else. Phases, native, X25519
+  with SHA-256 and P-256 with SHA-256: the public key 25 and 70 µs, the
+  shared secret 67 and 277, and the rest of a context, 8 HMAC calls of
+  the labeled extracts and expands, 23 µs on both, 20% of the X25519
+  suite and 6% of the P-256 one; P-384 and P-521 are 99% curve.
+  - A message of a context costs its AEAD and 10 ns: `next` and
+    `increment` with the nonce written out and no bounds checks took an
+    empty ChaCha20-Poly1305 message from 486 to 477 ns and an AES-128-GCM
+    one from 271 to 261, and 32 bytes from 769 to 749 and 625 to 613.
+    Written out with the checks, or the loop without them, gained nothing
+    at 0 bytes.
+  - Leads, each the owner's call or hashlib's: `recipient` makes its
+    public key again on every call, 22% of an X25519 open and 19% of a
+    P-256 one, which a `publicKey:` parameter would save; hashlib's
+    `HKDF` makes a keyed sink to read the hash length and resets a new
+    sink, about 0.55 µs of the 2.84 µs of a one-block expand, five times
+    a context.
+  - Tree shaking holds: a program with one X25519 suite links no curve of
+    `ec.dart` and no AES, and 8.5 KiB of HPKE code.
 - **FrodoKEM** (`frodokem/matrix_64bit.dart`, sections 9 and 11). An
   operation is one product with the n by n matrix A, 3.3 million products
   of 16-bit numbers at n = 640 and 14.5 million at 1344, and the 2 n^2

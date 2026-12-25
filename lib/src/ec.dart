@@ -7,8 +7,11 @@
 // one, and on the Brainpool curves of RFC 5639, each through its twist with
 // a = -3, over the Montgomery arithmetic of a twin, 32-bit limbs on the VM and
 // 16-bit on the web. The barrel shows only [ECDH], [ECDSA] and [Schnorr];
-// `$p384Group` is the P-384 group of the hybrid KEMs, and `$schnorrSign`
-// signs with the auxiliary bytes given, for the tests.
+// `$p384Group` is the P-384 group of the hybrid KEMs, `$p256Dhkem`,
+// `$p384Dhkem` and `$p521Dhkem` are the Diffie-Hellman of HPKE with
+// `$p256Scalar`, `$p384Scalar` and `$p521Scalar` as its test of a private
+// key, and `$schnorrSign` signs with the auxiliary bytes given, for the
+// tests.
 
 import 'dart:typed_data';
 

@@ -15,6 +15,8 @@ class KEMKeyPair {
   /// The private key used by [KEMBase.decaps] (FIPS 203: `dk`)
   final Uint8List decapsulationKey;
 
+  /// Holds an [encapsulationKey] and its [decapsulationKey], without
+  /// copying or checking them. [KEMBase.keygen] makes a pair that matches.
   const KEMKeyPair(this.encapsulationKey, this.decapsulationKey);
 }
 
@@ -28,6 +30,8 @@ class KEMSecret {
   /// The shared secret key
   final HashDigest sharedSecret;
 
+  /// Holds a [cipherText] and the [sharedSecret] it encapsulates, without
+  /// copying them. [KEMBase.encaps] makes one.
   const KEMSecret(this.cipherText, this.sharedSecret);
 }
 
@@ -35,6 +39,8 @@ class KEMSecret {
 ///
 /// {@category Key encapsulation}
 abstract class KEMBase {
+  /// The constructor of a subclass: a KEM holds no key, so it can be a
+  /// constant.
   const KEMBase();
 
   /// The name of the algorithm

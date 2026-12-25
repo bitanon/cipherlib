@@ -1204,6 +1204,50 @@
 
 > **Geomean vs baseline:** PointyCastle 18.86x slower (14 cells)
 
+### HPKE
+
+<table>
+<thead>
+  <tr>
+    <th>Algorithm</th>
+    <th>Library</th>
+    <th>Key Generation</th>
+    <th>Seal 1 KiB</th>
+    <th>Open 1 KiB</th>
+  </tr>
+</thead>
+<tbody>
+  <tr>
+    <td>HPKE X25519 / SHA-256 / ChaCha20Poly1305</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>33.4 kops/s</b> ±1.7% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>8.18 kops/s</b> ±0.6% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>8.55 kops/s</b> ±0.2% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>HPKE P-256 / SHA-256 / AES-128-GCM</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>13.3 kops/s</b> ±0.3% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>2.57 kops/s</b> ±0.3% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>2.61 kops/s</b> ±0.3% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>HPKE P-384 / SHA-384 / AES-256-GCM</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>4.62 kops/s</b> ±3.4% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>929 ops/s</b> ±1.6% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>939 ops/s</b> ±0.6% &#127775;</small></td>
+  </tr>
+  <tr>
+    <td>HPKE P-521 / SHA-512 / AES-256-GCM</td>
+    <td>cipherlib</td>
+    <td><code>████████████████</code> <br> <small><b>1.98 kops/s</b> ±1.1% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>399 ops/s</b> ±0.5% &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>385 ops/s</b> ±7.5% &#127775;</small></td>
+  </tr>
+</tbody>
+</table>
+
 ### Signatures
 
 <table>
@@ -1712,4 +1756,4 @@
 
 > **Geomean vs baseline:** PointyCastle 1.09x faster (6 cells)
 
-> Measured on 16 logical processors; windows "Windows 10 Pro for Workstations" 10.0 (Build 19045); Dart 3.14.4 (stable) (Tue Dec 15 00:00:34 2026 -0800) on "windows_x64", AOT; peak memory 63.5 MiB
+> Measured on 16 logical processors; windows "Windows 10 Pro for Workstations" 10.0 (Build 19045); Dart 3.14.4 (stable) (Tue Dec 15 00:00:34 2026 -0800) on "windows_x64", AOT; peak memory 63.8 MiB
