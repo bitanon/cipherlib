@@ -139,25 +139,11 @@ void main() {
       final keys = schnorr.keygen();
       final message = randomBytes(50);
       final sig = det.sign(keys.privateKey, message);
-      inputTypes(keys.privateKey).forEach((type, input) {
-        expect(det.sign(input, message), equals(sig),
+      eachInputType([keys.privateKey, message, keys.publicKey, sig], (type, v) {
+        expect(det.sign(v[0], v[1]), equals(sig), reason: 'inputs as $type');
+        expect(schnorr.publicKey(v[0]), equals(keys.publicKey),
             reason: 'private key as $type');
-        expect(schnorr.publicKey(input), equals(keys.publicKey),
-            reason: 'private key as $type');
-      });
-      inputTypes(message).forEach((type, input) {
-        expect(det.sign(keys.privateKey, input), equals(sig),
-            reason: 'message as $type');
-        expect(det.verify(keys.publicKey, input, sig), isTrue,
-            reason: 'message as $type');
-      });
-      inputTypes(keys.publicKey).forEach((type, input) {
-        expect(det.verify(input, message, sig), isTrue,
-            reason: 'public key as $type');
-      });
-      inputTypes(sig).forEach((type, input) {
-        expect(det.verify(keys.publicKey, message, input), isTrue,
-            reason: 'signature as $type');
+        expect(det.verify(v[2], v[1], v[3]), isTrue, reason: 'inputs as $type');
       });
     });
 

@@ -183,27 +183,24 @@ void main() {
     test('the fast sets sign and verify, in either form', () {
       for (final d in fast) {
         final keys = d.keygen();
+        // no message and no context, then a long message in the longest
+        // context: the lengths only reach the hash of the message
         for (final e in [d, det(d)]) {
-          for (final n in [0, 1000]) {
-            final message = randomBytes(n);
-            final context = randomBytes(n & 255);
-            final sig = e.sign(keys.privateKey, message, context: context);
-            final reason = '${e.name}, ${e.deterministic}, $n bytes';
-            expect(sig, hasLength(d.signatureSize), reason: reason);
-            expect(d.verify(keys.publicKey, message, sig, context: context),
-                isTrue,
-                reason: reason);
-          }
+          final n = e.deterministic ? 1000 : 0;
+          final message = randomBytes(n);
+          final context = randomBytes(e.deterministic ? 255 : 0);
+          final sig = e.sign(keys.privateKey, message, context: context);
+          final reason = '${e.name}, ${e.deterministic}, $n bytes';
+          expect(sig, hasLength(d.signatureSize), reason: reason);
+          expect(
+              d.verify(keys.publicKey, message, sig, context: context), isTrue,
+              reason: reason);
         }
-        final context = randomBytes(255);
-        final sig = d.sign(keys.privateKey, [1, 2], context: context);
-        expect(d.verify(keys.publicKey, [1, 2], sig, context: context), isTrue,
-            reason: '${d.name}, a context of 255 bytes');
       }
     });
 
     test('a hedged signature differs each time, a deterministic one never', () {
-      for (final d in fast) {
+      for (final d in fastPair) {
         final keys = d.keygen();
         final n = d.publicKeySize >>> 1;
         final m = randomBytes(32);
@@ -228,7 +225,7 @@ void main() {
         () {
       // FIPS 205, Algorithms 22 and 24: the external forms are the internal
       // ones of that string
-      for (final d in fast) {
+      for (final d in fastPair) {
         final keys = d.keygen();
         final m = randomBytes(40);
         final ctx = randomBytes(9);
@@ -311,7 +308,7 @@ void main() {
     });
 
     test('no call changes its inputs', () {
-      for (final d in fast) {
+      for (final d in fastPair) {
         final seed = Uint8List.fromList(List.filled(d.seedSize, 0x5A));
         final keys = d.keygen(seed: seed);
         final sk = Uint8List.fromList(keys.privateKey);
@@ -340,30 +337,12 @@ void main() {
         final message = randomBytes(50);
         final context = randomBytes(11);
         final sig = e.sign(keys.privateKey, message, context: context);
-        inputTypes(keys.privateKey).forEach((type, input) {
-          expect(e.sign(input, message, context: context), equals(sig),
-              reason: '${d.name}, private key as $type');
-        });
-        inputTypes(message).forEach((type, input) {
-          expect(e.sign(keys.privateKey, input, context: context), equals(sig),
-              reason: '${d.name}, message as $type');
-          expect(e.verify(keys.publicKey, input, sig, context: context), isTrue,
-              reason: '${d.name}, message as $type');
-        });
-        inputTypes(context).forEach((type, input) {
-          expect(e.sign(keys.privateKey, message, context: input), equals(sig),
-              reason: '${d.name}, context as $type');
-          expect(e.verify(keys.publicKey, message, sig, context: input), isTrue,
-              reason: '${d.name}, context as $type');
-        });
-        inputTypes(keys.publicKey).forEach((type, input) {
-          expect(e.verify(input, message, sig, context: context), isTrue,
-              reason: '${d.name}, public key as $type');
-        });
-        inputTypes(sig).forEach((type, input) {
-          expect(e.verify(keys.publicKey, message, input, context: context),
-              isTrue,
-              reason: '${d.name}, signature as $type');
+        eachInputType([keys.privateKey, message, context, keys.publicKey, sig],
+            (type, v) {
+          expect(e.sign(v[0], v[1], context: v[2]), equals(sig),
+              reason: '${d.name}, inputs as $type');
+          expect(e.verify(v[3], v[1], v[4], context: v[2]), isTrue,
+              reason: '${d.name}, inputs as $type');
         });
         final seed = Uint8List(d.seedSize)..[5] = 1;
         final pk = e.keygen(seed: seed).publicKey;

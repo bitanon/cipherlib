@@ -190,8 +190,10 @@ and CI leaves it out on 3.0 and beta.
 `aes_ccm_limit_test.dart` uses `dart:ffi` to fake 4 GiB of additional
 data, so it carries `@TestOn('vm')`. Every test has a 1-minute timeout.
 
-The VM runs every case. The web takes a sample where a sweep is slow
-there:
+The VM runs every case, with one exception: Wycheproof's ECDSA file of
+`r then s` signatures repeats the cases of its DER file, so the cases only
+that file holds run, and every eighth of the repeats. The web takes a
+sample where a sweep is slow there:
 
 - The curves over 256 bits run every sixteenth Wycheproof case (`step` in
   `test/ec_curves.dart`), and leave the checks of recovery and digests
@@ -201,6 +203,8 @@ there:
   small sets make no key (`vmOnly` in `slhdsa_test.dart`).
 - The DH groups over 2048 bits run their vectors, not the checks against
   `BigInt`, and the RSA files thin their rounds under `onWeb`.
+- LMS and HSS change the fields of every third signature (`changed` in
+  `test/lms_test.dart`), and verify every known answer.
 
 dart2js and dart2wasm compile each test file on its own, the library and
 the test framework again each time. So CI runs node and wasm as four jobs

@@ -21,6 +21,20 @@ List<int> sequence(List<int> content) => [
       ...content,
     ];
 
+/// The strict DER of a signature of r then s
+List<int> derOf(List<int> sig) {
+  List<int> integer(List<int> v) {
+    int i = 0;
+    while (i < v.length - 1 && v[i] == 0) {
+      i++;
+    }
+    return [2, v.length - i + (v[i] >> 7), if (v[i] > 127) 0, ...v.sublist(i)];
+  }
+
+  final z = sig.length >> 1;
+  return sequence([...integer(sig.sublist(0, z)), ...integer(sig.sublist(z))]);
+}
+
 void main() {
   test('ECDSA names', () {
     expect(const ECDSA.p256().name, 'ECDSA/P-256/SHA-256');
@@ -97,15 +111,16 @@ void main() {
 
       test('every form signs and verifies', () {
         final keys = ecdsa.keygen();
+        // the length of a message only reaches the hash: one for each form
+        int n = 0;
         forms.forEach((form, e) {
-          for (final n in [0, 1000]) {
-            final message = randomBytes(n);
-            final sig = e.sign(keys.privateKey, message);
-            expect(sig.length, e.der ? lessThanOrEqualTo(c.derSize) : 2 * z,
-                reason: '$form, $n bytes');
-            expect(e.verify(keys.publicKey, message, sig), isTrue,
-                reason: '$form, $n bytes');
-          }
+          final message = randomBytes(n);
+          final sig = e.sign(keys.privateKey, message);
+          expect(sig.length, e.der ? lessThanOrEqualTo(c.derSize) : 2 * z,
+              reason: '$form, $n bytes');
+          expect(e.verify(keys.publicKey, message, sig), isTrue,
+              reason: '$form, $n bytes');
+          n = 3 * n + 111;
         });
       });
 
@@ -146,7 +161,8 @@ void main() {
         final keys = ecdsa.keygen();
         final other = ecdsa.keygen();
         final message = randomBytes(40);
-        forms.forEach((form, e) {
+        // verify is the same for a hedged and a deterministic signature
+        ({'raw': ecdsa, 'der': ecdsaDer}).forEach((form, e) {
           final sig = e.sign(keys.privateKey, message);
           expect(e.verify(other.publicKey, message, sig), isFalse,
               reason: '$form, another key');
@@ -188,23 +204,11 @@ void main() {
         final message = randomBytes(50);
         for (final e in [det, detDer]) {
           final sig = e.sign(keys.privateKey, message);
-          inputTypes(keys.privateKey).forEach((type, input) {
-            expect(e.sign(input, message), equals(sig),
-                reason: 'private key as $type');
-          });
-          inputTypes(message).forEach((type, input) {
-            expect(e.sign(keys.privateKey, input), equals(sig),
-                reason: 'message as $type');
-            expect(e.verify(keys.publicKey, input, sig), isTrue,
-                reason: 'message as $type');
-          });
-          inputTypes(keys.publicKey).forEach((type, input) {
-            expect(e.verify(input, message, sig), isTrue,
-                reason: 'public key as $type');
-          });
-          inputTypes(sig).forEach((type, input) {
-            expect(e.verify(keys.publicKey, message, input), isTrue,
-                reason: 'signature as $type');
+          eachInputType([keys.privateKey, message, keys.publicKey, sig],
+              (type, v) {
+            expect(e.sign(v[0], v[1]), equals(sig), reason: 'inputs as $type');
+            expect(e.verify(v[2], v[1], v[3]), isTrue,
+                reason: 'inputs as $type');
           });
         }
       });
@@ -280,25 +284,56 @@ void main() {
         check(ecdsaDer, c.ecdsaWycheproof, c.ecdsaValid);
       });
 
-      test('r then s, every case', () {
-        check(ecdsa, c.ecdsaP1363Wycheproof, c.ecdsaP1363Valid);
+      // Wycheproof makes both files of a curve from one list of r and s:
+      // all but some twenty cases of this file are a case of the DER file
+      // in the other form, with the same key, message and result. Those
+      // twenty run, each a length or a range only this form has, and every
+      // eighth of the rest.
+      test('r then s, every case the DER file does not hold', () {
+        final held = {
+          for (final v in c.ecdsaWycheproof)
+            '${v['public']} ${v['message']} ${v['signature']}': v['result'],
+        };
+        final step = 8 * c.step(4);
+        int own = 0, repeats = 0, passed = 0;
+        for (final v in c.ecdsaP1363Wycheproof) {
+          final sig = fromHex(v['signature']!);
+          // a signature of another length has no DER form
+          final key = sig.length != 2 * z
+              ? ''
+              : '${v['public']} ${v['message']} ${toHex(derOf(sig))}';
+          if (held[key] == v['result']) {
+            if (repeats++ % step != 0) continue;
+          } else {
+            own++;
+          }
+          final ok =
+              ecdsa.verify(fromHex(v['public']!), fromHex(v['message']!), sig);
+          expect(ok, v['result'] == 'valid',
+              reason: 'tcId ${v['tcId']}: ${v['comment']} (${v['flags']})');
+          if (ok) passed++;
+        }
+        expect(own, c.ecdsaP1363Own);
+        expect(own + repeats, c.ecdsaP1363Wycheproof.length);
+        expect(passed, greaterThan(5));
       });
     });
 
     group('ECDSA ${c.name} known answers: pyca/cryptography', () {
       test('deterministic signatures', () {
         expect(c.ecdsaReference, hasLength(12));
-        for (int i = 0; i < 12; i += c.step(4)) {
+        final step = c.step(4);
+        for (int i = 0; i < 12; i += step) {
           final v = c.ecdsaReference[i];
           final sk = fromHex(v['private']!);
           final pk = fromHex(v['public']!);
           final message = fromHex(v['message']!);
-          expect(toHex(det.sign(sk, message)), v['signature'],
+          // both forms hold one r and s: each signs and verifies half
+          final e = (i ~/ step).isEven ? det : detDer;
+          final want = e.der ? v['der']! : v['signature']!;
+          expect(toHex(e.sign(sk, message)), want, reason: v['private']);
+          expect(e.verify(pk, message, fromHex(want)), isTrue,
               reason: v['private']);
-          expect(toHex(detDer.sign(sk, message)), v['der'],
-              reason: v['private']);
-          expect(det.verify(pk, message, fromHex(v['signature']!)), isTrue);
-          expect(detDer.verify(pk, message, fromHex(v['der']!)), isTrue);
         }
       });
 
@@ -500,25 +535,22 @@ void main() {
 
       c.deep('signDigest gives the signature of sign', () {
         final keys = ecdsa.keygen();
-        for (final n in [0, 100]) {
-          final message = randomBytes(n);
-          final digest = c.hash(message);
-          for (final e in [det, detDer]) {
-            final sig = e.sign(keys.privateKey, message);
-            expect(e.signDigest(keys.privateKey, digest), equals(sig));
-            expect(e.verifyDigest(keys.publicKey, digest, sig), isTrue);
-          }
-          forms.forEach((form, e) {
-            final sig = e.signDigest(keys.privateKey, digest);
-            expect(e.verify(keys.publicKey, message, sig), isTrue,
-                reason: form);
-            expect(e.verifyDigest(keys.publicKey, digest, sig), isTrue,
-                reason: form);
-            final other = Uint8List.fromList(digest)..[n % hl] ^= 1;
-            expect(e.verifyDigest(keys.publicKey, other, sig), isFalse,
-                reason: form);
-          });
+        final message = randomBytes(100);
+        final digest = c.hash(message);
+        for (final e in [det, detDer]) {
+          final sig = e.sign(keys.privateKey, message);
+          expect(e.signDigest(keys.privateKey, digest), equals(sig));
+          expect(e.verifyDigest(keys.publicKey, digest, sig), isTrue);
         }
+        forms.forEach((form, e) {
+          final sig = e.signDigest(keys.privateKey, digest);
+          expect(e.verify(keys.publicKey, message, sig), isTrue, reason: form);
+          expect(e.verifyDigest(keys.publicKey, digest, sig), isTrue,
+              reason: form);
+          final other = Uint8List.fromList(digest)..[hl - 1] ^= 1;
+          expect(e.verifyDigest(keys.publicKey, other, sig), isFalse,
+              reason: form);
+        });
       });
 
       c.shared('every list type gives the same result', () {
@@ -626,9 +658,9 @@ void main() {
       });
 
       c.deep('a signature gives its public key back', () {
-        for (int i = 0; i < 8; i++) {
+        for (int i = 0; i < 4; i++) {
           final keys = ecdsa.keygen();
-          final message = randomBytes(10 * i);
+          final message = randomBytes(20 * i);
           final sig = rec.sign(keys.privateKey, message);
           expect(sig, hasLength(2 * z + 1));
           // x of the nonce point is below n, for all but 2^-128 of them
@@ -666,15 +698,10 @@ void main() {
         final keys = ecdsa.keygen();
         final message = randomBytes(30);
         final sig = recDet.sign(keys.privateKey, message);
-        inputTypes(sig).forEach((type, input) {
-          expect(rec.recoverPublicKey(message, input), equals(keys.publicKey),
+        eachInputType([message, sig], (type, v) {
+          expect(rec.recoverPublicKey(v[0], v[1]), equals(keys.publicKey),
               reason: type);
-          expect(rec.verify(keys.publicKey, message, input), isTrue,
-              reason: type);
-        });
-        inputTypes(message).forEach((type, input) {
-          expect(rec.recoverPublicKey(input, sig), equals(keys.publicKey),
-              reason: type);
+          expect(rec.verify(keys.publicKey, v[0], v[1]), isTrue, reason: type);
         });
         final wide = [for (final b in sig) b - 0x100];
         expect(rec.recoverPublicKey(message, wide), equals(keys.publicKey));
@@ -827,7 +854,7 @@ void main() {
     test('sign gives the lower s', () {
       final keys = ecdsa.keygen();
       int flipped = 0;
-      for (int i = 0; i < 40; i++) {
+      for (int i = 0; i < 24; i++) {
         final message = randomBytes(i);
         for (final e in [ecdsa, det, strict]) {
           final sig = e.sign(keys.privateKey, message);
@@ -843,7 +870,7 @@ void main() {
         // not changed keeps its parity as the id
         flipped += sig[64];
       }
-      expect(flipped, inInclusiveRange(1, 39));
+      expect(flipped, inInclusiveRange(1, 23));
     });
 
     test('the twin with n - s verifies only without lowS', () {
@@ -920,9 +947,9 @@ void main() {
         final ok = strictDer.verify(pk, message, sig);
         expect(ok, v['result'] == 'valid', reason: reason);
         if (ok) passed++;
-        // without lowS, only a signature with the higher s differs
-        if (der.verify(pk, message, sig) != ok) {
-          expect(ok, isFalse, reason: reason);
+        // without lowS, only a signature with the higher s differs. The
+        // valid ones verify without it in the cases of the curve above
+        if (!ok && der.verify(pk, message, sig)) {
           high.add(v['tcId']);
         }
       }

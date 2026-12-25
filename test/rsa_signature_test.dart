@@ -237,7 +237,8 @@ void main() {
         final pub = key.publicKey;
         final nums = RsaNumbers.pkcs1(key.toPkcs1());
         final pss = RSAPSS(hash), old = RSAPKCS1(hash);
-        for (final n in onWeb ? [0, 200] : [0, 1, 55, 56, 64, 200, 1000]) {
+        // the length of a message only reaches the hash
+        for (final n in onWeb ? [200] : [0, 200]) {
           final m = randomBytes(n);
           final digest = hash.convert(m).bytes;
           // RSASSA-PKCS1-v1_5: the encoding of RFC 8017 to the power d
@@ -410,7 +411,7 @@ void main() {
         final key = RSAPrivateKey.fromDer(fromHex(g['pkcs8'] as String));
         final pub = key.publicKey;
         expect(key.bits, bits);
-        for (final name in ['sha256', 'sha384']) {
+        for (final name in onWeb ? ['sha256'] : ['sha256', 'sha384']) {
           final hash = hashes[name]!;
           final pss = RSAPSS(hash), old = RSAPKCS1(hash);
           final a = pss.sign(key, message), b = old.sign(key, message);

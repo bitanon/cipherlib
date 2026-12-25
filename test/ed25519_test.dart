@@ -341,30 +341,12 @@ void main() {
       final context = randomBytes(7);
       for (final e in [ed, ph]) {
         final sig = e.sign(keys.privateKey, message, context: context);
-        inputTypes(keys.privateKey).forEach((type, input) {
-          expect(e.sign(input, message, context: context), equals(sig),
-              reason: '${e.name}, private key as $type');
-        });
-        inputTypes(message).forEach((type, input) {
-          expect(e.sign(keys.privateKey, input, context: context), equals(sig),
-              reason: '${e.name}, message as $type');
-          expect(e.verify(keys.publicKey, input, sig, context: context), isTrue,
-              reason: '${e.name}, message as $type');
-        });
-        inputTypes(context).forEach((type, input) {
-          expect(e.sign(keys.privateKey, message, context: input), equals(sig),
-              reason: '${e.name}, context as $type');
-          expect(e.verify(keys.publicKey, message, sig, context: input), isTrue,
-              reason: '${e.name}, context as $type');
-        });
-        inputTypes(keys.publicKey).forEach((type, input) {
-          expect(e.verify(input, message, sig, context: context), isTrue,
-              reason: '${e.name}, public key as $type');
-        });
-        inputTypes(sig).forEach((type, input) {
-          expect(e.verify(keys.publicKey, message, input, context: context),
-              isTrue,
-              reason: '${e.name}, signature as $type');
+        eachInputType([keys.privateKey, message, context, keys.publicKey, sig],
+            (type, v) {
+          expect(e.sign(v[0], v[1], context: v[2]), equals(sig),
+              reason: '${e.name}, inputs as $type');
+          expect(e.verify(v[3], v[1], v[4], context: v[2]), isTrue,
+              reason: '${e.name}, inputs as $type');
         });
       }
       final digest = sha512.convert(message).bytes;

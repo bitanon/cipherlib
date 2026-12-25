@@ -54,7 +54,7 @@ class EcCurve {
     required this.ecdsaWycheproof,
     required this.ecdsaValid,
     required this.ecdsaP1363Wycheproof,
-    required this.ecdsaP1363Valid,
+    required this.ecdsaP1363Own,
     required this.ecdsaRfc6979,
     required this.ecdsaReference,
     this.ecdsaEdge = const [],
@@ -102,7 +102,11 @@ class EcCurve {
   final Vectors ecdhWycheproof, keygenReference, ecdhReference;
   final Map<String, int> ecdhCounts;
   final Vectors ecdsaWycheproof, ecdsaP1363Wycheproof;
-  final int ecdsaValid, ecdsaP1363Valid;
+  final int ecdsaValid;
+
+  /// The cases of [ecdsaP1363Wycheproof] that [ecdsaWycheproof] does not
+  /// hold in DER
+  final int ecdsaP1363Own;
   final Vectors ecdsaRfc6979, ecdsaReference;
 
   /// Signatures on the paths a random message does not take, where the
@@ -205,7 +209,7 @@ final curves = [
     ecdsaWycheproof: ecdsaP256WycheproofVectors,
     ecdsaValid: 174,
     ecdsaP1363Wycheproof: ecdsaP256P1363WycheproofVectors,
-    ecdsaP1363Valid: 173,
+    ecdsaP1363Own: 21,
     ecdsaRfc6979: ecdsaP256Rfc6979Vectors,
     ecdsaReference: ecdsaP256ReferenceVectors,
     ecdsaEdge: ecdsaP256EdgeVectors,
@@ -230,7 +234,7 @@ final curves = [
     ecdsaWycheproof: ecdsaP384WycheproofVectors,
     ecdsaValid: 194,
     ecdsaP1363Wycheproof: ecdsaP384P1363WycheproofVectors,
-    ecdsaP1363Valid: 193,
+    ecdsaP1363Own: 19,
     ecdsaRfc6979: ecdsaP384Rfc6979Vectors,
     ecdsaReference: ecdsaP384ReferenceVectors,
   ),
@@ -257,7 +261,7 @@ final curves = [
     ecdsaWycheproof: ecdsaP521WycheproofVectors,
     ecdsaValid: 232,
     ecdsaP1363Wycheproof: ecdsaP521P1363WycheproofVectors,
-    ecdsaP1363Valid: 231,
+    ecdsaP1363Own: 14,
     ecdsaRfc6979: ecdsaP521Rfc6979Vectors,
     ecdsaReference: ecdsaP521ReferenceVectors,
   ),
@@ -286,7 +290,7 @@ final curves = [
     ecdsaWycheproof: ecdsaSecp256k1WycheproofVectors,
     ecdsaValid: 168,
     ecdsaP1363Wycheproof: ecdsaSecp256k1P1363WycheproofVectors,
-    ecdsaP1363Valid: 167,
+    ecdsaP1363Own: 18,
     // RFC 6979 has no vector of this curve
     ecdsaRfc6979: const [],
     ecdsaReference: ecdsaSecp256k1ReferenceVectors,
@@ -320,7 +324,7 @@ final curves = [
     ecdsaWycheproof: ecdsaBp256WycheproofVectors,
     ecdsaValid: 176,
     ecdsaP1363Wycheproof: ecdsaBp256P1363WycheproofVectors,
-    ecdsaP1363Valid: 175,
+    ecdsaP1363Own: 17,
     // RFC 6979 has no vector of this curve
     ecdsaRfc6979: const [],
     ecdsaReference: ecdsaBp256ReferenceVectors,
@@ -354,7 +358,7 @@ final curves = [
     ecdsaWycheproof: ecdsaBp384WycheproofVectors,
     ecdsaValid: 207,
     ecdsaP1363Wycheproof: ecdsaBp384P1363WycheproofVectors,
-    ecdsaP1363Valid: 206,
+    ecdsaP1363Own: 16,
     // RFC 6979 has no vector of this curve
     ecdsaRfc6979: const [],
     ecdsaReference: ecdsaBp384ReferenceVectors,
@@ -392,7 +396,7 @@ final curves = [
     ecdsaWycheproof: ecdsaBp512WycheproofVectors,
     ecdsaValid: 252,
     ecdsaP1363Wycheproof: ecdsaBp512P1363WycheproofVectors,
-    ecdsaP1363Valid: 251,
+    ecdsaP1363Own: 18,
     // RFC 6979 has no vector of this curve
     ecdsaRfc6979: const [],
     ecdsaReference: ecdsaBp512ReferenceVectors,

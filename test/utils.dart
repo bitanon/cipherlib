@@ -85,6 +85,20 @@ Map<String, List<int>> inputTypes(List<int> bytes) {
   };
 }
 
+/// Calls [check] once for each list type of [inputTypes], with every list of
+/// [lists] in that type, in their order. A call reads each of its lists on
+/// its own, so one call with all of them in a type shows what a call for
+/// each list would, at a fraction of the cost where a call is slow.
+void eachInputType(
+  List<List<int>> lists,
+  void Function(String type, List<List<int>> inputs) check,
+) {
+  final typed = [for (final bytes in lists) inputTypes(bytes)];
+  for (final type in typed.first.keys) {
+    check(type, [for (final t in typed) t[type]!]);
+  }
+}
+
 /// Checks that [convert] gives the same result for every list type of the
 /// same random bytes (see [inputTypes]), for every length up to
 /// [maxLength]: past one block of every algorithm here.

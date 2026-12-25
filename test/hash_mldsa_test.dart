@@ -133,30 +133,32 @@ void main() {
       }
     });
 
-    test('every set and hash signs and verifies, by message and digest', () {
-      for (final s in sets.keys) {
-        final keys = pure[s]!.keygen();
-        int n = 0;
-        for (final hash in hashes.keys) {
-          final d = sets[s]!(hash);
-          final message = randomBytes(n * 29);
-          final context = randomBytes(n * 23);
-          final digest = hash.convert(message).bytes;
-          final sig = d.sign(keys.privateKey, message, context: context);
-          expect(sig, hasLength(d.signatureSize), reason: d.name);
-          expect(
-              d.verify(keys.publicKey, message, sig, context: context), isTrue,
-              reason: d.name);
-          expect(d.verifyDigest(keys.publicKey, digest, sig, context: context),
-              isTrue,
-              reason: d.name);
-          final byDigest =
-              d.signDigest(keys.privateKey, digest, context: context);
-          expect(d.verify(keys.publicKey, message, byDigest, context: context),
-              isTrue,
-              reason: d.name);
-          n++;
-        }
+    test('every hash signs and verifies, by message and digest', () {
+      // A hash gives the digest and its OID, and the set signs that string
+      // as it signs any: each hash runs with one set, each set with four
+      final names = sets.keys.toList();
+      final pairs = {for (final s in names) s: pure[s]!.keygen()};
+      int n = 0;
+      for (final hash in hashes.keys) {
+        final s = names[n % 3];
+        final keys = pairs[s]!;
+        final d = sets[s]!(hash);
+        final message = randomBytes(n * 29);
+        final context = randomBytes(n * 23);
+        final digest = hash.convert(message).bytes;
+        final sig = d.sign(keys.privateKey, message, context: context);
+        expect(sig, hasLength(d.signatureSize), reason: d.name);
+        expect(d.verify(keys.publicKey, message, sig, context: context), isTrue,
+            reason: d.name);
+        expect(d.verifyDigest(keys.publicKey, digest, sig, context: context),
+            isTrue,
+            reason: d.name);
+        final byDigest =
+            d.signDigest(keys.privateKey, digest, context: context);
+        expect(d.verify(keys.publicKey, message, byDigest, context: context),
+            isTrue,
+            reason: d.name);
+        n++;
       }
     });
 
@@ -184,28 +186,30 @@ void main() {
     test("M' is 1, the length of the context, the context, the OID, then PH(M)",
         () {
       // FIPS 204, Algorithms 4 and 5: the pre-hash forms are the internal
-      // ones of that string
-      for (final s in sets.keys) {
-        final keys = pure[s]!.keygen();
-        int n = 0;
-        for (final hash in hashes.keys) {
-          final d = sets[s]!(hash);
-          final e = sets[s]!(hash, deterministic: true);
-          final m = randomBytes(40 + n);
-          final ctx = randomBytes(n * 21);
-          final prime = messagePrime(hash, ctx, m);
-          final sig = e.sign(keys.privateKey, m, context: ctx);
-          expect($mldsaSign(pure[s]!, keys.privateKey, prime, Uint8List(32)),
-              equals(sig),
-              reason: d.name);
-          expect($mldsaVerify(pure[s]!, keys.publicKey, prime, sig), isTrue,
-              reason: d.name);
-          final rnd = randomBytes(32);
-          expect($hashMldsaSign(d, keys.privateKey, m, rnd, context: ctx),
-              equals($mldsaSign(pure[s]!, keys.privateKey, prime, rnd)),
-              reason: d.name);
-          n++;
-        }
+      // ones of that string. Each hash with one set, as above, the next
+      // set this time
+      final names = sets.keys.toList();
+      final pairs = {for (final s in names) s: pure[s]!.keygen()};
+      int n = 0;
+      for (final hash in hashes.keys) {
+        final s = names[(n + 1) % 3];
+        final keys = pairs[s]!;
+        final d = sets[s]!(hash);
+        final e = sets[s]!(hash, deterministic: true);
+        final m = randomBytes(40 + n);
+        final ctx = randomBytes(n * 21);
+        final prime = messagePrime(hash, ctx, m);
+        final sig = e.sign(keys.privateKey, m, context: ctx);
+        expect($mldsaSign(pure[s]!, keys.privateKey, prime, Uint8List(32)),
+            equals(sig),
+            reason: d.name);
+        expect($mldsaVerify(pure[s]!, keys.publicKey, prime, sig), isTrue,
+            reason: d.name);
+        final rnd = randomBytes(32);
+        expect($hashMldsaSign(d, keys.privateKey, m, rnd, context: ctx),
+            equals($mldsaSign(pure[s]!, keys.privateKey, prime, rnd)),
+            reason: d.name);
+        n++;
       }
     });
 
@@ -246,34 +250,13 @@ void main() {
       final ctx = randomBytes(5);
       final digest = sha384.convert(m).bytes;
       final sig = d.sign(keys.privateKey, m, context: ctx);
-      for (final bytes in [keys.privateKey, m, digest, ctx]) {
-        inputTypes(bytes).forEach((type, input) {
-          List<int> pick(List<int> x) => identical(x, bytes) ? input : x;
-          expect(d.sign(pick(keys.privateKey), pick(m), context: pick(ctx)),
-              equals(sig),
-              reason: type);
-          expect(
-              d.signDigest(pick(keys.privateKey), pick(digest),
-                  context: pick(ctx)),
-              equals(sig),
-              reason: type);
-          expect(d.verify(keys.publicKey, pick(m), sig, context: pick(ctx)),
-              isTrue,
-              reason: type);
-          expect(
-              d.verifyDigest(keys.publicKey, pick(digest), sig,
-                  context: pick(ctx)),
-              isTrue,
-              reason: type);
-        });
-      }
-      inputTypes(keys.publicKey).forEach((type, pk) {
-        expect(d.verify(pk, m, sig, context: ctx), isTrue, reason: type);
-        expect(d.verifyDigest(pk, digest, sig, context: ctx), isTrue,
+      eachInputType([keys.privateKey, m, digest, ctx, keys.publicKey, sig],
+          (type, v) {
+        expect(d.sign(v[0], v[1], context: v[3]), equals(sig), reason: type);
+        expect(d.signDigest(v[0], v[2], context: v[3]), equals(sig),
             reason: type);
-      });
-      inputTypes(sig).forEach((type, s) {
-        expect(d.verify(keys.publicKey, m, s, context: ctx), isTrue,
+        expect(d.verify(v[4], v[1], v[5], context: v[3]), isTrue, reason: type);
+        expect(d.verifyDigest(v[4], v[2], v[5], context: v[3]), isTrue,
             reason: type);
       });
     });

@@ -64,6 +64,18 @@ test:
   byte, no input changed, a change anywhere fails. `EcCurve.shared` in
   `test/ec_curves.dart` declares such a test for the 256-bit curves only;
   `small` in `dh_test.dart` and `one` in `slhdsa_test.dart` do the same.
+- **A slow call takes every list in one type at a time:** `eachInputType`
+  in `test/utils.dart` gives all the arguments in one list type per call,
+  so a signature test signs 11 times, not 11 times for each argument.
+- **A second file of the same cases runs what the first does not hold:**
+  93% of Wycheproof's ECDSA `r then s` cases are a DER case with the same
+  key, message, r, s and result. The test finds them by the DER of each,
+  runs the others and every eighth repeat, and pins the count of the
+  others (`EcCurve.ecdsaP1363Own`), so a wrong match fails.
+- **Forms that share a path split the cases:** raw and DER signatures of
+  one r and s take half of the vectors each, a hedged and a deterministic
+  form one message length each, and each pre-hash of HashML-DSA one set.
+  A message length only reaches the hash: two lengths, not the block edges.
 - **A third library gets one fast set of each family and a few rounds**
   where two vector sources already cover the algorithm.
 - **A slow set does not sign or sweep:** the SLH-DSA `s` sets have key
@@ -135,7 +147,8 @@ test:
 - **The web runs take a sample:** the web proves that the 32-bit twins
   give the answers of the VM, not every case again. The slow sweeps thin
   out there (`step` and `deep` in `ec_curves.dart`, `onWeb` in the RSA
-  files, `_onWeb` in `dh_test.dart`, `vmOnly` in `slhdsa_test.dart`): a
+  files, `_onWeb` in `dh_test.dart`, `vmOnly` in `slhdsa_test.dart`,
+  `changed` in `lms_test.dart`): a
   test of shared code with random keys or BigInt runs on the smallest
   parameters only.
 - **The web runs compile bundles:** CI runs node and wasm in four groups

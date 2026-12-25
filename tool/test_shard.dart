@@ -27,24 +27,24 @@ import 'dart:io';
 /// bundles: the sum of the tests of a file's group. A wrong or missing
 /// number only makes the groups less even.
 const _heavy = <String, int>{
-  'test/ecdsa_test.dart': 51,
   'test/rsa_encryption_test.dart': 35,
+  'test/ecdsa_test.dart': 35,
   'test/ecdh_test.dart': 26,
   'test/rsa_test.dart': 25,
   'test/dh_test.dart': 22,
   'test/regression/correctness_test.dart': 21,
   'test/frodokem_test.dart': 20,
-  'test/slhdsa_test.dart': 19,
   'test/key_encoding_test.dart': 19,
-  'test/rsa_signature_test.dart': 15,
+  'test/slhdsa_test.dart': 17,
+  'test/rsa_signature_test.dart': 12,
   'test/aes_eax_test.dart': 10,
-  'test/lms_test.dart': 10,
   'test/mlkem_test.dart': 10,
   'test/aes_siv_test.dart': 9,
   'test/aes_gcm_siv_test.dart': 8,
   'test/aes_gcm_test.dart': 8,
   'test/mlkem1024p384_test.dart': 7,
   'test/mldsa_test.dart': 6,
+  'test/lms_test.dart': 5,
 };
 
 /// The seconds of a file that is not in [_heavy]

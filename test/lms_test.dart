@@ -13,6 +13,17 @@ import 'utils.dart';
 const lms = LMS();
 const hss = HSS();
 
+/// Whether this runs on the web, as JavaScript or WebAssembly
+const bool isWeb = bool.fromEnvironment('dart.library.js_interop');
+
+/// The vectors of a test that verifies each many times with one byte
+/// changed: all of them, or every third on the web, where a hash takes
+/// several times as long. Where a field lies in a signature is the same
+/// arithmetic on every platform, and the known answers run every set there.
+List<Map<String, String>> changed(List<Map<String, String>> vectors) => [
+      for (int i = 0; i < vectors.length; i += isWeb ? 3 : 1) vectors[i],
+    ];
+
 /// n and p of each LM-OTS type: the byte length of a hash value and the
 /// number of them in a one-time signature (RFC 8554, Table 1, and RFC 9858,
 /// Table 1)
@@ -260,7 +271,7 @@ void main() {
 
   group('LMS rejection', () {
     test('a change in any field of a signature', () {
-      for (final v in lmsReferenceVectors) {
+      for (final v in changed(lmsReferenceVectors)) {
         final pk = bytesOf(v, 'publicKey');
         final message = bytesOf(v, 'message');
         final sig = bytesOf(v, 'signature');
@@ -362,7 +373,7 @@ void main() {
     });
 
     test('a changed public key of the same types', () {
-      for (final v in lmsReferenceVectors) {
+      for (final v in changed(lmsReferenceVectors)) {
         final pk = bytesOf(v, 'publicKey');
         final message = bytesOf(v, 'message');
         final sig = bytesOf(v, 'signature');
@@ -523,13 +534,16 @@ void main() {
     }
 
     test('a change in any field of any level', () {
-      for (final v in cases) {
+      // The web takes every third case, the last being the eight levels,
+      // and of a case the first two levels and the last
+      for (final v in changed(cases)) {
         final pk = bytesOf(v, 'publicKey');
         final message = bytesOf(v, 'message');
         final sig = bytesOf(v, 'signature');
         final levels = levelsOf(pk, sig);
         expect(levels.length, pk[3]);
         for (int i = 0; i < levels.length; ++i) {
+          if (isWeb && i > 1 && i < levels.length - 1) continue;
           final k = levels[i][0];
           final s = levels[i][1];
           places(k < 0 ? pk : sig, k < 0 ? 4 : k, s).forEach((place, at) {
