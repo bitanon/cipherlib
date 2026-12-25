@@ -15,8 +15,9 @@
 // Every hash of a signature but that of the message has a fixed length, so
 // its blocks are put together from words: a value stays words from one hash
 // to the next, and bytes are touched only where a chain or a node starts
-// and ends. Each kind of block has its own rounds, written by a script that
-// knows which of its words are numbers and which change when:
+// and ends. Each kind of block has its own rounds, written by
+// tool/xmss_sha256_gen.py, which knows which of its words are numbers and
+// which change when:
 //
 // - A word of padding is a number, so it goes into the round constant, and
 //   a schedule word of numbers alone is one too. The block of the padding

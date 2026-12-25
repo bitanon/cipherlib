@@ -540,8 +540,9 @@ where the two disagree.
   sinks: the SHA-256 sets 19-24% less time at every width (width 8,
   n = 32: 1.31 to 1.00 ms), the SHAKE sets 3-8% at the widths 1 and 2 and
   nothing at 4 and 8.
-  - The SHA-256 chain is its own compression, written out by a script
-    (`sha256_64bit.dart`): a step 312 to 232 ns. Words 0 to 4 of a step's
+  - The SHA-256 chain is its own compression, written out by
+    `tool/lms_sha256_gen.py` (`sha256_64bit.dart`): a step 312 to 232 ns.
+    Words 0 to 4 of a step's
     block are I and q, so rounds 0 to 4 run once a signature; the value
     stays in 8 (or 6) locals from one step to the next, and never goes
     through bytes; the 16 schedule words are locals with the roles rotating,
@@ -579,7 +580,8 @@ where the two disagree.
     the first block of PRF (the domain number and SEED) is kept for the
     key. A compression 320 to 254 ns.
   - Second step, SHA-256 only, 10-12% with 32-byte values and 19% with 24:
-    a block of rounds for each kind of block, written by a script that
+    a block of rounds for each kind of block, written by
+    `tool/xmss_sha256_gen.py`, which
     knows which words are numbers and which change when. A word of padding
     goes into its round constant, a schedule word of numbers alone is one
     number, and rounds that take only numbers from the initial state are

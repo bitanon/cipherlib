@@ -69,11 +69,12 @@ Layout:
   `algorithms/frodokem/{frodokem,scheme,matrix}.dart` and the twins
   `matrix_64bit.dart` and `matrix_32bit.dart`; `lms.dart`, with
   `algorithms/lms/{lms,lms_core}.dart`, the interface `hash.dart` and the
-  twins `sha256_64bit.dart` (its rounds written out by a script) and
-  `sha256_32bit.dart`, `shake_64bit.dart` and `shake_32bit.dart`;
+  twins `sha256_64bit.dart` (its rounds written out by
+  `tool/lms_sha256_gen.py`) and `sha256_32bit.dart`, `shake_64bit.dart`
+  and `shake_32bit.dart`;
   `xmss.dart`, with `algorithms/xmss/{xmss,xmss_core}.dart`, its own
   `hash.dart` and the same four twins (the rounds of each kind of block
-  in `sha256_64bit.dart` written out by a script);
+  in `sha256_64bit.dart` written out by `tool/xmss_sha256_gen.py`);
   `salsa20.dart`, with `algorithms/salsa20.dart`
   (Salsa20 and the engine XSalsa20 shares), `xsalsa20.dart` and
   `xsalsa20_poly1305.dart`; `twofish.dart`, with `core/twofish.dart` and
@@ -104,6 +105,7 @@ sh scripts/coverage.sh             # then: dart run tool/check_coverage.dart
 dart run microbench benchmark/<file>.dart      # one benchmark, compiled to native
 sh scripts/benchmark.sh            # regenerate BENCHMARK.md + README (§4 F5)
 dart run tool/<cipher>_cache_gen.dart          # regenerate tables (stdout)
+python tool/<family>_sha256_gen.py <file>      # LMS, XMSS: rewrite the VM SHA-256 kernel, then format
 ```
 
 Plain `dart test` adds node. Every `scripts/*.sh` has a `.bat` twin; change
