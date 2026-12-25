@@ -42,7 +42,8 @@ curves P-256, P-384 and P-521, public-key encryption with HPKE, ECDSA and
 Ed25519 signatures, post-quantum
 key exchange with ML-KEM, FrodoKEM and the hybrids
 X-Wing and MLKEM1024-P384, post-quantum signatures with ML-DSA and
-SLH-DSA, and the verification of LMS, HSS, XMSS and XMSS^MT signatures,
+SLH-DSA, the verification of LMS, HSS, XMSS and XMSS^MT signatures, and
+verifiable random functions with ECVRF,
 with no native bindings and a single dependency.
 
 `cipherlib` is the top layer of a three-package family:
@@ -176,49 +177,26 @@ every symbol under the same topics.
 | Blowfish  |               | `Blowfish`               | [Blowfish-1993][blowfish] |
 | Twofish   |               | `Twofish`                |  [Twofish-1998][twofish]  |
 
-AES supports 17 modes:
+AES has 17 modes:
 
-- `ECB` - Electronic Codebook
-- `CBC` - Cipher Block Chaining
-- `CTR` - Counter, also called SIC (Segmented Integer Counter)
-- `GCM` - Galois/Counter Mode _(authenticated)_
-- `CCM` - Counter with CBC-MAC _(authenticated)_
-- `GCM-SIV` - Galois/Counter Mode with a synthetic IV _(authenticated)_
-- `SIV` - Synthetic Initialization Vector, also called SIV-AES, AES-SIV-CMAC
-  or deterministic AEAD, [RFC-5297][rfc5297] _(authenticated)_
-- `EAX` - Counter mode with an OMAC (CMAC) tag, [EAX-2004][eax]
-  _(authenticated)_
-- `OCB` - Offset Codebook, also called OCB3, [RFC-7253][rfc7253]
-  _(authenticated)_
-- `KW` - Key Wrap, [RFC-3394][rfc3394] _(authenticated)_
-- `KWP` - Key Wrap with Padding, [RFC-5649][rfc5649] _(authenticated)_
-- `CFB` - Cipher Feedback
-- `OFB` - Output Feedback
-- `IGE` - Infinite Garble Extension
-- `PCBC` - Propagating Cipher Block Chaining
-- `XTS` - XEX Tweakable Block Cipher with Ciphertext Stealing (XTS-AES,
-  [IEEE 1619][ieee1619])
-- `FF1` - Format-preserving encryption (FPE),
-  [NIST SP 800-38G][sp800-38g]
+- Encryption alone: `ECB`, `CBC`, `CTR` (SIC), `CFB`, `OFB`, `IGE`, `PCBC`
+  and `XTS` ([IEEE 1619][ieee1619]).
+- Authenticated: `GCM`, `CCM`, `GCM-SIV` ([RFC-8452][rfc8452]), `SIV`
+  ([RFC-5297][rfc5297]), `EAX` ([EAX-2004][eax]) and `OCB`
+  ([RFC-7253][rfc7253]).
+- Key wrap, authenticated: `KW` ([RFC-3394][rfc3394]) and `KWP`
+  ([RFC-5649][rfc5649]).
+- Format-preserving: `FF1` ([NIST SP 800-38G][sp800-38g]).
+  `AES(key).ff1(radix: 10)` encrypts numerals into as many of the same
+  radix, 2 to 256, such as the middle digits of a card number, and
+  `ff1(alphabet: ...)` text over the characters given. It is
+  deterministic, with a tweak in each call, and has no tag. It refuses
+  inputs with fewer than one million possible values.
 
-`AES(key).ff1(radix: 10)` encrypts a string of numerals into another of
-the same length and radix, such as the middle digits of a card number.
-Numerals are bytes below the radix, from 2 to 256; `ff1(alphabet: ...)`
-encrypts text over the characters given instead. It is deterministic,
-with a tweak in each call, and has no tag: nothing detects a changed
-ciphertext. It refuses inputs with fewer than one million possible
-values, the floor of the 2025 draft revision, since a small domain can be
-read from a table of its few ciphertexts.
-
-AES also makes `CMAC` tags, also called OMAC1, [RFC-4493][rfc4493]: a
-message authentication code that encrypts nothing, under
-[Message authentication](#-message-authentication-mac) below.
-
-Blowfish and Twofish support 3 modes:
-
-- `ECB` - Electronic Codebook
-- `CBC` - Cipher Block Chaining
-- `CTR` - Counter
+Blowfish and Twofish have 3 modes: `ECB`, `CBC` and `CTR`. AES also makes
+`CMAC` tags, under [Message authentication](#-message-authentication-mac)
+below. The [Block cipher modes][block-cipher-modes] guide covers each
+mode.
 
 ### 🌊 Stream ciphers
 
@@ -238,33 +216,26 @@ Blowfish and Twofish support 3 modes:
 | XChaCha20/Poly1305 | XChaCha20-Poly1305, `AEAD_XChaCha20_Poly1305` | `XChaCha20Poly1305`      | [libsodium][sodium-xchacha-aead] |
 | XSalsa20/Poly1305  | NaCl secretbox, `crypto_secretbox`            | `XSalsa20Poly1305`       |  [libsodium][sodium-secretbox]   |
 
-AES adds authenticated encryption in six modes:
+AES adds six authenticated modes:
 
-- `AES(key).gcm()` and `AES(key).ccm()`: GCM is the mode most standards
-  and services name, and CCM the one of WPA2 Wi-Fi and Bluetooth LE.
-- `AES(key).gcmSiv()` ([RFC-8452][rfc8452]) is for keys whose nonces might
-  repeat: a repeated nonce reveals only whether two messages, with their
-  additional data, are the same. It takes a 16- or 32-byte key.
-- `AES.siv(key)` ([RFC-5297][rfc5297], `AEAD_AES_SIV_CMAC_256`, `_384` and
-  `_512`) resists a repeated nonce the same way. It takes a 32-, 48- or
-  64-byte key, two AES keys, and puts the tag before the ciphertext. With
-  `nonceSize: 0` it is deterministic: the same message and additional data
-  always encrypt the same.
-- `AES(key).eax()` ([EAX-2004][eax]) encrypts in counter mode and makes its
-  tag with CMAC. Its nonce is 16 bytes by default, or any length a protocol
-  fixes, and its tag 4 to 16 bytes. Keep its key for EAX alone: CMAC under
-  the same key makes a tag for any message.
-- `AES(key).ocb()` ([RFC-7253][rfc7253]), the AEAD that OpenPGP requires,
-  encrypts and authenticates in one pass of AES. Its nonce is 15 bytes by
-  default, or 1 to 15, and its tag 8 to 16 bytes. Keep its key for OCB
-  alone: ECB, CTR or GCM under the same key can give away the offsets that
-  let anyone swap blocks of a message unnoticed.
+- `AES(key).gcm()` is the mode most standards and services name, and
+  `AES(key).ccm()` that of WPA2 Wi-Fi and Bluetooth LE.
+- `AES(key).gcmSiv()` ([RFC-8452][rfc8452]) and `AES.siv(key)`
+  ([RFC-5297][rfc5297]) are for keys whose nonces might repeat: a
+  repeated nonce reveals only whether two messages, with their additional
+  data, are the same. GCM-SIV takes a 16- or 32-byte key; SIV takes 32,
+  48 or 64 bytes, two AES keys, and is deterministic with `nonceSize: 0`.
+- `AES(key).eax()` ([EAX-2004][eax]) makes its tag with CMAC, and
+  `AES(key).ocb()` ([RFC-7253][rfc7253]), the AEAD that OpenPGP requires,
+  encrypts and authenticates in one pass of AES. Keep the key of either
+  for that mode alone.
 
 `XSalsa20Poly1305` is NaCl's `crypto_secretbox`, byte for byte: the tag
 comes before the ciphertext, and it takes no additional data.
-`ChaCha20Poly1305.original` is libsodium's original construction, with an
-8-byte nonce. That nonce is too short to pick at random, so it has no `seal`
-or `open`: pass a nonce to `encrypt` and `decrypt`.
+`ChaCha20Poly1305.original` is libsodium's original construction; its
+8-byte nonce is too short to pick at random, so it has no `seal` or
+`open`. The [Authenticated encryption][authenticated-encryption] guide
+covers each.
 
 ### 🔏 Message authentication (MAC)
 
@@ -275,10 +246,8 @@ or `open`: pass a nonce to `encrypt` and `decrypt`.
 `AES(key).cmac()` makes a tag that shows a message is unchanged and came
 from a holder of the key, without encrypting it. It is a MAC of `hashlib`:
 `sign`, `verify`, `createSink` and `bind` work as they do for HMAC. A tag
-is 16 bytes, or `tagSize` 4 to 16 where a protocol fixes a shorter one:
-AES-CMAC-96 ([RFC-4494][rfc4494]) is `cmac(tagSize: 12)`. Keep its key for
-CMAC alone: another mode under the same key, GCM included, can give away
-the subkeys from which any tag follows.
+is 16 bytes, or `tagSize` 4 to 16: AES-CMAC-96 ([RFC-4494][rfc4494]) is
+`cmac(tagSize: 12)`. Keep its key for CMAC alone.
 
 ### ⚛️ Post-quantum key encapsulation
 
@@ -289,30 +258,27 @@ the subkeys from which any tag follows.
 | MLKEM1024-P384 | ML-KEM-1024 + P-384   | `MLKEM1024P384`          | [draft-irtf-cfrg-concrete-hybrid-kems-04][concrete-hybrid-draft] |
 | FrodoKEM       | eFrodoKEM             | `FrodoKEM`, `EFrodoKEM`  |          [draft-longa-cfrg-frodokem-04][frodokem-draft]          |
 
-- `MLKEM.kem512()`, `MLKEM.kem768()`, and `MLKEM.kem1024()` provide key
-  generation, encapsulation, and decapsulation, with optional deterministic key
-  generation from a 64-byte seed. ML-KEM is CRYSTALS-Kyber as NIST
-  standardized it: its keys and shared secrets differ from those of Kyber's
-  round-3 submission, so the two do not interoperate.
-- `XWing` is a hybrid KEM: ML-KEM-768 and X25519, whose secrets are hashed
-  into one that stays safe while either holds. Its decapsulation key is a
-  32-byte seed. It follows revision 11 of an Internet-Draft that may still
-  change; the CFRG's MLKEM768-X25519 is the same KEM, and TLS's
-  X25519MLKEM768 a different one.
-- `MLKEM1024P384` is built the same way from ML-KEM-1024 and P-384, both at
-  a higher security level, as revision 4 of the CFRG's concrete hybrid KEM
-  draft defines it. Unlike X-Wing, `encaps` and `decaps` throw an
-  `ArgumentError` for a P-384 half that is not a point on the curve, as the
-  draft requires. TLS's SecP384r1MLKEM1024 is a different KEM.
+- `MLKEM.kem512()`, `MLKEM.kem768()` and `MLKEM.kem1024()` generate keys,
+  at random or from a 64-byte seed, encapsulate and decapsulate. ML-KEM
+  does not interoperate with Kyber's round-3 submission.
+- `XWing` is a hybrid of ML-KEM-768 and X25519, safe while either holds,
+  with a 32-byte seed as its decapsulation key. It follows revision 11 of
+  an Internet-Draft that may still change. The CFRG's MLKEM768-X25519 is
+  the same KEM, and TLS's X25519MLKEM768 a different one.
+- `MLKEM1024P384` is the same from ML-KEM-1024 and P-384, by revision 4 of
+  the CFRG's concrete hybrid KEM draft. It throws an `ArgumentError` for a
+  P-384 half that is not a point on the curve. TLS's SecP384r1MLKEM1024 is
+  a different KEM.
 - `FrodoKEM.aes640()` to `FrodoKEM.shake1344()` are the six sets of
-  FrodoKEM, at security categories 1, 3 and 5, each with its matrix from
-  AES-128 or from SHAKE128. It rests on plain Learning With Errors, with no
-  ring or module structure, and pays for that caution in size and time: an
-  encapsulation key of 9.6 to 21.5 kilobytes, and milliseconds an
-  operation. The secret is 16, 24 or 32 bytes. `EFrodoKEM` has the same
-  sets for a key pair used for one exchange only. Both follow revision 4
-  of the Internet-Draft, which describes the FrodoKEM of ISO/IEC
+  FrodoKEM, at security categories 1, 3 and 5, with the matrix from
+  AES-128 or SHAKE128. It rests on plain Learning With Errors and pays in
+  size and time: an encapsulation key of 9.6 to 21.5 kilobytes, and
+  milliseconds an operation. `EFrodoKEM` has the same sets for a key pair
+  used for one exchange only. Both follow revision 4 of the
+  Internet-Draft, which describes the FrodoKEM of ISO/IEC
   18033-2:2006/Amd 2.
+
+The [Key encapsulation][key-encapsulation] guide shows each in use.
 
 ### 🤝 Key agreement
 
@@ -329,32 +295,23 @@ the subkeys from which any tag follows.
 | DH ffdhe2048 to ffdhe8192 | TLS finite-field groups | `DH.ffdhe2048()` to `DH.ffdhe8192()` |      [RFC-7919][rfc7919]       |
 | DH modp2048 to modp8192   | MODP groups 14 to 18    | `DH.modp2048()` to `DH.modp8192()`   |      [RFC-3526][rfc3526]       |
 
-- `X25519` makes key pairs of 32-byte keys, the public key of a private key,
-  and the shared secret of a private key and the other side's public key. It
-  refuses a public key of small order, whose shared secret is all zero.
-- `ECDH.p256()`, `ECDH.p384()` and `ECDH.p521()` do the same on the NIST
-  curves ([FIPS 186-5][fips186-5]), with private keys and secrets of 32, 48
-  and 66 bytes, and public keys as SEC 1 points ([SEC 1 v2][sec1]): 65, 97
-  and 133 bytes uncompressed, or 33, 49 and 67 compressed. Each refuses a
-  public key that is not a point on its curve. A seed of 8 bytes more than a
-  private key gives a key pair, as FIPS 186-5, appendix A.2.1, describes.
-- `ECDH.secp256k1()` does the same on secp256k1, the curve of Bitcoin and
-  Ethereum, with the sizes of P-256.
-- `ECDH.brainpoolP256r1()`, `ECDH.brainpoolP384r1()` and
-  `ECDH.brainpoolP512r1()` do the same on the Brainpool curves of
-  [RFC-5639][rfc5639], which the German BSI recommends and European
-  passports and identity cards use, with private keys and secrets of 32,
-  48 and 64 bytes.
-- `DH.ffdhe2048()` to `DH.ffdhe8192()` and `DH.modp2048()` to
-  `DH.modp8192()` are Diffie-Hellman in the finite-field groups of 2048,
-  3072, 4096, 6144 and 8192 bits that TLS, SSH and IKE name, with the same
-  calls. A public key and a secret are as long as the prime, 256 to 1024
-  bytes, and a private key is a short exponent of 29 to 50 bytes. Each
-  refuses a public key that is not of the order of its group, as SP 800-56A
-  requires. New designs use `X25519` or `ECDH`, which are far faster.
-- `X25519` and `ECDH` read and write their keys in DER and PEM, as
+- Each class makes key pairs, the public key of a private key, and the
+  shared secret of a private key and the other side's public key. Each
+  refuses a public key that is not valid: on `X25519` a point of small
+  order, on `ECDH` one that is not a point on the curve, on `DH` one that
+  is not of the order of the group.
+- `X25519` keys are 32 bytes. `ECDH` private keys and secrets are 32, 48
+  and 66 bytes on P-256, P-384 and P-521, 32 on secp256k1, and 32, 48 and
+  64 on the Brainpool curves; public keys are SEC 1 points
+  ([SEC 1 v2][sec1]), uncompressed or compressed. A seed of 8 bytes more
+  than a private key gives a key pair ([FIPS 186-5][fips186-5], appendix
+  A.2.1).
+- `DH` has the groups of 2048, 3072, 4096, 6144 and 8192 bits that TLS,
+  SSH and IKE name. A public key and a secret are as long as the prime.
+  New designs use `X25519` or `ECDH`, which are far faster.
+- `X25519` and `ECDH` read and write keys in DER and PEM, as
   SubjectPublicKeyInfo ([RFC-5480][rfc5480], [RFC-8410][rfc8410]) and
-  PKCS #8, with `publicKeyToPem`, `publicKeyFromPem`, `privateKeyToPem`,
+  PKCS #8: `publicKeyToPem`, `publicKeyFromPem`, `privateKeyToPem`,
   `privateKeyFromPem` and the same four for DER.
 
 ### 📬 Public-key encryption (HPKE)
@@ -363,26 +320,22 @@ the subkeys from which any tag follows.
 | --------- | ---------------------------- | ------------------------------------- | :-----------------: |
 | HPKE      | Hybrid Public Key Encryption | `HPKE`, `HPKESender`, `HPKERecipient` | [RFC-9180][rfc9180] |
 
-- `HPKE(kem:, kdf:, aead:)` encrypts messages to a public key: the
-  encryption of MLS, TLS Encrypted Client Hello and Oblivious HTTP. A
-  suite is a KEM (`HPKEKEM.x25519`, `p256`, `p384` or `p521`), a KDF
-  (`HPKEKDF.sha256`, `sha384` or `sha512`) and a cipher
-  (`HPKEAEAD.aes128gcm`, `aes256gcm`, `chacha20poly1305` or `exportOnly`),
-  each with the `id` of its IANA registry.
+- `HPKE(kem:, kdf:, aead:)` encrypts messages to a public key, as MLS,
+  TLS Encrypted Client Hello and Oblivious HTTP do. A suite is a KEM
+  (`HPKEKEM.x25519`, `p256`, `p384` or `p521`), a KDF (`HPKEKDF.sha256`,
+  `sha384` or `sha512`) and a cipher (`HPKEAEAD.aes128gcm`, `aes256gcm`,
+  `chacha20poly1305` or `exportOnly`).
 - `seal` returns the encapsulated key `enc` and the cipher text of one
-  message, which `open` takes with the private key. `sender` and
+  message, and `open` reads them with the private key. `sender` and
   `recipient` make a context for several messages in order, which also
-  exports secrets with `export`.
-- An `info` binds a context to its use and an `aad` is checked with each
-  message. With a `psk` of 32 bytes or more and its `pskId`, a message
-  also proves that its sender holds that key: the PSK mode.
-- `keygen` makes a key pair, at random or by DeriveKeyPair from a seed.
-  A public key that is not a point on its curve, or on X25519 a point of
-  small order, is refused.
-- It follows [RFC-9180][rfc9180] as its revision,
-  [draft-ietf-hpke-hpke-06][hpke-bis], keeps it: the base and PSK modes.
-  The Auth and AuthPSK modes, which the revision removes, are not
-  included. None of its KEMs is safe against a quantum computer.
+  exports secrets.
+- An `info` binds a context to its use, and an `aad` is checked with each
+  message. A `psk` of 32 bytes or more, with its `pskId`, also proves
+  that the sender holds it.
+- It has the base and PSK modes of [RFC-9180][rfc9180]. The Auth and
+  AuthPSK modes, which its revision
+  ([draft-ietf-hpke-hpke-06][hpke-bis]) removes, are left out. None of
+  its KEMs is safe against a quantum computer.
 
 ### ✉️ RSA encryption
 
@@ -391,17 +344,15 @@ the subkeys from which any tag follows.
 | RSAES-OAEP | RSA-OAEP, RSA-OAEP-256           | `RSAOAEP`                | [RFC-8017][rfc8017] |
 | RSA-KEM    | RSASVE with KDF3 or KDF2, in CMS | `RSAKEM`                 | [RFC-9690][rfc9690] |
 
-- `RSAOAEP(sha256)` encrypts a short message, such as the key of an AEAD, to
-  an `RSAPublicKey`, and decrypts it with the `RSAPrivateKey`: up to 190
-  bytes with a key of 2048 bits and SHA-256. The hash is SHA-256, SHA-384 or
-  SHA-512, or SHA-1 for what still uses it, such as `RSA-OAEP` in JWE;
-  `mgf1Hash` sets another hash for MGF1, and a `label` binds a ciphertext to
-  its use. `decrypt` throws one `AuthenticationException` for any ciphertext
-  it does not take, and does not say which check failed.
-- `RSAKEM(sha256)` sends a random number below the modulus and derives the
-  shared secret from it, with KDF3, or with KDF2 by `RSAKEM.kdf2`, and a
-  secret of `secretSize` bytes, 32 by default. It has no padding to check.
-  It takes key objects, so it is not a `KEMBase`.
+- `RSAOAEP(sha256)` encrypts a short message, such as the key of an AEAD,
+  to an `RSAPublicKey`: up to 190 bytes with a key of 2048 bits and
+  SHA-256. The hash is SHA-256, SHA-384 or SHA-512, or SHA-1 for what
+  still uses it; `mgf1Hash` sets another hash for MGF1, and a `label`
+  binds a ciphertext to its use. `decrypt` throws one
+  `AuthenticationException` for any ciphertext it does not take.
+- `RSAKEM(sha256)` sends a random number below the modulus and derives a
+  secret of `secretSize` bytes from it, with KDF3, or KDF2 by
+  `RSAKEM.kdf2`.
 - RSAES-PKCS1-v1_5 encryption is left out: decrypting it safely is not
   practical (the Bleichenbacher and Marvin attacks).
 - No RSA scheme is safe against a quantum computer. New designs use
@@ -430,112 +381,73 @@ the subkeys from which any tag follows.
 | RSASSA-PKCS1-v1_5     | RS256, RS384, RS512           | `RSAPKCS1`                             |     [RFC-8017][rfc8017]      |
 | RSA keys              | PKCS #1, PKCS #8, SPKI        | `RSA`, `RSAPrivateKey`, `RSAPublicKey` |     [RFC-8017][rfc8017]      |
 
-- `Ed25519()` is EdDSA on edwards25519, the curve of X25519, as RFC 8032 and
-  FIPS 186-5 define it: 32-byte keys and 64-byte signatures. A private key is
-  the 32-byte seed of RFC 8032; `sign` and `publicKey` also take the 64 bytes
-  of the seed and its public key that libsodium, Go and OpenSSH keep. Signing
-  is deterministic, as both standards define it, and `deterministic: false`
-  mixes 32 random bytes into the nonce. A context of 1 to 255 bytes makes
-  Ed25519ctx, and `Ed25519ph()` signs the SHA-512 digest of a message, with
-  `signDigest` and `verifyDigest` for a digest made elsewhere. `verify`
-  follows libsodium: it refuses encodings that are not canonical and points
-  of small order, and checks with the cofactor, so a signature from any
-  signer that follows RFC 8032 verifies. It throws for a public key it
-  refuses.
-- `ECDSA.p256()`, `ECDSA.p384()` and `ECDSA.p521()` sign a message with a
-  private key, and check the signature with the public key, on the same keys
-  as `ECDH` on that curve, with SHA-256, SHA-384 and SHA-512. A signature is
-  64, 96 or 132 bytes, r then s, or with `der: true` the DER encoding that
-  X.509 and TLS use. Each signature takes a new nonce from the HMAC-DRBG of
-  [RFC-6979][rfc6979], with random bytes added, so that neither a weak
-  random generator nor a fault while signing gives the key away;
-  `deterministic: true` leaves the random bytes out. `verify` returns `false`
-  for any signature that does not verify, and throws for a public key that
-  is not a point on the curve. `signDigest` and `verifyDigest` take a
-  digest made elsewhere. With `recoverable: true` a signature ends in the
-  recovery id of SEC 1, a byte from 0 to 3, and `recoverPublicKey` gives
-  back the public key from the message and such a signature.
-- `ECDSA.secp256k1()` is ECDSA with SHA-256 on the curve of Bitcoin and
-  Ethereum, with the calls and options above. `sign` returns the signature
-  with the lower s, the only one both networks take, and `lowS: true` makes
-  `verify` refuse the other. With `signDigest` it signs Bitcoin's double
-  SHA-256 or Ethereum's Keccak-256, and the recovery id is the one
-  Ethereum adds 27 to ([example][secp256k1-example]).
-- `ECDSA.brainpoolP256r1()`, `ECDSA.brainpoolP384r1()` and
-  `ECDSA.brainpoolP512r1()` are ECDSA on the Brainpool curves, with
-  SHA-256, SHA-384 and SHA-512 and the calls and options above. A
-  signature is 64, 96 or 128 bytes, or DER.
-- `Schnorr()` is the Schnorr signature of [BIP-340][bip340], as in
-  Bitcoin's Taproot: a 32-byte public key, the x of a point alone, and a
-  64-byte signature. Each signature takes 32 random bytes into its nonce,
-  and `deterministic: true` leaves them out.
-- `RSA.keygen()` makes an RSA key pair of 2048, 3072 (the default) or 4096
-  bits with the public exponent 65537, as FIPS 186-5, appendix A.1.3, does.
-  `RSAPrivateKey` and `RSAPublicKey` read and write keys in DER and PEM:
-  PKCS #8 and SubjectPublicKeyInfo, the forms OpenSSL writes, and the older
-  PKCS #1 forms. A key of 1024 to 8192 bits is checked once, when it is
-  read, and a private key whose numbers do not fit together is refused.
-  `dispose()` zeroes a private key.
-- `ECDSA` and `Ed25519` keep keys as raw bytes, and read and write them
-  in DER and PEM with `publicKeyToPem`, `publicKeyFromPem`,
-  `privateKeyToPem`, `privateKeyFromPem` and the same four for DER:
-  SubjectPublicKeyInfo ([RFC-5480][rfc5480], [RFC-8410][rfc8410]) and
-  PKCS #8, the forms OpenSSL writes, and with `sec1: true` the older
-  `EC PRIVATE KEY` of SEC 1. A key is checked as it is read: one of
-  another algorithm or curve, a point off the curve, or a private key
-  that holds another key's public key is refused. The
-  [key encoding example][key-encoding-example] runs them.
-- `RSAPSS(sha256)` and `RSAPKCS1(sha256)` sign and verify with those keys,
-  with SHA-256, SHA-384 or SHA-512; a signature is as long as the modulus.
-  RSASSA-PSS is the scheme for anything new: it takes a random salt as long
-  as the digest, or of `saltLength` bytes, and MGF1 over the same hash.
-  RSASSA-PKCS1-v1_5 is what most certificates and `RS256` still use;
-  `verify` builds the one encoding a message has and compares the whole of
-  it, and never reads the encoding inside a signature. `signDigest` and
-  `verifyDigest` take a digest made elsewhere. SHA-1 verifies old signatures
-  and does not sign.
-- `MLDSA.dsa44()`, `MLDSA.dsa65()` and `MLDSA.dsa87()` sign and verify in the
-  same calls, safe against a quantum computer, at security categories 2, 3
-  and 5. Their keys and signatures are larger: ML-DSA-65 has 1952-byte public
-  keys and 3309-byte signatures. A private key is the expanded form of FIPS
-  204, and `keygen` takes the 32-byte seed it follows from, the compact form
-  to store. `sign` and `verify` take a context of up to 255 bytes, which
-  binds a signature to one use. Each signature mixes 32 random bytes into its
-  mask, the hedged form FIPS 204 makes the default; `deterministic: true`
-  leaves them out. ML-DSA is CRYSTALS-Dilithium as NIST standardized it: its
-  signatures differ from those of Dilithium's round-3 submission.
-- `HashMLDSA.dsa65(sha512)` is HashML-DSA, the pre-hash form of FIPS 204: it
-  signs the digest of a message, with any of the twelve hashes NIST tests it
-  with, and `signDigest` and `verifyDigest` take a digest made elsewhere, such
-  as of a file hashed as it streams. Its signatures verify only as HashML-DSA
-  with the same hash. FIPS 204 prefers pure ML-DSA, and a key pair that signs
-  in only one of the two forms.
+- `ECDSA` signs with the keys of `ECDH` on the same curve, and with
+  SHA-256, SHA-384 or SHA-512 by the size of the curve. A signature is r
+  then s, or DER with `der: true`. Its nonce comes from the HMAC-DRBG of
+  [RFC-6979][rfc6979] with random bytes added, which
+  `deterministic: true` leaves out. `signDigest` and `verifyDigest` take
+  a digest made elsewhere, and `recoverable: true` adds the recovery id
+  that `recoverPublicKey` reads.
+- `ECDSA.secp256k1()` signs with the lower s, the only one Bitcoin and
+  Ethereum take, and `lowS: true` makes `verify` refuse the other
+  ([example][secp256k1-example]).
+- `Schnorr()` is [BIP-340][bip340], as in Bitcoin's Taproot: a 32-byte
+  public key and a 64-byte signature.
+- `Ed25519()` has 32-byte keys and 64-byte signatures, and also takes the
+  64-byte private key of libsodium, Go and OpenSSH. A context makes
+  Ed25519ctx, and `Ed25519ph()` signs the SHA-512 digest of a message.
+  `verify` follows libsodium: it refuses encodings that are not canonical
+  and points of small order.
+- `RSA.keygen()` makes a key pair of 2048, 3072 (the default) or 4096
+  bits. `RSAPSS(sha256)` is the scheme for anything new, and
+  `RSAPKCS1(sha256)` what most certificates and `RS256` still use. SHA-1
+  verifies old signatures and does not sign.
+- `MLDSA.dsa44()`, `MLDSA.dsa65()` and `MLDSA.dsa87()` are safe against a
+  quantum computer, at security categories 2, 3 and 5, with larger keys
+  and signatures: 1952 and 3309 bytes for ML-DSA-65. `keygen` takes the
+  32-byte seed, the compact form to store. Signatures are hedged unless
+  `deterministic: true`, and take a context of up to 255 bytes.
+  `HashMLDSA.dsa65(sha512)` is the pre-hash form, which signs a digest.
+  ML-DSA signatures differ from those of Dilithium's round-3 submission.
 - `SLHDSA.sha2_128s()` to `SLHDSA.shake_256f()` are the twelve sets of
-  SLH-DSA, the post-quantum signature whose security rests on its hash
-  function alone: SHA-2 or SHAKE, at security categories 1, 3 and 5. An `s`
-  set has the smaller signatures (7856 bytes at category 1) and signs slowly,
+  SLH-DSA, whose security rests on its hash function alone. An `s` set
+  has the smaller signatures (7856 bytes at category 1) and signs slowly;
   an `f` set signs about twenty times faster with larger ones (17088
-  bytes). Keys are small: a 32-byte public key at category 1. `sign` and
-  `verify` take a context of up to 255 bytes, each signature mixes in fresh
-  random bytes unless `deterministic: true`, and `keygen` takes a seed of
-  `seedSize` bytes. SLH-DSA is SPHINCS+ as NIST standardized it: its
-  signatures differ from those of the round-3 submission.
-- `HSS` and `LMS` verify the stateful hash-based signatures of RFC 8554,
-  which sign firmware and software updates (NIST SP 800-208, CNSA 2.0).
-  `const HSS().verify(publicKey, message, signature)` reads the parameter
-  sets from the key: up to 8 levels of trees of height 5 to 25, with
-  Winternitz widths of 1 to 8 bits, on SHA-256, SHA-256/192, SHAKE256/256
-  or SHAKE256/192 ([RFC 9858][rfc9858]). `LMS` takes a single tree without
-  the level count in front. They do not sign or make keys: a private key
-  is a state that must never sign twice, which belongs in a hardware
-  module.
-- `XMSS` and `XMSSMT` verify the other stateful hash-based signatures of
-  NIST SP 800-208, those of [RFC 8391][rfc8391].
-  `const XMSS().verify(publicKey, message, signature)` reads the parameter
-  set from the key: a tree of height 10, 16 or 20 on SHA-256, SHA-256/192,
-  SHAKE256/256 or SHAKE256/192. `XMSSMT` takes the keys of XMSS^MT: 2 to
-  12 layers of trees, with a height of 20, 40 or 60 in all. Like `LMS`,
-  they do not sign or make keys.
+  bytes). Its signatures differ from those of the SPHINCS+ round-3
+  submission.
+- `HSS`, `LMS`, `XMSS` and `XMSSMT` verify the stateful hash-based
+  signatures of NIST SP 800-208, which sign firmware and software
+  updates, and read the parameter sets from the key. They do not sign or
+  make keys: a private key is a state that must never sign twice, which
+  belongs in a hardware module.
+- `ECDSA`, `Ed25519` and RSA keys read and write DER and PEM, as
+  SubjectPublicKeyInfo and PKCS #8, the forms OpenSSL writes, and a key
+  is checked as it is read ([example][key-encoding-example]).
+
+The [Signatures][signatures] guide covers each scheme, its sizes and its
+options.
+
+### 🎲 Verifiable random functions (ECVRF)
+
+| Algorithm | Also known as              | Public class and methods |       Source        |
+| --------- | -------------------------- | ------------------------ | :-----------------: |
+| ECVRF     | Verifiable random function | `ECVRF`                  | [RFC-9381][rfc9381] |
+
+- `ECVRF` turns an input into an output that only the holder of a private
+  key can compute, and that anyone checks with the public key: the draw
+  of a lottery or of a leader, or a name kept private in a public log
+  ([example][ecvrf-example]). `prove` makes the proof of an input,
+  `proofToHash` gives its output, and `verify` returns that output, or
+  `null` for a proof that does not hold.
+- `ECVRF.p256Tai()` and `ECVRF.p256Sswu()` use the keys of `ECDSA.p256()`,
+  with proofs of 81 bytes and outputs of 32. `ECVRF.edwards25519Tai()`
+  and `ECVRF.edwards25519Ell2()` use those of `Ed25519()`, with proofs of
+  80 bytes and outputs of 64.
+- Where the input is a secret, use SSWU or ELL2, the maps of
+  [RFC-9380][rfc9380]: try-and-increment, in the two TAI suites, takes a
+  time that depends on the input, though never on the key.
+- `verify` throws for a public key that is not valid. A proof of a draft
+  before the RFC does not verify.
 
 ## 🍳 Recipes
 
@@ -1003,7 +915,7 @@ at the top.
   ML-KEM, FrodoKEM, ML-DSA, SLH-DSA, X-Wing, X25519 and Ed25519 signing
   follow the
   constant-time structure of their reference implementations, and the
-  curve code of ECDH, ECDSA, HPKE and MLKEM1024-P384 makes no branch or memory
+  curve code of ECDH, ECDSA, ECVRF, HPKE and MLKEM1024-P384 makes no branch or memory
   access that depends on a secret, but Dart runtimes (JIT, AOT, dart2js)
   cannot guarantee constant-time execution. Consider the deployment
   environment before using them in side-channel-sensitive settings.
@@ -1017,6 +929,7 @@ at the top.
   of them until it ends without an exception.
 
 <!-- file: BENCHMARK.md -->
+
 ## 🚀 Benchmarks
 
 ### Libraries
@@ -2776,6 +2689,7 @@ at the top.
 > **Geomean vs baseline:** PointyCastle 1.09x faster (6 cells)
 
 > Measured on 16 logical processors; windows "Windows 10 Pro for Workstations" 10.0 (Build 19045); Dart 3.14.4 (stable) (Tue Dec 15 00:00:34 2026 -0800) on "windows_x64", AOT; peak memory 63.8 MiB
+
 <!-- end BENCHMARK.md -->
 
 ## 📄 License
@@ -2800,6 +2714,7 @@ contributions are welcome at
 [rsa-encryption-example]: https://github.com/bitanon/cipherlib/blob/main/example/rsa_encryption_example.dart
 [key-encoding-example]: https://github.com/bitanon/cipherlib/blob/main/example/key_encoding_example.dart
 [secp256k1-example]: https://github.com/bitanon/cipherlib/blob/main/example/secp256k1_example.dart
+[ecvrf-example]: https://github.com/bitanon/cipherlib/blob/main/example/ecvrf_example.dart
 [guide-index]: https://github.com/bitanon/cipherlib/blob/main/guides/README.md
 [getting-started]: https://github.com/bitanon/cipherlib/blob/main/guides/getting-started.md
 [choosing-a-cipher]: https://github.com/bitanon/cipherlib/blob/main/guides/choosing-a-cipher.md
@@ -2861,7 +2776,8 @@ contributions are welcome at
 [rfc3526]: https://www.rfc-editor.org/rfc/rfc3526
 [rfc8032]: https://www.rfc-editor.org/rfc/rfc8032
 [rfc8554]: https://www.rfc-editor.org/rfc/rfc8554
-[rfc9858]: https://www.rfc-editor.org/rfc/rfc9858
 [rfc8391]: https://www.rfc-editor.org/rfc/rfc8391
+[rfc9381]: https://www.rfc-editor.org/rfc/rfc9381
+[rfc9380]: https://www.rfc-editor.org/rfc/rfc9380
 [ieee1619]: https://standards.ieee.org/ieee/1619/11552/
 [sp800-38g]: https://doi.org/10.6028/NIST.SP.800-38G

@@ -5,7 +5,8 @@ encapsulation, the verification of LMS, HSS, XMSS and XMSS^MT signatures,
 ECDH and ECDSA on P-256,
 P-521, secp256k1 and the Brainpool curves, Schnorr signatures (BIP 340),
 RSA keys, signatures and encryption, finite-field Diffie-Hellman, HPKE
-public-key encryption, and elliptic-curve keys in DER and PEM.
+public-key encryption, the ECVRF verifiable random function, and
+elliptic-curve keys in DER and PEM.
 
 - ✨ **New**
   - **SLH-DSA** (FIPS 205): `SLHDSA.sha2_128s()` to `SLHDSA.shake_256f()`,
@@ -145,6 +146,17 @@ public-key encryption, and elliptic-curve keys in DER and PEM.
     DeriveKeyPair from a seed. It follows the RFC as its revision,
     draft-ietf-hpke-hpke-06, keeps it: the Auth and AuthPSK modes, which
     the revision removes, are not included.
+  - **ECVRF** (RFC 9381): `ECVRF.p256Tai()`, `ECVRF.p256Sswu()`,
+    `ECVRF.edwards25519Tai()` and `ECVRF.edwards25519Ell2()`, the four
+    suites of the verifiable random function on an elliptic curve
+    ([#45](https://github.com/bitanon/cipherlib/issues/45)). `prove` makes
+    the proof of an input under a private key, `proofToHash` gives its
+    output, and `verify` returns that output for a proof that holds under
+    the public key, and `null` for any other. The keys are those of
+    `ECDSA.p256()` and of `Ed25519()`, and `verify` validates the public
+    key. The SSWU and ELL2 suites hash the input to the curve by the maps
+    of RFC 9380, in the same steps for every input; try-and-increment
+    takes a time that depends on the input, never on the key.
 - ⚡ **Performance**
   - `ECDH` and `ECDSA` on P-384 run about 60 times faster in programs that
     are not compiled ahead of time, such as `dart run`, `dart test` and

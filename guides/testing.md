@@ -66,6 +66,7 @@ then Go's `x/crypto` vectors.
 | ECDH Brainpool              | RFC 7027, Project Wycheproof, and pyca/cryptography |
 | ECDSA Brainpool             | Project Wycheproof, pyca/cryptography, python-ecdsa |
 | Schnorr                     | BIP 340's vectors, and its reference implementation |
+| ECVRF                       | RFC 9381, RFC 9380, and the Rust crate vrf-rfc9381  |
 
 Some checks need more than a list of vectors:
 
@@ -143,6 +144,12 @@ RFC 9180 in its two modes, which have no P-384 and no SHA-384, and
 vectors made with Cloudflare's CIRCL in Go for every suite with a cipher.
 hpke-js, a third implementation, gives the same output for each of those
 and made the vectors of the export-only suites.
+No Dart package here has the ECVRF of RFC 9381 either. `ecvrf_test.dart`
+reads the twelve examples of the RFC, with the point each input hashes
+to, the vectors of RFC 9380 for the two maps and for
+expand_message_xmd, and proofs made with the Rust crate vrf-rfc9381,
+which is built on other curve code. A scratch run against that crate
+agreed on 1,200 random keys and inputs.
 AES-EAX has the vectors of the EAX paper and every Wycheproof case, and a
 reference built from `cmac()` and ECB as the paper defines it, which must
 first give the paper's vectors.

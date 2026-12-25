@@ -1376,3 +1376,109 @@ void _rsaSignatures() {
   checkThrows<StateError>('RSAPKCS1.sign after dispose',
       () => const RSAPKCS1(sha256).sign(private, message));
 }
+
+/// ECVRF of RFC 9381 in its four suites: names and sizes, the key pairs of
+/// ECDSA on P-256 and of Ed25519, a proof and its output, and the refusal
+/// of another input, key or suite, a cut proof, a public key that is no key
+/// of the curve and a private key of another length.
+void ecvrfApi() {
+  section('ECVRF');
+  const suites = {
+    'ECVRF.p256Tai()': (ECVRF.p256Tai(), 'ECVRF-P256-SHA256-TAI'),
+    'ECVRF.p256Sswu()': (ECVRF.p256Sswu(), 'ECVRF-P256-SHA256-SSWU'),
+    'ECVRF.edwards25519Tai()': (
+      ECVRF.edwards25519Tai(),
+      'ECVRF-EDWARDS25519-SHA512-TAI'
+    ),
+    'ECVRF.edwards25519Ell2()': (
+      ECVRF.edwards25519Ell2(),
+      'ECVRF-EDWARDS25519-SHA512-ELL2'
+    ),
+  };
+  suites.forEach((label, suite) {
+    final (vrf, name) = suite;
+    final p256 = label.contains('p256');
+    final SignatureBase scheme = p256 ? const ECDSA.p256() : const Ed25519();
+    check('$label.name', vrf.name, name);
+    check('$label.privateKeySize', vrf.privateKeySize, 32);
+    check('$label.publicKeySize', vrf.publicKeySize, p256 ? 65 : 32);
+    check('$label.proofSize', vrf.proofSize, p256 ? 81 : 80);
+    check('$label.outputSize', vrf.outputSize, p256 ? 32 : 64);
+    check('$label.seedSize', vrf.seedSize, p256 ? 40 : 32);
+    final keys = run('$label.keygen', () => vrf.keygen());
+    final seed = bytes(vrf.seedSize, 11);
+    final seeded = run('$label.keygen(seed:)', () => vrf.keygen(seed: seed));
+    if (keys == null || seeded == null) return;
+    check('$label.keygen, a private key of privateKeySize',
+        keys.privateKey.length, vrf.privateKeySize);
+    check('$label.keygen, a public key of publicKeySize', keys.publicKey.length,
+        vrf.publicKeySize);
+    check('$label.keygen(seed:), the key pair of ${scheme.name}',
+        _same(seeded.publicKey, scheme.keygen(seed: seed).publicKey), true);
+    check('$label.publicKey',
+        _same(vrf.publicKey(keys.privateKey), keys.publicKey), true);
+
+    final proof = run('$label.prove', () => vrf.prove(keys.privateKey, data));
+    if (proof == null) return;
+    check('$label.prove, a proof of proofSize', proof.length, vrf.proofSize);
+    check('$label.prove twice, the same proof',
+        _same(vrf.prove(keys.privateKey, data), proof), true);
+    final output = run('$label.proofToHash', () => vrf.proofToHash(proof));
+    if (output == null) return;
+    check('$label.proofToHash, an output of outputSize', output.length,
+        vrf.outputSize);
+    check('$label.verify', vrf.verify(keys.publicKey, data, proof), output);
+    check('$label.verify(changed input)',
+        vrf.verify(keys.publicKey, [...data, 0], proof), null);
+    check('$label.verify(another key)',
+        vrf.verify(seeded.publicKey, data, proof), null);
+    check('$label.verify(cut proof)',
+        vrf.verify(keys.publicKey, data, proof.sublist(1)), null);
+    check('$label.verify(changed proof)',
+        vrf.verify(keys.publicKey, data, [...proof]..[40] ^= 1), null);
+    // the other suite of the curve reads the same keys
+    final other = suites.entries
+        .firstWhere((e) => e.key != label && e.key.contains('p256') == p256)
+        .value
+        .$1;
+    check(
+        '$label.verify(a proof of ${other.name})',
+        vrf.verify(keys.publicKey, data, other.prove(keys.privateKey, data)),
+        null);
+
+    checkThrows<ArgumentError>('$label.proofToHash(cut proof)',
+        () => vrf.proofToHash(proof.sublist(1)));
+    checkThrows<ArgumentError>('$label.verify(a short public key)',
+        () => vrf.verify(keys.publicKey.sublist(1), data, proof));
+    checkThrows<ArgumentError>('$label.prove(a short private key)',
+        () => vrf.prove(keys.privateKey.sublist(1), data));
+    checkThrows<ArgumentError>('$label.publicKey(a short private key)',
+        () => vrf.publicKey(keys.privateKey.sublist(1)));
+    checkThrows<ArgumentError>('$label.keygen(short seed)',
+        () => vrf.keygen(seed: bytes(vrf.seedSize - 1)));
+    if (p256) {
+      // a compressed point is the same key
+      final compressed = [
+        2 | (keys.publicKey[64] & 1),
+        ...keys.publicKey.sublist(1, 33)
+      ];
+      check('$label.verify(compressed public key)',
+          vrf.verify(compressed, data, proof), output);
+      checkThrows<ArgumentError>(
+          '$label.verify(off the curve)',
+          () => vrf.verify(
+              Uint8List.fromList(keys.publicKey)..[64] ^= 1, data, proof));
+      checkThrows<ArgumentError>(
+          '$label.prove(zero key)', () => vrf.prove(Uint8List(32), data));
+    } else {
+      // the 64-byte private key of other libraries: the seed, then the
+      // public key
+      final both = [...keys.privateKey, ...keys.publicKey];
+      check('$label.prove(64-byte private key)',
+          _same(vrf.prove(both, data), proof), true);
+      // the neutral point, which is of small order
+      checkThrows<ArgumentError>('$label.verify(a point of small order)',
+          () => vrf.verify(Uint8List(32)..[0] = 1, data, proof));
+    }
+  });
+}

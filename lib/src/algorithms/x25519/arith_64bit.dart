@@ -43,6 +43,7 @@
 import 'dart:typed_data';
 
 part '../ed25519/arith_64bit.dart';
+part '../ed25519/vrf_64bit.dart';
 
 /// The base point B of RFC 8032, section 5.1, as its affine x and y, and
 /// 2 * d, with d = -121665 / 121666, in limbs

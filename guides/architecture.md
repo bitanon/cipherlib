@@ -15,9 +15,9 @@ lib/
                           re-export hashlib, the one runtime dependency
   src/
     cipherlib_base.dart   exports each family library through a show list
-    aes.dart, blowfish.dart, chacha20.dart, ec.dart, frodokem.dart,
-    hpke.dart, hybrid.dart, mlkem.dart, rsa.dart, salsa20.dart,
-    twofish.dart, x25519.dart, xor.dart
+    aes.dart, blowfish.dart, chacha20.dart, ec.dart, ecvrf.dart,
+    frodokem.dart, hpke.dart, hybrid.dart, mlkem.dart, rsa.dart,
+    salsa20.dart, twofish.dart, x25519.dart, xor.dart
                           one library per family: its imports and parts
     xchacha20.dart, chacha20_poly1305.dart, xchacha20_poly1305.dart,
     xsalsa20.dart, xsalsa20_poly1305.dart
@@ -362,6 +362,21 @@ those of `x25519.dart` and `ec.dart`, the ciphers are `AESGCM` and
 HMAC and HKDF. Each `HPKEKEM` value holds its group as a constant object,
 and each `HPKEAEAD` value the constructor of its cipher, so a program
 that names one suite links one curve and one cipher.
+
+`src/ecvrf.dart` holds `ECVRF`, in `algorithms/ecvrf/ecvrf.dart`: the
+class and its two suites as constant objects, so a program that names one
+curve links only that one. The work is in the libraries of the curves.
+`algorithms/ec/vrf.dart`, a part of `ec.dart`, has the P-256 suites on
+the work list and the multiplications of ECDSA, with the simplified SWU
+map written as moves under masks; its nonces are those of
+`algorithms/ec/rfc6979.dart`, which ECDSA shares.
+`algorithms/ed25519/vrf.dart`, a part of `ed25519.dart`, has the
+edwards25519 suites, and the twins
+`vrf_64bit.dart` and `vrf_32bit.dart`, parts of the X25519 twins, the
+four steps on the curve that Ed25519 lacks: a multiple of any point by a
+secret scalar, a double multiple by public ones, the cofactor, and the
+Elligator 2 map. `core/xmd.dart` is expand_message_xmd of RFC 9380,
+which both maps read their field element from.
 
 `src/rsa.dart` holds the RSA keys, as parts in `algorithms/rsa/`:
 `key.dart` reads, checks and writes them, `keygen.dart` makes them, and

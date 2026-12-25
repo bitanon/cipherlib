@@ -10,8 +10,10 @@
 // `$p384Group` is the P-384 group of the hybrid KEMs, `$p256Dhkem`,
 // `$p384Dhkem` and `$p521Dhkem` are the Diffie-Hellman of HPKE with
 // `$p256Scalar`, `$p384Scalar` and `$p521Scalar` as its test of a private
-// key, and `$schnorrSign` signs with the auxiliary bytes given, for the
-// tests.
+// key, the `$p256Vrf` functions are the P-256 suites of ECVRF (RFC 9381) for
+// `ecvrf.dart`, with `$p256VrfH` and `$p256Sswu` as their hashes to the
+// curve for the tests, and `$schnorrSign` signs with the auxiliary bytes
+// given, for the tests.
 
 import 'dart:typed_data';
 
@@ -28,6 +30,7 @@ import 'core/key_info.dart';
 import 'core/key_pair.dart';
 import 'core/pem.dart';
 import 'core/signature.dart';
+import 'core/xmd.dart';
 import 'utils/wipe.dart';
 
 part 'algorithms/ec/bp256.dart';
@@ -41,5 +44,7 @@ part 'algorithms/ec/key.dart';
 part 'algorithms/ec/p256.dart';
 part 'algorithms/ec/p384.dart';
 part 'algorithms/ec/p521.dart';
+part 'algorithms/ec/rfc6979.dart';
 part 'algorithms/ec/schnorr.dart';
 part 'algorithms/ec/secp256k1.dart';
+part 'algorithms/ec/vrf.dart';

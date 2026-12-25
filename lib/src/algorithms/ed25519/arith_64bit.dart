@@ -435,11 +435,12 @@ const int _bBound = 127;
 /// The odd multiples B, 3B, ..., [_bBound] * B of the base point, for
 /// [$edVerify], made on first use as y + x, y - x and 2 * d * x * y of each,
 /// as [_base] holds its points.
-final Int64List _bOdd = _bOddTable();
+final Int64List _bOdd = _bOddTable(0);
 
-/// Makes [_bOdd]: B, then 2B added again and again, projective, and one
-/// inversion in [_affine] for all.
-Int64List _bOddTable() {
+/// Makes [_bOdd], or with a [shift] the same table of P = 2^shift * B: P,
+/// then 2P added again and again, projective, and one inversion in
+/// [_affine] for all.
+Int64List _bOddTable(int shift) {
   const n = (_bBound + 1) >> 1;
   final table = Int64List(30 * n);
   final x = Int64List.fromList(_bx);
@@ -457,7 +458,14 @@ Int64List _bOddTable() {
   final d2 = Int64List.fromList(_d2);
   z[0] = 1;
   _mul(t, x, y);
-  // 2B as a cached point
+  for (int i = 0; i < shift; i++) {
+    _dbl(x, y, z, a, b, c, d);
+    _mul(x, a, d);
+    _mul(y, b, c);
+    _mul(z, c, d);
+    _mul(t, a, b);
+  }
+  // 2P as a cached point
   _dbl(x, y, z, a, b, c, d);
   _mul(et, a, b);
   _mul(et, et, d2);

@@ -31,6 +31,7 @@ export 'core/kem.dart' show KEMBase, KEMKeyPair, KEMSecret;
 export 'core/key_pair.dart' show KeyPair;
 export 'core/signature.dart' show SignatureBase;
 export 'ec.dart' show ECDH, ECDSA, Schnorr;
+export 'ecvrf.dart' show ECVRF;
 export 'ed25519.dart' show Ed25519, Ed25519ph;
 export 'frodokem.dart' show EFrodoKEM, FrodoKEM;
 export 'hpke.dart'

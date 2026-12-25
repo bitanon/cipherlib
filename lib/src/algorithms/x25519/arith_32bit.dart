@@ -20,6 +20,7 @@
 import 'dart:typed_data';
 
 part '../ed25519/arith_32bit.dart';
+part '../ed25519/vrf_32bit.dart';
 
 /// Writes X25519(k, u) of RFC 7748, section 5, to the 32 bytes of [out]: the
 /// u-coordinate of [k] times the point whose u-coordinate is [u]. [k] is a

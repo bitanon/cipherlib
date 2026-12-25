@@ -34,6 +34,7 @@ Future<void> main() async {
   hpkeApi();
   rsaEncryptionApi();
   signaturesApi();
+  ecvrfApi();
   await utilitiesApi();
 
   // how applications combine and extend them

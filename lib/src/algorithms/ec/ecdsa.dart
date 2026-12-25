@@ -321,14 +321,11 @@ final class ECDSA extends SignatureBase {
     final s = c.work();
     // the length of the hash is that of K and V of the HMAC-DRBG
     final hl = h.length;
-    var k = Uint8List(hl);
-    var v = Uint8List(hl);
     final x = Uint8List(size);
     final h1 = Uint8List(size);
     final kb = Uint8List(size);
-    // the bits past the top of n in a value of [size] bytes
-    final cut = 8 * size - c.bits;
     Uint8List? e;
+    _Nonces? nonces;
     try {
       c.scalar(s, privateKey);
       final k1 = c.at(_sK1), r2 = c.at(_sR2), one = c.at(_sOne);
@@ -348,108 +345,55 @@ final class ECDSA extends SignatureBase {
       f.mul(s, d, d, r2);
       f.mul(s, z, z, r2);
       final g = c.base();
-      // RFC 6979, section 3.2, steps b to g, with k' of section 3.6
-      for (int i = 0; i < hl; ++i) {
-        v[i] = 1;
-      }
+      // RFC 6979, section 3.2, with k' of section 3.6
       if (!deterministic) e = randomBytes(size);
-      var u = _hmac(k, [
-        v,
-        const [0],
-        x,
-        h1,
-        if (e != null) e
-      ]);
-      wipe(k);
-      k = u;
-      u = _hmac(k, [v]);
-      wipe(v);
-      v = u;
-      u = _hmac(k, [
-        v,
-        const [1],
-        x,
-        h1,
-        if (e != null) e
-      ]);
-      wipe(k);
-      k = u;
-      u = _hmac(k, [v]);
-      wipe(v);
-      v = u;
+      nonces = _Nonces(_mac, hl, x, h1, e);
       for (;;) {
-        // step h: blocks of HMAC_K(V) until they are as long as n, then
-        // bits2int of them: as many of their top bits as n has
-        for (int i = 0; i < size; i += hl) {
-          u = _hmac(k, [v]);
-          wipe(v);
-          v = u;
-          kb.setRange(i, i + hl < size ? i + hl : size, v);
-        }
-        if (cut != 0) {
-          for (int i = size - 1; i > 0; --i) {
-            kb[i] = (kb[i] >>> cut) | (kb[i - 1] << (8 - cut));
-          }
-          kb[0] >>>= cut;
-        }
-        $fromBytes(s, k1, l, kb, 0, size);
-        if (c.inRange(s, k1)) {
-          c.mulBase(s, g);
-          c.affine(s, ax, ay, az);
-          // the recovery id: the low bit of y, then whether x is n or more
-          int id = (s[ay] & 1) | (($Mont.less(s, ax, f.m) ^ 1) << 1);
-          // r = x mod n, with x below p, below 2n
-          s.setRange(0, l, s, ax);
-          $Mont.csub(s, r, 0, f.m);
-          // s = (z + r d) / k mod n
-          f.mul(s, rm, r, r2);
-          f.mul(s, t, rm, d);
-          f.add(s, t, t, z);
-          f.mul(s, ax, k1, r2);
-          f.mul(s, ay, r2, one);
-          f.pow(s, ay, ax, c.nInv, c.at(_sPow));
-          f.mul(s, t, ay, t);
-          f.mul(s, t, t, one);
-          if ($Mont.any(s, r, l) != 0 && $Mont.any(s, t, l) != 0) {
-            if (identical(c, _k256)) {
-              // the lower of s and n - s; the other is that of the point
-              // with the other y
-              final high = c.high(s, t);
-              final keep = -high & $lm;
-              for (int j = 0; j < l; ++j) {
-                s[az + j] = 0;
-              }
-              f.sub(s, az, az, t);
-              for (int j = 0; j < l; ++j) {
-                final v = s[t + j];
-                s[t + j] = v ^ ((s[az + j] ^ v) & keep);
-              }
-              id ^= high;
+        // step h: a nonce from 1 to n - 1; one that gives an r or s of 0
+        // is passed over for the next
+        nonces.next(c, s, kb);
+        c.mulBase(s, g);
+        c.affine(s, ax, ay, az);
+        // the recovery id: the low bit of y, then whether x is n or more
+        int id = (s[ay] & 1) | (($Mont.less(s, ax, f.m) ^ 1) << 1);
+        // r = x mod n, with x below p, below 2n
+        s.setRange(0, l, s, ax);
+        $Mont.csub(s, r, 0, f.m);
+        // s = (z + r d) / k mod n
+        f.mul(s, rm, r, r2);
+        f.mul(s, t, rm, d);
+        f.add(s, t, t, z);
+        f.mul(s, ax, k1, r2);
+        f.mul(s, ay, r2, one);
+        f.pow(s, ay, ax, c.nInv, c.at(_sPow));
+        f.mul(s, t, ay, t);
+        f.mul(s, t, t, one);
+        if ($Mont.any(s, r, l) != 0 && $Mont.any(s, t, l) != 0) {
+          if (identical(c, _k256)) {
+            // the lower of s and n - s; the other is that of the point
+            // with the other y
+            final high = c.high(s, t);
+            final keep = -high & $lm;
+            for (int j = 0; j < l; ++j) {
+              s[az + j] = 0;
             }
-            final out = Uint8List(recoverable ? 2 * size + 1 : 2 * size);
-            $toBytes(out, 0, size, s, r, l);
-            $toBytes(out, size, size, s, t, l);
-            if (recoverable) out[2 * size] = id;
-            return der ? _toDer(out, size) : out;
+            f.sub(s, az, az, t);
+            for (int j = 0; j < l; ++j) {
+              final v = s[t + j];
+              s[t + j] = v ^ ((s[az + j] ^ v) & keep);
+            }
+            id ^= high;
           }
+          final out = Uint8List(recoverable ? 2 * size + 1 : 2 * size);
+          $toBytes(out, 0, size, s, r, l);
+          $toBytes(out, size, size, s, t, l);
+          if (recoverable) out[2 * size] = id;
+          return der ? _toDer(out, size) : out;
         }
-        // A k of n or more, which P-256 meets once in 2^32 signatures and
-        // the other curves never in practice, or an r or s of 0. Step h
-        // then goes on with a new K and V.
-        u = _hmac(k, [
-          v,
-          const [0]
-        ]);
-        wipe(k);
-        k = u;
-        u = _hmac(k, [v]);
-        wipe(v);
-        v = u;
       }
     } finally {
       wipe(s);
-      wipe(k);
-      wipe(v);
+      nonces?.dispose();
       wipe(x);
       wipe(h1);
       wipe(kb);
@@ -624,20 +568,6 @@ final class ECDSA extends SignatureBase {
       diff |= s[x + j] ^ s[r + j];
     }
     return diff == 0;
-  }
-
-  /// HMAC of the [parts] under the [key], as RFC 6979 uses it. It leaves no
-  /// copy of the key: both the MAC and its sink are disposed.
-  Uint8List _hmac(Uint8List key, List<List<int>> parts) {
-    final mac = _mac.by(key);
-    final sink = mac.createSink();
-    for (int i = 0; i < parts.length; ++i) {
-      sink.add(parts[i]);
-    }
-    final out = sink.digest().bytes;
-    sink.dispose();
-    mac.dispose();
-    return out;
   }
 }
 

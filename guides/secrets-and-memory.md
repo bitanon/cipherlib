@@ -76,7 +76,10 @@ worked in:
 - the copy of the private key that DH works on, the table of its powers
   and the scratch of its products, and a random seed `keygen` draws;
 - ECDSA's nonce, the keys and state of its HMAC-DRBG, the copies of the
-  private key and the hash it feeds that, and its random bytes.
+  private key and the hash it feeds that, and its random bytes;
+- ECVRF's copy of the private key, its nonce and what makes it, the
+  HMAC-DRBG on P-256 and the hash of the key on edwards25519, and the
+  points and tables of its multiplications by either.
 
 When a tag does not match, no byte of the message comes out. AES-GCM,
 AES-EAX and the Poly1305 AEADs check the tag before they decrypt. AES-CCM,

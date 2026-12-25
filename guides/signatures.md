@@ -14,8 +14,10 @@ Then [Schnorr](#schnorr), of BIP 340, on secp256k1 too,
 quantum computer cannot forge, [ML-DSA](#ml-dsa), of FIPS 204, and
 [SLH-DSA](#slh-dsa), of FIPS 205, in the same calls. [LMS and
 HSS](#lms-and-hss), of RFC 8554, and [XMSS and
-XMSS^MT](#xmss-and-xmssmt), of RFC 8391, are verified only. Last come
-the two [RSA](#rsa) schemes of RFC 8017, whose keys are objects.
+XMSS^MT](#xmss-and-xmssmt), of RFC 8391, are verified only. Then come
+the two [RSA](#rsa) schemes of RFC 8017, whose keys are objects, and
+last [ECVRF](#ecvrf), of RFC 9381, which proves a random output with the
+keys of ECDSA or Ed25519.
 
 ## The curves
 
@@ -913,6 +915,79 @@ secret, and neither is the salt, which a signature shows. The Dart runtimes
 A private key holds its secrets until `dispose()` zeroes them; signing with
 it after that throws a `StateError`.
 
+## ECVRF
+
+A verifiable random function is a signature turned into a random number.
+The holder of a private key turns an input into an output that nobody
+else can compute, or tell from random bytes, and makes a proof with which
+anyone who has the public key checks that output. A key has exactly one
+output for an input, so its holder cannot choose it. That is what a
+lottery, the choice of a leader among servers, or a public log that keeps
+its names private needs: a draw that is fair and can be checked. `ECVRF`
+is the one of [RFC 9381][rfc9381], in its four suites:
+
+| Made by                    | `name`                           | Keys of        | Public key | Proof    | Output   |
+| -------------------------- | -------------------------------- | -------------- | ---------- | -------- | -------- |
+| `ECVRF.p256Tai()`          | `ECVRF-P256-SHA256-TAI`          | `ECDSA.p256()` | 65 bytes   | 81 bytes | 32 bytes |
+| `ECVRF.p256Sswu()`         | `ECVRF-P256-SHA256-SSWU`         | `ECDSA.p256()` | 65 bytes   | 81 bytes | 32 bytes |
+| `ECVRF.edwards25519Tai()`  | `ECVRF-EDWARDS25519-SHA512-TAI`  | `Ed25519()`    | 32 bytes   | 80 bytes | 64 bytes |
+| `ECVRF.edwards25519Ell2()` | `ECVRF-EDWARDS25519-SHA512-ELL2` | `Ed25519()`    | 32 bytes   | 80 bytes | 64 bytes |
+
+```dart
+const vrf = ECVRF.edwards25519Ell2();
+final keys = vrf.keygen();
+
+// the holder of the private key
+final proof = vrf.prove(keys.privateKey, input);
+final output = vrf.proofToHash(proof);
+
+// anyone, with the public key, the input and the proof
+final checked = vrf.verify(keys.publicKey, input, proof);
+if (checked == null) throw StateError('not a proof of the input');
+```
+
+- `prove` gives the same proof for the same key and input: its nonce
+  comes from the key and the input alone, by RFC 6979 on P-256 and as in
+  Ed25519 on edwards25519. There is no hedged form, since a second proof
+  of an input would not change its output.
+- `verify` returns the output, or `null` for a proof that does not hold:
+  one of another length, one whose parts are not a point of the curve and
+  two numbers in range, or one of another input, key or suite. Use the
+  output only from `verify`, unless the proof is your own: `proofToHash`
+  checks no proof.
+- `verify` validates the public key, which the RFC asks for where a key
+  may come from an attacker, and throws an `ArgumentError` for one that
+  is not a point of the curve, or on edwards25519 one of small order. On
+  P-256 it takes a point in either form, 65 bytes or the 33 of the
+  compressed one.
+- A key pair is that of the signature scheme on the curve, and `keygen`
+  takes the same seed. Use one key pair for one scheme.
+- The output is a hash: use as many of its bytes as the draw needs, or
+  give it to a KDF.
+
+### Which suite
+
+A suite is a curve and a way to hash the input to a point of it, and both
+sides must use the same one. The two TAI suites try hashes of the input
+with a counter until one is a point: half of them are, so the time
+depends on the input, though never on the key. The SSWU and ELL2 suites
+take the maps of [RFC 9380][rfc9380], which run the same steps for every
+input. Where the input is a secret, such as a name that a log must not
+reveal, use `ECVRF.p256Sswu()` or `ECVRF.edwards25519Ell2()`. Where it is
+public, such as a block hash, any suite does.
+
+A proof is the one of RFC 9381. The drafts that came before it hashed to
+the curve in other ways, so a proof from a system that follows one of
+them does not verify here.
+
+### Timing and memory
+
+Proving makes no branch and no memory access that depends on the private
+key or the nonce, with the limits described in
+[Timing and memory](#timing-and-memory), and zeroes its copies of both.
+With SSWU or ELL2 it makes none that depends on the input either.
+Verifying reads only public values.
+
 ## Next
 
 - [Key encapsulation](key-encapsulation.md): agree on a key with ECDH on
@@ -926,12 +1001,15 @@ it after that throws a `StateError`.
   [SLH-DSA example](../example/slhdsa_example.dart),
   [LMS and HSS example](../example/lms_example.dart),
   [XMSS example](../example/xmss_example.dart),
-  [RSA signature example](../example/rsa_signature_example.dart) and
+  [RSA signature example](../example/rsa_signature_example.dart),
+  [ECVRF example](../example/ecvrf_example.dart) and
   [key encoding example](../example/key_encoding_example.dart).
 
 [All guides](README.md) · Next: [Migrating to 0.10](migrating-to-0.10.md)
 
 [bip340]: https://github.com/bitcoin/bips/blob/master/bip-0340.mediawiki
+[rfc9381]: https://www.rfc-editor.org/rfc/rfc9381
+[rfc9380]: https://www.rfc-editor.org/rfc/rfc9380
 [noise]: https://datatracker.ietf.org/doc/html/draft-irtf-cfrg-det-sigs-with-noise-05
 [speccheck]: https://github.com/novifinancial/ed25519-speccheck
 [rfc8017]: https://www.rfc-editor.org/rfc/rfc8017

@@ -29,6 +29,7 @@ import 'chacha20_poly1305.dart' as chacha20poly1305;
 import 'dh.dart' as dh;
 import 'ecdh.dart' as ecdh;
 import 'ecdsa.dart' as ecdsa;
+import 'ecvrf.dart' as ecvrf;
 import 'ed25519.dart' as ed25519;
 import 'frodokem.dart' as frodokem;
 import 'hpke.dart' as hpke;
@@ -427,6 +428,13 @@ Future<void> main(List<String> args) => microbench(args, () async {
         [0, 1, 2, 3],
         xmss.shapeName,
         xmss.xmssSuites,
+        metric: Metric.rate,
+      );
+      await measureTable<int>(
+        'ECVRF',
+        [0, 1],
+        (op) => ecvrf.operations[op],
+        ecvrf.vrfSuites,
         metric: Metric.rate,
       );
       await measureTable<int>(
