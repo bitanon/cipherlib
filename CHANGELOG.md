@@ -1,12 +1,11 @@
-# _next_
+# 0.12.0
 
 SLH-DSA post-quantum signatures (FIPS 205), the FrodoKEM post-quantum key
 encapsulation, the verification of LMS, HSS, XMSS and XMSS^MT signatures,
-ECDH and ECDSA on P-256,
-P-521, secp256k1 and the Brainpool curves, Schnorr signatures (BIP 340),
-RSA keys, signatures and encryption, finite-field Diffie-Hellman, HPKE
-public-key encryption, the ECVRF verifiable random function, and
-elliptic-curve keys in DER and PEM.
+ECDH and ECDSA on P-256, P-521, secp256k1 and the Brainpool curves, Schnorr
+signatures (BIP 340), RSA keys, signatures and encryption, finite-field
+Diffie-Hellman, HPKE public-key encryption, the ECVRF verifiable random
+function, and elliptic-curve keys in DER and PEM.
 
 - ✨ **New**
   - **SLH-DSA** (FIPS 205): `SLHDSA.sha2_128s()` to `SLHDSA.shake_256f()`,
@@ -78,18 +77,6 @@ elliptic-curve keys in DER and PEM.
     ends in the recovery id of SEC 1, section 4.1.6, and
     `recoverPublicKey` and `recoverPublicKeyFromDigest` give back the
     public key from such a signature.
-  - **RSA keys** (RFC 8017, FIPS 186-5): `RSA.keygen()`, `RSAPrivateKey`
-    and `RSAPublicKey`
-    ([#49](https://github.com/bitanon/cipherlib/issues/49)), the keys of
-    the RSA signatures and RSA encryption to come. `keygen` makes a pair of
-    2048, 3072 (the default) or 4096 bits with the exponent 65537, as FIPS
-    186-5, appendix A.1.3, does; that takes six to eight times longer on
-    the web than on the VM. Keys are read and written in DER and PEM, as
-    PKCS #8, SubjectPublicKeyInfo and PKCS #1, from 1024 to 8192 bits; a
-    private key whose numbers do not fit together is refused, and
-    `dispose()` zeroes it. The arithmetic is cipherlib's own and runs in a
-    time that depends on the size of a key, not on its value: Montgomery
-    products, a fixed window, a blinded input and a checked result.
   - **Keys in DER and PEM** for `ECDH`, `ECDSA`, `Ed25519` and `X25519`:
     `publicKeyToDer`, `publicKeyToPem`, `privateKeyToDer`,
     `privateKeyToPem` and the four `From` calls that read them back to raw
@@ -100,6 +87,18 @@ elliptic-curve keys in DER and PEM.
     or curve, a curve given by its parameters, a point off the curve, or a
     private key that holds another key's public key throws an
     `ArgumentError`.
+  - **RSA keys** (RFC 8017, FIPS 186-5): `RSA.keygen()`, `RSAPrivateKey`
+    and `RSAPublicKey`
+    ([#49](https://github.com/bitanon/cipherlib/issues/49)), the keys of
+    the RSA signatures and RSA encryption below. `keygen` makes a pair of
+    2048, 3072 (the default) or 4096 bits with the exponent 65537, as FIPS
+    186-5, appendix A.1.3, does; that takes six to eight times longer on
+    the web than on the VM. Keys are read and written in DER and PEM, as
+    PKCS #8, SubjectPublicKeyInfo and PKCS #1, from 1024 to 8192 bits; a
+    private key whose numbers do not fit together is refused, and
+    `dispose()` zeroes it. The arithmetic is cipherlib's own and runs in a
+    time that depends on the size of a key, not on its value: Montgomery
+    products, a fixed window, a blinded input and a checked result.
   - **RSA signatures** (RFC 8017): `RSAPSS(sha256)`, which is RSASSA-PSS,
     and `RSAPKCS1(sha256)`, which is RSASSA-PKCS1-v1_5
     ([#50](https://github.com/bitanon/cipherlib/issues/50)), the `PS256`
@@ -169,8 +168,8 @@ elliptic-curve keys in DER and PEM.
     full byte comparison guarantees, and which versions receive security
     fixes.
 - 📦 **Dependencies**
-  - Bump `hashlib` to `^4.2.5`. RSA keys read and write PEM with the
-    codec of convertlib.
+  - Bump `hashlib` to `^4.2.6`. Keys read and write PEM with the codec
+    of convertlib, and HKDF, HMAC, SHA-1 and SHA-2 are faster.
 
 # 0.11.0
 

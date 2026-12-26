@@ -4,7 +4,7 @@ description: Pure-Dart ciphers and AEADs (AES, ChaCha20, Salsa20), key
   post-quantum key encapsulation (ML-KEM, X-Wing).
 homepage: https://bitanon.dev/cipherlib/
 repository: https://github.com/bitanon/cipherlib
-version: 0.11.0
+version: 0.12.0
 
 topics:
   - cryptography
@@ -36,7 +36,7 @@ platforms:
   windows:
 
 dependencies:
-  hashlib: ^4.2.5
+  hashlib: ^4.2.6
 
 # Ranges span the newest release usable on the 3.0 SDK floor up to the
 # current major, so CI on 3.0 still resolves and a new major can't land
